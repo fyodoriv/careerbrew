@@ -1,16 +1,83 @@
 //! Parity cases for the `rust-25` native handlers (`src/steps/rust25.rs`):
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
+//! Python answers are recorded (#2247). Cases that need `git` or a port are in
+//! `rust25_live.rs`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use careerbrew_vault::{canon::Canon, store::Store, synthetic::key_for_data};
-use common::{
-    assert_same, assert_stopped_unwritten, observe, observe_current, prepare_setup, strict, Home,
-    Setup, Side,
-};
+use common::{assert_stopped_unwritten, observe_current, strict, Home, Observed, Setup, Side};
+use oracle::{assert_same, compare_live};
+use serde_json::json;
 use std::path::Path;
 
+// Python answers are recorded (#2247). Only the pinned recorder starts
+// Python and the console script. A replay runs the native binary.
+
+/// The observation in the form that a recording holds.
+fn normal(seen: &Observed) -> Observed {
+    oracle::observed(oracle::result(seen))
+}
+
+/// One side's run, then what `read` finds after it. A recording keeps both
+/// for Python. A replay reads them back and starts no Python. A macro, so
+/// that the value's type needs no `serde` bound.
+macro_rules! seen_then {
+    ($home:expr, $args:expr, $side:expr, $read:expr) => {{
+        let (home, args, side): (&Home, &[&str], &Side) = ($home, $args, $side);
+        let run = || {
+            let mut seen = normal(&common::observe(home, args, side));
+            let value = $read(&mut seen);
+            (seen, value)
+        };
+        if matches!(side, Side::Python) {
+            let key = oracle::next_case();
+            let inputs = json!([oracle::start(home, args), args]);
+            let mut live = None;
+            let saved = oracle::answer(&key, inputs, || {
+                let (seen, value) = run();
+                let row = json!([oracle::result(&seen), value]);
+                live = Some(value);
+                row
+            });
+            let value = match live {
+                Some(value) => value,
+                None => serde_json::from_value(saved[1].clone()).unwrap(),
+            };
+            (oracle::observed(saved[0].clone()), value)
+        } else {
+            run()
+        }
+    }};
+}
+
+fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
+    seen_then!(home, args, side, |_: &mut Observed| ()).0
+}
+
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    // A recording runs Python from a pinned tree. Name the built checkout, so
+    // the native binary and the console script share its knowledge folder.
+    common::native_checkout(&mut home);
+    // A recorded plugin install keeps `<repo>` for the checkout. Name it
+    // again, so the commands after it can read the plugin's source.
+    let lock = home.data.join("plugins.lock.json");
+    if let Ok(text) = std::fs::read_to_string(&lock) {
+        if text.contains("<repo>") {
+            let checkout = common::repo().display().to_string();
+            std::fs::write(&lock, text.replace("<repo>", &checkout)).unwrap();
+            common::keep(&home);
+        }
+    }
+    home
+}
+
 const NOW: &str = "2026-11-20T09:00:00";
+
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
+
 /// A profile that is not a map stops Python's `say`: the native side must
 /// refuse, and the console script then gives Python's result.
 const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
@@ -50,11 +117,13 @@ const BETS: (&str, &str) = (
     "indie/bets.yaml",
     "bets:\n  beta:\n    path: /nonexistent/beta\n    origin: ''\n    kind: ''\n    hypothesis: ''\n    metric: ''\n    success: null\n    pivot: null\n    higher_is_better: true\n    measure: ''\n    state: proposed\n    decided_at: ''\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: ''\n    state: active\n    decided_at: '2026-11-01T09:00:00+00:00'\n    decided_readings: 1\n",
 );
+
 /// A bet with a stored measure command and both lines.
 const BETS_STORED: (&str, &str) = (
     "indie/bets.yaml",
     "bets:\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: echo 5\n    state: active\n    decided_at: ''\n",
 );
+
 const MEASURES: (&str, &str) = (
     "indie/measures.jsonl",
     "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"gone\", \"status\": \"WATCH\", \"value\": 4}\n",
@@ -65,6 +134,7 @@ const BETS_FIRST: (&str, &str) = (
     "indie/bets.yaml",
     "bets:\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: ''\n    first_reading: '2026-11-10'\n    state: active\n    decided_at: ''\n",
 );
+
 const MEASURES_EARLY: (&str, &str) = (
     "indie/measures.jsonl",
     "{\"at\": \"2026-11-01T09:00:00+00:00\", \"baseline\": true, \"bet\": \"alpha\", \"status\": \"WATCH\", \"value\": 0.0}\n{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 0.0}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n",
@@ -175,9 +245,9 @@ fn web_rotate_token_confirmed_matches_python_and_replaces_the_sealed_token() {
         files: &[("settings.yaml", "web_token_max_days: 21\n")],
     });
     let args = &["web", "rotate-token", "--yes"];
-    let python = observe(&home, args, &Side::Python);
+    let read = |_: &mut Observed| stored_web_token(&home).1;
+    let (python, python_created) = seen_then!(&home, args, &Side::Python, read);
     assert_eq!(python.code, Some(0));
-    let (_, python_created) = stored_web_token(&home);
     let native = observe(&home, args, &Side::Native);
     assert_eq!(native.code, Some(0), "confirmed rotation must run natively");
     assert_eq!(native, python);
@@ -416,8 +486,7 @@ fn indie_income_matches_python() {
             .unwrap()
             .unwrap()
     };
-    let python = observe(&sealed, args, &Side::Python);
-    let expected = read();
+    let (python, expected) = seen_then!(&sealed, args, &Side::Python, |_: &mut Observed| read());
     let native = observe(&sealed, args, &Side::Native);
     assert_eq!(native.code, Some(0));
     assert_eq!(native.stdout, python.stdout);
@@ -515,6 +584,7 @@ const UNDONE_ONE: (&str, &str) = (
     "indie/measures.jsonl",
     "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"alpha\", \"removed\": true}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n",
 );
+
 const UNDONE_TWO: (&str, &str) = (
     "indie/measures.jsonl",
     "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"alpha\", \"removed\": true}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n",
@@ -747,18 +817,18 @@ fn proposed_home(id: &'static str, plain: bool, command: &str) -> Home {
 /// without the id line, and the rest as usual.
 fn assert_same_but_project_id(home: &Home, args: &[&str], plain: bool, label: &str) {
     let run = |side: &Side| {
-        let mut seen = observe(home, args, side);
-        seen.files
-            .retain(|file| !file.starts_with("work/projects.yaml "));
-        let projects = plain.then(|| {
-            std::fs::read_to_string(home.data.join("work/projects.yaml"))
-                .unwrap_or_default()
-                .lines()
-                .filter(|line| !line.contains("incarnation_id"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
-        (seen, projects)
+        seen_then!(home, args, side, |seen: &mut Observed| {
+            seen.files
+                .retain(|file| !file.starts_with("work/projects.yaml "));
+            plain.then(|| {
+                std::fs::read_to_string(home.data.join("work/projects.yaml"))
+                    .unwrap_or_default()
+                    .lines()
+                    .filter(|line| !line.contains("incarnation_id"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+        })
     };
     assert_eq!(run(&Side::Native), run(&Side::Python), "{label}: {args:?}");
 }
@@ -1109,6 +1179,7 @@ const RAN: (&str, &str) = (
     "peer/experiments.jsonl",
     "{\"baseline\": 1.5, \"change\": \"batch the merges\", \"closed\": \"\", \"id\": \"x-indie-1\", \"lesson\": \"L-work-1\", \"metric\": \"outcomes_per_week\", \"side\": \"indie\", \"started\": \"2026-11-01T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n{\"baseline\": 0.5, \"change\": \"check the gate first, tri\u{e9}\", \"closed\": \"\", \"id\": \"x-work-1\", \"lesson\": \"\", \"metric\": \"step_fail_rate\", \"side\": \"work\", \"started\": \"2026-11-10T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n",
 );
+
 /// Four step runs, one failed, one blocked.
 const STEPS: (&str, &str) = (
     "day/work-history.json",
@@ -1204,32 +1275,6 @@ fn the_comparison_detects_a_planted_difference() {
     assert!(a.stdout.starts_with("  x-indie-1"));
 }
 
-/// Bets for `indie scan`: two whose folders do not exist and one whose
-/// empty path is the current folder (`Path("")`).
-const SCAN_BETS: (&str, &str) = (
-    "indie/bets.yaml",
-    "bets:\n  beta:\n    path: /nonexistent/beta\n    state: proposed\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n  gamma:\n    path: ''\n    state: proposed\n",
-);
-/// Roots under the synthetic data folder (HOME is its sibling).
-const SCAN_ROOTS: (&str, &str) = (
-    "settings.yaml",
-    "indie_roots: ' ~/../data/roots , ~/nothere,'\n",
-);
-/// Folders `found_repos` skips: a nested folder with no repo, a hidden
-/// repo, a repo inside a `.noindex` group, and a linked worktree's child.
-const SCAN_TREE: &[(&str, &str)] = &[
-    SCAN_BETS,
-    SCAN_ROOTS,
-    ("roots/group/sub/notes.txt", "synthetic\n"),
-    ("roots/.hidden/.git/HEAD", "ref: refs/heads/main\n"),
-    (
-        "roots/old.noindex/inner/.git/HEAD",
-        "ref: refs/heads/main\n",
-    ),
-    ("roots/wt/.git", "gitdir: /nonexistent/wt\n"),
-    ("roots/wt/child/.git/HEAD", "ref: refs/heads/main\n"),
-];
-
 /// A checkout under the data folder that both sides' `git` reads. The home
 /// snapshot that each run restores holds it too.
 /// Writes a file into the home and into the snapshot each run restores.
@@ -1239,27 +1284,6 @@ fn plant(home: &Home, rel: &str, text: &str) {
         let path = root.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
-    }
-}
-
-fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
-    let snap = home.home.parent().unwrap().with_file_name("snap");
-    for root in [home.data.clone(), snap.join("data")] {
-        let path = root.join(folder);
-        std::fs::create_dir_all(&path).unwrap();
-        let git = |args: &[&str]| {
-            let done = std::process::Command::new("git")
-                .arg("-C")
-                .arg(&path)
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(done.status.success(), "git {args:?}");
-        };
-        git(&["init", "-q"]);
-        if let Some(origin) = origin {
-            git(&["remote", "add", "origin", origin]);
-        }
     }
 }
 
@@ -1389,181 +1413,6 @@ fn indie_run_reads_declared_issue_queues_as_python_does() {
         &["indie", "run", "--json"],
         true,
         "indie.run json plan with stale session settings",
-    );
-}
-
-#[test]
-fn indie_run_picks_a_failing_pull_request_as_python_does() {
-    strict(NOW);
-    // Route key: "indie.run".
-    let mut home = prepare_setup(&Setup {
-        id: "run-red-pr",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "settings.yaml",
-                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
-            ),
-            (
-                "work/sources.yaml",
-                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
-            ),
-        ],
-    });
-    let pr = |number: u32, repo: &str, state: &str| {
-        format!(
-            r#"{{"number":{number},"state":"OPEN","viewerDidAuthor":true,"repository":{{"nameWithOwner":"{repo}"}},"commits":{{"nodes":[{{"commit":{{"statusCheckRollup":{{"state":"{state}"}}}}}}]}}}}"#
-        )
-    };
-    let recorded = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(recorded.path().join("api.github.com")).unwrap();
-    std::fs::write(
-        recorded.path().join("api.github.com/graphql.json"),
-        format!(
-            r#"{{"data":{{"search":{{"nodes":[{},{},{}]}}}}}}"#,
-            pr(3, "me/other", "FAILURE"),
-            pr(4, "me/red", "SUCCESS"),
-            pr(7, "Me/Red", "ERROR")
-        ),
-    )
-    .unwrap();
-    common::with_env(
-        &mut home,
-        "CAREERBREW_HTTP_FIXTURES",
-        recorded.path().to_str().unwrap(),
-    );
-    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
-    let mut bets = String::from("bets:\n");
-    for (bet, origin) in [
-        ("red", "git@github.com:me/red.git"),
-        ("green", "https://github.com/me/green"),
-        ("local", "/nonexistent/origin"),
-    ] {
-        let path = home.data.join("repos").join(bet);
-        bets.push_str(&format!(
-            "  {bet}:\n    path: {}\n    state: active\n",
-            path.display()
-        ));
-        git_repo(&home, &format!("repos/{bet}"), Some(origin));
-    }
-    plant(&home, "indie/bets.yaml", &bets);
-    assert_same(&home, &["indie", "run"], true, "indie.run red pull request");
-    assert_same(
-        &home,
-        &["indie", "run", "--json"],
-        true,
-        "indie.run red pull request json",
-    );
-}
-
-#[test]
-fn indie_scan_matches_python() {
-    strict(NOW);
-    // Route key: "indie.scan".
-    let empty = prepare_setup(&Setup {
-        id: "scan-empty",
-        cli: &[],
-        files: &[],
-    });
-    assert_same(&empty, &["indie", "scan"], true, "indie.scan empty");
-    let bets = prepare_setup(&Setup {
-        id: "scan-bets",
-        cli: &[],
-        files: &[SCAN_BETS],
-    });
-    assert_same(&bets, &["indie", "scan"], true, "indie.scan default roots");
-    assert_same(
-        &bets,
-        &["indie", "scan", "--json"],
-        true,
-        "indie.scan default roots json",
-    );
-    let tree = prepare_setup(&Setup {
-        id: "scan-tree",
-        cli: &[],
-        files: SCAN_TREE,
-    });
-    assert_same(
-        &tree,
-        &["indie", "scan"],
-        true,
-        "indie.scan skipped folders",
-    );
-    assert_same(
-        &tree,
-        &["indie", "scan", "--json"],
-        true,
-        "indie.scan skipped folders json",
-    );
-    // Real checkouts: two new repos (one in a non-ASCII group, one a second
-    // clone of the same origin, which is skipped) and one moved bet.
-    let repos = prepare_setup(&Setup {
-        id: "scan-repo",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "indie/bets.yaml",
-                "bets:\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n    hypothesis: a long synthetic sentence that PyYAML folds because it is far wider than eighty columns of text\n    success: 10.0\n",
-            ),
-            SCAN_ROOTS,
-        ],
-    });
-    for (folder, origin) in [
-        ("roots/alpha", Some("https://example.com/me/alpha.git")),
-        (
-            "roots/Проект/new-thing",
-            Some("https://example.com/me/new.git"),
-        ),
-        ("roots/twin", Some("https://example.com/me/alpha.git")),
-        ("roots/local_only", None),
-    ] {
-        git_repo(&repos, folder, origin);
-    }
-    let saved = |side: &Side| {
-        let seen = observe(&repos, &["indie", "scan"], side);
-        assert_eq!(seen.code, Some(0));
-        let bets = std::fs::read_to_string(repos.data.join("indie/bets.yaml")).unwrap();
-        (seen, bets)
-    };
-    let python = saved(&Side::Python);
-    let native = saved(&Side::Native);
-    assert_eq!(native, python, "indie.scan saves the found repos");
-    assert!(native.0.stdout.contains("new: "));
-    assert_same(
-        &repos,
-        &["indie", "scan", "--json"],
-        true,
-        "indie.scan repos json",
-    );
-    assert_same(&repos, &["indie", "run"], true, "indie.run with new repos");
-    stops(
-        &Setup {
-            id: "scan-odd-roots",
-            cli: &[],
-            files: &[("settings.yaml", "indie_roots: 5\n")],
-        },
-        &["indie", "scan"],
-        "indie.scan roots not text",
-    );
-    serves(
-        &Setup {
-            id: "scan-corporate",
-            cli: &[],
-            files: &[CORPORATE],
-        },
-        &["indie", "scan"],
-        "indie.scan corporate",
-    );
-    refuses(
-        &Setup {
-            id: "scan-terms",
-            cli: &[],
-            files: &[SCAN_BETS, ODD_PROFILE],
-        },
-        &["indie", "scan"],
-        "indie.scan redaction",
     );
 }
 
@@ -1724,74 +1573,6 @@ fn pages_home(
         root.to_str().unwrap(),
     );
     home
-}
-
-/// A source page to fetch goes through the proxy that `urllib` picks. The
-/// stand-in proxy refuses the tunnel, so both sides leave each page out.
-#[test]
-fn changes_fetch_sends_its_pages_through_the_proxy_like_python() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
-
-    strict(NOW);
-    // `urllib` sends CONNECT to the proxy's host whatever its scheme says, so
-    // a SOCKS scheme asks the same stand-in (#2274).
-    for (id, scheme) in [
-        ("changes-pages-proxy", "http"),
-        ("changes-pages-proxy-socks", "socks5"),
-    ] {
-        let mut home = prepare_setup(&Setup {
-            id,
-            cli: BASELINE,
-            files: &[
-                PLAIN,
-                (
-                    "jobs/strategy.json",
-                    r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
-                ),
-            ],
-        });
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let proxy = format!("{scheme}://{}", listener.local_addr().unwrap());
-        common::with_env(&mut home, "https_proxy", &proxy);
-        let tunnels = Arc::new(AtomicUsize::new(0));
-        let seen = Arc::clone(&tunnels);
-        // The thread ends with the test process.
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut reader = BufReader::new(&stream);
-                let mut line = String::new();
-                if reader.read_line(&mut line).is_err() {
-                    continue;
-                }
-                if line.starts_with("CONNECT stripe.com:443 ") {
-                    seen.fetch_add(1, Ordering::SeqCst);
-                }
-                while !line.trim().is_empty() {
-                    line.clear();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                }
-                let _ = stream.write_all(
-                    b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                );
-            }
-        });
-        let native = observe(&home, &["changes", "--fetch"], &Side::Native);
-        assert_eq!(native.code, Some(0), "{native:?}");
-        assert!(
-            tunnels.load(Ordering::SeqCst) > 0,
-            "no tunnel was asked for"
-        );
-        assert_same(
-            &home,
-            &["changes", "--fetch"],
-            true,
-            "changes proxied pages",
-        );
-    }
 }
 
 /// The demo plugin, a Stripe pipeline and recorded pages (#1835).
@@ -1982,6 +1763,7 @@ fn changes_ladder_replan_sorts_number_ids_as_python_does() {
 }
 
 const ONE_HEAD: &str = "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n";
+
 const ONE_ROW: &str = "  - {id: craft, name: Craft, weight: 1, signals: {}, expect: {one: 1}}\n";
 
 /// Python keys the gap of `id: 10` by the number, so the text tag `'10'` of a
@@ -2126,9 +1908,11 @@ fn state(home: &common::Home, rel: &str) -> (bool, bool, String) {
 /// end alike. Returns what they hold.
 fn same_states(home: &common::Home, rels: &[&str]) -> Vec<(bool, bool, String)> {
     let states = |side: Side| {
-        let seen = observe(home, &["changes"], &side);
-        assert_eq!(seen.code, Some(0), "{seen:?}");
-        rels.iter().map(|rel| state(home, rel)).collect::<Vec<_>>()
+        let read = |seen: &mut Observed| {
+            assert_eq!(seen.code, Some(0), "{seen:?}");
+            rels.iter().map(|rel| state(home, rel)).collect::<Vec<_>>()
+        };
+        seen_then!(home, &["changes"], &side, read).1
     };
     let python = states(Side::Python);
     let native = states(Side::Native);
@@ -2403,11 +2187,14 @@ fn changes_fetch_in_a_sealed_home_matches_python() {
     strict(NOW);
     let home = pages_home("changes-pages-sealed", SEALED_GOAL, false);
     let run = |side: Side| {
-        let seen = observe(&home, &["changes", "--fetch"], &side);
-        let key = std::fs::read_to_string(&home.key).unwrap();
-        let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
-        assert!(raw.starts_with(careerbrew_vault::MAGIC));
-        let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
+        let (seen, plain) =
+            seen_then!(&home, &["changes", "--fetch"], &side, |_: &mut Observed| {
+                let key = std::fs::read_to_string(&home.key).unwrap();
+                let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
+                assert!(raw.starts_with(careerbrew_vault::MAGIC));
+                let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
+                String::from_utf8(plain).unwrap()
+            });
         (seen.code, seen.stdout, plain)
     };
     let python = run(Side::Python);
@@ -2465,18 +2252,18 @@ const SEALED_GOAL: &[&[&str]] = &[&[
 ]];
 
 /// The decrypted snapshot and the key file mode after one run of `side`.
-fn sealed_baseline(home: &common::Home, side: Side) -> (Vec<u8>, u32) {
+fn sealed_baseline(home: &common::Home, side: Side) -> (String, u32) {
     use std::os::unix::fs::PermissionsExt;
-    let seen = observe(home, &["changes"], &side);
-    assert_eq!(seen.code, Some(0));
-    let key = std::fs::read_to_string(&home.key).unwrap();
-    let mode = std::fs::metadata(&home.key).unwrap().permissions().mode() & 0o777;
-    let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
-    assert!(raw.starts_with(careerbrew_vault::MAGIC));
-    (
-        careerbrew_vault::open(Some(key.trim()), &raw).unwrap(),
-        mode,
-    )
+    let read = |seen: &mut Observed| {
+        assert_eq!(seen.code, Some(0));
+        let key = std::fs::read_to_string(&home.key).unwrap();
+        let mode = std::fs::metadata(&home.key).unwrap().permissions().mode() & 0o777;
+        let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
+        assert!(raw.starts_with(careerbrew_vault::MAGIC));
+        let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
+        (String::from_utf8(plain).unwrap(), mode)
+    };
+    seen_then!(home, &["changes"], &side, read).1
 }
 
 #[test]
@@ -2542,7 +2329,7 @@ fn changes_negative_control_new_ladder_is_a_change() {
         .join("data");
     std::fs::create_dir_all(snap.join("ladders")).unwrap();
     std::fs::write(snap.join(LADDER.0), LADDER.1).unwrap();
-    let (python, _) = common::compare_live(&home, &["changes"], true, "a new ladder");
+    let (python, _) = compare_live(&home, &["changes"], true, "a new ladder");
     assert!(python.stdout.starts_with("added: ladder synthetic-ladder"));
 }
 
@@ -2732,24 +2519,27 @@ fn changes_sealed_pivot_preserves_encryption_and_content() {
         assert_same(&home, &["changes"], true, "sealed changes");
         let key = std::fs::read_to_string(&home.key).unwrap();
         let read = |side| {
-            let seen = observe(&home, &["changes"], &side);
-            assert_eq!(seen.code, Some(0));
-            let mut paths = vec![
-                "changes/snapshot.json",
-                "prep/stale.json",
-                "changes/events.jsonl",
-            ];
-            if !files.is_empty() {
-                paths.push("jobs/strategy.json");
-            }
-            paths
-                .into_iter()
-                .map(|rel| {
-                    let raw = std::fs::read(home.data.join(rel)).unwrap();
-                    assert!(raw.starts_with(careerbrew_vault::MAGIC));
-                    careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
-                })
-                .collect::<Vec<_>>()
+            let check = |seen: &mut Observed| {
+                assert_eq!(seen.code, Some(0));
+                let mut paths = vec![
+                    "changes/snapshot.json",
+                    "prep/stale.json",
+                    "changes/events.jsonl",
+                ];
+                if !files.is_empty() {
+                    paths.push("jobs/strategy.json");
+                }
+                paths
+                    .into_iter()
+                    .map(|rel| {
+                        let raw = std::fs::read(home.data.join(rel)).unwrap();
+                        assert!(raw.starts_with(careerbrew_vault::MAGIC));
+                        let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
+                        String::from_utf8(plain).unwrap()
+                    })
+                    .collect::<Vec<_>>()
+            };
+            seen_then!(&home, &["changes"], &side, check).1
         };
         assert_eq!(read(Side::Python), read(Side::Native));
     }
@@ -2986,23 +2776,27 @@ fn changes_ladder_attention_joins_company_and_page_pivots() {
         edit_snapshot(&home, stale_ladders);
         assert_same(&home, &["changes"], true, "ladder, company and page");
         let read = |side| {
-            let seen = observe(&home, &["changes"], &side);
-            assert_eq!(seen.code, Some(0));
-            let kinds: Vec<String> = seen
-                .stdout
-                .lines()
-                .map(|line| line.split(' ').nth(1).unwrap().to_owned())
-                .collect();
-            assert_eq!(
-                kinds,
-                ["ladder", "ladder", "companie", "companie", "companie", "page", "page"]
-            );
-            let key = std::fs::read_to_string(&home.key).ok();
-            ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {
-                let raw = std::fs::read(home.data.join(rel)).unwrap();
-                assert_eq!(raw.starts_with(careerbrew_vault::MAGIC), key.is_some());
-                careerbrew_vault::open(key.as_deref().map(str::trim), &raw).unwrap()
-            })
+            let check = |seen: &mut Observed| {
+                assert_eq!(seen.code, Some(0));
+                let kinds: Vec<String> = seen
+                    .stdout
+                    .lines()
+                    .map(|line| line.split(' ').nth(1).unwrap().to_owned())
+                    .collect();
+                assert_eq!(
+                    kinds,
+                    ["ladder", "ladder", "companie", "companie", "companie", "page", "page"]
+                );
+                let key = std::fs::read_to_string(&home.key).ok();
+                ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {
+                    let raw = std::fs::read(home.data.join(rel)).unwrap();
+                    assert_eq!(raw.starts_with(careerbrew_vault::MAGIC), key.is_some());
+                    let plain =
+                        careerbrew_vault::open(key.as_deref().map(str::trim), &raw).unwrap();
+                    String::from_utf8(plain).unwrap()
+                })
+            };
+            seen_then!(&home, &["changes"], &side, check).1
         };
         assert_eq!(read(Side::Python), read(Side::Native));
     }
@@ -3263,8 +3057,15 @@ fn changes_ladder_replan_sealed_matches_python() {
         true,
         "sealed ladder replan"
     ));
-    observe(&home, &["changes"], &Side::Python);
-    let python = sealed_replan_records(&home);
+    let read = |_: &mut Observed| {
+        let text = |raw: Vec<u8>| String::from_utf8(raw).unwrap();
+        sealed_replan_records(&home)
+            .into_iter()
+            .map(text)
+            .collect::<Vec<_>>()
+    };
+    let (_, python) = seen_then!(&home, &["changes"], &Side::Python, read);
+    let python: Vec<Vec<u8>> = python.into_iter().map(String::into_bytes).collect();
     let first = observe(&home, &["changes"], &Side::Native);
     assert_eq!(first.code, Some(0));
     assert_eq!(first.stdout.matches("today's plan rebuilt").count(), 3);
@@ -3457,7 +3258,7 @@ fn plugin_company_files_and_printed_terms_match_python() {
         (&["checklist"][..], "watcher"),
         (&["peer", "status"][..], "founder"),
     ] {
-        let (python, _) = common::compare_live(&h, args, true, "a printed plugin term");
+        let (python, _) = compare_live(&h, args, true, "a printed plugin term");
         assert!(!python.stdout.contains(term), "{term}: {}", python.stdout);
     }
 }
@@ -3488,10 +3289,12 @@ const SHARE_ID: (&str, &str) = (
     "metrics-share.json",
     "{\"machine_id\": \"0123456789abcdef\"}\n",
 );
+
 const DEMO_LOCK: (&str, &str) = (
     "plugins.lock.json",
     r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo","installed_at":"2026-11-19T08:00:00+00:00"}}}"#,
 );
+
 const DEMO_MANIFEST: (&str, &str) = (
     "plugins/demo/careerbrew-plugin.yaml",
     "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
@@ -3639,12 +3442,14 @@ fn weekly_metrics_with_plugin_evidence_write_the_same_file() {
         "weekly write with a plugin",
     );
     let written = |side: &Side| {
-        let seen = observe(&h, &["metrics", "weekly"], side);
-        assert_eq!(seen.code, Some(0), "{}", seen.stdout);
-        let file = h
-            .home
-            .join(".local/share/careerbrew/metrics/weekly-2026-W47.json");
-        std::fs::read_to_string(file).unwrap()
+        let read = |seen: &mut Observed| {
+            assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+            let file = h
+                .home
+                .join(".local/share/careerbrew/metrics/weekly-2026-W47.json");
+            std::fs::read_to_string(file).unwrap()
+        };
+        seen_then!(&h, &["metrics", "weekly"], side, read).1
     };
     let native = written(&Side::Native);
     assert_eq!(native, written(&Side::Python));
@@ -3757,7 +3562,7 @@ fn review_prints_story_metrics_with_a_plugin() {
         files: &[PLAIN, SETTINGS],
     });
     let check = |home: &Home, must_serve, label: &str| {
-        let (result, _) = common::compare_live(home, &["review"], must_serve, label);
+        let (result, _) = compare_live(home, &["review"], must_serve, label);
         assert_eq!(result.code, Some(0));
         result.stdout
     };
@@ -3804,70 +3609,6 @@ fn review_prints_story_metrics_with_a_plugin() {
             "{rows}"
         );
     }
-}
-
-#[test]
-fn indie_scan_skips_a_file_with_a_control_character() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "scan-icon-file",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
-    git_repo(&home, "apps/alpha", None);
-    std::fs::write(home.data.join("apps/Icon\r"), "").unwrap();
-    plant(
-        &home,
-        "settings.yaml",
-        &format!(
-            "timezone: Etc/UTC\nindie_roots: {}\n",
-            home.data.join("apps").display()
-        ),
-    );
-    let done = observe(&home, &["indie", "scan"], &Side::Native);
-    assert_eq!(done.code, Some(0), "{done:?}");
-    assert!(done.stdout.contains("alpha"), "{done:?}");
-}
-
-#[test]
-fn indie_run_behind_a_proxy_still_prints_the_plan() {
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "run-red-pr-proxy",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "settings.yaml",
-                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
-            ),
-            (
-                "work/sources.yaml",
-                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
-            ),
-        ],
-    });
-    git_repo(&home, "repos/red", Some("https://github.com/me/red"));
-    let bet = format!(
-        "bets:\n  red:\n    path: {}\n    state: active\n",
-        home.data.join("repos/red").display()
-    );
-    plant(&home, "indie/bets.yaml", &bet);
-    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
-    // Nothing listens on port 1, so no request leaves the machine.
-    common::with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:1");
-    let done = observe(&home, &["indie", "run"], &Side::Native);
-    assert_eq!(done.code, Some(0), "{done:?}");
-    assert!(done.stdout.contains("red"), "{done:?}");
-    common::with_env(&mut home, "HTTPS_PROXY", "ftp://127.0.0.1:1");
-    let noted = common::native_terminal(&home, &["indie", "run"]);
-    assert_eq!(noted.code, Some(0), "{noted:?}");
-    assert!(
-        noted
-            .stdout
-            .contains("failing pull requests were not checked"),
-        "{noted:?}"
-    );
 }
 
 /// A replan treats linked outputs as Python does and reads no day file that Python's
@@ -3927,12 +3668,15 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
             let Some(rel) = link else { return };
             // The file list follows links, so compare the link and its target.
             let after = |side: common::Side| {
-                common::observe(&home, &["changes"], &side);
-                let file = home.data.join(rel);
-                let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
-                let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
-                // Each log row holds its own time.
-                (linked, (rel != "logs/events.jsonl").then_some(kept))
+                let read = |_: &mut Observed| {
+                    let file = home.data.join(rel);
+                    let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
+                    let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
+                    // Each log row holds its own time.
+                    let kept = String::from_utf8_lossy(&kept).into_owned();
+                    (linked, (rel != "logs/events.jsonl").then_some(kept))
+                };
+                seen_then!(&home, &["changes"], &side, read).1
             };
             let want = after(common::Side::Python);
             assert_eq!(
