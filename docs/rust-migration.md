@@ -5026,6 +5026,14 @@ and the static help pages. It runs no study or job command.
   redact. Parity: `import_notion_matches_python` in
   `crates/cbcli/tests/step_rust20.rs` (a fresh import, a rich bundle over
   existing stores, both imported twice, and five refusal controls).
+- **Damaged Notion bundles (2026-12-25, #2100):** `import.notion` and
+  `--check` now answer a damaged bundle as `notion_import.load` does. A
+  manifest with no counts, a missing file, a file that is not a list, a row
+  that lacks a key and a wrong count stop with Python's message and write
+  nothing. A date with no year is taken as no date, so the job is imported.
+  A row that is not a plain map, a count that is not an integer and an id
+  that is not text still hand over to Python (the ledger's damaged or
+  ambiguous row). Parity: `crates/cbcli/tests/step_notion_damaged.rs`.
 - **Final-review gaps closed (2026-12-15, issue 295):** the PR 232 review
   listed 11 gaps the eight cases could not see. The differential now runs
   17 cases: the eight domain cases and one case for each of gaps 1 to 9.
