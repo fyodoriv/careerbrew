@@ -547,6 +547,8 @@ fn projects_step(
         if store.encryption_enabled() && !sealed(&ctx.root.join("work").join("projects.yaml"))? {
             return None;
         }
+        // The row reads these records again after the requests.
+        project_row(ctx, &reading, now, &every, false, String::new())?;
         let planned = refresh::plan(ctx, vault, &reading, now, read_allowed, every)?;
         found = format!(
             "; refreshed {}, proposed {} new source(s)",
@@ -769,7 +771,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    // The refresh sends requests, so these rows and their hand-overs come first.
     let repo = repo_root()?;
     let (pull_only, cloud, ready) = if corporate {
         (
@@ -792,7 +793,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         )
     };
-    let (projects, planned) = projects_step(ctx, &context, offline)?;
     if !absent(&ctx.root.join("goals.yaml")) {
         super::super::rust21::goals_readable(&context)?;
         let goals = rust18::peek_map_yaml(&ctx.root.join("goals.yaml"))?;
@@ -878,6 +878,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((whole(overall * 100.0)?, delta))
     };
     let (mut pct, mut delta) = change(asm.overall)?;
+    if collecting {
+        super::super::rust28b2_collect::collect_ready(ctx)?;
+    }
+    // The refresh sends requests, and Python would send them again after a
+    // hand-over. So this step comes after every check above.
+    let (projects, planned) = projects_step(ctx, &context, offline)?;
 
     let mut rows = vec![
         projects,

@@ -20,6 +20,7 @@
 use super::unowned::emit_fields;
 use super::Ctx;
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_setup::plugins::{self, Installed};
 use careerbrew_setup::serde_json::Value;
@@ -261,10 +262,13 @@ pub(super) fn prepare_source(
     let local = std::fs::canonicalize(&source_path).ok()?;
     let local_text = local.to_str()?.to_owned();
     let real_root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real_root.starts_with(&local)
+    if real_root != local && real_root.starts_with(&local) {
+        return blame("data folder lies inside the plugin folder");
+    }
+    if real_root == local
         || (!matches!(mode, SourceMode::Git { .. }) && local.starts_with(&real_root))
     {
-        return None;
+        return blame("plugin folder and the data folder overlap");
     }
     let mut entries = Vec::new();
     let include_git = matches!(
@@ -439,7 +443,7 @@ impl Prepared {
         } else if absent(&ctx.root.join("plugins").join(&self.name)) {
             Some(Ok(false))
         } else {
-            None
+            blame("has no install record")
         }
     }
 
@@ -1075,7 +1079,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
     if source.is_empty() {
-        return None;
+        return blame("plugin source is empty");
     }
     let source = std::env::current_dir().ok()?.join(source);
     if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {

@@ -234,8 +234,8 @@ fn a_checkout_needs_no_careerbrew_home() {
     for folder in ["repo/target/release", "repo/private"] {
         std::fs::create_dir_all(home.path(folder)).unwrap();
     }
-    home.write("repo/src/careerbrew/console.py", "");
-    home.write("repo/pyproject.toml", "");
+    home.write("repo/config/native-routes.txt", "");
+    home.write("repo/Cargo.toml", "");
     home.write("repo/private/.plaintext", "");
     home.write("run.log", "== one\nfine\ncheckup: healthy\n");
     let program = home.path("repo/target/release/careerbrew-native");
@@ -341,8 +341,8 @@ fn open_work_is_told_as_python_tells_it() {
 #[test]
 fn only_path_and_home_are_enough() {
     let home = Home::new();
-    home.write("repo/src/careerbrew/console.py", "");
-    home.write("repo/pyproject.toml", "");
+    home.write("repo/config/native-routes.txt", "");
+    home.write("repo/Cargo.toml", "");
     home.write("repo/private/.plaintext", "");
     home.write("run.log", "== build\nok\ncheckup: healthy\n");
     let program = home.path("repo/target/release/careerbrew-native");

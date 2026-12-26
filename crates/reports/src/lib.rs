@@ -34,19 +34,9 @@ use std::path::{Path, PathBuf};
 
 pub type Result<T> = std::result::Result<T, String>;
 
-/// The careerbrew version, from the same `pyproject.toml` Python reads.
-const PYPROJECT: &str = include_str!("../../../pyproject.toml");
-
+/// The careerbrew version.
 pub fn version() -> String {
-    PYPROJECT
-        .lines()
-        .skip_while(|line| line.trim() != "[project]")
-        .find_map(|line| {
-            let rest = line.trim().strip_prefix("version")?.trim_start();
-            let rest = rest.strip_prefix('=')?.trim();
-            Some(rest.trim_matches('"').to_owned())
-        })
-        .unwrap_or_default()
+    careerbrew_vault::events::project_version().to_owned()
 }
 
 pub fn context() -> Result<careerbrew_vault::transfer::Context> {

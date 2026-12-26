@@ -11,5 +11,3 @@ crates/learn/src/cli.rs,port,rust-12,Component learning replay tour explainer an
 crates/learn/src/synthetic.rs,port,rust-12,Synthetic learning replay tour and explainer workload
 crates/learn/src/bin/learn-component.rs,port,rust-12,Synthetic-only native learning candidate entry point
 crates/learn/tests/component.rs,keep-native,rust-00,rust-12 native learning and document contract controls
-xtask/src/rust12.rs,keep-native,rust-00,Custom rust-12 semantic privacy and write verification runner
-xtask/tests/rust12.rs,keep-native,rust-00,rust-12 registration evidence identity and planted write controls
