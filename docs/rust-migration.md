@@ -15521,3 +15521,11 @@ surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.
 In a snapshot object or list, a lone surrogate stays a JSON escape such as
 `\ud800`. Literal backslashes remain doubled in the saved JSON text.
+
+## Redirects, pay bands and thread pulls (#2276)
+
+- **Hypothesis**: Checking refused redirects, live request timing and thread pulls directly preserves the behavior of the three retiring suites. A collector POST currently reports a generic HTTP failure because it skips redirect policy checks.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_jobs_levels port_slack_threads step_map_b2_inputs"`. Check the destination request count and retained queue offset.
+- **Success**: 36 functions accounted for, 0 forbidden requests and 0 failed tests.
+- **Pivot**: Keep the affected suite if 1 forbidden request occurs or 1 behavior lacks proof.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
