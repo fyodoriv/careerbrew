@@ -409,7 +409,20 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
             && done["exit"].is_i64()
             && !done["output"].as_str().unwrap_or("").contains("panicked");
         if !ended {
-            failed.push(format!("{name}: {} {}", reply.status, reply.body));
+            // #2539: one 502 had no recorded cause. Ask the program the same
+            // thing again, and list the home it saw.
+            let words: Vec<&str> = name.split('.').collect();
+            let again = command(&home, NOW.trim_end_matches("+00:00"), &words)
+                .envs(envs.iter().copied())
+                .env("CAREERBREW_NATIVE_VIA", "ui")
+                .env("CAREERBREW_NATIVE_STDOUT_TTY", "0")
+                .output();
+            let mut files = Vec::new();
+            common::walk(&home.data, &home.data, &mut files);
+            failed.push(format!(
+                "{name}: {} {}\nrun again: {again:?}\nfiles: {files:?}",
+                reply.status, reply.body
+            ));
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
