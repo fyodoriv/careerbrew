@@ -1632,3 +1632,35 @@ fn reloaded(home: &Home) -> bool {
         .iter()
         .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
 }
+
+/// test_issue_238.py: a turn learns the sent PM update once, from the
+/// owner's message in the work feed (#2088).
+#[test]
+fn a_turn_learns_the_sent_update_once() {
+    let tasks = record()["work_turns"]["shipped"]["inputs"][0]["text"].clone();
+    let home = Home::new();
+    home.write("work/tasks.yaml", tasks.as_str().unwrap());
+    home.write("settings.yaml", "pm_slack: '#team-updates'\n");
+    let draft = "sample: delivered an example change.";
+    let sent = format!("{draft} Led the planning meeting.");
+    let shown = serde_json::json!({"raw": draft, "shown": draft});
+    home.write("day/pm-shown-2026-12-03.json", &shown.to_string());
+    let event = serde_json::json!({"id": "slack:C1:1.2", "source": "slack", "kind": "message",
+        "at": "2026-12-03T09:00:00-05:00", "actor": "me", "channel": "team-updates",
+        "thread": "slack:C1:1.2", "title": "You wrote in #team-updates"});
+    home.write("work/feed/events.jsonl", &format!("{event}\n"));
+    let original = serde_json::json!({"id": "slack:C1:1.2", "text": sent});
+    home.write("work/feed/originals.jsonl", &format!("{original}\n"));
+    let history = || fs::read_to_string(home.data().join("day/pm-edits.jsonl")).unwrap();
+    home.turn();
+    let first = history();
+    home.turn();
+    assert_eq!(history(), first);
+    assert_eq!(first.lines().count(), 1, "{first}");
+    let row: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(
+        (&row["from"], &row["body"]),
+        (&Value::from("sent"), &Value::from(sent))
+    );
+    assert!(home.python_starts().is_empty());
+}

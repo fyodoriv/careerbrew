@@ -6,6 +6,8 @@ mod common;
 mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::{Home, Setup};
 use serde_json::{json, Value};
@@ -156,12 +158,36 @@ fn skipped_questions_of_one_tool_keep_the_other_tool() {
     assert_eq!(asked(&home, "impact", "source"), ["jira"]);
 }
 
+/// The owner reads what each decision changed, and the added kinds of line.
+#[test]
+fn the_owner_reads_what_each_decision_changed() {
+    common::strict_here(NOW);
+    let item = |id: u8, kind: &str, more: Value| {
+        let mut item = json!({"id": format!("old-{id}"), "kind": kind, "status": "dismissed",
+            "decided_at": format!("2026-10-20T10:00:0{id}")});
+        item.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        item
+    };
+    let plugin = json!({"type": "proposal", "origin": "plugin:noisy"});
+    let question = json!({"type": "question", "data": {"project": "billing"}});
+    let items: Vec<Value> = (0..4)
+        .map(|n| item(n, "plugin", plugin.clone()))
+        .chain((4..7).map(|n| item(n, "competency", question.clone())))
+        .collect();
+    let inbox = json!({ "items": items }).to_string();
+    let home = home("signals-owner", &[("day/inbox.json", inbox)]);
+    terminal::assert_same_tty(&home, &["signals"], "signals on a terminal");
+}
+
 /// test_issue_238.py: `signals` names the kinds of line the owner adds.
 #[test]
 fn signals_name_the_lines_the_owner_adds() {
     common::strict_here(NOW);
     let draft = "sample: delivered an example change.";
-    let body = format!("{draft}\nLed the planning meeting with design.");
+    let body =
+        format!("{draft}\nLed the planning meeting with design.\nLaunched the export: now live.");
     let row = |day: &str| {
         let row = json!({"day": day, "from": "sent", "draft": draft, "shown": draft, "body": body});
         format!("{row}\n")
