@@ -98,7 +98,7 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) = request(
-                    url, &all, None, *deadline, allowed, None, review, false, false, false,
+                    url, &all, None, *deadline, allowed, None, review, false, own_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -122,7 +122,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -148,7 +148,7 @@ impl Transport {
                     None,
                     false,
                     true,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -167,7 +167,7 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, true, false,
+                    url, &headers, None, *deadline, allowed, None, false, false, page_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -263,7 +263,7 @@ impl Transport {
                     Some(page),
                     false,
                     false,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -284,6 +284,14 @@ impl Transport {
     /// this https `host:port`. `NO_PROXY` and the system exceptions apply.
     pub fn urllib_cannot_reach(&self, authority: &str) -> bool {
         matches!(self, Self::Network { .. }) && urllib_proxy("https", authority).is_err()
+    }
+
+    /// Why `get_page` and `post_stream_as_urllib` cannot use the proxy for
+    /// this https `host:port`; None when they can.
+    pub fn page_proxy_problem(&self, authority: &str) -> Option<ProxyProblem> {
+        matches!(self, Self::Network { .. })
+            .then(|| tunnel_for(authority).err())
+            .flatten()
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -315,7 +323,7 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
-        self.post(url, headers, text, allowed, false)
+        self.post(url, headers, text, allowed, own_proxy)
     }
 
     /// A live POST whose reply is an event stream that may close without its
@@ -326,6 +334,28 @@ impl Transport {
         headers: &[(&str, String)],
         text: &str,
         allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        self.stream(url, headers, text, allowed, own_proxy)
+    }
+
+    /// `post_stream` through the proxy `urllib` takes, as `page_proxy` reads it.
+    pub fn post_stream_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        self.stream(url, headers, text, allowed, page_proxy)
+    }
+
+    fn stream(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+        rule: ProxyRule,
     ) -> Result<Vec<u8>> {
         let Self::Network { deadline } = self else {
             return Err(SourceError::missing());
@@ -341,7 +371,7 @@ impl Transport {
             None,
             false,
             false,
-            false,
+            rule,
             true,
         )?;
         if !(200..300).contains(&code) {
@@ -359,7 +389,7 @@ impl Transport {
         body: &Value,
         allowed: Option<&[String]>,
     ) -> Result<Value> {
-        let data = self.post(url, headers, &body.to_string(), allowed, true)?;
+        let data = self.post(url, headers, &body.to_string(), allowed, urllib_proxy)?;
         Ok(serde_json::from_slice(&data)?)
     }
 
@@ -369,7 +399,7 @@ impl Transport {
         headers: &[(&str, String)],
         text: &str,
         allowed: Option<&[String]>,
-        urllib: bool,
+        rule: ProxyRule,
     ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::posted(root, url, allowed),
@@ -388,7 +418,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    urllib,
+                    rule,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -435,7 +465,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
@@ -790,6 +820,208 @@ fn all_proxy_only(scheme: &str, env: &dyn Fn(&str) -> Option<String>) -> bool {
     set("all_proxy".to_owned()) && !set(format!("{scheme}_proxy"))
 }
 
+/// The proxy rule of one request: (scheme, authority).
+type ProxyRule = fn(&str, &str) -> std::result::Result<Option<ureq::Proxy>, ()>;
+
+fn own_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    proxy_for(scheme, Some(authority))
+}
+
+/// `urllib` as it reads a page: an https request goes by `tunnel_rule`.
+fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    if scheme != "https" {
+        return urllib_proxy(scheme, authority);
+    }
+    tunnel_for(authority)
+        .map_err(|_| ())?
+        .map(|address| ureq::Proxy::new(address).map_err(|_| ()))
+        .transpose()
+}
+
+/// `tunnel_rule` over this process and this machine.
+fn tunnel_for(authority: &str) -> std::result::Result<Option<String>, ProxyProblem> {
+    let mut env = Vec::new();
+    for (name, value) in std::env::vars_os() {
+        let Ok(name) = name.into_string() else {
+            continue;
+        };
+        if !name.to_ascii_lowercase().ends_with("_proxy") {
+            continue;
+        }
+        let value = value.into_string().map_err(|_| ProxyProblem::Unknown)?;
+        env.push((name, value));
+    }
+    tunnel_rule(&env, &system_settings, authority)
+}
+
+/// Why a proxy setting cannot be used for a page.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProxyProblem {
+    /// `urllib` stops the whole command on this setting.
+    Stops(String),
+    /// `urllib` raises a `ValueError` for each request, so no page answers.
+    NoRequest,
+    /// A form this client does not read as `urllib` does.
+    Unknown,
+}
+
+/// The proxy `urllib` uses for an https address, from the `*_proxy`
+/// variables or, with none, the system settings. `urllib` sends CONNECT to
+/// the proxy's host whatever its scheme says, so `socks5://host:port` is
+/// read as that address too, and a real SOCKS server then answers no page,
+/// as in Python.
+fn tunnel_rule(
+    env: &[(String, String)],
+    system: &dyn Fn() -> std::result::Result<String, ()>,
+    authority: &str,
+) -> std::result::Result<Option<String>, ProxyProblem> {
+    // `getproxies_environment`: any case, then the lower-case names win, and
+    // an empty lower-case name removes the setting.
+    let mut set = std::collections::BTreeMap::new();
+    for (name, value) in env.iter().filter(|(_, value)| !value.is_empty()) {
+        let lower = name.to_ascii_lowercase();
+        if let Some(scheme) = lower.strip_suffix("_proxy") {
+            set.insert(scheme.to_owned(), (name, value));
+        }
+    }
+    for (name, value) in env {
+        if let Some(scheme) = name.strip_suffix("_proxy") {
+            let scheme = scheme.to_ascii_lowercase();
+            if value.is_empty() {
+                set.remove(&scheme);
+            } else {
+                set.insert(scheme, (name, value));
+            }
+        }
+    }
+    if set.is_empty() {
+        return proxy_rule("https", Some(authority), &|_| None, system)
+            .map_err(|()| ProxyProblem::Unknown);
+    }
+    let no_proxy = |name: &str| {
+        (name == "no_proxy")
+            .then(|| set.get("no").map(|(_, value)| (*value).clone()))
+            .flatten()
+    };
+    let Some((name, value)) = set.get("https") else {
+        return Ok(None);
+    };
+    let address = tunnel_address(value);
+    // `urllib` parses the value before it looks at `NO_PROXY`, and reads the
+    // port only after.
+    if address == Err(ProxyProblem::NoRequest) {
+        return Err(ProxyProblem::NoRequest);
+    }
+    if bypassed(&no_proxy, authority) {
+        return Ok(None);
+    }
+    address.map(Some).map_err(|problem| match problem {
+        ProxyProblem::Stops(_) => ProxyProblem::Stops((*name).clone()),
+        other => other,
+    })
+}
+
+/// `urllib`'s `_parse_proxy` and `http.client`'s host and port, written as
+/// an HTTP proxy address.
+fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
+    let authority = match value.split_once(':') {
+        Some((scheme, rest))
+            if !scheme.is_empty() && !scheme.contains('/') && rest.starts_with('/') =>
+        {
+            // "proxy URL with no authority".
+            let rest = rest.strip_prefix("//").ok_or(ProxyProblem::NoRequest)?;
+            let from = rest.find('@').unwrap_or(0);
+            let end = rest[from..].find('/').map_or(rest.len(), |at| from + at);
+            &rest[..end]
+        }
+        _ => value,
+    };
+    let (credentials, host) = match authority.rsplit_once('@') {
+        Some((credentials, host)) => (Some(credentials), host),
+        None => (None, authority),
+    };
+    let host = unquoted(host).ok_or(ProxyProblem::Unknown)?;
+    let bracket = host.rfind(']').unwrap_or(0);
+    let (server, port) = match host.rfind(':') {
+        Some(at) if at >= bracket => (&host[..at], &host[at + 1..]),
+        _ => (host.as_str(), ""),
+    };
+    let port = if port.is_empty() {
+        443
+    } else {
+        port.parse::<u16>().map_err(|_| {
+            // `int` also reads signs, spaces and `_`; any other character
+            // is `http.client.InvalidURL`, which no caller catches.
+            if port.chars().all(|c| c.is_numeric() || " +-_".contains(c)) {
+                ProxyProblem::Unknown
+            } else {
+                ProxyProblem::Stops(String::new())
+            }
+        })?
+    };
+    // `ureq` splits a proxy address at its first colon, so an IPv6 address
+    // travels under a name that `resolve` turns back.
+    let server = match server
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+    {
+        Some(inner) => {
+            let ip: std::net::Ipv6Addr = inner.parse().map_err(|_| ProxyProblem::Unknown)?;
+            format!("{:032x}{IPV6_NAME}", u128::from(ip))
+        }
+        None if server.is_empty() || server.contains([':', '[', '/']) => {
+            return Err(ProxyProblem::Unknown);
+        }
+        None => server.to_owned(),
+    };
+    // `urllib` sends credentials only with a user and a password.
+    let login = match credentials.and_then(|text| text.split_once(':')) {
+        Some((user, password)) if !user.is_empty() && !password.is_empty() => {
+            let part = |text: &str| unquoted(text).ok_or(ProxyProblem::Unknown);
+            format!("{}:{}@", part(user)?, part(password)?)
+        }
+        _ => String::new(),
+    };
+    Ok(format!("http://{login}{server}:{port}"))
+}
+
+const IPV6_NAME: &str = ".ipv6.invalid";
+
+/// The addresses of a `host:port` that `ureq` is about to dial.
+fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    let ipv6 = netloc.split_once(IPV6_NAME).and_then(|(hex, port)| {
+        let ip = std::net::Ipv6Addr::from(u128::from_str_radix(hex, 16).ok()?);
+        Some((ip, port.strip_prefix(':')?.parse::<u16>().ok()?).into())
+    });
+    match ipv6 {
+        Some(address) => Ok(vec![address]),
+        None => Ok(netloc.to_socket_addrs()?.collect()),
+    }
+}
+
+/// `urllib.parse.unquote` for text that stays UTF-8.
+fn unquoted(text: &str) -> Option<String> {
+    let mut parts = text.split('%');
+    let mut out = parts.next()?.as_bytes().to_vec();
+    for part in parts {
+        match part
+            .get(..2)
+            .filter(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            Some(hex) => {
+                out.push(u8::from_str_radix(hex, 16).ok()?);
+                out.extend_from_slice(&part.as_bytes()[2..]);
+            }
+            None => {
+                out.push(b'%');
+                out.extend_from_slice(part.as_bytes());
+            }
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// What names a proxy for this host: a variable's name (never its value), or
 /// the system settings. This client uses no proxy, so such a request is
 /// refused and never goes around it.
@@ -997,7 +1229,7 @@ fn request(
     public: Option<PublicPage>,
     no_redirect: bool,
     plain_http: bool,
-    urllib: bool,
+    rule: ProxyRule,
     keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
@@ -1013,12 +1245,7 @@ fn request(
         let proxy = if public.is_some() {
             None
         } else {
-            let rule = if urllib {
-                urllib_proxy(&parsed.scheme, &authority)
-            } else {
-                proxy_for(&parsed.scheme, Some(&authority))
-            };
-            rule.map_err(|()| {
+            rule(&parsed.scheme, &authority).map_err(|()| {
                 SourceError::connector("the configured proxy needs the Python transport")
             })?
         };
@@ -1046,6 +1273,8 @@ fn request(
         if let Some(page) = public {
             let addresses = (page.resolve)(&parsed)?;
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
+        } else {
+            builder = builder.resolver(resolve);
         }
         if no_redirect && parsed.scheme != "https" {
             return Err(SourceError::connector("a review recheck needs HTTPS"));
@@ -1709,6 +1938,65 @@ mod tests {
                 .find(|(have, _)| *have == name)
                 .map(|(_, value)| (*value).to_owned())
         }
+    }
+
+    /// Each case is what CPython's `urllib` does with the same variables.
+    #[test]
+    fn a_page_request_takes_the_proxy_address_urllib_takes() {
+        let system = || Ok(String::new());
+        let rule = |pairs: &[(&str, &str)]| {
+            let env: Vec<(String, String)> = pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect();
+            tunnel_rule(&env, &system, "api.example.com:443")
+        };
+        let to = |address: &str| Ok(Some(format!("http://{address}")));
+        for (value, address) in [
+            ("socks5://127.0.0.1:9", "127.0.0.1:9"),
+            (
+                "socks5h://proxy.example.com:1080/",
+                "proxy.example.com:1080",
+            ),
+            ("https://proxy.example.com", "proxy.example.com:443"),
+            ("proxy_host:8080", "proxy_host:8080"),
+            (
+                "http://[::1]:8080",
+                "00000000000000000000000000000001.ipv6.invalid:8080",
+            ),
+            ("http://a%40b:p%3Aq@proxy:1", "a@b:p:q@proxy:1"),
+            ("http://lonely@proxy:1", "proxy:1"),
+        ] {
+            assert_eq!(rule(&[("HTTPS_PROXY", value)]), to(address), "{value}");
+        }
+        assert_eq!(rule(&[("Https_Proxy", "p:1")]), to("p:1"));
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "p:1"), ("https_proxy", "")]),
+            Ok(None)
+        );
+        assert_eq!(rule(&[("ALL_PROXY", "socks5://p:1")]), Ok(None));
+        assert_eq!(rule(&[("ftp_proxy", "p:1")]), Ok(None));
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http://proxy:port")]),
+            Err(ProxyProblem::Stops("HTTPS_PROXY".to_owned()))
+        );
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http:/proxy")]),
+            Err(ProxyProblem::NoRequest)
+        );
+        let skip = ("NO_PROXY", "api.example.com");
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http:/proxy"), skip]),
+            Err(ProxyProblem::NoRequest)
+        );
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http://proxy:port"), skip]),
+            Ok(None)
+        );
+        assert_eq!(
+            resolve("00000000000000000000000000000001.ipv6.invalid:8080").unwrap(),
+            ["[::1]:8080".parse().unwrap()]
+        );
     }
 
     #[test]
