@@ -1742,7 +1742,7 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
             (".plaintext", ""),
             (
                 "plugins.lock.json",
-                "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+                "{\"plugins\": {\"steps-co\": {\"name\": \"steps-co\", \"version\": \"1\", \"origin\": \"plugin:steps-co\"}}}",
             ),
             (
                 "plugins/steps-co/careerbrew-plugin.yaml",
