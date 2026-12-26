@@ -564,7 +564,7 @@ fn signed_terms_only_plugin_allows_replay_and_evidence_counts() {
     // does not come from it, so a test run alone must set the zone itself.
     std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
     let mut h = signed_home::snapshot(true);
-    oracle::leave_data_unsigned();
+    signed_home::stable_release(&mut h);
     fake_tools(&mut h, &[("git", "test \"$3\" = log")]);
     let repo = h.home.to_str().unwrap();
     let args = ["learn", "replay", "measure", "--repo", repo];

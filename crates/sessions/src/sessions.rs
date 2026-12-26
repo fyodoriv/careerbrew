@@ -378,6 +378,16 @@ fn commit_session_loop(
 }
 
 pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result<(Value, bool)> {
+    open_with(root, project, ident, projects::new_identity)
+}
+
+/// `open_session_with_loop`, with the source of a new project identity.
+fn open_with(
+    root: &Path,
+    project: &str,
+    ident: &str,
+    fresh: fn() -> String,
+) -> Result<(Value, bool)> {
     let project = project.trim();
     let every = projects::load(root)?;
     if every.get(project).is_none() {
@@ -394,7 +404,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             let loop_lock = careerbrew_vault::lock::lock_path(&root.join("day/loops.json"));
             let _loops = careerbrew_vault::lock::acquire_exact(&loop_lock)?;
             let mut loops = load_loops(root)?;
-            let (record, every, migrated) = projects::prepare_session_record(root, project)?;
+            let (record, every, migrated) = projects::prepare_session_record(root, project, fresh)?;
             if projects::status_fields(&record)["status"] == "inactive" {
                 return Err(error("SessionError", "this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)"));
             }
@@ -1070,5 +1080,53 @@ mod tests {
         let unchanged = std::fs::read(root.join(PATH)).unwrap();
         changing(root, |_| Ok(())).unwrap();
         assert_eq!(std::fs::read(root.join(PATH)).unwrap(), unchanged);
+    }
+
+    /// A new identity that another project holds is refused, and not saved.
+    #[test]
+    fn a_new_identity_that_another_project_holds_is_not_saved() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
+        let home = root.join("home");
+        let _environment = crate::tests::pinned(
+            "2026-10-27T09:00:00+00:00",
+            &[
+                ("CAREERBREW_HOME", root.as_os_str()),
+                ("HOME", home.as_os_str()),
+                ("CAREERBREW_ENCRYPT", "off".as_ref()),
+                ("CAREERBREW_EVENTS", "off".as_ref()),
+            ],
+        );
+        let held = "a".repeat(32);
+        let saved = format!(
+            "projects:\n  billing: {{title: Billing}}\n  ledger: {{incarnation_id: {held}}}\n"
+        );
+        let path = root.join("work/projects.yaml");
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::write(&path, &saved).unwrap();
+        let refused = open_with(root, "billing", "first", || "a".repeat(32)).unwrap_err();
+        let refused = format!("{refused:?}");
+        assert!(
+            refused.contains("saved project identity is ambiguous"),
+            "{refused}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        // A bad quiet identity and a bad loop store refuse the same way.
+        let quiet = saved.replace("title: Billing", "quiet_generation: invalid");
+        std::fs::write(&path, &quiet).unwrap();
+        open_with(root, "billing", "first", || "b".repeat(32)).unwrap_err();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), quiet);
+        std::fs::write(&path, &saved).unwrap();
+        let loops = root.join("day/loops.json");
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(&loops, "[\"synthetic\"]").unwrap();
+        open_with(root, "billing", "first", || "b".repeat(32)).unwrap_err();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        std::fs::remove_file(&loops).unwrap();
+        // An identity of its own is saved with the session.
+        open_with(root, "billing", "first", || "b".repeat(32)).unwrap();
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains(&"b".repeat(32)));
     }
 }
