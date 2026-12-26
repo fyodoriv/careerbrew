@@ -53,6 +53,21 @@ pub fn resolve(path: &Path) -> Option<PathBuf> {
     Some(done)
 }
 
+/// `resolve`, with the parts that exist spelled as the disk spells them. A
+/// caller may hand over a canonical path while the data root is typed in
+/// another letter case, or the other way round (macOS).
+pub fn on_disk(path: &Path) -> Option<PathBuf> {
+    let resolved = resolve(path)?;
+    let found = resolved.ancestors().find_map(|part| {
+        let real = part.canonicalize().ok()?;
+        Some(match resolved.strip_prefix(part).ok()? {
+            rest if rest.as_os_str().is_empty() => real,
+            rest => real.join(rest),
+        })
+    });
+    Some(found.unwrap_or(resolved))
+}
+
 /// Optional synthetic-verification write receipt. The log is invocation-scoped
 /// by its explicit path and records paths only, never stored content.
 pub(crate) fn trace_write(path: &Path) -> Result<(), StoreError> {
@@ -135,21 +150,12 @@ impl<'a> Store<'a> {
     }
 
     pub(crate) fn sealable(&self, path: &Path) -> bool {
-        let resolved_root = self
-            .root
-            .canonicalize()
-            .unwrap_or_else(|_| self.root.clone());
-        // A file that is not there yet resolves too: a link or `..` on the way
-        // can lead into the data folder (#2431). After a loop of links only
-        // the text of the path is left.
-        let relative = match path.canonicalize().ok().or_else(|| resolve(path)) {
-            Some(resolved) => resolved
-                .strip_prefix(&resolved_root)
-                .ok()
-                .map(Path::to_path_buf),
-            None => path.strip_prefix(&self.root).ok().map(Path::to_path_buf),
+        // The root and the path go through one function. A path that does not
+        // resolve (a loop of links) is sealed: never plain text (#2431).
+        let (Some(root), Some(found)) = (on_disk(&self.root), on_disk(path)) else {
+            return true;
         };
-        let Some(relative) = relative else {
+        let Ok(relative) = found.strip_prefix(&root) else {
             return false;
         };
         if relative.components().any(|part| {
@@ -170,7 +176,7 @@ impl<'a> Store<'a> {
         ) && relative
             .file_name()
             .is_some_and(|name| name != ".plaintext")
-            && !self.replay_checkout(&relative)
+            && !self.replay_checkout(relative)
     }
 
     pub(crate) fn key(&self, create: bool) -> Result<String, StoreError> {
@@ -838,6 +844,59 @@ mod tests {
         std::fs::remove_dir_all(base).unwrap();
     }
 
+    /// A root that is not there yet goes through the same function as the
+    /// path: a link or `..` in it must not send a new file out as plain text.
+    #[test]
+    fn a_new_data_root_behind_a_link_or_dots_is_sealed() {
+        let base = scratch("new-root");
+        std::fs::create_dir_all(base.join("real")).unwrap();
+        std::os::unix::fs::symlink(base.join("real"), base.join("alias")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        for root in ["alias/data", "none/../data"] {
+            let root = base.join(root);
+            let store = Store::new(&root, true, &keys);
+            assert!(store.sealable(&root.join("notes/a.md")), "{root:?}");
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_path_through_a_loop_of_links_is_never_plain() {
+        let base = scratch("loop");
+        let root = base.join("data");
+        std::fs::create_dir_all(&root).unwrap();
+        std::os::unix::fs::symlink(&root, base.join("alias")).unwrap();
+        std::os::unix::fs::symlink("b.md", root.join("a.md")).unwrap();
+        std::os::unix::fs::symlink("a.md", root.join("b.md")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        assert!(store.sealable(&base.join("alias/a.md")));
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    /// macOS only: the disk there ignores letter case, and `canonicalize`
+    /// answers in the case on the disk.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_data_root_typed_in_another_letter_case_is_sealed() {
+        let base = scratch("case");
+        std::fs::create_dir_all(base.join("data/notes")).unwrap();
+        let root = base.join("DATA");
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        let disk = base.join("data").canonicalize().unwrap();
+        for path in [
+            root.join("notes/new.md"),
+            base.join("data/notes/new.md"),
+            disk.join("notes/new.md"),
+        ] {
+            assert!(store.sealable(&path), "{path:?}");
+            store.write_text(&path, "secret").unwrap();
+            assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn career_ops_files_stay_plaintext() {
         let root = scratch("career-ops");
@@ -929,5 +988,14 @@ mod resolve_tests {
         // A later `..` leaves the link's target.
         assert_eq!(resolve(&base.join("link/../x")), Some(base.join("real/x")));
         assert_eq!(resolve(&base.join("loop")), None);
+        // A missing relative inbox is absolute, as in Python (#2091).
+        assert_eq!(
+            resolve(std::path::Path::new("no-such-folder/inbox.json")),
+            Some(
+                std::env::current_dir()
+                    .unwrap()
+                    .join("no-such-folder/inbox.json")
+            )
+        );
     }
 }

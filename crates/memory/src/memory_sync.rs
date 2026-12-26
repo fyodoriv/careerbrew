@@ -63,8 +63,14 @@ fn resolved(path: &Path) -> PathBuf {
     careerbrew_vault::store::resolve(path).unwrap_or_else(|| path.to_path_buf())
 }
 
+/// The store's own test of "inside the data folder", so a file is never
+/// written around it in plain text (#2431).
 fn inside(root: &Path, path: &Path) -> bool {
-    resolved(path).starts_with(resolved(root))
+    use careerbrew_vault::store::on_disk;
+    match (on_disk(root), on_disk(path)) {
+        (Some(root), Some(path)) => path.starts_with(root),
+        _ => true,
+    }
 }
 
 fn read(root: &Path, path: &Path) -> Result<Option<String>> {

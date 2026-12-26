@@ -536,13 +536,24 @@ fn recorded_answers_map_only_the_web_server_row() {
     assert_eq!(before_1952(saved), saved);
 }
 
+/// Only answers of an older pin predate US-133. A current one is compared whole.
+fn older_than_us133() -> bool {
+    static OLDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    !recording() && *OLDER.get_or_init(|| file().exists() && read()["revision"] != PIN)
+}
+
 pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        json!(before_1952(&before_us133(&observed.stdout)))
+        let stdout = if older_than_us133() {
+            before_us133(&observed.stdout)
+        } else {
+            observed.stdout.clone()
+        };
+        json!(before_1952(&stdout))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
