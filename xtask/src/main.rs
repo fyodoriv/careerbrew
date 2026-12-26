@@ -128,6 +128,14 @@ fn main() -> ExitCode {
     if args == ["python-growth"] {
         return python_growth::command();
     }
+    // `scripts/check.sh` asks here, so the rule lives in `project.rs` alone.
+    if args == ["python-retired"] {
+        return if careerbrew_xtask::project::python_retired(std::path::Path::new(".")) {
+            std::process::ExitCode::SUCCESS
+        } else {
+            std::process::ExitCode::FAILURE
+        };
+    }
     if args == ["check-unit-test-map"] {
         return check_unit_test_map::command();
     }

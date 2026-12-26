@@ -454,11 +454,8 @@ fn focus_blocks_and_the_dashboard_keep_an_older_invalid_due_date() {
     assert_eq!(native.read("work/tasks.yaml"), TASKS);
 }
 
-#[test]
-fn the_planner_views_read_every_saved_due_as_python_does() {
-    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
-    common::strict_here(NOW);
-    const TASKS: &str = "tasks:
+/// Every odd saved `due` that the native planner can print.
+const ODD_DUES: &str = "tasks:
 - {id: t001, title: Number day, estimate_h: 0.25, competencies: [], due: 20261208}
 - {id: t002, title: Plain date, estimate_h: 0.25, competencies: [], due: 2026-12-08}
 - {id: t003, title: Week day, estimate_h: 0.25, competencies: [], due: 2026-W50-2}
@@ -474,7 +471,21 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
 - {id: t013, title: A mapping, estimate_h: 0.25, competencies: [], due: {b: 2, a: x}}
 - {id: t014, title: Not finite, estimate_h: 0.25, competencies: [], due: .nan}
 ";
-    let home = home_with("odd-due", &[("work/tasks.yaml", TASKS)]);
+
+#[test]
+fn day_plan_and_day_next_read_every_saved_due_as_python_does() {
+    common::strict_here(NOW);
+    let home = home_with("odd-due-day", &[("work/tasks.yaml", ODD_DUES)]);
+    for args in [["day", "plan"], ["day", "next"]] {
+        oracle::job_case(&home, &args, true, args[1]);
+    }
+}
+
+#[test]
+fn the_planner_views_read_every_saved_due_as_python_does() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    let home = home_with("odd-due", &[("work/tasks.yaml", ODD_DUES)]);
     let code = concat!(
         "from careerbrew import server\n",
         "today = server.today()\n",
@@ -504,7 +515,8 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
     for absent in ["due 0;", "due False", "due [];"] {
         assert!(!text.contains(absent), "{absent}: {text}");
     }
-    let native = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", TASKS)]);
+    let native =
+        port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", ODD_DUES)]);
     let (status, week) = native.get(NOW, "/api/week").expect("native Week");
     assert_eq!(status, 200);
     assert_eq!(week, expected["days"]);
@@ -522,7 +534,7 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
     let (status, dashboard) = native.get(NOW, "/api/focus").expect("native Dashboard");
     assert_eq!(status, 200);
     assert_eq!(dashboard, expected["dashboard"]);
-    assert_eq!(native.read("work/tasks.yaml"), TASKS);
+    assert_eq!(native.read("work/tasks.yaml"), ODD_DUES);
 }
 
 /// One native focus block through the server, with its cache.
