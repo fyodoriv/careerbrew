@@ -1,5 +1,7 @@
-//! Live Python parity for newly native commands in the sealed init fixture.
+//! Recorded parity for newly native commands in the sealed init fixture.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 #[path = "common/sealed_day.rs"]
 mod sealed_day;
 
@@ -9,7 +11,7 @@ use std::fs;
 fn pm_commands_match_python_with_sealed_records() {
     common::strict("2026-11-20T09:00:00");
     for scenario in ["staff target", "saved sources"] {
-        let mut h = sealed_day::home(common::prepare_setup, false);
+        let mut h = sealed_day::home(oracle::prepare_setup, false);
         common::with_env(&mut h, "TZ", "UTC");
         let snap = h._dir.path().join("snap");
         if scenario == "staff target" {
@@ -27,9 +29,12 @@ fn pm_commands_match_python_with_sealed_records() {
             &["day", "send"],
             &["day", "send", "--via", "email"],
         ] {
-            common::assert_same(&h, args, true, scenario);
-            common::observe(&h, args, &common::Side::Python);
-            let python = sealed_day::sealed_texts(&h);
+            oracle::assert_same(&h, args, true, scenario);
+            let key = format!("sealed/{}", oracle::next_case());
+            let python = oracle::answer(&key, oracle::start(&h, args), || {
+                common::observe(&h, args, &common::Side::Python);
+                sealed_day::sealed_texts(&h)
+            });
             common::observe(&h, args, &common::Side::Native);
             assert_eq!(
                 sealed_day::sealed_texts(&h),
@@ -43,7 +48,7 @@ fn pm_commands_match_python_with_sealed_records() {
 #[test]
 fn repeating_a_sealed_ask_keeps_the_original_record() {
     common::strict("2026-11-20T09:00:00");
-    let h = sealed_day::home(common::prepare_setup, true);
+    let h = sealed_day::home(oracle::prepare_setup, true);
     let args = [
         "day",
         "question",
@@ -55,7 +60,7 @@ fn repeating_a_sealed_ask_keeps_the_original_record() {
     ];
     common::restore(&h);
     let before = sealed_day::sealed_texts(&h);
-    common::assert_same(&h, &args, true, "repeat sealed ask");
+    oracle::assert_same(&h, &args, true, "repeat sealed ask");
     common::observe(&h, &args, &common::Side::Native);
     assert_eq!(sealed_day::sealed_texts(&h), before);
 }
