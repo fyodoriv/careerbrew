@@ -170,17 +170,21 @@ pub(super) fn filled(value: &serde_json::Value) -> bool {
     careerbrew_setup::value::bool_value(Some(value))
 }
 
-/// The text of a file under the root, or None when there is no file.
-pub(super) fn file_text(store: &Store, root: &Path, file: &str) -> Result<Option<String>, Stop> {
+/// The text and the seal flag of this exact record, or None if absent.
+pub(super) fn file_text(
+    store: &Store,
+    root: &Path,
+    file: &str,
+) -> Result<Option<(String, bool)>, Stop> {
     let path = root.join(file);
     if path.is_dir() {
         return damaged(file, "is a folder, not a file");
     }
-    match store.read_bytes(&path, false) {
+    match store.read_record(&path, false) {
         Err(_) => Err(Stop::HandOver),
         Ok(None) => Ok(None),
-        Ok(Some(bytes)) => match String::from_utf8(bytes) {
-            Ok(text) => Ok(Some(text)),
+        Ok(Some((bytes, sealed))) => match String::from_utf8(bytes) {
+            Ok(text) => Ok(Some((text, sealed))),
             Err(_) => damaged(file, "is not UTF-8 text"),
         },
     }
@@ -192,11 +196,11 @@ pub(super) fn load(
     root: &Path,
     file: &str,
 ) -> Result<Option<serde_json::Value>, Stop> {
-    let Some(text) = file_text(store, root, file)? else {
+    let Some((text, sealed)) = file_text(store, root, file)? else {
         return Ok(None);
     };
     if file.ends_with(".yaml") {
-        let value = yaml(file, &text)?;
+        let value = yaml(file, &text, sealed)?;
         return Ok(Some(careerbrew_setup::value::from_canon(&value)));
     }
     if let Some(value) = python_value(&text) {
@@ -204,7 +208,7 @@ pub(super) fn load(
     }
     let line = serde_json::from_str::<serde_json::Value>(&text).map_or_else(|e| e.line(), |_| 0);
     if file.starts_with("learn/") {
-        let place = if !store.encryption_enabled() && text.lines().count() > 1 {
+        let place = if !sealed && text.lines().count() > 1 {
             format!("line {line}")
         } else {
             "item 1".into()
@@ -221,7 +225,7 @@ pub(super) fn load(
 }
 
 /// Parse project and team YAML before ingest. Other callers keep their own error policy.
-fn yaml(file: &str, text: &str) -> Result<Canon, Stop> {
+fn yaml(file: &str, text: &str, sealed: bool) -> Result<Canon, Stop> {
     use careerbrew_vault::pyyaml_read::{read, NoValue};
     match read(text) {
         Ok(value) => Ok(value),
@@ -233,10 +237,15 @@ fn yaml(file: &str, text: &str) -> Result<Canon, Stop> {
             } else {
                 "cards"
             };
-            let line = careerbrew_vault::damaged::line_of(text, "yaml", &[key]).unwrap_or(1);
+            let place = if sealed {
+                format!("item 1, key {key}")
+            } else {
+                let line = careerbrew_vault::damaged::line_of(text, "yaml", &[key]).unwrap_or(1);
+                format!("line {line}")
+            };
             Err(Stop::Repair(careerbrew_vault::damaged::message(
                 file,
-                &format!("line {line}"),
+                &place,
                 &format!("key {key} is not readable YAML"),
                 "restore it from a backup",
             )))
@@ -273,7 +282,7 @@ pub(super) fn rows(
     root: &Path,
     file: &str,
 ) -> Result<Vec<(usize, serde_json::Value)>, Stop> {
-    let text = file_text(store, root, file)?.unwrap_or_default();
+    let (text, sealed) = file_text(store, root, file)?.unwrap_or_default();
     let mut out = Vec::new();
     for (number, line) in text.split('\n').enumerate() {
         for piece in careerbrew_feed::transcript::python_lines(line) {
@@ -287,12 +296,17 @@ pub(super) fn rows(
                 }
                 Some(_) => {}
                 None if file.starts_with("learn/") => {
+                    let place = if sealed {
+                        format!("item {}", out.len() + 1)
+                    } else {
+                        format!("line {}", number + 1)
+                    };
                     return Err(Stop::Repair(careerbrew_vault::damaged::message(
                         file,
-                        &format!("line {}", number + 1),
+                        &place,
                         "record is not readable JSON",
                         "restore it from a backup",
-                    )))
+                    )));
                 }
                 None => rejected(piece)?,
             }
@@ -507,10 +521,10 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     let mut order = Vec::new();
     for deck in decks {
         let file = at(&deck);
-        let Some(text) = file_text(store, root, &file)? else {
+        let Some((text, sealed)) = file_text(store, root, &file)? else {
             continue;
         };
-        let canon = yaml(&file, &text)?;
+        let canon = yaml(&file, &text, sealed)?;
         let doc = careerbrew_setup::value::from_canon(&canon);
         if filled(&doc) && !doc.is_object() {
             return damaged(&file, "does not hold a mapping");
@@ -533,7 +547,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                 return damaged(&file, format!("key cards[{n}].id is missing"));
             };
             if id.is_array() || id.is_object() {
-                let line = if store.encryption_enabled() {
+                let line = if sealed {
                     None
                 } else {
                     careerbrew_vault::damaged::line_of(

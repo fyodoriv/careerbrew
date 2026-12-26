@@ -119,6 +119,42 @@ fn feed_checks_every_line_before_ingest() {
 }
 
 #[test]
+fn learning_action_returns_the_same_repair() {
+    // Isolate the server environment from concurrent CLI fixtures.
+    if std::env::var_os("SYNTHETIC_ACTION_CHILD").is_some() {
+        let error =
+            careerbrew_web::actions_run::post("/api/actions/learn.list", &serde_json::json!({}))
+                .expect("handed over")
+                .expect_err("expected a web error");
+        assert_eq!(error,(400,"error: learn/alpha/model.json, item 1: project record is not readable JSON (fix: restore it from a backup). Nothing was changed.".to_owned()));
+        return;
+    }
+    let dir = home();
+    let root = dir.path();
+    put(root, "learn/alpha/manifest.json", r#"{"sources":[]}"#);
+    put(root, "learn/alpha/model.json", "{");
+    let sample =
+        serde_json::json!({"token":"sample".repeat(5),"created":"2026-11-20T08:00:00+00:00"});
+    put(root, "day/web-token.json", &sample.to_string());
+    let before = snapshot(root);
+    let out = Command::new(std::env::current_exe().unwrap())
+        .env_clear()
+        .args(["--exact", "learning_action_returns_the_same_repair"])
+        .env("SYNTHETIC_ACTION_CHILD", "1")
+        .env("CAREERBREW_NATIVE_BIN", common::BIN)
+        .env("HOME", root)
+        .env("CAREERBREW_HOME", root)
+        .env("PATH", root.join("traps"))
+        .env("CAREERBREW_KEY_FILE", root.join("backup.key"))
+        .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
+        .env("DO_NOT_TRACK", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
+    assert_eq!(snapshot(root), before);
+}
+#[test]
 fn calendar_stops_before_a_plan_or_watch_turn() {
     let dir = home();
     let root = dir.path();

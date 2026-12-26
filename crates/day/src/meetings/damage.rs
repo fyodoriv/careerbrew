@@ -1,6 +1,6 @@
 //! Validate calendar structure before a planner or watcher can write.
 use super::{configured, field, me_addresses, path, path_text, Canon, Path, Store, FILE};
-use careerbrew_vault::damaged::{line_of, message};
+use careerbrew_vault::damaged::message;
 
 /// Only fixed schema words enter the diagnostic. An external file or
 /// subscription is identified by its calendar number, never by its URL.
@@ -78,13 +78,11 @@ pub fn local_problem(store: &Store, root: &Path, home: &Path) -> Option<String> 
         }
         let me = field(row, "me");
         if !matches!(me,Some(Canon::Float(n)) if *n==0.0) && me_addresses(me).is_none() {
-            let bytes = store.read_bytes(&root.join(FILE), false).ok()??;
-            let text = std::str::from_utf8(&bytes).ok()?;
-            let place = line_of(text, "yaml", &["calendars", &i.to_string(), "me"])
-                .map_or_else(|| format!("item {}", i + 1), |n| format!("line {n}"));
-            return Some(message(
-                FILE,
-                &place,
+            let record = crate::saved_inputs::Record::read(store, root, FILE)?;
+            return Some(record.problem(
+                "calendars",
+                i,
+                "me",
                 "key me needs addresses",
                 "write me as a list of email addresses",
             ));

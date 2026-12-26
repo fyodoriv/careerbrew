@@ -2073,8 +2073,9 @@ fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
             for (i, row) in rows.iter().enumerate() {
                 for key in TEAM_KEYS {
                     if unhashable(&row[key]) {
-                        let text = super::rust12::file_text(store, root, file)?.unwrap_or_default();
-                        let line = if store.encryption_enabled() {
+                        let (text, sealed) =
+                            super::rust12::file_text(store, root, file)?.unwrap_or_default();
+                        let line = if sealed {
                             None
                         } else {
                             careerbrew_vault::damaged::line_of(
@@ -2476,11 +2477,11 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Ok(Canon::Map(_))
         )
     {
-        let text = super::rust12::file_text(&store, root, sync)
+        let (text, sealed) = super::rust12::file_text(&store, root, sync)
             .ok()
             .flatten()
             .unwrap_or_default();
-        let place = if !store.encryption_enabled() && text.lines().count() > 1 {
+        let place = if !sealed && text.lines().count() > 1 {
             let line = serde_json::from_str::<serde_json::Value>(&text)
                 .err()
                 .map_or(1, |e| e.line());
