@@ -489,7 +489,7 @@ fn restore_now(pinned: Option<&str>) {
 
 /// `pin_clock`'s refusals, with `CAREERBREW_NOW` left as it was.
 pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
-    let pinned = std::env::var_os("CAREERBREW_NOW");
+    let pinned = careerbrew_vault::clock::raw();
     let found = check();
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
