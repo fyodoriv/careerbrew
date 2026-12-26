@@ -15,7 +15,7 @@ The driver paths below describe historical recordings. For rust-04 use the check
 - **Measurement**: `git ls-files -- '*.py' | wc -l` and hosted CI parts `xtask` and `native` for component replay and sessions.
 - **Success**: 258 Python files and 0 component or sessions failures.
 - **Pivot**: Investigate any count other than 258 or 1 failed comparison before integration.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2767
+- **Anchor**: issue #2767 (2026)
 
 ## Follow-up audit of native tests (#2276)
 
