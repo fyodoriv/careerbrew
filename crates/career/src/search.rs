@@ -643,22 +643,6 @@ pub fn funnel_json(f: [i64; 4]) -> J {
     J::map(FUNNEL.iter().zip(f).map(|(k, v)| (*k, J::Int(v))).collect())
 }
 
-/// A folder with any tutor file or a teach log: the tutor clocks and the
-/// lesson clock stay Python.
-pub fn tutor_blank(root: &Path) -> Option<()> {
-    if root.join("teach/steps.jsonl").exists() {
-        return None;
-    }
-    let dir = root.join("tutor");
-    if !dir.exists() {
-        return Some(());
-    }
-    if !dir.is_dir() || std::fs::read_dir(&dir).ok()?.next().is_some() {
-        return None;
-    }
-    Some(())
-}
-
 /// What `search.compute()` reads beside the hour log and applications.
 #[derive(Default)]
 pub struct Extras {
@@ -753,7 +737,7 @@ fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
 
 /// None: a practice file cannot be read, or a row has a shape Python would
 /// stop on. `public` is the public card folder.
-fn practice(io: &Io, public: &Path) -> Option<Extras> {
+pub(crate) fn practice(io: &Io, public: &Path) -> Option<Extras> {
     let mut out = Extras::default();
     let mut known: Option<Vec<String>> = None;
     for (source, file) in TIMED {

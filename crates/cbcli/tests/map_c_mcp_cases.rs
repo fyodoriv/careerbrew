@@ -163,6 +163,15 @@ fn make_fifo(path: &Path) {
 
 #[test]
 fn a_source_registered_while_the_file_is_prepared_stops_the_repair() {
+    check_staged_conflict(false);
+}
+
+#[test]
+fn a_late_owner_edit_survives_the_last_registry_check() {
+    check_staged_conflict(true);
+}
+
+fn check_staged_conflict(edit: bool) {
     let text = config(|_| {});
     let (home, path, file) = repair_home(&text, EMPTY_TOKEN);
     let folder = home.base.join(".config/agentbrew");
@@ -172,14 +181,23 @@ fn a_source_registered_while_the_file_is_prepared_stops_the_repair() {
     // The repair reads the registry three times; the last read is after the
     // new file is staged. Each read gets its own pipe, so no two answers mix.
     let shown = registry.clone();
-    std::thread::spawn(move || {
+    let changed = config(|s| s["owner_edit"] = json!(true));
+    let replacement = changed.clone();
+    let target = file.clone();
+    let writer = std::thread::spawn(move || {
         let free = "mcpServers: []\n";
         let owned = "mcpServers:\n  - name: fixture\n    source: user\n";
-        for answer in [free, free, owned] {
+        for (i, answer) in [free, free, if edit { free } else { owned }]
+            .into_iter()
+            .enumerate()
+        {
             let mut pipe = fs::OpenOptions::new().write(true).open(&shown).unwrap();
             let next = shown.with_extension("next");
             make_fifo(&next);
             fs::rename(&next, &shown).unwrap();
+            if edit && i == 2 {
+                fs::write(&target, &replacement).unwrap();
+            }
             pipe.write_all(answer.as_bytes()).unwrap();
         }
     });
@@ -189,8 +207,17 @@ fn a_source_registered_while_the_file_is_prepared_stops_the_repair() {
     ];
     let (code, out, err) = home.run_with(NOW, &env, &FIX);
     assert_eq!(code, 2, "{out}{err}");
-    assert!(out.contains("agentbrew owns this connector"), "{out}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    let reason = if edit {
+        "changed during repair"
+    } else {
+        "agentbrew owns this connector"
+    };
+    assert!(out.contains(reason), "{out}");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        if edit { changed } else { text }
+    );
+    writer.join().unwrap();
     for entry in fs::read_dir(&home.base).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         assert!(!name.ends_with(".tmp"), "{name}");

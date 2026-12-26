@@ -66,7 +66,7 @@ can follow.
 
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
-| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job)) | No |
+| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `unit-test-map`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job), then clippy for the changed crates) | No |
 | Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
@@ -75,6 +75,19 @@ can follow.
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
+
+### Stories without Python
+
+The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
+```
+
+- In that pass a stand-in takes the place of `python3` and `uv`: on PATH, in `.venv`, and over each interpreter in the runner's folders, so a full path is refused too.
+- A story that tried to start Python, or that was handed over (listed or not), never counts, also when it drops the exit status.
+- It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
+- Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
 
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
@@ -90,6 +103,9 @@ it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train
 stays a draft. To test your suites on each push, name them in the pull request
 text ([below](#run-suites-in-the-draft-job)); do not also start a run by hand.
+Before you push a draft, run no clippy, build or leak check on your machine: the
+draft job answers for them. Format the files you changed with `rustfmt`. The
+pre-push hook still scans.
 For one hosted answer without a pull request, or for more than five suites, run
 one part, not the whole gate. For `native-cli`, name the suites you changed
 ([below](#run-only-some-suites)):
@@ -109,7 +125,8 @@ Suites: step_rust28a step_rust20
 - The `draft quick` job runs the quick checks, then these suites, in one job with one build folder.
   It also replays their recorded answers, as a [short run](#run-only-some-suites) does.
 - The line holds one to five names. A name that is not a suite fails the job at its start and lists the near names.
-- No line means quick checks only.
+- No line means no suites.
+- The job then runs `scripts/clippy-changed.sh`: clippy with warnings as errors for each crate under `crates/` or `xtask/` that the branch changes, with all targets. A change to the lock file, the toolchain or a workspace setting lints every crate.
 - Every `Suites:` line at the start of a line counts, also inside a code block or an HTML comment. Two such lines fail the job.
 - An indented, bold or lowercase form is ignored without a message.
 - The job reads the text as it was at the push. A changed line counts from the next push; a job re-run keeps the old text.
@@ -193,6 +210,10 @@ saver, not a security boundary: a pull request that edits the workflow can
 write its own, and review of that edit is the guard.
 
 ## Native exercise and card checks
+
+The readability test uses the Rust reference runner for binary search.
+It passes the result to the grader with two source samples.
+A stand-in checks the lint arguments and input, so this test needs no learner interpreter or installed linter.
 
 Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
 from the repository root to validate the public curriculum. The command
@@ -659,8 +680,8 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
 ## Work with the hosted checks
 
-1. While you work, run lint, format and type checks only. Tests run on
-   hosted CI only (see "Tests run on hosted CI only" below).
+1. While you work, format the files you changed. Lint and tests run on
+   hosted CI (see "Tests run on hosted CI only" below).
 2. Push when the change is reviewable. The pre-push hook takes seconds: it
    checks the push context, runs the leak scan, and runs gitleaks on every
    commit the push adds. It runs no test.

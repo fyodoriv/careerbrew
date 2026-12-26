@@ -522,6 +522,25 @@ fn isolated_setup(setup: &Setup) -> Home {
                     settings.lines().any(|line| line == "web_server: native"),
                     "stale web server setup, record again"
                 );
+            } else if *args == ["day", "question", "recheck"] {
+                assert!(home.data.join(".plaintext").exists());
+                let key = format!("files/{}/{}", scenario.id, next_case());
+                let saved = answer(&key, start(home, args), || {
+                    let mut files = std::collections::BTreeMap::new();
+                    for entry in fs::read_dir(home.data.join("day")).unwrap() {
+                        let entry = entry.unwrap();
+                        let name = entry.file_name().into_string().unwrap();
+                        let text = fs::read_to_string(entry.path()).unwrap();
+                        files.insert(name, common::portable(text, &home.aliases));
+                    }
+                    json!(files)
+                });
+                if !recording() {
+                    for (name, text) in saved.as_object().unwrap() {
+                        fs::write(home.data.join("day").join(name), text.as_str().unwrap())
+                            .unwrap();
+                    }
+                }
             } else if !recording() {
                 if *args == ["data", "encrypt"] {
                     let keys = |create| {

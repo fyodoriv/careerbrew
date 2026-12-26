@@ -1418,8 +1418,8 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     // None: no such file. Some(None): Python cannot read it.
     let text = |rel: &str| {
         let path = root.join(rel);
-        std::fs::symlink_metadata(&path)
-            .is_ok()
+        // Python reads a link to a file not there yet as no file.
+        (std::fs::symlink_metadata(&path).is_ok() && !super::rust25::links_to_new_file(&path))
             .then(|| store.read_text(&path, None, false).ok().flatten())
     };
     let json = |rel: &str| {
@@ -1912,8 +1912,8 @@ fn build_task_plan(
     }
     // Standalone plans do not print project source freshness warnings.
     clock.next_step = false;
-    // Python prints an older task's text that is no date and counts no due day.
-    clock.keeps_due = careerbrew_web::day_views::due_is_no_date;
+    // Python prints any true `due` and counts a day for every ISO form.
+    clock.python_due = true;
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
@@ -2189,7 +2189,7 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
-    today.keeps_due = careerbrew_web::day_views::due_is_no_date;
+    today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,
@@ -2495,6 +2495,7 @@ fn focus_parts(
 
 /// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
 /// today's plan when it builds one, and each build emits one row.
+#[allow(clippy::too_many_arguments)]
 fn focus_writes(
     ctx: &Ctx,
     store: &Store,
@@ -2503,6 +2504,7 @@ fn focus_writes(
     parts: &focus::Build,
     day_locked: bool,
     today_row: bool,
+    why: &mut &'static str,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2513,14 +2515,24 @@ fn focus_writes(
         let _lock = if day_locked {
             None
         } else {
-            Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
+            Some(
+                careerbrew_vault::lock::acquire_parent(&path)
+                    .map_err(|error| *why = crate::steps::unowned::os_error_name(&error))
+                    .ok()?,
+            )
         };
-        let current = store.read_json(&path, Canon::Null, false).ok()?;
+        let current = store
+            .read_json(&path, Canon::Null, false)
+            .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+            .ok()?;
         // Missing, or an empty value that `next_step` builds over.
         if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
-            store.write_json_if_changed(&path, &canon).ok()?;
+            store
+                .write_json_if_changed(&path, &canon)
+                .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+                .ok()?;
         } else if !careerbrew_day::planner::same_plan(&current, canon)? {
             // Another session saved different work while this run built its report.
             return None;
@@ -2647,6 +2659,7 @@ fn focus_tasks(
         &parts,
         false,
         true,
+        &mut "",
     )
     .is_none()
     {
@@ -2712,9 +2725,16 @@ fn walk(
             continue;
         }
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
-        if replan && meta.is_symlink() {
+        if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            if super::rust16::linked_output(rel) {
+            // `changes` and `prep` hold no day input, so a bare start reads a
+            // linked one as Python does: a replan writes through it.
+            let folder = matches!(rel, "changes" | "prep") && path.is_dir();
+            if folder || (replan && super::rust16::linked_output(rel)) {
+                // Python reads a link to a file not there yet as no file.
+                if super::rust25::links_to_new_file(&path) {
+                    continue;
+                }
                 meta = std::fs::metadata(&path).ok()?;
             }
         }
@@ -2816,6 +2836,8 @@ fn coverage(n: usize) -> &'static str {
 /// `daylog.build` and `render`, and the draft `pm_report` shows.
 struct DayLog {
     text: String,
+    /// `text` without the focus advice, for a failed focus plan save.
+    unadvised: String,
     draft: String,
     /// What `runs.start` reads from the log dict: the next workday, the
     /// planned count, the due-soon count, and each overdue task's id, due
@@ -2929,6 +2951,8 @@ fn day_log(
         }
         text.push('\n');
     }
+    let mut unadvised = text.clone();
+    unadvised.pop();
     let advice = parts.advice();
     if advice.is_empty() {
         // Python joins its lines, so the last section ends with one newline.
@@ -2977,6 +3001,7 @@ fn day_log(
     };
     DayLog {
         text,
+        unadvised,
         draft,
         tomorrow: next_day,
         planned: planned.len(),
@@ -3114,16 +3139,6 @@ fn plain_task(obj: &serde_json::Map<String, serde_json::Value>, open: bool) -> O
     (!open || plain_title(obj.get("title")?.as_str()?)).then_some(())
 }
 
-/// None unless each of `ids` names a task the day log serves once it is open.
-pub(super) fn plain_once_open(root: &Path, ids: &[&str]) -> Option<()> {
-    let tasks = careerbrew_projects::priorities::load(root).ok()?;
-    for id in ids {
-        let task = tasks.iter().find(|task| task["id"].as_str() == Some(id))?;
-        plain_task(task.as_object()?, true)?;
-    }
-    Some(())
-}
-
 /// ASCII letters, spaces and `PLAIN_MARKS` only (no digit, so no ticket
 /// key, PR number, task id, estimate or claim), and no word a content
 /// check reads.
@@ -3184,7 +3199,7 @@ fn save_log(
     let day = day_plan.day;
     // `feed.personal_ids` reads the feed under its lock.
     touch(&ctx.root.join("work/feed/.lock"))?;
-    save_core(ctx, store, day_plan, parts, log)?;
+    save_core(ctx, store, day_plan, parts, log, &mut "")?;
     // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
     let prior = log.prior;
     touch(&ctx.root.join(format!("day/.pm-sent-{prior}.lock")))?;
@@ -3208,9 +3223,11 @@ fn save_core(
     day_plan: &DayPlan,
     parts: &focus::Build,
     log: &DayLog,
+    why: &mut &'static str,
 ) -> Option<()> {
     // The day log's homes hold no calendar file (`home`).
-    focus_writes(
+    let mut focus_failed = "";
+    let focused = focus_writes(
         ctx,
         store,
         day_plan,
@@ -3218,12 +3235,18 @@ fn save_core(
         parts,
         false,
         true,
-    )?;
+        &mut focus_failed,
+    );
+    // As Python: a focus plan that cannot be saved drops the advice, not
+    // the log. Another session's plan still stops the save.
+    let text = match focused {
+        Some(()) => &log.text,
+        None if !focus_failed.is_empty() => &log.unadvised,
+        None => return None,
+    };
     store
-        .write_text_if_changed(
-            &ctx.root.join(format!("day/log-{}.md", day_plan.day)),
-            &log.text,
-        )
+        .write_text_if_changed(&ctx.root.join(format!("day/log-{}.md", day_plan.day)), text)
+        .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
         .ok()?;
     emit(
         ctx,
@@ -3263,6 +3286,11 @@ impl SavedLog {
     }
 
     pub(crate) fn write(&self, ctx: &Ctx) -> Option<()> {
+        self.write_why(ctx, &mut "")
+    }
+
+    /// `write`, with the Python name of the error that stopped it in `why`.
+    pub(crate) fn write_why(&self, ctx: &Ctx, why: &mut &'static str) -> Option<()> {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         save_core(
             ctx,
@@ -3270,6 +3298,7 @@ impl SavedLog {
             &self.day_plan,
             &self.parts,
             &self.log,
+            why,
         )
     }
 }

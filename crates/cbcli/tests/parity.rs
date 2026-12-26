@@ -12,8 +12,8 @@
 //!   content-free event rows as the console script with `CAREERBREW_NATIVE=off`.
 //!
 //! The Python and console sides are recorded answers of the pinned Python
-//! (#2247): only the recorder starts Python. Cases that need the running
-//! Python are in `parity_live.rs`. Telemetry sends stay off (`DO_NOT_TRACK=1`):
+//! (#2247): only the recorder starts Python. Cases that no recording can
+//! hold are in `parity_live.rs`. Telemetry sends stay off (`DO_NOT_TRACK=1`):
 //! the native binary never sends (docs/decisions/0010-native-pilot-hooks.md).
 mod common;
 #[path = "common/oracle.rs"]

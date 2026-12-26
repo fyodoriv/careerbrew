@@ -24,16 +24,15 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
-/// The link's host holds a `|` stand-in, and an `allowed_hosts` entry holds a
-/// character no stand-in can match.
-fn hides_a_rule(reading: &careerbrew_projects::views::Reading, checkable: &str) -> bool {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
-    checkable.contains('|')
-        && reading
-            .allowed_hosts
-            .iter()
-            .flatten()
-            .any(|host| !host.bytes().all(plain))
+/// The link's own host, when it and an `allowed_hosts` entry both hold a
+/// character outside host names: `Reading` cannot read such a host itself.
+fn odd_host(reading: &careerbrew_projects::views::Reading, reference: &str) -> Option<String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let mut entries = reading.allowed_hosts.iter().flatten();
+    if !reference.contains("://") || entries.all(|host| host.chars().all(plain)) {
+        return None;
+    }
+    absorb::refs::python_host(reference).filter(|host| !host.chars().all(plain))
 }
 
 /// One stale source, as `projects.stale_sources` lists it.
@@ -83,6 +82,8 @@ enum Change {
 
 /// The writes of one refresh, decided before the first of them.
 pub(super) struct Refresh {
+    /// A source was asked: from here a hand-over would ask it again.
+    pub(super) sent: bool,
     /// The records as the writes leave them, for the checkup row.
     pub(super) every: Records,
     changes: Vec<Change>,
@@ -104,6 +105,18 @@ pub(super) fn stale_sources(
     every: &[(String, Canon)],
     written: bool,
 ) -> Option<Vec<Stale>> {
+    // Python compares a link's whole host with each `allowed_hosts` entry,
+    // so the entries are spelled as the stand-in host is.
+    let judged = careerbrew_projects::views::Reading {
+        data_root: reading.data_root.clone(),
+        home: reading.home.clone(),
+        now: reading.now,
+        agent_reads: reading.agent_reads.clone(),
+        allowed_hosts: reading
+            .allowed_hosts
+            .as_ref()
+            .map(|hosts| hosts.iter().map(|host| absorb::stand_in(host)).collect()),
+    };
     let mut stale = Vec::new();
     for (name, project) in every {
         let record = plain_map(project)?;
@@ -121,17 +134,13 @@ pub(super) fn stale_sources(
             // The link checks take ASCII only; the host decides them. After
             // the writes a link no check reads counts as stale.
             let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
-            // Python could match such a host where its stand-in cannot.
-            if !written && reference.contains("://") && hides_a_rule(reading, &ascii) {
-                return None;
-            }
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
                 None | Some(Canon::Null) => {
                     // A link without a plugin has the built-in rules only.
                     let why = if ctx.plugins_present() || !reference.contains("://") {
-                        reading.unreadable_reason(&ascii, kind)
+                        judged.unreadable_reason(&ascii, kind)
                     } else {
                         absorb::no_reader(&ascii)
                     };
@@ -165,7 +174,7 @@ pub(super) fn stale_sources(
                 project: name.clone(),
                 kind: kind.to_owned(),
                 reference: reference.to_owned(),
-                agent: reading
+                agent: judged
                     .reader(kind, &ascii)
                     .or_else(|| written.then_some("you"))?
                     == "agent",
@@ -232,7 +241,10 @@ fn prepare(
 ) -> Option<Result<Job, String>> {
     use super::super::rust24;
     let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
-    let why = reading.unreadable_reason(reference, kind)?;
+    let why = match odd_host(reading, reference) {
+        Some(host) => reading.host_reason(&host, kind),
+        None => reading.unreadable_reason(reference, kind)?,
+    };
     if !why.is_empty() {
         return Some(Err(why));
     }
@@ -255,12 +267,20 @@ fn prepare(
         return Some(notes.map(Job::Done));
     }
     match kind {
-        "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),
+        "repo" => Some(rust24::repo_source_target(vault, reference)?.map(Job::Repo)),
         "tracker" | "chat" | "doc" => {
-            Some(rust24::network_target(vault, kind, reference)?.map(Job::Network))
+            Some(rust24::source_target(vault, kind, reference)?.map(Job::Network))
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
+            // Python allows and requests such a host by its own rules. A
+            // plain proxy gets none: the address does not encode.
+            None if !absorb::ascii_host(reference)
+                && !careerbrew_sources::transport::Transport::from_env()
+                    .refuses_unsent(reference) =>
+            {
+                None
+            }
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),
@@ -468,6 +488,7 @@ pub(super) fn plan(
     savable(ctx, &every, &jobs)?;
     let mut memory = Vec::new();
     let mut synced = false;
+    let mut sent = false;
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let mut done = Vec::new();
@@ -487,7 +508,10 @@ pub(super) fn plan(
             continue;
         }
         let got = match job {
-            Ok(job) => send(job, &stale.kind, since),
+            Ok(job) => {
+                sent |= !matches!(job, Job::Done(_) | Job::Synced);
+                send(job, &stale.kind, since)
+            }
             Err(reason) => Err(reason),
         };
         let got = match got {
@@ -560,6 +584,7 @@ pub(super) fn plan(
         super::super::rust16::pin_clock(&ctx.root)?;
     }
     Some(Refresh {
+        sent,
         every,
         changes,
         stamp,

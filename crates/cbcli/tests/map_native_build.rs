@@ -3,6 +3,8 @@
 //! command per check, and `[ ... ]` for "not": `set -e` skips `! command` and all but the end of `&&`.
 #![cfg(unix)]
 mod common;
+#[path = "common/update_checkout.rs"]
+mod update_checkout;
 
 use common::{base, fake_tools, restore, strict, with_env, Setup, BIN};
 use std::fs;
@@ -341,7 +343,7 @@ esac"#;
         let text = "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n";
         fs::write(&launcher, text).unwrap();
         fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
-        with_env(&mut h, "FAKE_TOP", &common::repo().display().to_string());
+        update_checkout::linked_checkout(&mut h, &repo(), true);
         with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
         restore(&h);
         let mut command = Command::new(BIN);

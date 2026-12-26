@@ -105,7 +105,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     // Read the terms before any write. The owner's web views, and the Python
     // planner that redacts its own output, ask for the text as it is stored.
-    let terms = if std::env::var_os("CAREERBREW_NATIVE_RAW").is_some_and(|v| v == "1") {
+    let raw = std::env::var_os("CAREERBREW_NATIVE_RAW").is_some_and(|v| v == "1");
+    let terms = if raw || super::owner_ui() {
         Vec::new()
     } else {
         ctx.say_terms()?

@@ -52,7 +52,11 @@ fn config_path() -> Option<PathBuf> {
 /// `_launchctl("GITHUB_TOKEN")`: the stripped value, or None when the probe
 /// fails or runs past 5 seconds.
 fn launchctl_github_token() -> Option<String> {
-    let mut child = Command::new("launchctl")
+    probe_launchctl(Path::new("launchctl"))
+}
+
+fn probe_launchctl(program: &Path) -> Option<String> {
+    let mut child = Command::new(program)
         .args(["getenv", "GITHUB_TOKEN"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -384,6 +388,12 @@ fn repair(args: &Parsed) -> Option<Outcome> {
         let Ok(file) = stage() else {
             return Some(fail(MALFORMED));
         };
+        for name in repaired {
+            if let Err(message) = ownership(name) {
+                return Some(fail(message));
+            }
+        }
+        // Reading the registry can take time. Check for owner edits after that read.
         let Ok(latest) = std::fs::metadata(&target) else {
             return Some(fail(MALFORMED));
         };
@@ -404,11 +414,6 @@ fn repair(args: &Parsed) -> Option<Outcome> {
             return Some(fail(
                 "connector settings changed during repair; retry after the other writer finishes",
             ));
-        }
-        for name in repaired {
-            if let Err(message) = ownership(name) {
-                return Some(fail(message));
-            }
         }
         if file.persist(&target).is_err() {
             return Some(fail(MALFORMED));
@@ -437,4 +442,29 @@ fn repair(args: &Parsed) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn only_a_successful_probe_reports_a_value() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, script, expected) in [
+            ("empty", "exit 0", Some("")),
+            (
+                "present",
+                "echo synthetic-present",
+                Some("synthetic-present"),
+            ),
+            ("failed", "echo synthetic-present; exit 7", None),
+        ] {
+            let program = dir.path().join(name);
+            std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(probe_launchctl(&program).as_deref(), expected, "{name}");
+        }
+    }
 }

@@ -13,6 +13,6 @@ expect "$out" "missing --email" "error case: the missing Jira email is named"
 # A scoped token works through the gateway, which careerbrew finds and saves.
 out="$(cb connect jira --ref env:CB_JIRA --base-url https://scoped.atlassian.example.com --email me@example.com)"
 expect "$out" "through the API gateway" "scoped token moved to the gateway"
-saved="$("$ROOT/.venv/bin/python" -c 'from careerbrew import paths, store; print(store.read_text(paths.data_root() / "work" / "connectors.yaml"))')"  # encrypted at rest
+saved="$(data_cat work/connectors.yaml)"  # encrypted at rest
 expect "$saved" "api.atlassian.com/ex/jira/synthetic-cloud-1" "gateway base_url saved"
 echo "ok US-42 connect"

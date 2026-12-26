@@ -31,7 +31,10 @@ fn due_text(days: i64) -> String {
 fn task_why(planner: &plan::Planner, ri: usize, day: i64) -> Option<String> {
     let task = &planner.tasks[planner.ranked[ri].task];
     let parts = planner.parts(ri);
-    let due = task.due.as_deref().and_then(|d| plan::due_days(d, day));
+    let due = task
+        .due
+        .as_deref()
+        .and_then(|d| plan::saved_due_days(d, day));
     let urgency = match due.filter(|d| *d <= 2) {
         Some(days) => format!(
             "urgency {} + 3 because it is {}",
@@ -206,7 +209,7 @@ fn month_item(
     };
     let task = &planner.tasks[planner.ranked[ri].task];
     let soon = task.due.as_deref().and_then(|due| {
-        let days = plan::due_days(due, today).filter(|d| *d <= 31)?;
+        let days = plan::saved_due_days(due, today).filter(|d| *d <= 31)?;
         Some(format!("{} ({due})", due_text(days)))
     });
     let reason = match soon {
