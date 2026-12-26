@@ -180,6 +180,13 @@ record_twice() {
     for suite in "${suites[@]}"; do
         cmp -s "$scratch/first/$suite.json" "$fixtures/$suite.json" || {
             echo "$suite: the two recordings differ" >&2
+            jq -r --slurpfile first "$scratch/first/$suite.json" '
+                .cases | to_entries[] | $first[0].cases[.key] as $old
+                | select(.value != $old) | .key as $key | .value as $new
+                | $new | paths(scalars) as $p
+                | select(($new | getpath($p)) != ($old | getpath($p)))
+                | "\($key) \($p | map(tostring) | join("."))"
+            ' "$fixtures/$suite.json" | head -40 >&2
             diff <(jq -S . "$scratch/first/$suite.json") <(jq -S . "$fixtures/$suite.json") | head -c 3000 >&2
             exit 1
         }
