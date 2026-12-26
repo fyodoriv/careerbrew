@@ -1655,6 +1655,43 @@ fn work_task_matches_python() {
     );
 }
 
+/// `parse_link` and `is_web` (src/careerbrew/work/priorities.py:73-95) over
+/// text outside ASCII, control characters and hosts in brackets (#2274).
+#[test]
+fn work_task_reads_every_link_as_python_does() {
+    strict(NOW);
+    let links = [
+        "https://example.test/caf\u{e9}",
+        "Sp\u{e9}c=https://example.test/a",
+        "\u{65e5}\u{672c}",
+        "https://ex\u{e4}mple.test",
+        "a\tb\nc",
+        "\u{1}https://example.test/control",
+        "https://example.test/\u{7f}\u{1b}",
+        "doc=\u{a0}https://example.test/b\u{3000}c\u{1c}d",
+        "https://[::1]/a",
+        "http://[2001:db8::1%eth0]:8080",
+        "v=http://[v1.name]",
+        "http://[::1]x",
+        "http://x[::1]",
+        "http://[127.0.0.1]",
+        "http://[nothex]",
+        "http://[::1",
+        "http://::1]",
+        "http://[::]@example.test",
+        "http://[bad]@example.test",
+        "http://a\u{ff03}b.test",
+        "http://a\u{2100}b.test",
+        "http://user@:80",
+    ];
+    for (number, link) in links.iter().enumerate() {
+        let id = Box::leak(format!("task-link-{number}").into_boxed_str());
+        let home = plain(id, &[]);
+        let args = ["work", "task", "A link", "--why", "x", "--link", link];
+        assert_same(&home, &args, true, "work.task link");
+    }
+}
+
 #[test]
 fn work_task_refuses_what_it_cannot_repeat() {
     strict(NOW);

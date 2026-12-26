@@ -268,6 +268,828 @@
       "served": true,
       "start": "26184dd794b43cd03cbcd0ad78788f3b603718b9f7e3441d5f7d780b9aefda49"
     },
+    "day_send_names_an_impact_record_python_stops_on#0": {
+      "answer": {
+        "args": [
+          "day",
+          "send"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 486 eb3d900ff81cada0"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "6cc7bed82f2d91d54f5352a6af1ded5440dbf4c8eb960a8b11324621bc17c4ac"
+    },
+    "day_send_names_an_impact_record_python_stops_on#1": {
+      "answer": {
+        "args": [
+          "day",
+          "send",
+          "--yes"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 486 eb3d900ff81cada0"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "feb8cb4362633db86729da74e946cf7cae507cef846d42f0970b72eaa4602ea0"
+    },
+    "day_send_names_an_impact_record_python_stops_on#2": {
+      "answer": {
+        "args": [
+          "day",
+          "send"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 468 e8c071344c25bf7d"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "fc6bfe9a359d01b4006b45103bf13ab354eeea51ef930bbdcb5f98eda7e09023"
+    },
+    "day_send_names_an_impact_record_python_stops_on#3": {
+      "answer": {
+        "args": [
+          "day",
+          "send",
+          "--yes"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 468 e8c071344c25bf7d"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "7ac88801b18379724a1a7a64c76733469a381bc722b5f4cb1ce73c1554f84696"
+    },
+    "day_send_names_an_impact_record_python_stops_on#4": {
+      "answer": {
+        "args": [
+          "day",
+          "send"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 509 aaf3ed079775f6dc"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "f62a5709bda187075f323a75baa7d6ef3fb051360b30343226a83011e74a00de"
+    },
+    "day_send_names_an_impact_record_python_stops_on#5": {
+      "answer": {
+        "args": [
+          "day",
+          "send",
+          "--yes"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 509 aaf3ed079775f6dc"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "6eae3c69d7545584743763d4968095ea1935af5ef4908c7de30f893f49b634da"
+    },
+    "day_send_names_an_impact_record_python_stops_on#6": {
+      "answer": {
+        "args": [
+          "day",
+          "send"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 525 b08136fb442e5382"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "d51c7ca3a24658041363ffa0c77fe9caefe7092c6741ac17432929d0a88df31e"
+    },
+    "day_send_names_an_impact_record_python_stops_on#7": {
+      "answer": {
+        "args": [
+          "day",
+          "send",
+          "--yes"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.send\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 326 839788dedd02128f",
+            "day/plan-2026-11-30.json 447 44548749aae93d2c",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 525 b08136fb442e5382"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "c1068837da3d988a1f25d1bfb15fd161c748ca481dd47aa008cae61e3d2e472d"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#0": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{at: 2026-11-30T08:30:00+00:00}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 560 b873756d11f2b8cf"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "e4b7900c3b59324983216d062d04cf596720302db2efd60714e34b8446f976d0"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#1": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "{at: 2026-11-30T08:30:00+00:00}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 560 b873756d11f2b8cf"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "68ef256ef070aaf924f35bec2618381c4f9bd70de4ebdeb1bb1f9ea307f5e6eb"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#10": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "null",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 108 060a59c8d2009928",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 507 1f116e62ad8dbdbd"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "70df8e6e45c01832089e839296ce89851e960de35e712938e1e52f446fe8f80c"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#11": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "null",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 108 060a59c8d2009928",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 507 1f116e62ad8dbdbd"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "eb69141dde4be92562937d9d548e1987c825ae3d48d4031494ddcd45dd5659f9"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#12": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "null",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 516 83f69ff0d89d6413"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "5c957c7e9d48658be23f8474af1484188086b65555545d4ac71a66be0744eea4"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#13": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "null",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 516 83f69ff0d89d6413"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "8e675f0f83c60b3a54f1838fd562b76317130e9726713f7180322a270793b0a6"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#14": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "null",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 534 93f7c1d96fa37946"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "a906f588d89880efaef60fa79e49b6377d3a33499f7b4e5278aa599835030710"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#15": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "null",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 534 93f7c1d96fa37946"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "1a556d21cd2f4445d622e06537af41c39e990510b8fddc416bc26bd2e8a07e99"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#16": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "[]",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 108 060a59c8d2009928",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 465 3e9276cb9fe2f205"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "c727ca19390563fe3e91a8d27c6eb135d3ca0e535a9c562953e72c62840aa0b0"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#17": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "[]",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 108 060a59c8d2009928",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 465 3e9276cb9fe2f205"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "d46f52e5157cf2b5d54f1f4708b39a0abfe7a4ad1c87a7f16fde97dbbfc1e78c"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#18": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{who: [2026-12-01 08:30:00, 2026-12-01T08:30:05.5Z], hypothesis: {from: 2026-12-01T08:00:00+05:30}, metric: [2026-12-01T00:00:00-05:00]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 665 c2ffd04dcab04d9c"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "3e99d9156dd03a73ca54a08b1d67df84a56a4d926aa5e9569216434218823d46"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#19": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "{who: [2026-12-01 08:30:00, 2026-12-01T08:30:05.5Z], hypothesis: {from: 2026-12-01T08:00:00+05:30}, metric: [2026-12-01T00:00:00-05:00]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 665 c2ffd04dcab04d9c"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "9622452d75ee174d285b582023a82b4961081dffb2392ff8151f6d4261b2c566"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#2": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{who: [the team, 2, 1.5, true, null, 2026-12-01]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 578 a9a5fb40e0221156"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "1447f3884c8b6059eb0068725fea35701f10ed45806a0dc199626bc4aa9f2fdc"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#3": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "{who: [the team, 2, 1.5, true, null, 2026-12-01]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 578 a9a5fb40e0221156"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "14322a80cd4e42fc2fbb53848a55125da3446016cb2ff2d749357d8919b0d1bf"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#4": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{who: {b: 1, a: it's}, hypothesis: 0.1, metric: 2027-01-01}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 588 159908468c8f8894"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "e9a25e1d48f2e6ffb088fde734ff97429f81524cfdd06a1501c3f39808942b89"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#5": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "{who: {b: 1, a: it's}, hypothesis: 0.1, metric: 2027-01-01}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 588 159908468c8f8894"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "547e1b6cae015b636eedf07404bafbf736dd39674eeb3acc8dabe0d82fbdd225"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{who: 12, hypothesis: .inf, metric: .nan}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 570 d013f700e6db70fc"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "812b0bb0c6dbaaa2b2685d334189954fd0fd9286d14ce50432c9e882e69b511b"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#7": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "{who: 12, hypothesis: .inf, metric: .nan}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 570 d013f700e6db70fc"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "cb18cab2919313999351849c6243ace6cc81120be751800726d2b57a1585eae7"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#8": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{who: false, hypothesis: [], metric: 0}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 568 5965a4d03e4cb9e0"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "87772b24350498eb07c7d606c534f6dc1edf18f51e5338fef73a149fdf2225a2"
+    },
+    "day_send_prints_an_impact_that_is_not_text_as_python_does#9": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "{who: false, hypothesis: [], metric: 0}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 447 44548749aae93d2c",
+          "day/pm-shown-2026-11-30.json 148 20c900f2eb95e588",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 568 5965a4d03e4cb9e0"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "cad52d90eb421e2c7148e472c66df47c6df981637f8c37ef7e3a696a3abafb80"
+    },
     "day_send_with_an_impact_record_matches_python#0": {
       "args": [
         "day",
