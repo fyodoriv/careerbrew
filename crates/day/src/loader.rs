@@ -131,6 +131,9 @@ pub enum Plan {
     /// A non-empty map: `next_step` reads it and builds none. It holds the
     /// task ids of its schedule.
     Kept(Vec<String>, Vec<Option<String>>),
+    /// A plan that Python stops on when it reads it. The day log then gives
+    /// no advice and leaves the file.
+    Unusable,
 }
 
 /// One field of a JSON object.
@@ -486,13 +489,11 @@ fn unserved() -> careerbrew_teacher::TutorError {
 fn plain_goals(root: &Path) -> Option<()> {
     use serde_json::Value;
     let data = careerbrew_tutor::read_yaml(root, GOALS, Value::Null).ok()?;
-    let data = data.as_object()?;
-    if data
-        .keys()
-        .any(|k| !["long_term", "queue", "upcoming", "history"].contains(&k.as_str()))
-    {
-        return None;
+    // `goals.load`: an empty file holds no goals, and other keys are unread.
+    if !crate::truthy(Some(&data)) {
+        return Some(());
     }
+    let data = data.as_object()?;
     let text = |v: &Value| v.as_str().is_some_and(|s| !s.contains('\n'));
     // `goals.load`: a file from before the queue holds one `upcoming` goal.
     let queue = match data.get("queue") {

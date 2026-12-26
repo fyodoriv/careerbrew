@@ -339,8 +339,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
-    let home = home(&ctx.root, day, true, true, &|rel| {
-        (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
+    let home = home(
+        &ctx.root,
+        day,
+        true,
+        true,
+        &|rel| {
+            (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
@@ -364,10 +369,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // A plugin that may set the title or the hours (team settings)
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
-    });
+        },
+        SavedPlan::Read,
+    );
     // Asked before either draft is built, so a hand-over writes nothing.
     let impact = sender && holds_impact(&store, &ctx.root);
-    let Some(home) = home else {
+    // Only the focus page needs no questions. Decided before the planner, which
+    // may fetch a calendar.
+    let Some(home) = home.filter(|home| focus || home.questions.is_some()) else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
         }
@@ -411,7 +420,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, &home.questions);
+    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     let saved = store
         .read_text(&ctx.root.join(&draft_rel), None, false)
         .ok()?
@@ -1122,7 +1131,8 @@ struct Home {
     plan: Plan,
     files: Files,
     /// The inbox's open questions, in the order the day log lists them.
-    questions: Vec<String>,
+    /// None: the inbox cannot be read, which stops only a command that lists them.
+    questions: Option<Vec<String>>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
     /// The stored title of each kept gate and study block, by id.
@@ -1492,31 +1502,65 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     Some(())
 }
 
-/// `day log` hands over a level that the ladder lacks, before its first write.
-/// The level is the one in force: the team's values, then the personal ones.
-fn log_level_ok(ctx: &Ctx) -> Option<()> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let cfg = planner_settings(ctx, &vault.store(), true)?;
-    careerbrew_career::ladder_grade::levels(&cfg.ladder, &cfg.level).ok()?;
-    Some(())
-}
-
-/// `day end` takes these locks after its first writes. A lock that cannot be
-/// opened stops Python earlier, so such a home stays with it.
-pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
-    [
+/// The first lock of a first day end that exists and cannot be opened.
+/// Python stops on each after some of its writes, so the end refuses before
+/// the first one. None hands over: a link to nowhere, which an open creates.
+pub(super) fn blocked_day_lock(root: &Path, day: &str) -> Option<Option<String>> {
+    for rel in [
         format!("day/.work-{day}.json.lock"),
         format!("day/.handoff-{day}.json.lock"),
         "work/.sessions.json.lock".to_owned(),
         "day/.loops.json.lock".to_owned(),
-    ]
-    .iter()
-    .map(|rel| root.join(rel))
-    .all(|path| {
-        std::fs::symlink_metadata(&path).is_err()
-            || std::fs::OpenOptions::new().append(true).open(&path).is_ok()
-    })
-    .then_some(())
+    ] {
+        // Python opens the loop lock with `a+`, so it must be readable too.
+        let path = root.join(&rel);
+        if std::fs::symlink_metadata(&path).is_ok()
+            && std::fs::OpenOptions::new()
+                .read(rel.ends_with(".loops.json.lock"))
+                .append(true)
+                .open(&path)
+                .is_err()
+        {
+            return std::fs::metadata(&path).is_ok().then_some(Some(rel));
+        }
+    }
+    Some(None)
+}
+
+/// How a command uses today's saved plan.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum SavedPlan {
+    /// `day plan` builds anew and never reads the one it replaces.
+    Unread,
+    Read,
+    /// The day log builds anew too, but keeps a plan it can use.
+    Rebuilt,
+}
+
+/// A map that `next_step` can read: each schedule row is a map whose task
+/// Python can put in a set.
+fn usable_plan(saved: &Canon) -> bool {
+    let field = |map: &Canon, name: &str| match map {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    matches!(saved, Canon::Map(_))
+        && match field(saved, "schedule") {
+            None => true,
+            // Python walks an empty text or map as no rows.
+            Some(Canon::Str(rows)) => rows.is_empty(),
+            Some(Canon::Map(rows)) => rows.is_empty(),
+            Some(Canon::List(rows)) => rows.iter().all(|row| {
+                !matches!(
+                    field(row, "task"),
+                    None | Some(Canon::List(_) | Canon::Map(_))
+                )
+            }),
+            _ => false,
+        }
 }
 
 /// Checks that the data folder holds no career data other than
@@ -1529,6 +1573,7 @@ fn home(
     allow_tasks: bool,
     wide: bool,
     extra: &dyn Fn(&str) -> bool,
+    uses: SavedPlan,
 ) -> Option<Home> {
     if !root.exists() {
         return Some(Home {
@@ -1538,7 +1583,7 @@ fn home(
                 metrics: false,
                 yesterday: false,
             },
-            questions: Vec::new(),
+            questions: Some(Vec::new()),
             study_ends: Vec::new(),
             block_titles: Vec::new(),
         });
@@ -1600,11 +1645,11 @@ fn home(
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
-        real::questions(&ctx.store(), root, wide)?
+        real::questions(&ctx.store(), root, wide)
     } else {
-        Vec::new()
+        Some(Vec::new())
     };
-    if !kept {
+    if !kept || uses == SavedPlan::Unread {
         return Some(Home {
             plan: Plan::Missing,
             files: Files {
@@ -1618,10 +1663,29 @@ fn home(
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
-    let pairs = match ctx.store().read_json(&path, Canon::Null, false).ok()? {
-        Canon::Map(pairs) => pairs,
-        Canon::List(items) if items.is_empty() => Vec::new(),
-        _ => return None,
+    let rebuilt = uses == SavedPlan::Rebuilt;
+    let saved = match ctx.store().read_json(&path, Canon::Null, false) {
+        Ok(saved) => saved,
+        Err(careerbrew_vault::atomic::StoreError::Codec(_)) if rebuilt => Canon::Str("?".into()),
+        Err(_) => return None,
+    };
+    // `next_step` builds the plan again when the saved one is empty.
+    let empty = !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&saved)));
+    if empty || (rebuilt && !usable_plan(&saved)) {
+        return Some(Home {
+            plan: if empty { Plan::Missing } else { Plan::Unusable },
+            files: Files {
+                tasks,
+                metrics,
+                yesterday,
+            },
+            questions,
+            study_ends: Vec::new(),
+            block_titles: Vec::new(),
+        });
+    }
+    let Canon::Map(pairs) = saved else {
+        return None;
     };
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
@@ -1634,6 +1698,7 @@ fn home(
         let items: &[Canon] = match value {
             Canon::List(items) => items,
             Canon::Map(rows) if rows.is_empty() => &[],
+            Canon::Str(rows) if rows.is_empty() => &[],
             _ => return None,
         };
         for item in items {
@@ -1646,8 +1711,11 @@ fn home(
                     .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
                     .map(|(_, v)| v)
             };
-            let Some(Canon::Str(task)) = get("task") else {
-                return None;
+            let task = match get("task") {
+                Some(Canon::Str(task)) => task,
+                // No task has such an id, so `next_step` passes over the row.
+                Some(other) if !matches!(other, Canon::List(_) | Canon::Map(_)) => continue,
+                _ => return None,
             };
             reasons.push(match get("reason") {
                 Some(Canon::Str(reason)) => Some(reason.clone()),
@@ -1835,23 +1903,30 @@ pub(super) fn task_plan_with(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
-    let home = home(root, clock.day, true, true, &|rel| {
-        rel == ".plaintext"
-            || rel == PROJECTS
-            || rel == GOALS
-            || rel == meetings::FILE
-            || matches!(
-                rel,
-                "work/sources.yaml"
-                    | "work/connectors.yaml"
-                    | "work/feed/events.jsonl"
-                    | "work/feed/originals.jsonl"
-            )
-            || planner_records(rel)
-            || output_terms_file(rel)
-            || rel == format!("day/{0}.jsonl", clock.day)
-            || also(rel)
-    })?;
+    let home = home(
+        root,
+        clock.day,
+        true,
+        true,
+        &|rel| {
+            rel == ".plaintext"
+                || rel == PROJECTS
+                || rel == GOALS
+                || rel == meetings::FILE
+                || matches!(
+                    rel,
+                    "work/sources.yaml"
+                        | "work/connectors.yaml"
+                        | "work/feed/events.jsonl"
+                        | "work/feed/originals.jsonl"
+                )
+                || planner_records(rel)
+                || output_terms_file(rel)
+                || rel == format!("day/{0}.jsonl", clock.day)
+                || also(rel)
+        },
+        SavedPlan::Unread,
+    )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
     let built = planner.build(day, clock.now);
@@ -2098,23 +2173,30 @@ pub(super) fn next_step(
     today.remote_calendars = true;
     today.refresh_outlook = true;
     let result_file = format!("day/{}.jsonl", today.day);
-    let home = home(&ctx.root, today.day, true, true, &|rel| {
-        rel == ".plaintext"
-            || rel == PROJECTS
-            || rel == GOALS
-            || rel == meetings::FILE
-            || rel == result_file
-            || matches!(
-                rel,
-                "work/sources.yaml"
-                    | "work/connectors.yaml"
-                    | "work/feed/events.jsonl"
-                    | "work/feed/originals.jsonl"
-            )
-            || planner_records(rel)
-            || output_terms_file(rel)
-            || also(rel)
-    })?;
+    let home = home(
+        &ctx.root,
+        today.day,
+        true,
+        true,
+        &|rel| {
+            rel == ".plaintext"
+                || rel == PROJECTS
+                || rel == GOALS
+                || rel == meetings::FILE
+                || rel == result_file
+                || matches!(
+                    rel,
+                    "work/sources.yaml"
+                        | "work/connectors.yaml"
+                        | "work/feed/events.jsonl"
+                        | "work/feed/originals.jsonl"
+                )
+                || planner_records(rel)
+                || output_terms_file(rel)
+                || also(rel)
+        },
+        SavedPlan::Read,
+    )?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(
@@ -2246,7 +2328,7 @@ pub(super) fn next_step(
                     let position = ids.iter().position(|task| task == id)?;
                     reasons.get(position)?.clone()?
                 }
-                Plan::Missing => {
+                Plan::Missing | Plan::Unusable => {
                     let (record, _) = parts.kept.as_ref()?;
                     let plan = careerbrew_setup::value::from_canon(record);
                     plan["schedule"]
@@ -2332,7 +2414,6 @@ pub(super) fn rebuild_log(
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
         return Some((super::say_text(&line, terms), false));
     }
-    log_level_ok(ctx)?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
@@ -2378,7 +2459,7 @@ fn focus_parts(
             ids,
             study_ends: &home.study_ends,
         }),
-        Plan::Missing => None,
+        Plan::Missing | Plan::Unusable => None,
     };
     focus::build(
         planner,
@@ -2412,7 +2493,8 @@ fn focus_writes(
             Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
         };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
-        if current == Canon::Null {
+        // Missing, or an empty value that `next_step` builds over.
+        if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
             store.write_json_if_changed(&path, &canon).ok()?;
@@ -3143,10 +3225,11 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
-    let home = home(&ctx.root, day_plan.day, true, false, extra)?;
+    let home = home(&ctx.root, day_plan.day, true, false, extra, SavedPlan::Read)?;
+    home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, &home.questions);
+    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     Some(SavedLog {
         day_plan,
         parts,

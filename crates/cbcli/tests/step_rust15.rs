@@ -454,19 +454,6 @@ const ASKED_ONCE: &[&[&str]] = &[
     ],
 ];
 
-const QUIET: &[&[&str]] = &[
-    &["work", "project", "add", "synth-proj"],
-    &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-    &[
-        "work",
-        "project",
-        "set",
-        "synth-proj",
-        "--quiet-until",
-        "2026-12-01",
-    ],
-];
-
 /// A session opened on an earlier day, written as `sessions._load` reads it.
 const STALE: &[(&str, &str)] = &[
     (".plaintext", ""),
@@ -871,11 +858,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         cli: OPEN,
         files: PLAIN,
     });
-    let quiet = prepare_setup(&Setup {
-        id: "ask-refuse-quiet",
-        cli: QUIET,
-        files: PLAIN,
-    });
     let redact = prepare_setup(&Setup {
         id: "ask-refuse-redaction",
         cli: OPEN,
@@ -914,11 +896,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
                 "--recheck",
                 "careerbrew:signin",
             ][..],
-        ),
-        (
-            "quiet project",
-            &quiet,
-            &["work", "session", "ask", "sess-1", "q"][..],
         ),
         (
             "redaction input",
@@ -1543,10 +1520,10 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     let (answer, _) = compare_live(&passed, &update, true, "verify passes");
     assert_eq!(answer.code, Some(0));
     assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        false,
+        true,
         "a handled item it does not check",
     ));
 }
@@ -1617,6 +1594,28 @@ fn day_writers_read_an_old_day_file_that_is_not_a_map_as_empty() {
         ][..],
     ] {
         assert_same(&home, argv, true, "an old day file that is not a map");
+    }
+}
+
+/// Python reads today's or yesterday's status file that is no map as empty
+/// (#2413).
+#[test]
+fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    for rel in ["day/work-2026-11-20.json", "day/work-2026-11-19.json"] {
+        for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
+            let home = prepare_setup(&Setup {
+                id: "work-day-recent-no-map",
+                cli: &[],
+                files: Box::leak(Box::new([(".plaintext", ""), (rel, body)])),
+            });
+            for argv in [
+                &["day", "run"][..],
+                &["day", "update", "/careerbrew", "--status", "done"][..],
+            ] {
+                assert_same(&home, argv, true, "a recent day file that is not a map");
+            }
+        }
     }
 }
 
@@ -3361,29 +3360,151 @@ fn the_plan_log_and_end_serve_the_used_home() {
     }
 }
 
-/// Python's log has no quarter line for a level that the ladder lacks, so
-/// such a home stays with it (#1995).
+/// `day end` over the same hand-written files as `step_day_rows` (#1995).
 #[test]
-fn the_day_log_leaves_an_unknown_level_to_python() {
-    // `day plan` hands over a pin with an offset.
-    strict("2026-12-03T10:00:00");
-    for used_home in [false, true] {
+fn the_day_end_serves_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("goals.yaml", "extra: 1\n"),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/plan-2026-11-20.json", "null"),
+        ("day/inbox.json", "null"),
+    ] {
         let home = prepare_setup(&Setup {
-            id: "unknown-level",
-            cli: &[&["init"]],
-            files: &[],
+            id: "hand-written-end",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
-        if used_home {
-            used::fill(&home);
+        plant(&home, rel, text);
+        assert_same(&home, &["day", "end"], true, rel);
+    }
+}
+
+/// The focus page and the PM commands over the same hand-written files.
+#[test]
+fn focus_and_the_pm_commands_serve_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/inbox.json", "null"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-pm",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, text);
+        for args in [&["work", "focus"], &["day", "pm-grade"], &["day", "send"]] {
+            assert_same(&home, args, true, rel);
         }
-        let set = python(&home, &["config", "set", "target_level", "nope"])
-            .status()
-            .unwrap();
-        assert!(set.success());
-        // A hand-over must add no event, so drop the rows of the setup.
-        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
-        keep(&home);
-        assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
+    }
+}
+
+/// Python reads today's plan only in free work time. After hours the log
+/// keeps its advice over a plan that it cannot use.
+#[test]
+fn the_day_log_keeps_its_advice_after_hours() {
+    strict("2026-11-20T22:00:00");
+    for command in ["log", "end"] {
+        let home = prepare_setup(&Setup {
+            id: "after-hours-plan",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(
+            &home,
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Sample\n  estimate_h: 2\n  due: 2026-11-24\n",
+        );
+        plant(
+            &home,
+            "day/plan-2026-11-20.json",
+            r#"{"schedule": "later"}"#,
+        );
+        assert_same(&home, &["day", command], true, "after hours");
+    }
+}
+
+/// The log and the end build a plan over one that no command can use, and a
+/// snoozed item is no question (#1995).
+#[test]
+fn the_day_log_and_end_rebuild_an_unusable_plan() {
+    strict(NOW);
+    let plan = "day/plan-2026-11-20.json";
+    for (rel, text) in [
+        (plan, "{"),
+        (plan, "7"),
+        (plan, "[1]"),
+        (plan, r#""later""#),
+        (plan, r#"{"schedule": "later"}"#),
+        (plan, r#"{"schedule": ["later"]}"#),
+        (plan, r#"{"schedule": [{}]}"#),
+        // Python accepts these two.
+        (plan, r#"{"schedule": ""}"#),
+        (plan, r#"{"schedule": [{"task": 7}]}"#),
+        (
+            "day/inbox.json",
+            r#"{"items": [{"id": "q1", "status": "snoozed", "type": "question", "text": "sample"}]}"#,
+        ),
+    ] {
+        for command in ["log", "end"] {
+            let home = prepare_setup(&Setup {
+                id: "unusable-plan",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+            });
+            plant(&home, rel, text);
+            assert_same(&home, &["day", command], true, text);
+        }
+    }
+}
+
+/// An inbox that the log cannot list hands over before a calendar is fetched.
+#[test]
+fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    strict(NOW);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A calendar `url` is a secret reference, not an address.
+    let url = format!("http://{}/sample.ics", listener.local_addr().unwrap());
+    let (sent, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            sent.send(()).unwrap();
+            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+    });
+    let calendar = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n";
+    // Python stops on an open question with no text.
+    for (words, served) in [(r#", "text": "sample""#, true), ("", false)] {
+        let mut home = prepare_setup(&Setup {
+            id: "unread-inbox",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        common::with_env(&mut home, "SYNTHETIC_ICS", &url);
+        plant(&home, "day/calendars.yaml", calendar);
+        let item = format!(
+            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"open\", \"type\": \"question\"{words}}}]}}"
+        );
+        plant(&home, "day/inbox.json", &item);
+        let got = observe(&home, &["day", "log"], &Side::Native);
+        assert_eq!(got.code != Some(64), served, "{served}");
+        assert_eq!(requests.try_recv().is_ok(), served, "{served}");
     }
 }
 
@@ -3391,7 +3512,7 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
 #[test]
 fn the_day_log_reads_the_level_that_the_team_names() {
     strict(NOW);
-    for (level, native) in [("staff", true), ("nope", false)] {
+    for level in ["staff", "nope"] {
         let teams = format!("sample-team:\n  target_level: {level}\n");
         let home = prepare_setup(&Setup {
             id: "team-level",
@@ -3414,26 +3535,73 @@ fn the_day_log_reads_the_level_that_the_team_names() {
             ],
         });
         plant(&home, "plugins/sample/teams.yaml", &teams);
-        let served = assert_same(&home, &["day", "log"], false, "team level");
-        assert_eq!(served, native, "team level {level}");
+        assert_same(&home, &["day", "log"], true, "team level");
     }
 }
 
-/// `day end` must not write before it meets a lock that cannot be opened.
+/// Python stops partway through a first end on a lock it cannot open, so the
+/// end refuses before any write and names the file. The log takes no lock.
 #[test]
-fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
+fn the_day_end_refuses_a_lock_it_cannot_open() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
-        id: "closed-lock",
-        cli: &[&["init"]],
-        files: &[],
-    });
-    used::fill(&home);
-    let lock = home.data.join("work/.sessions.json.lock");
-    let _ = std::fs::remove_file(&lock);
-    std::fs::create_dir_all(&lock).unwrap();
-    keep(&home);
-    assert!(!assert_same(&home, &["day", "end"], false, "closed lock"));
+    let work = "day/.work-2026-12-03.json.lock";
+    let loops = "day/.loops.json.lock";
+    let data = |home: &Home| {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs"));
+        rows
+    };
+    for (rel, shape) in [
+        (work, "folder"),
+        ("day/.handoff-2026-12-03.json.lock", "folder"),
+        ("work/.sessions.json.lock", "folder"),
+        (loops, "folder"),
+        (work, "read-only"),
+        (loops, "write-only"),
+        (work, "link to nowhere"),
+    ] {
+        let case = format!("{rel}: {shape}");
+        let home = prepare_setup(&Setup {
+            id: "closed-lock",
+            cli: &[&["init"]],
+            files: &[],
+        });
+        used::fill(&home);
+        let lock = home.data.join(rel);
+        let _ = std::fs::remove_file(&lock);
+        match shape {
+            "folder" => std::fs::create_dir_all(&lock).unwrap(),
+            "link to nowhere" => symlink(".lock-target", &lock).unwrap(),
+            _ => std::fs::write(&lock, "").unwrap(),
+        }
+        let allow = |mode| {
+            std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        if shape == "read-only" {
+            allow(0o444);
+        }
+        keep(&home);
+        restore(&home);
+        // The fixture copy cannot read such a file, so it changes after it.
+        if shape == "write-only" {
+            allow(0o200);
+        }
+        let before = data(&home);
+        let got = observe_current(&home, &["day", "end"], &Side::Native);
+        assert_eq!(data(&home), before, "{case}");
+        // An open creates the target of a link, so Python ends such a day.
+        if shape == "link to nowhere" {
+            assert_eq!(got.code, Some(64), "{case}");
+            continue;
+        }
+        assert_eq!(got.code, Some(2), "{case}");
+        assert!(got.stdout.contains(&format!("cannot open {rel}")), "{case}");
+        if shape != "write-only" {
+            assert!(assert_same(&home, &["day", "log"], true, &case), "{case}");
+        }
+    }
 }
 
 /// A folder in the place of today's plan stops Python, so the plan commands

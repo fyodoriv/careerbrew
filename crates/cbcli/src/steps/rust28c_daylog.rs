@@ -6,9 +6,11 @@
 //! Python can read.
 use super::{
     calendar_errors_on, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
-    week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
+    week_gates_read, week_reads, Ctx, DayPlan, SavedPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
+use careerbrew_day::loader::Plan;
+use careerbrew_day::planner as plan;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, projects};
 use careerbrew_vault::canon::Canon;
@@ -417,7 +419,11 @@ fn save<T>(
     let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
-            super::planner_settings(ctx, &store, true)
+            let mut cfg = super::planner_settings(ctx, &store, true)?;
+            // Python rates the gaps for the level in force. A level the ladder
+            // lacks has no gaps, so the log has no quarter line.
+            cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
+            Some(cfg)
         } else if web {
             careerbrew_day::loader::web_log_settings(&store, root)
         } else {
@@ -465,8 +471,13 @@ fn save<T>(
     let report_clock = other_clock.as_ref().unwrap_or(&today);
     let day = report_clock.day.0;
     let load_home = |day| {
-        home(root, day, true, true, &|rel| {
-            matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+        home(
+            root,
+            day,
+            true,
+            true,
+            &|rel| {
+                matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
@@ -491,9 +502,18 @@ fn save<T>(
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
-        })
+            },
+            SavedPlan::Rebuilt,
+        )
     };
     let log_home = load_home(report_clock.day)?;
+    // Both hand-overs come before the plan, which may fetch a calendar.
+    let questions = log_home.questions.as_deref()?;
+    let today_home = if historical.is_some() {
+        Some(load_home(today.day)?)
+    } else {
+        None
+    };
     let now = careerbrew_teacher::now_local(root);
     let load_plan = |clock: &DayPlan, files, inputs| {
         careerbrew_day::loader::planner_with_sources(
@@ -519,8 +539,7 @@ fn save<T>(
     let due = careerbrew_projects::checks::due(root, checked).unwrap_or_default();
     notes.extend(due.iter().map(careerbrew_projects::checks::due_line));
     let other_focus;
-    let (focus_planner, focus_home) = if historical.is_some() {
-        let today_home = load_home(today.day)?;
+    let (focus_planner, focus_home) = if let Some(today_home) = today_home {
         let (today_plan, _) = load_plan(&today, today_home.files, read_cfg()?.inputs)?;
         other_focus = (today_plan, today_home);
         (&other_focus.0, &other_focus.1)
@@ -579,7 +598,14 @@ fn save<T>(
     // Python drops the advice when the focus page fails on a task's links.
     // It fails after the plan row and before the Today row.
     let focus_page = tasks.iter().all(links_read);
-    let advice = if focus_page {
+    // Python's focus page stops on reading such a plan, before any row. It
+    // reads it only in free work time: not around a meeting or after hours.
+    let free = matches!(
+        focus_planner.moment(today.day.0, today.now),
+        plan::Moment::Free(window) if window > 0
+    );
+    let unusable = free && matches!(focus_home.plan, Plan::Unusable);
+    let advice = if focus_page && !unusable {
         parts.advice()
     } else {
         Vec::new()
@@ -599,7 +625,7 @@ fn save<T>(
         linked: &linked,
         of: &of,
         housekeeping: &notes,
-        questions: &log_home.questions,
+        questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
     })
@@ -655,8 +681,12 @@ fn save<T>(
     let calendar = &focus_planner.inputs.calendar;
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
     let locked = lock.is_some();
-    let written = focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
-        .and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
+    let focused = if unusable {
+        Some(())
+    } else {
+        focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
+    };
+    let written = focused.and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
     if written.is_none() {
         return Some(None);
     }
