@@ -1,0 +1,1529 @@
+{
+  "cases": {
+    "day-records/day-records-corporate-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 28 b691be30db03df29",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "5c6d257cf254bef7a767cb1b8f37d649f07ba0e719c402c4d72d19d0fd94739c"
+    },
+    "day-records/day-records-corporate-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 28 b691be30db03df29",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "f05869c511e826040132ac787eb10c87ad59600b024d9ef5e03b1d2778f3dfe8"
+    },
+    "day-records/day-records-growth-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "growth/days.jsonl 9 1e3a3815b760a530",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "17614e36a05c5b9a085557e0fd4b620504110b3a435875aaf6c285b218b82818"
+    },
+    "day-records/day-records-growth-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "growth/days.jsonl 9 1e3a3815b760a530",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "91909ab30f32ed0af879bd7d0b1d146a5591d4be03e2ef9adc3516fae7c4e739"
+    },
+    "day-records/day-records-history-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-history.json 8 bdec3a45d827bedb",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "4526f4ac53dfabfdf69a6788c51410acc6270afc033e08fd7053f72f7679697d"
+    },
+    "day-records/day-records-history-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-history.json 8 bdec3a45d827bedb",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "8a2e843f3461b6247f562bff4a9756336d6cdeae41d2744671d731c52a1f5a32"
+    },
+    "day-records/day-records-loops-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/loops.json 11 a09ae057416219da",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "c777aa14f7ea288fea3c646a07ef3c71d944f193d6656662611971e3b9477d1c"
+    },
+    "day-records/day-records-loops-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/loops.json 11 a09ae057416219da",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "9df75be85dcdb2215adc33143602255eaa1546dd1f93fb75b41d0de3e13376f6"
+    },
+    "day-records/day-records-machine-empty-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "3f01a295608b83a32400bd8b2d62f3534788ff7808a748095bc1897af7779f2e"
+    },
+    "day-records/day-records-machine-empty-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "affbeb4c034d98ca14a610345ab902fde3af2116431ca84a64f9ebc96bba2ccd"
+    },
+    "day-records/day-records-machine-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"parsererror\";event\": \"day.source.error\";source_kind\": \"mail\";story\": \"us-26\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"parsererror\";event\": \"day.source.error\";source_kind\": \"log\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"error\":\"ParserError\",\"ok\":false},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 8 380b15c3af5187fe",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "67151d4c1ccd682f0f4f6d77e50ee803a94e8a3ef0496887356f84945d65df2b"
+    },
+    "day-records/day-records-machine-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 1,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"parsererror\";event\": \"day.source.error\";source_kind\": \"mail\";story\": \"us-26\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"parsererror\";event\": \"day.source.error\";source_kind\": \"log\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"start\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"error\":\"ParserError\",\"ok\":false},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 8 380b15c3af5187fe",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "d9707a3f36a4351b41d24fb212983876d9f3a5eab592af02477c7eeb4808caff"
+    },
+    "day-records/day-records-one-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/loops.json 154 9150dfb0dea8a4a8",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-2026-11-30.json 340 6ed6e45c6fc56ad4",
+            "day/work-history.json 79 0f818924fe67ddf9",
+            "growth/days.jsonl 64 ec2638c6d9592f98",
+            "machine.yaml 31 bc22c4a579a732d1",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sessions.json 341 97393162b6ed117f",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 26 211a34d03d8e3a6a"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "21b6427b19ea7fa5c210264493ece7d2ea606b3fe0766dba2403e964c46293c6"
+    },
+    "day-records/day-records-one-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/loops.json 154 9150dfb0dea8a4a8",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-2026-11-30.json 340 6ed6e45c6fc56ad4",
+            "day/work-history.json 79 0f818924fe67ddf9",
+            "growth/days.jsonl 64 ec2638c6d9592f98",
+            "machine.yaml 31 bc22c4a579a732d1",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sessions.json 341 97393162b6ed117f",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 26 211a34d03d8e3a6a"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "4c71b6803c88deae9ecc17c61a388cb2ea702fb0c70b4e96d2d1501116254122"
+    },
+    "day-records/day-records-plain-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "2099ec033b2aad1ba3c33351479683678d21038b4c4f642670a29c0089c24bc0"
+    },
+    "day-records/day-records-plain-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "36372f4d0adcb767f95e8b6ce523509faba2c05461e397a55315ca025b7c0a19"
+    },
+    "day-records/day-records-second-machine-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "machine.yaml 8 380b15c3af5187fe",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "57c348b30f1051b5063f3b10c53b3310e7d5e16150b55fce15ca94180f620aca"
+    },
+    "day-records/day-records-second-team-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 16 48393faa61e84e85"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "99200e3ea7043b85f9344f207af029e9f4f033ff16e6b6baabfbdcf7088dbd3d"
+    },
+    "day-records/day-records-sessions-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sessions.json 14 161fbb2706288064",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "2e6b170a91ba828ce8c690150916c236b641f6860d72d97317501a48afebdbc5"
+    },
+    "day-records/day-records-sessions-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sessions.json 14 161fbb2706288064",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "4a5fc8c455fba70d3f4cf1d2c2cebab9e582bdf5b585a41578e6ab9c082e3b65"
+    },
+    "day-records/day-records-team-number-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"typeerror\";event\": \"day.source.error\";source_kind\": \"calendar\";story\": \"us-26\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"error\":\"TypeError\",\"ok\":false},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 8 70184ce6ca28ebd9"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "4d96b739a49d7ab6a172405323a13c43ad037e6671eb8f602c25d0f402f88833"
+    },
+    "day-records/day-records-team-number-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"typeerror\";event\": \"day.source.error\";source_kind\": \"calendar\";story\": \"us-26\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"error\":\"TypeError\",\"ok\":false},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 8 70184ce6ca28ebd9"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "86a8ae8992efeddb061d4708bf5757584e8369ebad0569bafce52a64168b6a81"
+    },
+    "day-records/day-records-team-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"parsererror\";event\": \"day.source.error\";source_kind\": \"calendar\";story\": \"us-26\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"error\":\"ParserError\",\"ok\":false},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 16 48393faa61e84e85"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "8a1b6ab670ee3a1991f42b402018b284b3bc16a862051915f668535d5e3ce2ec"
+    },
+    "day-records/day-records-team-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "error\": \"parsererror\";event\": \"day.source.error\";source_kind\": \"calendar\";story\": \"us-26\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"error\":\"ParserError\",\"ok\":false},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 16 48393faa61e84e85"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "1a7c17948e9d916307ad971af7527b75cea1469c61640b791a060fb850a77fec"
+    },
+    "day-records/day-records-two-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1323 51d9db6fad133f67",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 592 d63fde28ca66fd78",
+            "day/loops.json 154 9150dfb0dea8a4a8",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-2026-11-29.json 371 f35471dd25ca501c",
+            "day/work-2026-11-30.json 340 6ed6e45c6fc56ad4",
+            "day/work-history.json 153 a2a36e5d9180ec3b",
+            "growth/days.jsonl 128 eadcbe072b4f2d7e",
+            "machine.yaml 31 bc22c4a579a732d1",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 186 ab67859201f0a6fe",
+            "work/sessions.json 341 97393162b6ed117f",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 26 211a34d03d8e3a6a"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "698b2204adf6efa218569d46097888ab507389b54cf8483114d5300112f534df"
+    },
+    "day-records/day-records-two-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1323 51d9db6fad133f67",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 592 d63fde28ca66fd78",
+            "day/loops.json 154 9150dfb0dea8a4a8",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-2026-11-29.json 371 f35471dd25ca501c",
+            "day/work-2026-11-30.json 340 6ed6e45c6fc56ad4",
+            "day/work-history.json 153 a2a36e5d9180ec3b",
+            "growth/days.jsonl 128 eadcbe072b4f2d7e",
+            "machine.yaml 31 bc22c4a579a732d1",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5713 aaeee1ea99ca2cae",
+            "out/reports/latest.json 1486 e5680f28c93e42ec",
+            "out/reports/start-20261130-090000.html 5713 aaeee1ea99ca2cae",
+            "out/reports/start-20261130-090000.json 1486 e5680f28c93e42ec",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 186 ab67859201f0a6fe",
+            "work/sessions.json 341 97393162b6ed117f",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae",
+            "work/team.yaml 26 211a34d03d8e3a6a"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 2 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 4 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "10d5727067ebfeab2475fc1f8ead221e9e0172b53a61929f303e79893f738979"
+    },
+    "day-records/day-records-work-once": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-2026-11-30.json 10 0e2d5ca2b3a8086c",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "5d57fadb902956dde190a450959b230db2e533f747e882ba66bcfbe5cee20296"
+    },
+    "day-records/day-records-work-start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1031 2ea0aa7ff7b07c6b",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 534 beaa74c3872300ae",
+            "day/plan-2026-11-30.json 437 356d2f6b863f8aab",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/work-2026-11-30.json 10 0e2d5ca2b3a8086c",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5471 384413feb5f61cba",
+            "out/reports/latest.json 1326 2e352224540b5792",
+            "out/reports/start-20261130-090000.html 5471 384413feb5f61cba",
+            "out/reports/start-20261130-090000.json 1326 2e352224540b5792",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 94 4102d469fc5f31ae"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 1 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 3 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "f2113c5c2dc56d8d5df06638f149cb45df428f42619e136bfa83ad28bbb58bcb"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

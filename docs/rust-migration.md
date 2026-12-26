@@ -14784,7 +14784,6 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
-`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
 
 ## The start path on 2026-12-26
 
@@ -14805,12 +14804,33 @@ The five whole-home rows of `config/handover-ledger.csv` keep their text, and th
 With the git source skipped, the seeded watcher turn showed no further reason.
 With the daily work records skipped, the used watcher turn ran with no Python, so #2456 is the only reason left for it.
 None of the five rows closes yet.
+`run_pages: false` is ported by #2426, so it stops being a reason when that change joins.
+
+The daily work records are ported after this table (#2456).
+The watcher and `start` pass over the sessions, loops, team, growth days, day work files and a readable `machine.yaml`, as `day log` does.
+A damaged record gives Python's answer.
+The `machine.yaml` that the install writes no longer makes the first `start` on a clean home hand over (part of #2488; `day watch off` there is not checked).
+A `machine.yaml` or `work/team.yaml` that Python cannot read hands over before the first write, because Python logs a source error for it: a cut file, a value that is not a mapping, or a `team` that is a number.
+An empty file is fine, and Python reads an empty `machine.yaml` as personal.
+The check runs before every watcher turn and `start`, not only at the day log save, so a later run of the day has it too.
+A team file next to a meeting that ended today still hands over (#1995, its own ledger row).
+`day watch once` takes the work turn in the same homes as the watcher loop, so planned tasks with no project file no longer hand over.
+In the same throwaway build, the used watcher then has no reason left, and the used `start` has only `run_pages`.
+The seeded homes keep the connector, the git source, `notify_events` and, for `start`, `stt_command`.
+
+- Hypothesis: the daily work records need no Python.
+- Measurement: the hosted `step_start_day_records` suite.
+- Success: the output, the events and the written files equal Python's recorded answers in 8 homes, and the damaged machine record and team file hand over before any write.
+- Pivot: 1 difference; then that record keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
 
 - Hypothesis: an edited term list and the two settings need no Python.
 - Measurement: the hosted `step_start_terms` suite (Python's recorded answers) and `start_profile`.
 - Success: the output, the events and the written files equal Python's recorded answers in the 4 cases of `step_start_terms`, and a term on the page still hands over.
 - Pivot: 1 difference; then that input keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+
 
 ## The browser seed is native (#2246)
 
