@@ -1018,46 +1018,53 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .map(|company| Canon::Str(super::rust19levels::slug_of(company)))
         .collect();
     let json_out = args.flag("json");
-    let read = || {
-        let dir = ctx.root.join("jobs");
-        fs::create_dir_all(&dir).ok()?;
-        let vault = Context::from_env().ok()?;
-        let data = vault
-            .store()
-            .read_json(&dir.join("pay-bands.json"), Canon::Map(vec![]), false)
-            .ok()?;
-        show_bands(data, &wanted, json_out, terms)
-    };
-    match read() {
-        Some(text) => Some(out(text, 0)),
-        // A request has left the machine: this answer is never Python's.
-        None if fetched => Some(out(
-            super::say_text("the saved pay bands could not be read", terms),
-            1,
-        )),
-        None => None,
+    let dir = ctx.root.join("jobs");
+    // `levels.bands_path()` makes the folder, and Python stops when it cannot.
+    if fs::create_dir_all(&dir).is_err() {
+        return Some(super::rust19levels::refusal(
+            super::rust19levels::NO_FOLDER,
+            terms,
+        ));
     }
+    let vault = Context::from_env().ok()?;
+    let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(data)) => data,
+        Some(Err(answer)) => return Some(answer),
+        // A request has left the machine: this answer is never Python's.
+        None if fetched => {
+            return Some(out(
+                super::say_text("the saved pay bands could not be read", terms),
+                1,
+            ))
+        }
+        None => return None,
+    };
+    Some(match show_bands(data, &wanted, json_out, terms) {
+        Some(text) => out(text, 0),
+        None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
+    })
 }
 
 /// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
-/// None for a row that only Python can print.
-pub(super) fn show_bands(
-    data: Canon,
-    wanted: &[Canon],
-    json_out: bool,
-    terms: &[String],
-) -> Option<String> {
+/// None for a row that stops Python too.
+fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -> Option<String> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
-    let bands = Canon::Map(pairs);
     if json_out {
-        return Some(super::say_text(&json_write(&bands).ok()?, terms));
+        return Some(super::say_text(
+            &json_write(&Canon::Map(pairs)).ok()?,
+            terms,
+        ));
     }
-    let value = from_canon(&bands);
-    let rows = value.as_object()?;
+    let str_of = super::rust19levels::py_str;
+    let mut rows: Vec<(String, Canon)> = pairs
+        .into_iter()
+        .map(|(key, row)| (str_of(&key), row))
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
     let count = rows.len();
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
@@ -1066,35 +1073,39 @@ pub(super) fn show_bands(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
     ));
-    let mut keys = rows.keys().collect::<Vec<_>>();
-    keys.sort();
-    for key in keys {
-        let row = &rows[key];
-        let word = |name: &str| match &row[name] {
-            Value::Null => Some("None".to_owned()),
-            Value::String(text) => Some(text.clone()),
-            _ => None,
-        };
-        say(&format!(
-            "{key} ({}, {})",
-            word("location")?,
-            word("family")?
-        ));
-        let none = Vec::new();
-        let levels = match &row["levels"] {
-            Value::Null => &none,
-            levels => levels.as_array()?,
+    for (key, row) in rows {
+        let word =
+            |name: &str| from_canon_field(&row, name).map_or_else(|| "None".to_owned(), str_of);
+        say(&format!("{key} ({}, {})", word("location"), word("family")));
+        // `band.get("levels") or []`: a text or a map that holds something
+        // gives keys or letters, which have no `get`.
+        let levels = match from_canon_field(&row, "levels") {
+            Some(Canon::List(levels)) => levels.as_slice(),
+            Some(Canon::Str(text)) if text.is_empty() => &[],
+            Some(Canon::Map(map)) if map.is_empty() => &[],
+            Some(Canon::Int(number)) if number.to_string() == "0" => &[],
+            Some(Canon::Float(number)) if *number == 0.0 => &[],
+            None | Some(Canon::Null) | Some(Canon::Bool(false)) => &[],
+            _ => return None,
         };
         for item in levels {
-            let pay = dollars(item["median"].as_f64()?);
-            let level = match item.get("level") {
-                None => "",
-                Some(Value::Null) => "None",
-                Some(level) => level.as_str()?,
-            };
-            let name = match &item["name"] {
-                Value::Null => "",
-                v => v.as_str()?,
+            if !matches!(item, Canon::Map(_)) {
+                return None;
+            }
+            let pay = dollars(match from_canon_field(item, "median")? {
+                Canon::Float(number) => *number,
+                Canon::Int(number) => number.to_string().parse().ok()?,
+                Canon::Bool(flag) => f64::from(u8::from(*flag)),
+                _ => return None,
+            });
+            let level = from_canon_field(item, "level").map_or_else(String::new, str_of);
+            let name = match from_canon_field(item, "name") {
+                None | Some(Canon::Null) | Some(Canon::Bool(false)) => String::new(),
+                Some(Canon::Int(number)) if number.to_string() == "0" => String::new(),
+                Some(Canon::Float(number)) if *number == 0.0 => String::new(),
+                Some(Canon::List(list)) if list.is_empty() => String::new(),
+                Some(Canon::Map(map)) if map.is_empty() => String::new(),
+                Some(name) => str_of(name),
             };
             let label = format!("  {level} {name}");
             say(&format!(
@@ -1104,6 +1115,16 @@ pub(super) fn show_bands(
         }
     }
     Some(text)
+}
+
+fn from_canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+    match value {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(k) if k == name))
+            .map(|(_, v)| v),
+        _ => None,
+    }
 }
 
 /// Python's `f"{number:,.0f}"`.

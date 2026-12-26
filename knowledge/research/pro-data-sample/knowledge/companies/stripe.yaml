@@ -1,4 +1,4 @@
-# Free sample of the maintained set. Same loop as knowledge/companies/stripe.yaml plus a changelog; tests/unit/test_pro_data_sample.py keeps them equal.
+# Free sample of the maintained set. Same loop as knowledge/companies/stripe.yaml plus a changelog; crates/cbcli/tests/pinned_outputs.rs keeps them equal.
 id: stripe
 name: Stripe
 careers_url: https://stripe.com/jobs

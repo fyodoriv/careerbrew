@@ -10,6 +10,7 @@
 # this script moves pyproject.toml and the vault crate (and is the manual fallback when Actions cannot release).
 #
 # The version is a plain x.y.z (telemetry sends only that). It must be higher than the current one.
+# rust-tooling: sets the version of the vault crate in its manifest and lock file; it builds and runs no Rust.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -2689,6 +2689,11 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
         });
     }
     let folder = path.ends_with('/') || Path::new(path).is_dir();
+    // `Path` writes `./notes` as `notes`.
+    let path = match path.strip_prefix("./") {
+        Some(rest) if folder && !rest.is_empty() => rest,
+        _ => path,
+    };
     let typed = match path.strip_suffix('/') {
         Some(head) if folder => head,
         _ => path,
@@ -2714,15 +2719,19 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
             log: None,
         });
     }
-    if !typed.starts_with('/') || !valid_name(name) {
+    if !valid_name(name) {
         return None;
     }
     let log = format!("{typed}/{name}-research-log.md");
-    let destination = if seal_is_certain(root, Path::new(&log)) {
-        PathBuf::from(&log)
+    // A relative folder is read from the current one, as Python reads it; the
+    // saved text stays as typed.
+    let here = std::env::current_dir().ok()?;
+    let full = here.join(&log);
+    let destination = if seal_is_certain(root, &full) {
+        full
     } else {
         let resolved_root = root.canonicalize().ok()?;
-        let parent = Path::new(typed).canonicalize().ok()?;
+        let parent = here.join(typed).canonicalize().ok()?;
         let resolved = parent.join(format!("{name}-research-log.md"));
         match resolved.strip_prefix(&resolved_root) {
             Ok(relative) => root.join(relative),
@@ -2879,16 +2888,11 @@ fn event_day_refusal(value: &str) -> Option<String> {
 fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let quiet = args.text("quiet_until");
     let generation = match quiet {
-        Some(value) if value != "none" => {
-            if !value.is_ascii() || !super::rust28absorb::valid_day(value) {
-                return None;
-            }
-            Some(
-                careerbrew_projects::projects::new_record()["incarnation_id"]
-                    .as_str()?
-                    .to_owned(),
-            )
-        }
+        Some(value) if value.is_ascii() && super::rust28absorb::valid_day(value) => Some(
+            careerbrew_projects::projects::new_record()["incarnation_id"]
+                .as_str()?
+                .to_owned(),
+        ),
         _ => None,
     };
     if generation.is_some() {
@@ -3017,6 +3021,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
                 pop(record, "quiet_until");
             } else {
+                let Some(generation) = &generation else {
+                    return Some(Change::Error(
+                        "quiet until must be a date like 2026-11-03, or none".into(),
+                    ));
+                };
                 if !previous.is_empty() && !super::rust28absorb::valid_day(&previous) {
                     return Some(Change::Error(
                         "saved quiet date is invalid; set it again with --quiet-until".into(),
@@ -3026,7 +3035,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .date_naive()
                     .to_string();
                 if previous.is_empty() || previous <= today {
-                    put(record, "quiet_generation", Canon::Str(generation.clone()?));
+                    put(record, "quiet_generation", Canon::Str(generation.clone()));
                 }
                 pop(record, "quiet_resumed");
                 put_opt(record, "quiet_until", quiet);
