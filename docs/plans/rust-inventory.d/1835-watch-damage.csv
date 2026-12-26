@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/watch_damage.rs,keep-native,rust-00,Read-only validation before startup and watcher turns (#1835)
+crates/cbcli/tests/damaged_watch.rs,keep-native,rust-00,Synthetic startup and watcher repairs without side effects (#1835)

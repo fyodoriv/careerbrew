@@ -1361,6 +1361,16 @@ impl State {
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
                 .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;
+        // A damaged watcher file stops before cache invalidation or telemetry.
+        if path == "/api/watch/on" {
+            if let Err((400, message)) = &answer {
+                return Some(Outcome::Answer(send_json(
+                    400,
+                    &json::error(message.clone()),
+                    &[],
+                )));
+            }
+        }
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
         if !crate::acts::keeps_cache(path) {

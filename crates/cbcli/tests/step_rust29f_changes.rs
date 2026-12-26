@@ -2454,66 +2454,27 @@ fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
     h
 }
 
-/// Python stops on the list, and the native start gives the same lines, exit
-/// code, files and events. Returns what it printed.
-fn same_stop(h: &Home, label: &str) -> String {
-    let start = oracle::start_with(h, UNREFRESHED, |_, text| text);
-    let mut want = oracle::answer(
-        &format!("refresh/{label}"),
-        serde_json::json!([start, false]),
-        || {
-            let python = run(h, UNREFRESHED, &Side::Python, false);
-            let console = run(h, UNREFRESHED, &Side::Console, false);
-            assert_eq!(console, python, "{label}: via the console script");
-            serde_json::json!({"python": oracle::result(&python)})
-        },
-    );
-    let direct = run(h, UNREFRESHED, &Side::Native, false);
-    assert_eq!(direct.code, Some(2), "{label}: {}", direct.stdout);
-    assert_eq!(
-        oracle::result(&direct),
-        want["python"].take(),
-        "{label}: natively"
-    );
-    direct.stdout
-}
-
-/// `_say_inbox` and `runs.start` read the kind of an inbox item, and Python
-/// stops on the first one that is missing.
+/// A damaged list must stop even on a terminal or past the five preview rows.
 #[test]
-fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
+fn a_text_start_checks_every_question_before_printing() {
     strict(NOW);
-    let item =
-        |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
-    let inbox = |rows: &[String]| format!(r#"{{"items":[{}]}}"#, rows.join(","));
-    let good = item(r#""id":"q1","#);
-    let no_kind = r#"{"status":"open","type":"question","id":"q9","text":"t"}"#.to_owned();
-
-    let h = with_list(
-        "rust29f-text-no-kind",
-        "day/inbox.json",
-        &inbox(&[good, no_kind.clone()]),
-    );
-    let said = same_stop(&h, "text start with an item with no kind");
-    assert!(said.contains("getting started: "), "{said}");
-    assert!(said.contains("question q1"), "{said}");
-    assert!(said.ends_with("error: 'kind'\n"), "{said}");
-
-    // Past the five listed rows, Python prints every line and then stops.
-    let mut rows: Vec<String> = (0..5).map(|n| item(&format!(r#""id":"q{n}","#))).collect();
-    rows.push(no_kind);
-    let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
-    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
-    keep(&h);
-    let said = same_stop(&h, "text start with a sixth item with no kind");
-    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
-    assert!(said.contains("change a default: "), "{said}");
-    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+    for count in [1, 5] {
+        let mut rows:Vec<_>=(0..count).map(|n|serde_json::json!({"id":format!("q{n}"),"type":"question","status":"open","kind":"k","text":"t"})).collect();
+        rows.push(serde_json::json!({"id":"q9","type":"question","status":"open","text":"t"}));
+        let h = with_list(
+            "text-no-kind",
+            "day/inbox.json",
+            &serde_json::json!({"items":rows}).to_string(),
+        );
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let result = cmd.args(UNREFRESHED).output().unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert_eq!(String::from_utf8(result.stderr).unwrap(),format!("error: day/inbox.json, item {}, key kind: kind must be text (fix: restore it from a backup). Nothing was changed.\n",count+1));
+    }
 }
 
-/// The getting started line reads the watcher state. Python prints the lines
-/// before it and stops with its own parse error; the native start names the
-/// file instead. Native only, so the two last lines may differ.
 #[test]
 fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
     strict(NOW);
@@ -2523,19 +2484,9 @@ fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
     ] {
         let h = with_list(id, "day/watch.json", text);
         let got = observe(&h, UNREFRESHED, &Side::Native);
-        assert_eq!(got.code, Some(2), "{id}: {got:?}");
-        let lines: Vec<&str> = got.stdout.lines().collect();
-        assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
-        assert!(lines[1].starts_with("for you: "), "{id}: {got:?}");
-        assert_eq!(
-            &lines[2..],
-            ["error: day/watch.json cannot be read, so delete day/watch.json and try again."],
-            "{id}: {got:?}"
-        );
-        assert!(
-            got.events.iter().any(|row| row.contains("cli.error")),
-            "{id}: {got:?}"
-        );
+        assert_eq!(got.code, Some(1), "{got:?}");
+        assert!(got.stdout.is_empty());
+        assert!(got.events.is_empty());
     }
 }
 

@@ -15441,3 +15441,15 @@ The browser still checks confirmation, reopens the promise and reads both due da
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: issue #2246 (2026)
+
+### Repairing startup and watcher inputs (#1835 and #2083)
+
+With run pages off, startup checks the checklist, inbox and project sources
+before it prints steps. An invalid record stops the command with exit 1.
+The message identifies a file and a line or item without quoting saved data.
+Restore the named file from a backup and retry. The web watcher control
+returns the same repair in the error box before it starts a process.
+
+For an unreadable web token, run `careerbrew web rotate-token --yes`.
+This signs out open tabs. If the local web server cannot start, run
+`careerbrew start --no-web` to continue without the web app.

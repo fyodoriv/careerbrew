@@ -186,7 +186,7 @@ day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps 
 POST /api/watch/on,"A watcher started from the web in a home with no work that keeps a feed or evidence row",crates/web/src/watch_acts.rs::post;crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/day/src/inbox_candidates.rs::note_text,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with `--interval` accepts quoted ASCII hours `9:00` and `17:5`. Python-accepted Unicode digits still hand over under #1835.",crates/cbcli/src/steps/watch_loop.rs::turn_settings,state,done,#1835
-day.watch;POST /api/watch/on,`POST /api/watch/on` on a day/watch.json that Python cannot read,crates/web/src/watch_acts.rs::post,state,port,#1835
+day.watch;POST /api/watch/on,"The watcher state in day/watch.json cannot be read, so restore it from a backup.",crates/web/src/watch_acts.rs::post,state,refuse,
 day.watch;POST /api/watch/on,"`POST /api/watch/on` with a day/watch.json version such as ""2"", 2.0 or true, or with a saved pid that is text, negative or too big",crates/web/src/watch_acts.rs::post,state,done,#1835
 day.watch;POST /api/watch/on,"`day watch on` on a version text of 20 digits, or beside a running watcher whose saved pid is 1.5 or text",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with `--interval` and a work hour that is no time, such as 9am, which Python does not read then",crates/cbcli/src/steps/watch_loop.rs::turn,state,port,#1835
@@ -932,12 +932,12 @@ start,A bare start in a home that holds a handoff from an earlier day.,crates/cb
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::unedited,normal,done,#1835
 start,"A start with `run_pages` off whose watcher or web app cannot start, or whose getting started, inbox or stale source list cannot be read, so Python prints the steps.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,done,#1835
 start,"A start with `run_pages` off whose getting started, inbox or stale source list cannot be read, so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,done,#1835
-start,"A start with `run_pages` off whose lists Python cannot read in another way: with a refresh, on a terminal past the listed rows, an item with no id, a proposal with no kind, or a stale source list it cannot read, so the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,port,#1835
-start,"A start with `run_pages` off and an unreadable day/web-token.json: Python makes a new token, and the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
-start,"A start with `run_pages` off whose day/web.json holds a filled value that is no mapping (such as `[1]`, `5` or a text), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
-start,"A start with `run_pages` off whose day/web.json is `[]`, `0` or an empty text: Python serves, and the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
+start,"The startup checklist, inbox items or project sources cannot be read, so restore the named file from a backup.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,refuse,
+start,"The saved web token cannot be read, so run careerbrew web rotate-token --yes.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
+start,"The saved server in day/web.json is not an object, so restore it from a backup.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,refuse,
+start,"An empty list, zero or empty string in day/web.json is not a server object, so restore it from a backup.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,refuse,
 start,"A start with `run_pages` off on a built web app where no web server can start (such as a taken port), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::start,state,done,#1835
-start,"A start with `run_pages` off on a built web app where no web server can start (such as a `CAREERBREW_WEB_BIN` that cannot run), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
+start,"The careerbrew web server could not start, so run careerbrew start --no-web.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
 start,"A start in a home whose settings hold `stt_command`, which only voice practice reads.",crates/cbcli/src/steps/rust28a_start.rs::unedited,normal,done,#1995
 start;day.watch,"A start, or a watcher turn in a home with work, where every source is a local git repository.",crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1995
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995

@@ -484,6 +484,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     // With run pages off a start prints each step as a text line.
     let pages = setting_bool(&saved_settings, "run_pages")?;
+    if !pages {
+        use crate::steps::watch_damage;
+        args.accept(&["no_refresh"]);
+        if let Some(problem) = careerbrew_web::watch_acts::state_problem(&vault)
+            .or_else(|| watch_damage::lists(&store, &root))
+            .or_else(|| want_web.then(|| watch_damage::web(&store, &root)).flatten())
+        {
+            return Some(watch_damage::stop(problem));
+        }
+    }
     let port = match super::field(&saved_settings, "serve_port") {
         None => super::DEFAULT_PORT,
         Some(Canon::Int(n)) => n
@@ -762,12 +772,11 @@ fn web_step(
         ready.no_web_pages = true;
         return Ok(());
     }
-    // With run pages off only an unreadable `day/web.json` is refused: Python
-    // fails on it. It makes a new token in place of an unreadable one, and
-    // prints that.
-    let pages = ready.text.is_none();
-    if !pages && super::broken_web_file(vault, &ready.root) != Some(super::SAVED_SERVER) {
-        return Err(None);
+    if ready.text.is_some()
+        && super::background_serve_command(ctx, u16::try_from(ready.port).map_err(|_| None)?)
+            .is_none()
+    {
+        return Err(Some(crate::steps::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into())));
     }
     args.accept(&["no_refresh"]); // Nothing starts.
     Err(super::cannot_start(ctx))
