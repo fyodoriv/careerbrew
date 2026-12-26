@@ -69,6 +69,35 @@ const TEXT_IMPACT: (&str, &str) = (
   estimate_h: 5
 ",
 );
+/// An impact that is a list, a mapping, a bool or a decimal number: `float`
+/// reads the last two, and each reason prints the value as Python does. The
+/// mapping keeps its order and its number key.
+const ODD_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: [2, \"it's one\", 4.5]
+  estimate_h: 3
+  due: '2026-12-02'
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: {b: 1, a: true, 2: null, c: []}
+  estimate_h: 2
+- id: t003
+  title: Review the synthetic change
+  impact: true
+  estimate_h: 2
+- id: t004
+  title: Migrate the synthetic queue
+  impact: 4.5
+  estimate_h: 1
+- id: t005
+  title: Read the synthetic runbook
+  impact: false
+  estimate_h: 1
+",
+);
 const RATIOS: (&str, &str) = (
     "metrics.jsonl",
     "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
@@ -285,6 +314,12 @@ fn the_focus_build_matches_python() {
         FOCUS,
     );
     serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
+    serve("odd-impact", &[PLAIN, SETTINGS, ODD_IMPACT], ALL);
+    serve(
+        "odd-impact-plan",
+        &[PLAIN, SETTINGS, ODD_IMPACT],
+        &[&["day", "plan"], &["day", "next"]],
+    );
 }
 
 /// A home `init` made holds `mail.yaml` and `work/sources.yaml`; `work focus`

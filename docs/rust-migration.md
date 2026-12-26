@@ -14007,9 +14007,10 @@ One difference stays: a `concepts.yaml` mapping with odd content beside a second
 ### A task with a text `impact`
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
+A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
 These are still handed over:
 
-- an `impact` that is a list, a mapping, a bool, a decimal number (`4.5`) or an integer beyond 64 bits;
+- an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
 - an unquoted `.nan`, `.inf`, `-.inf`, an overflowing float or a timestamp;
 - a text `impact` with `_`, a control character (tab, line break) or a numeral that is not ASCII, or with a value of 1e15 or more either way;
 - a text `urgency` or `estimate_h`.
