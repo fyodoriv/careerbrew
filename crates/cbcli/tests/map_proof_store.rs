@@ -1164,3 +1164,27 @@ fn cache_import_preserves_yaml_literals_and_json_snapshot_bytes() {
         assert_eq!(fx.snapshot(&row["sources"][0]["snapshot"]), text);
     }
 }
+
+#[test]
+fn nested_snapshot_surrogates_keep_the_python_json_bytes() {
+    let fx = open();
+    fx.file(
+        "cache/rows.jsonl",
+        r#"{"claim":"nested","url":"https://example.com/nested","snapshot":{"nested":"\ud800"}}
+{"claim":"mixed","url":"https://example.com/mixed","snapshot":["\uDFFF","\\ud800","\ud83d\ude00"]}
+"#,
+    );
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 2, "{got}");
+    assert_eq!(got["skipped"], 0, "{got}");
+    let rows = fx.records();
+    for (claim, expected) in [
+        ("nested", r#"{"nested": "\ud800"}"#),
+        ("mixed", r#"["\udfff", "\\ud800", "\ud83d\ude00"]"#),
+    ] {
+        let row = rows.iter().find(|r| r["claim"] == claim).unwrap();
+        let saved = fx.snapshot(&row["sources"][0]["snapshot"]);
+        assert_eq!(saved.as_bytes(), expected.as_bytes(), "{claim}");
+    }
+}
