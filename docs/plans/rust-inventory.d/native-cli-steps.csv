@@ -11,7 +11,9 @@ crates/cbcli/src/steps/rust10.rs,keep-native,rust-00,native CLI handlers owned b
 crates/cbcli/src/steps/record_state.rs,keep-native,rust-00,Shared path and refusal checks for work record writers
 crates/cbcli/tests/handover_project_records.rs,keep-native,rust-00,Synthetic preservation checks for damaged work records
 crates/cbcli/tests/handover_review_parity.rs,keep-native,rust-00,Live Python comparisons for the handover review cases
-crates/cbcli/tests/remaining_work_handover.rs,keep-native,rust-00,Live Python comparisons for project promise proof and LinkedIn inputs (#1832)
+crates/cbcli/tests/remaining_work_handover.rs,keep-native,rust-00,Recorded Python answers for project promise proof and LinkedIn inputs (#2247)
+crates/cbcli/tests/remaining_work_live.rs,keep-native,rust-00,Live Python comparisons that no recording can hold (#2247)
+crates/cbcli/tests/remaining_work_native.rs,keep-native,rust-00,Native lock race cases for work inputs (#2247)
 crates/cbcli/src/steps/rust12.rs,keep-native,rust-00,native CLI handlers owned by step rust12
 crates/cbcli/src/steps/rust13.rs,keep-native,rust-00,native CLI handlers owned by step rust13
 crates/cbcli/src/steps/rust14.rs,keep-native,rust-00,native CLI handlers owned by step rust14

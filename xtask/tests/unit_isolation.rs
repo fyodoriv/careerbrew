@@ -120,12 +120,20 @@ fn exercise(before: bool, edit: &str, expected: Option<&str>) {
 
 #[test]
 fn absent_or_unchanged_configuration_and_clean_child_shells() {
+    // Retired with Python (#304): it runs the pytest controller.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     exercise(false, "", None);
     exercise(true, "", None);
 }
 
 #[test]
 fn controller_rejects_relinked_and_removed_configuration() {
+    // Retired with Python (#304): it runs the pytest controller.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     exercise(
         true,
         r#"printf 'home = /tmp/temporary-test-home/bin\n' > "$CFG""#,
