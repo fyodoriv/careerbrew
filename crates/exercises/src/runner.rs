@@ -288,6 +288,18 @@ fn sizes(spec: &Value) -> Vec<i64> {
 /// Run code against every test, then (in a separate process, so a slow
 /// solution keeps its test results) the scaling check.
 pub fn run(language: &Language, ex: &Value, code: &str, with_scale: bool) -> Result<Value, String> {
+    let wall = decide::SCALE_WALL_SECONDS;
+    run_within(language, ex, code, with_scale, wall)
+}
+
+/// `run` with the wall limit of the scaling run, so a test can reach it.
+pub fn run_within(
+    language: &Language,
+    ex: &Value,
+    code: &str,
+    with_scale: bool,
+    scale_wall: u64,
+) -> Result<Value, String> {
     let mut out = child(language, &tests_payload(ex, code), None, None)?;
     let passed = !py::truthy(out.get("error"))
         && out
@@ -304,7 +316,7 @@ pub fn run(language: &Language, ex: &Value, code: &str, with_scale: bool) -> Res
         let sc = child(
             language,
             &payload,
-            Some(decide::SCALE_WALL_SECONDS),
+            Some(scale_wall),
             Some(decide::SCALE_CPU_SECONDS),
         )?;
         let rows = sc
