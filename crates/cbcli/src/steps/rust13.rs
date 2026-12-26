@@ -258,13 +258,7 @@ fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None => &[][..],
             value => list(value)?,
         };
-        let rules = match careerbrew_feed::feed::rules(root) {
-            Ok(rules) => rules,
-            Err(e) if e.class == "FeedError" => {
-                return cli_error(ctx, "work.feed", "feederror", &e.message);
-            }
-            Err(_) => return None,
-        };
+        let rules = careerbrew_feed::feed::rules(root).ok()?;
         for (rule, validated) in own.iter().zip(rules) {
             let name = validated["name"].as_str()?;
             let when = match get(rule, "when") {

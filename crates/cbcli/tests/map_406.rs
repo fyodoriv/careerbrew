@@ -675,13 +675,7 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
     let session = fx.home.base.join("session.jsonl");
     let text = rows.map(|row| row.to_string()).join("\n");
     std::fs::write(&session, text).unwrap();
-    let (_, out, err) = fx.run(&[
-        "work",
-        "feed",
-        "transcript",
-        session.to_str().unwrap(),
-        "--json",
-    ]);
-    assert!(out.contains("\"chat\""), "{out}{err}");
+    let (_, out, err) = fx.run(&["work", "feed", "transcript", session.to_str().unwrap()]);
+    assert!(out.contains("chat"), "{out}{err}");
     assert_eq!(fx.mark()["not_stored"], json!(["chat"]));
 }

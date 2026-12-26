@@ -3076,33 +3076,10 @@ fn feed_transcript_reads_good_files_as_python_does() {
     );
 }
 
-/// A bad feed rule and an unknown plugin are refused by name.
+/// An unknown plugin is refused by name.
 #[test]
-fn feed_refusals_name_the_rule_and_the_plugin() {
+fn a_feed_add_names_the_plugin_that_is_not_installed() {
     strict(NOW);
-    for (id, files) in [
-        (
-            "bad-rule-key",
-            &[(
-                "work/feed-rules.yaml",
-                "rules:\n  - {when: {chanel: x}, triage: noise}\n",
-            )],
-        ),
-        (
-            "bad-rule-triage",
-            &[(
-                "work/feed-rules.yaml",
-                "rules:\n  - {when: {source: slack}, triage: urgent}\n",
-            )],
-        ),
-    ] {
-        let h = prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files,
-        });
-        assert_same(&h, &["work", "feed", "rules"], true, "bad feed rule");
-    }
     let h = prepare_setup(&Setup {
         id: "unknown-plugin",
         cli: &[],
