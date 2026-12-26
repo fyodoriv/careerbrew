@@ -15173,3 +15173,5 @@ Other forms that the new reader refuses still go to Python.
 For `day inbox`, a GitHub row with a pull request link can suggest that work
 is already done. Python checks for `delivery` as a substring in text, a key
 in a map or an exact item in a list. Rust uses the same checks.
+Promotion scoring checks dimensions by membership and intersects ladder tags
+with the characters of text or the keys of a map, as Python does.

@@ -155,13 +155,26 @@ pub fn keyword_pattern(keyword: &str) -> Re {
 /// `_matches(item, comp)`.
 pub fn matches(item: &Value, comp: &Value) -> bool {
     let sig = &comp["signals"];
-    let tags = strings(item.get("tags"));
     let dim = format!("dim:{}", key_text(comp.get("id")));
-    if tags.contains(&dim) {
-        return true;
-    }
     let wanted = strings(sig.get("tags"));
-    if tags.iter().any(|t| wanted.contains(t)) {
+    // Python checks the dimension by membership, then intersects two sets.
+    // A string iterates by character and a map iterates over its keys.
+    let matched = match &item["tags"] {
+        Value::String(text) => {
+            text.contains(&dim)
+                || wanted
+                    .iter()
+                    .any(|tag| tag.chars().count() == 1 && text.contains(tag))
+        }
+        Value::Object(tags) => {
+            tags.contains_key(&dim) || wanted.iter().any(|tag| tags.contains_key(tag))
+        }
+        _ => {
+            let tags = strings(item.get("tags"));
+            tags.contains(&dim) || tags.iter().any(|t| wanted.contains(t))
+        }
+    };
+    if matched {
         return true;
     }
     let title = py::lower(&crate::text_of(item.get("title")));
