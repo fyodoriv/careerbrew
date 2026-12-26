@@ -498,7 +498,9 @@ pub(super) fn spawn_error(tool: &str, error: &std::io::Error) -> Option<String> 
 
 /// `collect_gh` for one source: Ok(rows), or Err(the error text Python
 /// records) for a failing or missing `gh`. None refuses.
-fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
+/// `watching`: a watcher turn counts an answer that is not JSON, as Python
+/// does; `work collect` shows Python's sentence, so it hands over.
+fn collect_gh(src: &Source, watching: bool) -> Option<Result<Vec<Canon>, String>> {
     let mut cmd = Command::new("gh");
     cmd.args([
         "search",
@@ -530,7 +532,19 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
     let parsed: Value = if stdout.is_empty() {
         Value::Array(Vec::new())
     } else {
-        serde_json::from_str(&stdout).ok()?
+        match serde_json::from_str(&stdout) {
+            Ok(value) => value,
+            // Python also reads these; `gh` never prints them.
+            Err(_)
+                if ["NaN", "Infinity", "\\u"]
+                    .iter()
+                    .any(|t| stdout.contains(t)) =>
+            {
+                return None
+            }
+            Err(_) if watching => return Some(Err("gh: not JSON".to_owned())),
+            Err(_) => return None,
+        }
     };
     let mut rows = Vec::new();
     for pr in parsed.as_array()? {
@@ -1186,13 +1200,16 @@ pub(super) struct GitRead {
     pub(super) rows: Vec<Canon>,
     /// The kind of each source that failed, in the order they ran.
     pub(super) failed: Vec<&'static str>,
+    /// A connector the turn runs is configured: the whole step collects.
+    pub(super) connectors: bool,
     writes: Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: bool,
 }
 
-/// `evidence.collect`'s sources where each one is a local git repository or
-/// a `gh` search. Writes nothing. None for any other source, or one this
-/// cannot read as Python does.
+/// `evidence.collect`'s sources where each one is a local git repository, a
+/// `gh` search or a connector the turn runs. Writes nothing and sends no
+/// connector request. None for any other source, or one this cannot read as
+/// Python does.
 pub(super) fn git_sources(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
@@ -1207,9 +1224,13 @@ pub(super) fn git_sources(
     if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
         return None;
     }
-    // Every source is checked before the first one runs.
-    let sources = items
+    // Every source is checked before git runs for the first one.
+    let (connectors, items): (Vec<_>, Vec<_>) = items
         .iter()
+        .partition(|(origin, item)| super::rust29b_connectors::turn_ready(item, origin));
+    read.connectors = !connectors.is_empty();
+    let sources = items
+        .into_iter()
         .map(|(origin, item)| match get(item, "kind") {
             Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
             Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
@@ -1217,12 +1238,16 @@ pub(super) fn git_sources(
         })
         .collect::<Option<Vec<_>>>()?;
     for wanted in &sources {
+        // Beside a connector the whole step runs `gh`: here it is only checked.
+        if read.connectors && matches!(wanted, Want::Gh(_)) {
+            continue;
+        }
         let (kind, got) = match wanted {
             Want::Git(src) => (
                 "git",
                 collect_git(src, root, store, &mut read.writes, &mut read.cache_dir)?,
             ),
-            Want::Gh(src) => ("gh", collect_gh(src)?),
+            Want::Gh(src) => ("gh", collect_gh(src, true)?),
             _ => return None,
         };
         match got {
@@ -1285,7 +1310,7 @@ pub(super) fn save_git(
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
-    collect(ctx, &mut refreshed, None, &mut || (), false).or_else(|| {
+    collect(ctx, &mut refreshed, None, &mut || (), Run::Collect).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
             stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
@@ -1301,7 +1326,7 @@ pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
     let mut counts = None;
     // The checks pin the clock; the refresh after them reads it unpinned.
     super::rust16::keeping_clock(|| {
-        collect(ctx, &mut false, Some(&mut counts), &mut || (), true).map(drop)
+        collect(ctx, &mut false, Some(&mut counts), &mut || (), Run::Checks).map(drop)
     })
 }
 
@@ -1314,10 +1339,32 @@ pub(super) fn collect_step(
 ) -> Option<Option<(i64, i64)>> {
     let mut refreshed = false;
     let mut counts = None;
-    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, false) {
+    let run = Run::Collect;
+    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, run) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
     }
+}
+
+/// `collect_step` of a watcher turn, which has written already: a connector
+/// that fails in any way is recorded and the step goes on. None is a failed
+/// save.
+pub(super) fn collect_turn(ctx: &Ctx) -> Option<()> {
+    let mut counts = None;
+    // The turn reads its own clock again after the step.
+    super::rust16::keeping_clock(|| {
+        let slot = Some(&mut counts);
+        collect(ctx, &mut false, slot, &mut || (), Run::Turn).map(drop)
+    })?;
+    counts.map(drop)
+}
+
+/// How far `collect` goes, and for whom.
+#[derive(Clone, Copy, PartialEq)]
+enum Run {
+    Checks,
+    Collect,
+    Turn,
 }
 
 fn collect(
@@ -1325,7 +1372,7 @@ fn collect(
     refreshed: &mut bool,
     step: Option<&mut Option<(i64, i64)>>,
     before_writes: &mut dyn FnMut(),
-    checks_only: bool,
+    run: Run,
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
@@ -1419,6 +1466,9 @@ fn collect(
     } else {
         None
     };
+    if let Some(conn) = conn.as_mut() {
+        conn.turn = run == Run::Turn;
+    }
     let mut source_events: Vec<Ev> = Vec::new();
     let clock_was_pinned = careerbrew_vault::clock::text().is_some();
     let settings = pin_clock(root)?;
@@ -1473,7 +1523,7 @@ fn collect(
     }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
-    if checks_only {
+    if run == Run::Checks {
         return Some(Outcome {
             stdout: String::new(),
             stderr: String::new(),
@@ -1499,7 +1549,15 @@ fn collect(
     for n in order {
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
-            Want::Gh(src) => ("gh", collect_gh(src)?),
+            Want::Gh(src) => (
+                "gh",
+                match collect_gh(src, run == Run::Turn) {
+                    Some(result) => result,
+                    // A turn has written already: one failed source.
+                    None if run == Run::Turn => Err("unreadable answer".to_owned()),
+                    None => return None,
+                },
+            ),
             Want::Git(src) => (
                 "git",
                 collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
@@ -1515,7 +1573,12 @@ fn collect(
                         kind.as_str(),
                         match result {
                             Ok(rows) => Ok(rows),
-                            Err(fail) => Err(fail.text()?),
+                            Err(fail) => Err(match fail.text() {
+                                Some(text) => text,
+                                // A turn keeps only the count and the event.
+                                None if run == Run::Turn => "unreadable answer".to_owned(),
+                                None => return None,
+                            }),
                         },
                     )
                 }

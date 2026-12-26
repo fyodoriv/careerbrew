@@ -14784,6 +14784,39 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## A watcher turn runs your `github` connector (#1835)
+
+A home with a connector handed every watcher turn and every start with a refresh to Python.
+With your own `github` connector, both now run the step of `work collect`.
+The connector settings must be text: `token`, `user` and the optional `api` (an `https` address, or `http` with the host `127.0.0.1` or `localhost`); `days` must be a number.
+
+What Python's turn does with a connector, and where it is now:
+
+| Behavior | Native |
+|---|---|
+| The evidence source has no refresh window: each turn reads the connector | the same |
+| A connector that fails is one `work.collect.error` event and one count in `work.collect`; the other sources go on | the same |
+| New rows join `work/evidence.jsonl`, then today's results, the inbox and the day log | the same |
+| `allowed_connectors` and `allowed_hosts` of a plugin policy | the same checks as `work collect` |
+| The retry window, mail account rules, the corporate-machine drop and the repeat notice | they belong to the mail source, not to a connector; unchanged |
+
+Every check that can hand over runs before the first write of the turn.
+The log and inbox checks run for a connector home also when today's log is saved, because the new rows are not known yet.
+In the turn, a redirect is followed as `urllib` follows it: under the host policy, and with no token on another address.
+
+One difference from Python: a reply that is JSON of another shape than GitHub sends is recorded as a failed connector.
+Python stores the odd value, or fails the whole evidence source.
+A cut-off reply, a reply over 16 MiB and a request past 30 s in total also differ; issue #2520 tracks them.
+
+Still on Python: the other connector kinds, a connector from a plugin, a proxy that only Python can use, and a home with no work.
+
+- Hypothesis: a watcher turn and a start with a `github` connector need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 8 synthetic homes (good reply, new day, inside the window, expired sign-in, bad reply, live reply, time limit, start).
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+
 `day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
 
 ## The start path on 2026-12-26
