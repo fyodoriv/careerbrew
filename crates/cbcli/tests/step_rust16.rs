@@ -75,7 +75,11 @@ fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
 }
 
 fn prepare_setup(setup: &Setup) -> Home {
-    let home = oracle::prepare_setup(setup);
+    let mut home = oracle::prepare_setup(setup);
+    // A recording runs Python from a pinned tree. Name the built checkout, so
+    // the native binary and the console script share its knowledge folder.
+    home.aliases.push((repo().display().to_string(), "<repo>"));
+    native_checkout(&mut home);
     // A recorded plugin install keeps `<repo>` for the checkout. Name it
     // again, so the commands after it can read the plugin's source.
     let lock = home.data.join("plugins.lock.json");

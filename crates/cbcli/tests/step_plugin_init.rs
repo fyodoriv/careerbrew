@@ -1058,7 +1058,7 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
         install_acme(&h, "", &[]);
         let saved = h._dir.path().join("snap");
         // Start each invocation without the successful install's events.
-        std::fs::remove_file(saved.join("data/logs/events.jsonl")).unwrap();
+        let _ = std::fs::remove_file(saved.join("data/logs/events.jsonl"));
         let live = h.home.parent().unwrap();
         let key = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
         let lock = saved.join("data/plugins.lock.json");

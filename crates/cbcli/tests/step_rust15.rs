@@ -218,8 +218,9 @@ fn with_fixed_ids(text: &str) -> String {
             continue;
         }
         if run.len() == 32 {
-            // One fixed id in the UUID version 4 form that the app accepts.
-            out.push_str("11111111111141118111111111111111");
+            // One fixed id in the UUID version 4 form. It holds letters, so
+            // that YAML never reads it as a number.
+            out.push_str("aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa");
         } else {
             out.push_str(&run);
         }
@@ -497,6 +498,40 @@ fn work_session_open_checks_and_reuses_a_known_project() {
     );
     assert_eq!(control.code, Some(2));
     assert!(control.stdout.starts_with("error: unknown project"));
+}
+
+#[test]
+fn opening_a_session_uses_the_plugin_business_policy() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "open-session-business-grant",
+        cli: &[
+            &["work", "project", "add", "synth-proj"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            // A new session gets a random record id, so compare a reused one.
+            &["work", "session", "open", "synth-proj", "--id", "sess-1"],
+        ],
+        files: PLAIN,
+    });
+    for args in [
+        &["work", "session", "open", "synth-proj", "--id", "sess-1"][..],
+        &[
+            "work",
+            "session",
+            "open",
+            "synth-proj",
+            "--id",
+            "sess-1",
+            "--json",
+        ],
+    ] {
+        assert!(assert_same(
+            &h,
+            args,
+            true,
+            "session open with a plugin grant"
+        ));
+    }
 }
 
 // ---------- wave 6: work session ask ----------
