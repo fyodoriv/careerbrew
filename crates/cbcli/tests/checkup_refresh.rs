@@ -1460,14 +1460,44 @@ fn a_look_alike_host_is_not_the_allowed_one() {
     assert_eq!(home.read(LEDGER), saved, "nothing is read or marked");
 }
 
-/// The native host check cannot judge this pair, so Python does.
+/// An entry with other characters allows that host, as in Python: the link
+/// is stale, and a reading refresh of it still goes to Python.
 #[test]
-fn an_allowed_entry_the_host_check_cannot_read_hands_over() {
+fn an_allowed_entry_with_other_characters_allows_its_host() {
     let home = one_host("a~b.example.org", "https://a~b.example.org/x");
+    let saved = home.read(LEDGER);
+    let out = checkup(&home, &["checkup", "--offline"]);
+    assert!(out.contains("(1 stale;"), "{out}");
+    let (code, out, err) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(home.read(LEDGER), saved);
+}
+
+/// A reading refresh of a host outside ASCII goes to Python before any
+/// request or write.
+#[test]
+fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
+    let home = one_host(
+        "b\u{fc}cher.example",
+        "https://docs.B\u{dc}cher.example/plan",
+    );
     let saved = home.read(LEDGER);
     let (code, out, err) = home.run(NOW, &["checkup"]);
     assert_eq!(code, 64, "{out}{err}");
     assert_eq!(home.read(LEDGER), saved);
+}
+
+/// The whole host is made small, after `%` too, and an entry is not.
+#[test]
+fn a_percent_host_is_matched_in_small_letters() {
+    for (allowed, stale) in [
+        ("a%2fb.example.org", "(1 stale;"),
+        ("a%2Fb.example.org", "(0 stale)"),
+    ] {
+        let home = one_host(allowed, "https://a%2Fb.example.org/x");
+        let out = checkup(&home, &["checkup", "--offline"]);
+        assert!(out.contains(stale), "{allowed}: {out}");
+    }
 }
 
 /// A loopback proxy that keeps each whole request head.

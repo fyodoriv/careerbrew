@@ -39,11 +39,25 @@ fn owned_world() -> Result<PathBuf> {
     Ok(world)
 }
 
+/// The layout checks need a long list of cut projects, one with a long accented name.
+fn crowded() -> bool {
+    env::var_os("CAREERBREW_PM_CUT_SCENARIO").is_some_and(|s| s == "crowded")
+}
+
+fn crowded_labels() -> Vec<String> {
+    let long = "Équipe réconciliation des factures et des relevés".to_owned();
+    (1..15)
+        .map(|n| format!("cut-{n:02}"))
+        .chain([long])
+        .collect()
+}
+
 // Only this single-threaded fixture process and its children see these settings.
 fn isolate(world: &Path) -> Result<()> {
     let token = env::var_os("CAREERBREW_SERVE_TOKEN")
         .filter(|t| !t.is_empty())
         .ok_or("missing token")?;
+    let crowded = crowded();
     // SAFETY: the fixture owns this process and creates only private files.
     unsafe { libc::umask(0o077) };
     for (name, _) in env::vars_os() {
@@ -86,6 +100,11 @@ fn isolate(world: &Path) -> Result<()> {
         env::set_var(key, value);
     }
     env::set_var("CAREERBREW_PM_CUT_WORLD", world);
+    if crowded {
+        env::set_var("CAREERBREW_PM_CUT_SCENARIO", "crowded");
+        // A route or a command that hands over fails here, so no Python answers the checks.
+        env::set_var("CAREERBREW_NATIVE_PYTHON", "off");
+    }
     env::set_var("CAREERBREW_SERVE_TOKEN", token);
     Ok(())
 }
@@ -130,24 +149,84 @@ fn seed(world: &Path) -> Result<()> {
     projects::add(root, "billing", Default::default()).map_err(|_| "project")?;
     projects::link_task(root, "billing", task["id"].as_str().ok_or("task id")?)
         .map_err(|_| "link")?;
+    let labels = if crowded() {
+        add_projects(root, &crowded_labels())?;
+        crowded_labels()
+    } else {
+        vec!["Other".to_owned()]
+    };
+    // What the real app builds before any cut.
+    let raw = if crowded() {
+        preview(root)?.0
+    } else {
+        RAW.to_owned()
+    };
+    let label = |line: &str| line.split(':').next().unwrap_or_default().to_owned();
+    let lines = raw.lines().map(str::to_owned).collect::<Vec<_>>();
+    if !labels
+        .iter()
+        .all(|l| lines.iter().any(|line| label(line) == *l))
+    {
+        return Err("a project has no line in the draft");
+    }
+    let kept = lines
+        .iter()
+        .filter(|line| !labels.contains(&label(line)))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
     for day in ["2026-10-26", "2026-10-27", "2026-10-28"] {
         env::set_var("CAREERBREW_NOW", format!("{day}T15:00:00-04:00"));
-        pm_learn::remember(root, day, RAW, RAW).map_err(|_| "draft")?;
-        pm_learn::record(root, day, KEPT, "web").map_err(|_| "edit")?;
+        pm_learn::remember(root, day, &raw, &raw).map_err(|_| "draft")?;
+        pm_learn::record(root, day, &kept, "web").map_err(|_| "edit")?;
     }
     env::set_var("CAREERBREW_NOW", NOW);
     let learned = pm_learn::rules(root, None).map_err(|_| "rules")?;
-    let lines = RAW.lines().map(str::to_owned).collect::<Vec<_>>();
-    if pm_learn::left_out(&lines, &learned) != ["Other"] {
+    let mut left_out = pm_learn::left_out(&lines, &learned);
+    let mut expected = labels.clone();
+    left_out.sort();
+    expected.sort();
+    if left_out != expected || (!crowded() && kept != KEPT) {
         return Err("unexpected cut");
     }
-    // US-59's email preview prints a draft link only. Check what the real app
-    // built and remembered from these records without logging the link.
+    let (built, shown) = preview(root)?;
+    if built != raw || shown != kept {
+        return Err("draft mismatch");
+    }
+    let file = fs::File::create_new(world.join("seed.json")).map_err(|_| "seed file")?;
+    serde_json::to_writer(file, &json!({"raw":raw,"kept":kept,"labels":labels}))
+        .map_err(|_| "seed write")
+}
+
+/// One project with one open task for each name. A name can be one that
+/// `projects add` refuses today and an old file still holds.
+fn add_projects(root: &Path, names: &[String]) -> Result<()> {
+    let mut tasks = Vec::new();
+    for (n, name) in names.iter().enumerate() {
+        let title = format!("check synthetic receipt {}", n + 1);
+        let task =
+            priorities::add(root, &title, 3, 3, json!(0.05), None, &[]).map_err(|_| "task")?;
+        tasks.push((name, task["id"].clone()));
+    }
+    let empty = json!({"projects": {}});
+    let mut every = careerbrew_feed::read_yaml(root, "work/projects.yaml", empty)
+        .map_err(|_| "read projects")?;
+    for (name, task) in tasks {
+        every["projects"][name.as_str()] = json!({
+            "created_at":"2026-10-26T19:00:00+00:00", "memory":"", "stale_after_days":7,
+            "sources":[], "tasks":[task]
+        });
+    }
+    careerbrew_feed::write_yaml(root, "work/projects.yaml", &every).map_err(|_| "write projects")
+}
+
+/// US-59's email preview prints a draft link only. It returns what the real app
+/// built and remembered from these records, without logging the link.
+fn preview(root: &Path) -> Result<(String, String)> {
     let preview = Command::new(program())
         .args(["day", "send", "--via", "email"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
         .status()
         .map_err(|_| "preview launch")?;
     if !preview.success() {
@@ -155,11 +234,10 @@ fn seed(world: &Path) -> Result<()> {
     }
     let actual = careerbrew_feed::read_json(root, &pm_learn::shown_relative(DAY), Value::Null)
         .map_err(|_| "read preview")?;
-    if actual["raw"] != RAW || actual["shown"] != KEPT {
-        return Err("draft mismatch");
+    match (actual["raw"].as_str(), actual["shown"].as_str()) {
+        (Some(raw), Some(shown)) => Ok((raw.to_owned(), shown.to_owned())),
+        _ => Err("draft mismatch"),
     }
-    let file = fs::File::create_new(world.join("seed.json")).map_err(|_| "seed file")?;
-    serde_json::to_writer(file, &json!({"raw":RAW,"kept":KEPT})).map_err(|_| "seed write")
 }
 
 fn run() -> Result<()> {

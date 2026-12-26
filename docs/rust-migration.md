@@ -14453,6 +14453,9 @@ A start counts the open promises, as Python does.
 A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only voice practice reads them.
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
+A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
+An IPv6 address in brackets still hands over.
+So does a reading refresh of a host with text outside ASCII, or with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a tracker, chat or repo ref, or a doc ref that is no local file, still holds only the characters its reader takes: a `port` row in `config/handover-ledger.csv`, under #1835.
 With `PYTHONIOENCODING` set, `checkup` hands over a home whose projects hold text outside ASCII.
