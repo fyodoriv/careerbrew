@@ -15092,6 +15092,7 @@ The parser suite records generated parses, errors at different terminal widths, 
 The Connect terminal test waits for each native prompt before supplying its answer, including the hidden token.
 The install doctor test checks that the native launcher skips Python dependency checks even when a synthetic uv is on its path.
 The day and peer, gate, and storage tests continue to assert their expected values directly.
+The telemetry key-file check scans the native CLI source and config even after the legacy package folder is removed.
 
 - **Hypothesis**: The eight assigned suites can run without a live Python interpreter while retaining their product behavior checks.
 - **Measurement**: Hosted `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=argparse_parity` and focused `part=native-cli` runs covering the eight suites.

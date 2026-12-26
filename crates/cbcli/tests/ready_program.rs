@@ -264,6 +264,24 @@ fn a_wrong_checksum_installs_nothing() {
         .exists());
 }
 
+#[test]
+fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    machine.install();
+    assert!(std::fs::read_to_string(machine.launcher())
+        .unwrap()
+        .contains("\nmode=native\n"));
+    ok(machine
+        .command("bash")
+        .args(["scripts/install-launcher.sh", "--python"]));
+    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    let launcher = std::fs::read_to_string(machine.launcher()).unwrap();
+    assert!(launcher.contains("\nmode=python\nchosen=yes\n"));
+}
+
 /// A machine with a downloaded program. The daily update pulls with `--no-tags`,
 /// so the script fetches the new release's tag itself. A build without Rust
 /// then keeps the download, and the check accepts it.
