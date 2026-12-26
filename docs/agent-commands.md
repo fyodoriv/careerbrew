@@ -111,7 +111,7 @@ to check which invocations still require the reference implementation.
 ### Python source checks in Rust (#303, 2026-12-19)
 
 - **Hypothesis**. A native source reader detects the same unpinned clock calls as the Python check.
-- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test clock_reads` and `git ls-files '*.py' | wc -l`.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test clock_reads`.
 - **Success**. Preserve every clock count and alias control.
 - **Pivot**. Keep the Python test at one missed clock read.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
