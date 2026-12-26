@@ -1,0 +1,895 @@
+{
+  "cases": {
+    "a_plugin_grant_shows_a_saved_draft_through_a_pipe#0": {
+      "args": [
+        "draft",
+        "show",
+        "chat:sample"
+      ],
+      "label": "plugin grants saved draft access",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "drafts/.2f7c662147a43a925bf5d2b3.lock 0 cbf29ce484222325",
+          "drafts/2f7c662147a43a925bf5d2b3.txt 23 21f5fff014a9486f",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6"
+        ],
+        "stdout": "Synthetic draft reply.\n\n"
+      },
+      "served": true,
+      "start": "0b37542e0d784970e93fe39497cd40b90277f26bdb383f7f0a9b37d3701601c6"
+    },
+    "draft_fit_reads_a_home_relative_thread_with_a_fractional_timestamp#0": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "~/thread.json",
+        "--json"
+      ],
+      "label": "home-relative thread with decimal timestamp",
+      "python": {
+        "code": 0,
+        "events": [
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": false, \"newest_ts\": 1234.25, \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"write the reply to the newest message\"}\n"
+      },
+      "served": true,
+      "start": "1c30a0bcabed03b0882be870ac6d262eac08fae956bd40b75e9d4f3b7924f7cc"
+    },
+    "linkedin_pack_keeps_public_proofs_and_writes_a_private_report#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--pack",
+        "--role",
+        "Software engineer",
+        "--since",
+        "2026-11-01"
+      ],
+      "label": "private proof pack with approved and held material",
+      "python": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"proof-pack\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 6820 51c4f1f95fa6b888",
+          "out/reports/latest.json 1437 3db738e7cd9785f9",
+          "out/reports/proof-pack-20261120-090000.html 6820 51c4f1f95fa6b888",
+          "out/reports/proof-pack-20261120-090000.json 1437 3db738e7cd9785f9",
+          "profile.yaml 28 b6eb69e68172c1b8",
+          "sensitive-terms.txt 11 50c8db407eb19cac",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 400 ca936c0e555dbebb"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/proof-pack-20261120-090000.html\nproof-pack: ok: proof pack: 2 accomplishment(s), 2 kept, 2 item(s) held back as internal; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew data edit profile.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "7fc3002fde5bf726329c1ad128f547739834db9434a59ab200115d191e842622"
+    },
+    "malformed_promise_receipts_report_stale_observations_like_python#0": {
+      "args": [
+        "work",
+        "promise",
+        "outcomes",
+        "--json"
+      ],
+      "label": "promise outcomes",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+          "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+          "day/pm-sent-receipt-2026-11-19.json 27 aefb21ca3ce826e9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 210 0e7f3de894284821"
+        ],
+        "stdout": "{\"outcomes\": [{\"id\": \"pm-outcome-f475e07fb653751c7063e09e\", \"promise\": \"sample\", \"state\": \"done\", \"due\": \"\"}]}\n"
+      },
+      "served": true,
+      "start": "d99d34d3f4493002800e976a205d36d808d9684736e1f29ba040580351a4a34f"
+    },
+    "malformed_promise_receipts_report_stale_observations_like_python#1": {
+      "args": [
+        "work",
+        "promise",
+        "outcomes",
+        "--json"
+      ],
+      "label": "report the invalid saved receipt",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"invalidreceipt\";event\": \"day.source.error\";source_kind\": \"pm-receipt\";story\": \"us-59\";v\": \"0.1.0\";",
+          "error\": \"invalidreceipt\";event\": \"day.source.error\";source_kind\": \"pm-receipt\";story\": \"us-59\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+          "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+          "day/pm-sent-receipt-2026-11-19.json 46 11442bfe6b5bb862",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 210 0e7f3de894284821"
+        ],
+        "stdout": "{\"outcomes\": []}\n"
+      },
+      "served": true,
+      "start": "a748fc6e62528c98eba9746d86871376b849ba6170df37a493bb291eeeb99ddc"
+    },
+    "malformed_promise_receipts_report_stale_observations_like_python#2": {
+      "args": [
+        "work",
+        "promise",
+        "stats",
+        "--days",
+        "30",
+        "--json"
+      ],
+      "label": "report the invalid saved receipt",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"invalidreceipt\";event\": \"day.source.error\";source_kind\": \"pm-receipt\";story\": \"us-59\";v\": \"0.1.0\";",
+          "error\": \"invalidreceipt\";event\": \"day.source.error\";source_kind\": \"pm-receipt\";story\": \"us-59\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+          "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+          "day/pm-sent-receipt-2026-11-19.json 46 11442bfe6b5bb862",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 210 0e7f3de894284821"
+        ],
+        "stdout": "{\"made\": 0, \"kept_on_time\": 0, \"kept_late\": 0, \"moved\": 0, \"dropped\": 0, \"not_mentioned\": 0, \"median_days_to_keep\": null}\n"
+      },
+      "served": true,
+      "start": "f35f32d40d590879e0a28bdfb3f01684ccf6328991b5dea89474b9dc5871ef47"
+    },
+    "plugin/draft-plugin-business-grant": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "9ed2223f411fb01c3b87735a39ca846add1b3e9fb9e6401861c8e04c63081395"
+    },
+    "project_absorb_writes_notes_to_the_projects_own_or_inherited_memory#0": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "decision.md 43 593d0b4cd7749341",
+            "notes.md 133 31efc8a3541bb99d",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "absorbed doc <root>/live/data/decision.md into alpha: 1 note(s) written to the project memory\n"
+        },
+        "Object {\"projects\": Object {\"alpha\": Object {\"memory\": String(\"notes.md\"), \"proposed\": Array [], \"sources\": Array [Object {\"checked_at\": String(\"2026-11-20T09:00:00+00:00\"), \"kind\": String(\"doc\"), \"ref\": String(\"<root>/live/data/decision.md\"), \"status\": String(\"absorbed: 1 note(s)\")}, Object {\"checked_at\": String(\"2026-11-20T09:00:00+00:00\"), \"kind\": String(\"memory\"), \"ref\": String(\"notes.md\"), \"status\": String(\"\")}]}, \"beta\": Object {\"parent\": String(\"alpha\"), \"sources\": Array []}}}",
+        {
+          "files": {
+            "<root>/live/data/notes.md": {
+              "hash": "<file>",
+              "own": [
+                "<line 2>",
+                "<line 4>"
+              ]
+            }
+          }
+        },
+        "# Synthetic project notes\n\n## 2026-11-20 doc <root>/live/data/decision.md: decision.md\n\n- Owner agreed to ship the synthetic sample.\n"
+      ],
+      "start": "18ccc3d4d58c2f2d9e2c58780c988d45e9dbd416202d8f2622e3b31e1c8cdf1c"
+    },
+    "project_absorb_writes_notes_to_the_projects_own_or_inherited_memory#1": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "decision.md 43 593d0b4cd7749341",
+            "notes.md 148 3634250ece6ce949",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "absorbed doc <root>/live/data/decision.md into beta: 1 note(s) written to the project memory\n"
+        },
+        "Object {\"projects\": Object {\"alpha\": Object {\"memory\": String(\"notes.md\"), \"sources\": Array [Object {\"checked_at\": String(\"2026-11-20T09:00:00+00:00\"), \"kind\": String(\"memory\"), \"ref\": String(\"notes.md\"), \"status\": String(\"\")}]}, \"beta\": Object {\"parent\": String(\"alpha\"), \"proposed\": Array [], \"sources\": Array [Object {\"checked_at\": String(\"2026-11-20T09:00:00+00:00\"), \"kind\": String(\"doc\"), \"ref\": String(\"<root>/live/data/decision.md\"), \"status\": String(\"absorbed: 1 note(s)\")}]}}}",
+        {
+          "files": {
+            "<root>/live/data/notes.md": {
+              "hash": "<file>",
+              "own": [
+                "<line 2>",
+                "<line 4>"
+              ]
+            }
+          }
+        },
+        "# Synthetic project notes\n\n## 2026-11-20 doc <root>/live/data/decision.md: decision.md (project beta)\n\n- Owner agreed to ship the synthetic sample.\n"
+      ],
+      "start": "5f790a8f3dc9fdea5e3020427af7a1861e251ec6d7b18d0ac0bcf7745b680718"
+    },
+    "project_commands_read_a_pinned_clock_without_seconds#0": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "nope",
+        "--since"
+      ],
+      "label": "a clock without seconds",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 61 31523ddb6ea78985"
+        ],
+        "stdout": "error: unknown project nope (fix: `careerbrew work project add nope`; have: alpha)\n"
+      },
+      "served": true,
+      "start": "cecf42a1e64ee8d8d6794135243bec5aacdf20bb3f04519d28ecb4f629d7ab82"
+    },
+    "project_commands_read_a_pinned_clock_without_seconds#1": {
+      "args": [
+        "work",
+        "project",
+        "sync"
+      ],
+      "label": "a clock without seconds",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 61 31523ddb6ea78985"
+        ],
+        "stdout": "memory in: 0 changed file(s): 0 new source(s), 0 proposed, 0 link(s), 0 status line(s)\nmemory out: 0 new note(s) in 0 project(s)\nnote: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true,
+      "start": "281a1e8fd16eca3ba92d2a1140a27ea24ffe9932ee5ed0687c7eb1a6932df842"
+    },
+    "project_import_updates_a_record_from_a_unicode_filename#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "~/Projet résumé.csv"
+      ],
+      "label": "update from a Unicode CSV filename",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 0;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 289 0e01df68e2798b9a"
+        ],
+        "stdout": "1 row(s): 0 added, 1 updated, 0 unchanged, 1 tracker source(s) added\n  updated: alpha\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "served": true,
+      "start": "c2e53220886d49d74e8a62bfa154dc17920168d4a0484f21144390b3f789e179"
+    },
+    "project_import_uses_the_https_proxy_for_sheets#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "https://docs.google.com/spreadsheets/d/synthetic/edit"
+      ],
+      "label": "sheet import sends an HTTPS CONNECT to the proxy",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: could not reach docs.google.com (URLError); download the sheet as CSV and import the file\n"
+      },
+      "served": true,
+      "start": "a8e009672868f5664257fad46eb2a88387a2a1b34e7d0c3b294a7f8765d06f5b"
+    },
+    "project_sync_removes_a_personal_note_from_an_external_memory_file#0": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "dropped\": 1;event\": \"work.memory.forget\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 38 123bf16e8ae53ff5"
+          ],
+          "stdout": "memory in: 0 changed file(s): 0 new source(s), 0 proposed, 0 link(s), 0 status line(s)\nmemory out: 0 new note(s) in 0 project(s), 1 note(s) of personal events removed\nnote: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+        },
+        "Object {\"projects\": Object {\"alpha\": Object {\"memory\": String(\"~/notes.md\"), \"sources\": Array []}}}",
+        {
+          "files": {
+            "<user>/notes.md": {
+              "hash": "f3dc369d1b589bb0f2259541",
+              "notes": {}
+            }
+          }
+        },
+        "# Alpha notes\n\n## 2026-11-20 work tools\n\n"
+      ],
+      "start": "f6b583ef30b53cdc7ed1b5b90426ae18ab6874d7fd8652e85a4c432189b9a404"
+    },
+    "promise_accept_creates_missing_lock_files_under_the_same_lock_order#0": {
+      "args": [
+        "work",
+        "promise",
+        "outcomes",
+        "--json"
+      ],
+      "label": "promise outcomes",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+          "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+          "day/pm-sent-receipt-2026-11-19.json 27 aefb21ca3ce826e9",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 419 e66677b3cf8ce2f9"
+        ],
+        "stdout": "{\"outcomes\": [{\"id\": \"pm-outcome-03c17b770ccf6e149dd35573\", \"promise\": \"next\", \"state\": \"moved\", \"due\": \"2026-11-20\"}, {\"id\": \"pm-outcome-f475e07fb653751c7063e09e\", \"promise\": \"sample\", \"state\": \"done\", \"due\": \"\"}]}\n"
+      },
+      "served": true,
+      "start": "5c4bc90e11cf1fc0cafdf65b55d6178748ed79263b6c14893e380f218e21e513"
+    },
+    "proof_import_accepts_an_index_with_a_separate_text_snapshot#0": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "~/cache",
+        "--json"
+      ],
+      "label": "save a snapshot from a proof index",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 1;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 539 67c0d2160cdcf749",
+          "work/proofs/snapshots/55d55271c55c7c88e53f2a415d8c48e5f7e2b05d0a5231ae9a49aea9f4487c6e.txt 26 6a3e870e45d67129"
+        ],
+        "stdout": "{\"added\": 1, \"ids\": [\"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 1, \"unchanged\": 0}\n"
+      },
+      "served": true,
+      "start": "bd72840a751bbd5296823cb5fafe0ead0096773ea6687d14e32e2e04ab5aeabe"
+    },
+    "proof_import_rejects_a_cache_without_an_index_or_json_lines#0": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "~/empty-cache"
+      ],
+      "label": "empty cache",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: the folder has no index file (index.json, index.yaml or index.jsonl) and no *.jsonl file (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "be4341a671edd091bc3bead5b3ddfc7c60d60757452a4b96fe3bcb05d8af6c71"
+    },
+    "proof_save_accepts_a_yaml_list_on_standard_input#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 1;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1026 348bf601c8671500",
+          "work/proofs/snapshots/4dcb09416dbf9a9121076cbfcba73d4b29d655bf5c730bab0f07a564502401cd.txt 36 76ab8335bd7f74e3"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p23f2be182a\", \"pbf53bc36ab\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 1, \"unchanged\": 0}\n"
+      },
+      "start": "1f5003dc7df3758c42dc30780f4f7d0a159edb2e363c30590ffee9601b06ab71"
+    },
+    "proof_yaml_and_home_cache_merge_with_the_existing_store#0": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "~/proofs.yaml",
+        "--json"
+      ],
+      "label": "save YAML against existing proof",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 0;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 1;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 427 ccb4b4af4fc2de15"
+        ],
+        "stdout": "{\"added\": 0, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
+      },
+      "served": true,
+      "start": "2e2b117eb1f317979dc452109da84b1ef26a018f57c1bda5b8ec8503a25e10e4"
+    },
+    "proof_yaml_and_home_cache_merge_with_the_existing_store#1": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "~/cache",
+        "--json"
+      ],
+      "label": "import from a home-relative indexed cache",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 1;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 888 3a4b7cd02bb6dc3c"
+        ],
+        "stdout": "{\"added\": 1, \"ids\": [\"pbca7e2a562\", \"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
+      },
+      "served": true,
+      "start": "bad451c790b1ecaed800f2380276d8e65e15907c3376f9b2cdf482db84c4866f"
+    },
+    "terminal/draft_replace_names_the_claimed_draft_in_the_owner_terminal#1": {
+      "answer": {
+        "inputs": [
+          [
+            "draft",
+            "replace",
+            "C999/1",
+            "--file",
+            "<root>/live/data/in/draft.txt"
+          ],
+          "show the claimed draft to the owner"
+        ],
+        "python": {
+          "code": 1,
+          "events": [
+            "event\": \"draft.replace\";status\": \"claimed\";v\": \"0.1.0\";",
+            "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "in/draft.txt 33 bd3774a7de6be334",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/sessions.json 268 ff639f1e9f8572d8"
+          ],
+          "stdout": "error: slack-draft:C999/1 is claimed by session sess-7 until 23:00: skip it, or pass that session's --session (breaks US-98)\n"
+        }
+      },
+      "start": "9f6d1f9369ee13049b57d37d01637082b9a8476a58407787fa679bda4ba80ca8"
+    },
+    "terminal/malformed_promise_receipts_report_stale_observations_like_python#3": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "accept",
+            "pm-outcome-f475e07fb653751c7063e09e",
+            "--yes"
+          ],
+          "refuse a stale observation with an invalid saved receipt"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "error\": \"invalidreceipt\";event\": \"day.source.error\";source_kind\": \"pm-receipt\";story\": \"us-59\";v\": \"0.1.0\";",
+            "error\": \"invalidreceipt\";event\": \"day.source.error\";source_kind\": \"pm-receipt\";story\": \"us-59\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+            "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+            "day/pm-sent-receipt-2026-11-19.json 46 11442bfe6b5bb862",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/projects.yaml 210 0e7f3de894284821"
+          ],
+          "stdout": "error: PM promise proposal is no longer current (breaks US-99)\n"
+        }
+      },
+      "start": "b51dd3fbe76a7faa5826490330a892ffc7d37654f1258ca7c5e22fa0eb2c9a48"
+    },
+    "terminal/project_checks_and_absorbs_tracker_chat_and_document_connector_reads#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "--since"
+          ],
+          "check tracker, chat, and document connectors"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"since\";count\": 3;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/connectors.yaml 198 7a4c4445cfe84b96",
+            "work/projects.yaml 255 16126b28575ff919"
+          ],
+          "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  changed    tracker  DEMO-12  1 change(s) since 2026-11-20 07:00 UTC\n  changed    chat     CDEMO  1 change(s) since 2026-11-20 07:00 UTC\n  changed    doc      demo-doc  2 change(s) since 2026-11-20 07:00 UTC\nread these 3 of 3 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+        }
+      },
+      "start": "faa0c3039d01bdc47938b9f4ce38c3400acd58de572888d5610d0314d8c74742"
+    },
+    "terminal/project_checks_and_absorbs_tracker_chat_and_document_connector_reads#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "DEMO-12"
+          ],
+          "absorb a source using a configured connector"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 2;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 198 7a4c4445cfe84b96",
+            "work/projects.yaml 315 2216f54f5c8b9ec3"
+          ],
+          "stdout": "absorbed tracker DEMO-12 into alpha\nnote: no memory path, so the notes were not saved (fix: careerbrew work project memory alpha <path>)\n"
+        }
+      },
+      "start": "e515ba66629bdfc70345df2d19b72bf1b7202ed9b2e8cc99ed748f338c33aef5"
+    },
+    "terminal/project_checks_and_absorbs_tracker_chat_and_document_connector_reads#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "#CDEMO"
+          ],
+          "absorb a source using a configured connector"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 2;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 198 7a4c4445cfe84b96",
+            "work/projects.yaml 315 6d780efbf4b5e327"
+          ],
+          "stdout": "absorbed chat CDEMO into alpha\nnote: no memory path, so the notes were not saved (fix: careerbrew work project memory alpha <path>)\n"
+        }
+      },
+      "start": "92ae0b05ec3e3b267d4f4cffa9b2700b84041abfb20361a932cd74cd36d6ec1b"
+    },
+    "terminal/project_checks_and_absorbs_tracker_chat_and_document_connector_reads#3": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://docs.google.com/document/d/demo-doc/edit"
+          ],
+          "absorb a source using a configured connector"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 2;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 198 7a4c4445cfe84b96",
+            "work/projects.yaml 315 9d797e04de5a5cfb"
+          ],
+          "stdout": "absorbed doc demo-doc into alpha\nnote: no memory path, so the notes were not saved (fix: careerbrew work project memory alpha <path>)\n"
+        }
+      },
+      "start": "77a819fceeda1f1435e4066581c857c1d02ac9a403091c3548b68b1f57c0cd0f"
+    },
+    "terminal/project_reads_and_absorbs_a_repository_through_a_configured_api#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "--since"
+          ],
+          "check a repository through a configured API"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"since\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/connectors.yaml 104 cb2da033b5c122b1",
+            "work/projects.yaml 104 a1a72a352f7768d1"
+          ],
+          "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  changed    repo     demo/sample  1 change(s) since 2026-11-20 07:00 UTC\nread these 1 of 1 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+        }
+      },
+      "start": "64fe4886a2fc44a09c2443f701148b68c94617ed97b186f299a039f7003a4208"
+    },
+    "terminal/project_reads_and_absorbs_a_repository_through_a_configured_api#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "demo/sample"
+          ],
+          "absorb a repository through a configured API"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 2;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 104 cb2da033b5c122b1",
+            "work/projects.yaml 154 8eca5d2ad473821a"
+          ],
+          "stdout": "absorbed repo demo/sample into alpha\nnote: no memory path, so the notes were not saved (fix: careerbrew work project memory alpha <path>)\n"
+        }
+      },
+      "start": "26cdfe71947421f828ad4dc0767b559095b19984f25f1d01efc959494e7fdc78"
+    },
+    "terminal/project_reads_and_absorbs_a_repository_through_a_configured_api#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://github.example.com/demo/sample/pull/7"
+          ],
+          "absorb a pull request through the connector for the same host"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 104 cb2da033b5c122b1",
+            "work/projects.yaml 290 82df49d8abbb6e43"
+          ],
+          "stdout": "absorbed url https://github.example.com/demo/sample/pull/7 into alpha\nnote: no memory path, so the notes were not saved (fix: careerbrew work project memory alpha <path>)\n"
+        }
+      },
+      "start": "ee989180a2f149ffd362d17ed78e90197044665340f924e0ebeca40f1adbafd1"
+    },
+    "tty/draft_replace_names_the_claimed_draft_in_the_owner_terminal#0": {
+      "answer": {
+        "inputs": [
+          [
+            "draft",
+            "replace",
+            "C999/1",
+            "--file",
+            "<root>/live/data/in/draft.txt"
+          ],
+          false
+        ],
+        "result": {
+          "code": 1,
+          "events": [
+            "event\": \"draft.replace\";status\": \"claimed\";v\": \"0.1.0\";",
+            "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "in/draft.txt 33 bd3774a7de6be334",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/sessions.json 268 ff639f1e9f8572d8"
+          ],
+          "stdout": "error: slack-draft:C999/1 is claimed by session sess-7 until 23:00: skip it, or pass that session's --session (breaks US-98)\n"
+        }
+      },
+      "start": "13b911384cff8a2b8ba842dd47e4cb58e3be57eb01c90ebfb045cf08da78b3e1"
+    },
+    "tty/promise_accept_creates_missing_lock_files_under_the_same_lock_order#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "accept",
+            "pm-outcome-03c17b770ccf6e149dd35573",
+            "--yes"
+          ],
+          false
+        ],
+        "result": {
+          "code": 0,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+            "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+            "day/pm-sent-receipt-2026-11-19.json 27 aefb21ca3ce826e9",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/projects.yaml 665 7dd79099101a8474"
+          ],
+          "stdout": "PM promise outcome accepted\n"
+        }
+      },
+      "start": "aaebd4921925881c03b979a1fb0896bbf932e6485d6a3e1a2e9afa7d0fdf6469"
+    },
+    "tty/promise_accept_creates_missing_lock_files_under_the_same_lock_order#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "accept",
+            "pm-outcome-03c17b770ccf6e149dd35573",
+            "--yes"
+          ],
+          true
+        ],
+        "result": {
+          "code": 0,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+            "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+            "day/pm-sent-receipt-2026-11-19.json 27 aefb21ca3ce826e9",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/projects.yaml 665 7dd79099101a8474"
+          ],
+          "stdout": "PM promise outcome accepted\n"
+        }
+      },
+      "start": "6e041d0732dc2941181bfed535a76a1b4f1e41a91b7935638d78981629d820fa"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
