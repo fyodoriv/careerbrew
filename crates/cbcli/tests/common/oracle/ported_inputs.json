@@ -578,31 +578,6 @@
       "served": true,
       "start": "8821c8aaf499ec8c1627efed8e3dd85b803b85f8f47a15baff805636c6423e62"
     },
-    "machine_ready_scans_the_index_like_python#1": {
-      "args": [
-        "machine",
-        "ready"
-      ],
-      "label": "machine.ready",
-      "python": {
-        "code": 1,
-        "events": [
-          "blockers\": 9;command\": \"machine-ready\";done\": 5;event\": \"report.write\";next\": 10;status\": \"blocked\";v\": \"0.1.0\";",
-          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "out/reports/latest.html 8634 daa77ce4e4a1cb63",
-          "out/reports/latest.json 5002 ce1fa7a1947246f2",
-          "out/reports/machine-ready-20261130-090000.html 8634 daa77ce4e4a1cb63",
-          "out/reports/machine-ready-20261130-090000.json 5002 ce1fa7a1947246f2",
-          "settings.yaml 18 6f8db3eef937ab3b"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 5/14; 5 done, 9 blocker(s), 10 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
-      },
-      "served": true,
-      "start": "77101e5b16099f765f48c89412368de1eb8068443f00240d2fed2395677d1d78"
-    },
     "notify_open_of_an_unknown_id_matches_python#0": {
       "args": [
         "notify",

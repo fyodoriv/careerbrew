@@ -293,7 +293,20 @@ A plugin command reads and records its last checkup with the program that `scrip
 "$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
 ```
 
+When migrating a plugin, change both calls together. Keep the same name,
+repository arguments and state folder so the first native lookup sees the last
+result. Run the lookup before the checks. Record the final result once, even
+when a check fails. This example runs from the plugin checkout.
+
+```sh
+history_bin="$(careerbrew where)/target/release/checkup-runs"
+"$history_bin" last demo .
+# Run the checks and set result to green, degraded or blocked.
+"$history_bin" record demo "$result" .
+```
+
 It works from any folder and needs neither Python nor cargo to run.
+Both commands resolve repository arguments from the caller’s folder and collapse `..` before invoking Git. For example, `scratch/../nested` selects `nested` even if `scratch` does not exist.
 A repo left out means the folder the command runs in.
 Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
 The older `uv run python -m careerbrew.checkup_runs` form, with the same words, still works until the plugin switches. It needs cargo, and its first run and a run after a pull can take minutes. It goes away with the Python package (issue #1986).

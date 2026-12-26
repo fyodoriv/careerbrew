@@ -32,20 +32,20 @@ expect "$(cb drill speak sd-staff-feed-1-worked)" "Lesson: Worked example" "week
 expect "$plan" '"week": 13' "the plan has 13 weeks"
 expect "$plan" '"from": "2026-11-30"' "week 1 starts on the start day"
 refute "$plan" '"week": 14' "the plan stops at 13 weeks (3x the baseline)"
-"$ROOT/.venv/bin/python" -c 'import json,sys; p=json.load(sys.stdin); assert p["max_week_hours"] <= 8, p["max_week_hours"]; assert p["change_pct"]["weeks"] < -60' <<<"$plan" || fail "a plan week is over 8 h, or the plan is not 3x faster"
+jq -e '(.max_week_hours | numbers) <= 8 and (.change_pct.weeks | numbers) < -60' <<<"$plan" >/dev/null || fail "a plan week is over 8 h, or the plan is not 3x faster"
 expect "$(data_cat jobs/search-plan.json)" '"phase": "negotiation"' "the plan is saved in the private data folder"
 page="$(cb jobs plan)"
 expect "$page" "job-search-plan: ok" "the plan ends with a run page"
 expect "$page" "against the baseline" "the run page shows the change against the baseline"
 
 summary="$(cb report latest --json)"
-"$ROOT/.venv/bin/python" -c 'import json,sys; assert not any(i["id"].startswith("week-") for i in json.load(sys.stdin)["done"])' <<<"$summary" || fail "an unlogged plan week appears in Done"
+jq -e '[.done[].id | select(startswith("week-"))] | length == 0' <<<"$summary" >/dev/null || fail "an unlogged plan week appears in Done"
 
 # Both owner settings reach the saved plan and the run page.
 cb config set jobs_weakest_first coding,behavioral,system-design >/dev/null
 cb config set jobs_last_funnel 40,20,2,1 >/dev/null
 plan="$(cb jobs plan --json)"
-"$ROOT/.venv/bin/python" -c 'import json,sys; assert all(w["steps"][0]["do"].startswith("coding drill") for w in json.load(sys.stdin)["weeks"])' <<<"$plan" || fail "coding must get the first drill every week"
+jq -e 'all(.weeks[]; .steps[0].do | startswith("coding drill"))' <<<"$plan" >/dev/null || fail "coding must get the first drill every week"
 expect "$plan" "rehearse a recruiter call" "screen-to-onsite has the lowest pass rate"
 cb jobs plan >/dev/null
 expect "$(cb report latest)" "coding drill" "the run page shows the first drill"
@@ -128,12 +128,14 @@ CAREERBREW_HOME="$plan_home" cb init >/dev/null
 CAREERBREW_HOME="$plan_home" cb jobs search-start --date 2026-11-30 >/dev/null
 printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | CAREERBREW_HOME="$plan_home" data_write out/reports/job-switch-2026-11-30.json
 CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-04-26T10:00+00:00" cb jobs week --json >"$SCRATCH/week22.json"
-"$ROOT/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x["id"]: x for x in d["lines"]}; assert (d["baseline"]["target_weeks"], d["baseline"]["pivot_weeks"]) == (24.0, 24.0); assert not lines["past-pivot"]["tripped"] and d["status"] != "pivot", d["status"]' "$SCRATCH/week22.json" || fail "week 22 of a 24-week plan must not report pivot"
+jq -e '.baseline.target_weeks == 24 and .baseline.pivot_weeks == 24
+  and (.lines[] | select(.id == "past-pivot") | .tripped == false) and (.status | strings) != "pivot"' "$SCRATCH/week22.json" >/dev/null || fail "week 22 of a 24-week plan must not report pivot"
 CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-05-17T10:00+00:00" cb jobs week --json >"$SCRATCH/week25.json"
-"$ROOT/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x["id"]: x for x in d["lines"]}; assert lines["past-pivot"]["tripped"] and d["status"] == "pivot", d["status"]' "$SCRATCH/week25.json" || fail "past the 24-week plan with no offer must report pivot"
+jq -e '(.lines[] | select(.id == "past-pivot") | .tripped == true) and .status == "pivot"' "$SCRATCH/week25.json" >/dev/null || fail "past the 24-week plan with no offer must report pivot"
 
 # The switch strategy sets each date and budget. Its task text stays in Command center.
-"$ROOT/.venv/bin/python" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({"version":1,"companies":[],"weeks":[{"week":i+1,"date":(start+d.timedelta(weeks=i)).isoformat(),"hours":4 if i<8 else 3,"main":"strategy-text-canary"} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json
+jq -cn '("2027-01-04T00:00:00Z" | fromdate) as $start | {version: 1, companies: [], weeks: [range(34) |
+  {week: (. + 1), date: ($start + . * 604800 | strftime("%Y-%m-%d")), hours: (if . < 8 then 4 else 3 end), main: "strategy-text-canary"}]}' | data_write out/reports/job-switch-2026-12-01.json
 plan="$(cb jobs plan --json)"
 expect "$plan" '"from": "2027-01-04"' "the first week comes from the strategy"
 expect "$plan" '"week": 34' "all strategy weeks reach the CLI"
@@ -161,7 +163,7 @@ expect "$(cb jobs log late-co practice offer --date 2026-12-22 2>&1 || true)" "i
 expect "$(cb jobs log late-co practice offer --date 2026-13-01 2>&1 || true)" "not a date" "error case: a bad stage day"
 cb jobs week >/dev/null
 report="$(cb report latest)"
-"$ROOT/.venv/bin/python" -c 'import json,sys; w=json.load(sys.stdin)["weeks"][0]; assert (w["week"], w["from"], w["applied"], w["screen"]) == (1, "2026-11-30", 1, 1), w' <<<"$(cb jobs week --json)" || fail "a backdated screen is not in week 1"
+jq -e '.weeks[0] | [.week, .from, .applied, .screen] == [1, "2026-11-30", 1, 1]' <<<"$(cb jobs week --json)" >/dev/null || fail "a backdated screen is not in week 1"
 expect "$report" "Funnel: 3 applied, 2 screen" "a refused stage records nothing"
 
 # 9. A corporate-role machine refuses these job-hunt commands.

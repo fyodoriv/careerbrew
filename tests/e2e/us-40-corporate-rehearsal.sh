@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # US-40: rehearse docs/corporate-machine.md end to end on a synthetic org, and reach full readiness.
 source "$(dirname "$0")/lib.sh"
-PY="$ROOT/.venv/bin/python"
 # Random synthetic names: a fixed name would sit in a tracked file and fail the repo-term check.
-org="Zq$("$PY" -c 'import secrets, string; print("".join(secrets.choice(string.ascii_lowercase) for _ in range(8)))')"
+letters="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n' | tr '0-9a-f' 'a-p')"
+org="Zq${letters:0:8}"
 # 1. Get the code: option B, a git bundle, then block pushes.
 git -C "$ROOT" bundle create "$SCRATCH/careerbrew.bundle" main >"$SCRATCH/bundle.log" 2>&1 || { cat "$SCRATCH/bundle.log"; fail "bundle create works"; }
 git -c advice.detachedHead=false clone -q "$SCRATCH/careerbrew.bundle" "$SCRATCH/clone" || {
@@ -19,15 +19,15 @@ expect "$(cb machine ready 2>&1 || true)" "machine-ready: blocked: " "error case
 expect "$(cb report latest)" "-> fix: " "and its page says why, with each fix"
 # Data files are encrypted at rest; the runbook uses `careerbrew data edit` (it needs a terminal), so the
 # rehearsal edits through the same store careerbrew reads.
-set_data() { "$PY" - "$@" <<'PY'
-import sys
-from careerbrew import paths, store
-name, *pairs = sys.argv[1:]
-p = paths.data_root() / name
-d = store.read_yaml(p, {}) or {}
-d.update(dict(pair.split("=", 1) for pair in pairs))
-store.write_yaml(p, d)
-PY
+set_data() { # set_data <file> <key=value>...: top-level text fields
+  local file="$1" text pair
+  shift
+  text="$(data_cat "$file" | grep -v '^{}$' || true)"
+  for pair in "$@"; do
+    text="$(grep -v "^${pair%%=*}:" <<<"$text" || true)"
+    text="$text"$'\n'"${pair%%=*}: '${pair#*=}'"
+  done
+  printf '%s\n' "$text" | data_write "$file"
 }
 set_data profile.yaml "name=$CANARY_PERSON" "employer=$CANARY_EMPLOYER"
 # 3. Build the company plugin and fill it.
@@ -35,20 +35,13 @@ plug="$SCRATCH/plugins/careerbrew-org"
 cb plugin new "$org Corp" --dir "$plug" --connect jira,github --jira-url https://jira.$org.example.com --github-user me --no-prompt >/dev/null
 expect "$(cb report latest)" "careerbrew secret set careerbrew.p-" "token commands listed for the owner to run"
 ladder="$(ls "$plug"/ladders/*.yaml | head -1)"
-"$PY" - "$ladder" <<'PY'
-import sys, yaml
-p = sys.argv[1]
-d = yaml.safe_load(open(p))
-# Stand-in for the promo-research step: real level names and expectations.
-names = {"mid": "L4", "senior": "L5", "staff": "L6"}
-d["levels"] = [names.get(lv, lv) for lv in d["levels"]]
-for c in d["competencies"]:
-    c["expect"] = {names.get(k, k): v for k, v in c["expect"].items()}
-    c["how_to_close"] = "Synthetic rehearsal guidance for " + c["name"]
-yaml.safe_dump(d, open(p, "w"), sort_keys=False)
-PY
+# Real level names and expectations, as the research step would write them.
+yq -i '.levels |= map(sub("^mid$", "L4") | sub("^senior$", "L5") | sub("^staff$", "L6"))
+  | .competencies[].expect |= with_entries(.key |= (sub("^mid$", "L4") | sub("^senior$", "L5") | sub("^staff$", "L6")))
+  | .competencies[] |= (.how_to_close = "Synthetic rehearsal guidance for " + .name)' "$ladder"
 printf '%s-codename\n%s-internal.example.com\n' "$org" "$org" >> "$plug/sensitive-terms.txt"
-level="$("$PY" -c "import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(d['levels'][1])" "$ladder")"
+level="$(yq '.levels[1]' "$ladder")"
+[ "$level" = L5 ] || fail "the ladder has the stand-in levels (got: $level)"
 set_data settings.yaml "target_level=$level"
 git -C "$plug" add -A && git -C "$plug" -c user.name=t -c user.email=t@example.com commit -qm "feat: company plugin"
 cb plugin refresh >/dev/null

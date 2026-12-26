@@ -56,7 +56,6 @@ S22 tests/unit/test_issue_266.py ip:10.1.2.3 an invented value in a unit test
 S22 tests/unit/test_issue_266.py ip:192.168.1.5 an invented value in a unit test
 S22 tests/unit/test_issue_331.py ip6:FE80::1 an invented value in a unit test
 S22 tests/unit/test_issue_331.py ip6:fe80::1 an invented value in a unit test
-S22 tests/unit/test_linkedin.py ip:10.0.0.1 an invented value in a unit test
 S22 crates/policy/tests/controls.rs host:host-01.lan an invented value in a unit test
 S22 crates/policy/tests/controls.rs ip6:fe80::1 an invented value in a unit test
 S22 crates/policy/tests/controls.rs ip:10.0.0.12 an invented value in a unit test

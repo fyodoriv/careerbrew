@@ -19,6 +19,18 @@ if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -
   echo "web seed requires a test home" >&2
   exit 2
 fi
+server="${CAREERBREW_E2E_WEB_SERVER:-standalone}"
+web="${CAREERBREW_WEB_BIN:-}"
+# The native front runs careerbrew-native beside it. Build both here, before HOME changes.
+# A story builds both programs beside its seed; it can have a made-up HOME, where cargo must not run.
+if [[ "$server" == native && -z "$web" && -x "$(dirname "${CAREERBREW_WEB_SEED_BIN:-/none/seed}")/web-component" ]]; then
+  web="$(dirname "$CAREERBREW_WEB_SEED_BIN")/web-component"
+fi
+if [[ "$server" == native && -z "$web" ]]; then
+  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2
+  web="${CARGO_TARGET_DIR:-target}/debug/web-component"
+  [[ $web == /* ]] || web="$ROOT/$web"
+fi
 # A story passes the built seed in CAREERBREW_WEB_SEED_BIN: its server can have a made-up HOME, where cargo
 # must not run. Without it, build here, under the caller's HOME.
 seed="${CAREERBREW_WEB_SEED_BIN:-}"
@@ -34,7 +46,6 @@ mkdir -p "$HOME"
 export CAREERBREW_CLAUDE_CONFIG="$HOME/.claude.json" CAREERBREW_CODEX_CONFIG="$HOME/.codex/config.toml"
 export XDG_STATE_HOME="$HOME/.local/state"
 # Only the base knowledge set (5 sample companies): pictures do not depend on optional batch files.
-# `api-timing` turns this off: with the variable set, the Rust server hands the planner views to Python.
 [[ -n "${CAREERBREW_E2E_ALL_KNOWLEDGE:-}" ]] || export CAREERBREW_EXTRA_KNOWLEDGE=0
 export CAREERBREW_LLM=off CAREERBREW_NOTIFY=off CAREERBREW_NOW="${CAREERBREW_NOW:-2026-10-19T09:00}"
 export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAREERBREW_PAIR_KEY_FILE="${CAREERBREW_PAIR_KEY_FILE:-$CAREERBREW_HOME/../pair}" CAREERBREW_BACKUP_DIRS="${CAREERBREW_BACKUP_DIRS:-$CAREERBREW_HOME/../backups}"
@@ -55,11 +66,19 @@ chmod +x "$HOME/bin/npm"
 export PATH="$HOME/bin:$PATH"
 # The seed connected Slack with this synthetic token, and the server reads recorded answers instead of the network.
 export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_HTTP_FIXTURES:-$FIX/http}"
-case "${CAREERBREW_E2E_WEB_SERVER:-python}" in
-  python) exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}" ;;
-  native)
-    export CAREERBREW_WEB_BIN="${CAREERBREW_WEB_BIN:-$ROOT/target/debug/web-component}"
-    exec "$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" --serve-native "${1:-8799}"
+case "$server" in
+  standalone)
+    unset CAREERBREW_WEB_BIN
+    export CAREERBREW_NATIVE_PYTHON=off
+    exec "$ROOT/target/release/careerbrew-native" serve --port "${1:-8799}"
     ;;
-  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python or native" >&2; exit 2 ;;
+  native)
+    if [[ -z "${CAREERBREW_SERVE_TOKEN:-}" ]]; then
+      echo "the native browser server requires CAREERBREW_SERVE_TOKEN" >&2
+      exit 2
+    fi
+    export CAREERBREW_NATIVE_PYTHON=off
+    exec "$web" serve --port "${1:-8799}" --dist "$ROOT/web/dist"
+    ;;
+  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be native or standalone" >&2; exit 2 ;;
 esac

@@ -260,7 +260,7 @@ fn a_bad_proof_file_writes_no_notes() {
             proof,
             no_rows,
         ),
-        ("--rows", "", no_rows, proof),
+        ("--rows", r#"{"rows": 5}"#, no_rows, proof),
     ] {
         std::fs::write(&file, bad).unwrap();
         let saved = home.read("work/standup.json");

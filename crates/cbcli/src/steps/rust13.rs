@@ -2582,7 +2582,7 @@ fn printed_alike(written: &str) -> bool {
 }
 
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
+    use super::rust09::populated::{closed_projects, memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2667,6 +2667,9 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         }
     }
     let allowed = ready_for_add(ctx)?;
+    if let Some(stopped) = allowed.then(|| closed_projects(ctx)).flatten() {
+        return Some(stopped);
+    }
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
@@ -2706,7 +2709,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 20] = [
+const INBOX_SETTINGS: [&str; 36] = [
     "inbox_expire_done",
     "inbox_group_min",
     "backup_targets",
@@ -2715,7 +2718,9 @@ const INBOX_SETTINGS: [&str; 20] = [
     "notify_events",
     "notify_min_priority",
     "pm_email",
+    "pm_report_title",
     "pm_send_via",
+    "pm_slack",
     "project_priority",
     "questions_per_day",
     "run_pages",
@@ -2727,6 +2732,21 @@ const INBOX_SETTINGS: [&str; 20] = [
     "work_end",
     "work_start",
     "work_steps",
+    // Read by the web server, the /work day or a notice, never by the inbox.
+    "serve_port",
+    "web_server",
+    "web_cache_seconds",
+    "web_tab_cache",
+    "start_watch",
+    "first_run_checklist",
+    "live_open_links",
+    "metrics_share",
+    "notify_daily_cap",
+    "jobs_scan_daily",
+    "work_checkouts",
+    "work_signin_probe",
+    "work_step_timeout",
+    "work_wrap_minutes",
 ];
 const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
 const NOT_A_COUNT: &str = "questions_per_day in settings.yaml is not a whole number, so run careerbrew config set questions_per_day 5.";
@@ -2878,9 +2898,8 @@ pub(super) fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String
     }
 }
 
-/// Python stops on a `project_priority` it cannot walk, and on an evidence
-/// row whose title or tags are not text, or whose `at` is not a time with a
-/// zone.
+/// Check the project priority and evidence before any writes. GitHub
+/// evidence can also carry tags as text or a map.
 fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
     let settings = store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -2907,6 +2926,8 @@ fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
                     && row.get("tags").is_none_or(|tags| {
                         tags.as_array()
                             .is_some_and(|tags| tags.iter().all(Value::is_string))
+                            || (row.get("kind").and_then(Value::as_str) == Some("github")
+                                && (tags.is_string() || tags.is_object()))
                     })
             })
         })
@@ -3184,8 +3205,8 @@ struct TicketSearch {
 
 impl TicketSearch {
     /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` is a
-    /// source Python gets no ticket from: no hand-over may follow the tool.
+    /// which may run a password tool. It sends nothing. `Some(None)` skips
+    /// the source without handing over, including when policy denies Jira.
     fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
         use careerbrew_sources::{allowed_hosts, connectors, http, transport};
 
@@ -3201,7 +3222,8 @@ impl TicketSearch {
                 .iter()
                 .any(|kind| kind == "jira")
         {
-            return None;
+            // Finish before reading a token, as in the Python fallback.
+            return Some(None);
         }
         let transport = transport::Transport::from_env();
         if transport.requires_proxy_handoff() {
@@ -3359,6 +3381,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let today = day.to_string();
     let context = vault_context()?;
     let store = context.store();
+    if let Some(message) = careerbrew_day::saved_inputs::tasks(
+        &store,
+        root,
+        careerbrew_day::saved_inputs::Reader::Inbox { show },
+    ) {
+        return Some(super::rust28c::damaged_stop(message));
+    }
     let owner_rules = inbox_feed_rules(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
@@ -4097,33 +4126,6 @@ fn task_link(value: &str) -> (String, String, bool) {
     (label.chars().take(80).collect(), url, web)
 }
 
-/// A `YYYY-MM-DD` that `date.fromisoformat` reads.
-fn plain_date(text: &str) -> bool {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let num = |from: usize, to: usize| -> Option<u32> {
-        let part = &text[from..to];
-        if !part.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        part.parse().ok()
-    };
-    let (Some(y), Some(m), Some(d)) = (num(0, 4), num(5, 7), num(8, 10)) else {
-        return false;
-    };
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let len = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => return false,
-    };
-    y >= 1 && (1..=len).contains(&d)
-}
-
 /// `priorities.load()` (copied from `rust09`,
 /// which keeps it private): the tasks when the file is absent, or both
 /// sides read its text alike (`safe_dump` text, or `plain_document`), a mapping
@@ -4241,14 +4243,10 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.stdout.insert_str(0, &stdout);
         Some(out)
     };
-    if let Some(due) = due.filter(|d| {
-        !d.is_empty()
-            && !plain_date(d)
-            && !careerbrew_day::planner::has_valid_compact_date_prefix(d)
-    }) {
-        if careerbrew_day::planner::iso_date(due).is_some() {
-            return blame("due date uses a compact or week form");
-        }
+    // Python checks the date before the hours, and takes every ISO form.
+    if let Some(due) =
+        due.filter(|d| !d.is_empty() && careerbrew_day::planner::iso_date(d).is_none())
+    {
         return reject(&format!(
             "due must be a date like 2026-10-21, not {}",
             careerbrew_career::py::repr(due)

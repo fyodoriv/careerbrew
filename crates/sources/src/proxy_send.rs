@@ -16,6 +16,8 @@ pub(crate) struct Route {
     pub tls: bool,
     /// `user:password` of the proxy.
     pub login: Option<String>,
+    /// Credentials for the TLS proxy inside the CONNECT tunnel only.
+    pub forwarded_login: Option<String>,
     /// The peer is the address's own host: the request line holds the path.
     pub direct: bool,
     /// `host:port` to tunnel to through the proxy, for an `https://` address.
@@ -84,9 +86,9 @@ fn certified(host: &str) -> String {
         )
 }
 
-fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
+fn connect(server: &str, tls: bool, end: Instant) -> Result<Box<dyn Stream>> {
     let limit = left(end).map_err(unreached)?;
-    let addresses = crate::transport::resolve(&route.server).map_err(unreached)?;
+    let addresses = crate::transport::resolve(server).map_err(unreached)?;
     let mut last = None;
     let socket = addresses
         .iter()
@@ -97,27 +99,102 @@ fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
         })
         .ok_or_else(|| unreached(last.map_or_else(|| "no address".into(), |k| format!("{k}"))))?;
     let socket = Timed { socket, end };
-    if !route.tls {
+    if !tls {
         return Ok(Box::new(socket));
     }
-    secure(socket, &route.server)
+    secure(socket, server)
 }
 
-/// TLS over `stream`, with the certificate checked for the host of `server`.
-fn secure(stream: impl Read + Write + 'static, server: &str) -> Result<Box<dyn Stream>> {
-    // The system's trust roots, as `ureq` and Python's `ssl` take them.
+/// The system's trust roots, as `ureq` and Python's `ssl` take them.
+fn trust() -> std::result::Result<rustls::ClientConfig, rustls::Error> {
     let mut roots = rustls::RootCertStore::empty();
     for certificate in rustls_native_certs::load_native_certs().unwrap_or_default() {
         // A root this library cannot read is left out.
         let _ = roots.add(certificate);
     }
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
-    .with_safe_default_protocol_versions()
-    .map_err(unreached)?
+    .with_safe_default_protocol_versions()?
     .with_root_certificates(roots)
-    .with_no_client_auth();
+    .with_no_client_auth())
+}
+
+/// The TLS of a `ureq` request through a proxy. `ureq` writes the whole
+/// address in the request line inside the tunnel too; the server at its end
+/// gets the path only, as `urllib` sends it.
+pub(crate) struct TunnelTls(Arc<rustls::ClientConfig>);
+
+impl TunnelTls {
+    /// The trust roots are read once for each process, as `ureq` does for its
+    /// own TLS. They live until the process ends.
+    pub(crate) fn shared() -> std::result::Result<Arc<Self>, rustls::Error> {
+        static TLS: std::sync::OnceLock<std::result::Result<Arc<TunnelTls>, rustls::Error>> =
+            std::sync::OnceLock::new();
+        TLS.get_or_init(|| Ok(Arc::new(TunnelTls(Arc::new(trust()?)))))
+            .clone()
+    }
+}
+
+impl ureq::TlsConnector for TunnelTls {
+    fn connect(
+        &self,
+        name: &str,
+        io: Box<dyn ureq::ReadWrite>,
+    ) -> std::result::Result<Box<dyn ureq::ReadWrite>, ureq::Error> {
+        Ok(Box::new(TunnelEnd {
+            stream: self.0.connect(name, io)?,
+            started: false,
+        }))
+    }
+}
+
+#[derive(Debug)]
+struct TunnelEnd {
+    stream: Box<dyn ureq::ReadWrite>,
+    started: bool,
+}
+
+/// The request line `METHOD https://host/path ...` as its two parts around
+/// `https://host`. `ureq` writes the line and the headers in one call.
+fn around_origin(line: &[u8]) -> Option<(&[u8], &[u8])> {
+    let method = line.iter().position(|byte| *byte == b' ')? + 1;
+    let rest = line[method..].strip_prefix(b"https://")?;
+    let path = rest.iter().position(|byte| *byte == b'/')?;
+    Some((&line[..method], &rest[path..]))
+}
+
+impl Read for TunnelEnd {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.read(into)
+    }
+}
+
+impl Write for TunnelEnd {
+    fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+        if !std::mem::replace(&mut self.started, true) {
+            if let Some((method, path)) = around_origin(from) {
+                self.stream.write_all(&[method, path].concat())?;
+                return Ok(from.len());
+            }
+        }
+        self.stream.write(from)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+impl ureq::ReadWrite for TunnelEnd {
+    fn socket(&self) -> Option<&TcpStream> {
+        self.stream.socket()
+    }
+}
+
+/// TLS over `stream`, with the certificate checked for the host of `server`.
+fn secure(stream: impl Read + Write + 'static, server: &str) -> Result<Box<dyn Stream>> {
+    let config = trust().map_err(unreached)?;
     let host = server.rsplit_once(':').map_or("", |(host, _)| host);
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let name = rustls::pki_types::ServerName::try_from(certified(host)).map_err(unreached)?;
@@ -159,9 +236,29 @@ fn exchange(
     let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
     let netloc = rest.split(['/', '?', '#']).next().unwrap_or_default();
     // A direct request has no fragment; a proxy gets it.
-    let path = rest[netloc.len()..].split('#').next().unwrap_or_default();
+    let path = crate::transport::before_fragment(&rest[netloc.len()..]);
     let slash = if path.starts_with('/') { "" } else { "/" };
-    let target = if route.direct || route.tunnel.is_some() {
+    let https = scheme.eq_ignore_ascii_case("https");
+    // `urllib` decodes the codes of a host before it uses it.
+    let odd = crate::transport::decodes_host(url);
+    let host = if odd {
+        crate::transport::unquoted(netloc)
+    } else {
+        netloc.to_owned()
+    };
+    // The peer an odd host names: the server itself, or the tunnel's end.
+    let peer = if odd && (route.direct || (https && route.tunnel.is_some())) {
+        let controls = if route.direct {
+            "InvalidURL"
+        } else {
+            "ValueError"
+        };
+        let default = if https { 443 } else { 80 };
+        Some(crate::odd_host::peer(&host, controls, default)?)
+    } else {
+        None
+    };
+    let target = if route.direct || (https && route.tunnel.is_some()) {
         format!("{slash}{path}")
     } else {
         url.to_owned()
@@ -179,16 +276,42 @@ fn exchange(
             "the address is not ASCII",
         ));
     }
-    let https = scheme.eq_ignore_ascii_case("https");
-    let signs_in = route.login.as_ref().map(|login| {
+    let encoded = |(name, port): &(String, String)| {
+        crate::odd_host::idna(name).map(|name| format!("{name}:{port}"))
+    };
+    // A tunnel takes the IDNA name before the `Host` line exists. A direct
+    // request writes the line first.
+    let early = match &peer {
+        Some(peer) if !route.direct => Some(encoded(peer)?),
+        _ => None,
+    };
+    let host_line = if odd {
+        crate::odd_host::line(&host)?
+    } else {
+        host.into_bytes()
+    };
+    let peer = match early {
+        Some(name) => Some(name),
+        None => peer.as_ref().map(encoded).transpose()?,
+    };
+    let authorization = |login: &String| {
         use base64::Engine as _;
         let coded = base64::engine::general_purpose::STANDARD.encode(login);
         format!("Proxy-Authorization: Basic {coded}\r\n")
-    });
+    };
+    let signs_in = route.login.as_ref().map(authorization);
     let end = Instant::now() + limit;
-    let mut stream = connect(route, end)?;
-    if https && !route.direct {
-        let name = route.tunnel.as_deref().unwrap_or(netloc);
+    let server = match &peer {
+        Some(peer) if route.direct => peer,
+        _ => &route.server,
+    };
+    let mut stream = connect(server, route.tls, end)?;
+    if (https && !route.direct) || route.tunnel.is_some() {
+        let name = peer
+            .as_deref()
+            .or(route.tunnel.as_deref())
+            .unwrap_or(netloc);
+        let name = name.strip_suffix(':').unwrap_or(name);
         let host = name.rsplit_once('@').map_or(name, |(_, host)| host);
         let port = if host.rfind(':') > host.rfind(']') {
             ""
@@ -197,7 +320,7 @@ fn exchange(
         };
         let login = signs_in.as_deref().unwrap_or_default();
         let ask = format!("CONNECT {name}{port} HTTP/1.1\r\nHost: {name}{port}\r\n{login}\r\n");
-        send(&mut stream, &ask)?;
+        send(&mut stream, ask.as_bytes())?;
         // Nothing follows the answer until this side speaks again.
         let mut answer = BufReader::new(stream);
         let code = read(&mut answer, true)?.code;
@@ -206,23 +329,27 @@ fn exchange(
         }
         stream = secure(answer.into_inner(), &format!("{name}{port}"))?;
     }
-    let mut head = format!("GET {target} HTTP/1.1\r\nHost: {netloc}\r\n");
-    head.push_str("Accept-Encoding: identity\r\nConnection: close\r\n");
+    let mut head = b"\r\nAccept-Encoding: identity\r\nConnection: close\r\n".to_vec();
     if !headers.iter().any(|(name, _)| *name == "User-Agent") {
-        head.push_str("User-Agent: careerbrew\r\n");
+        head.extend(b"User-Agent: careerbrew\r\n");
     }
     for (name, value) in headers {
-        if value.contains(['\r', '\n']) {
-            return Err(SourceError::new("ValueError", "invalid header value"));
-        }
-        head.push_str(&format!("{name}: {value}\r\n"));
+        head.extend(format!("{name}: ").into_bytes());
+        head.extend(crate::odd_host::line(value)?);
+        head.extend(b"\r\n");
     }
     // A tunnel already took the proxy's password.
     if route.tunnel.is_none() {
-        head.push_str(signs_in.as_deref().unwrap_or_default());
+        head.extend(signs_in.as_deref().unwrap_or_default().bytes());
+    } else if let Some(login) = &route.forwarded_login {
+        head.extend(authorization(login).bytes());
     }
-    head.push_str("\r\n");
-    send(&mut stream, &head)?;
+    head.extend(b"\r\n");
+    // The `Host` line is Latin-1, not UTF-8.
+    let mut wire = format!("GET {target} HTTP/1.1\r\nHost: ").into_bytes();
+    wire.extend(host_line);
+    wire.extend(head);
+    send(&mut stream, &wire)?;
     read(&mut BufReader::new(stream), false)
 }
 
@@ -324,8 +451,9 @@ fn join(base: &str, url: &str) -> String {
         }
         return unparse(&to);
     }
+    let relative = !to.path.starts_with('/');
     let mut segments: Vec<&str> = Vec::new();
-    if !to.path.starts_with('/') {
+    if relative {
         segments = from.path.split('/').collect();
         if segments.last() != Some(&"") {
             segments.pop();
@@ -336,8 +464,9 @@ fn join(base: &str, url: &str) -> String {
     let mut resolved = Vec::new();
     for (at, segment) in segments.iter().enumerate() {
         match *segment {
-            // Empty segments inside the path are dropped.
-            "" if at > 0 && at < end => {}
+            // A relative path drops its empty inner segments; a path from
+            // the root keeps them.
+            "" if relative && at > 0 && at < end => {}
             ".." => {
                 resolved.pop();
             }
@@ -378,8 +507,8 @@ pub(crate) fn redirected(base: &str, location: &str) -> Option<String> {
     Some(join(base, &quoted))
 }
 
-fn send(stream: &mut Box<dyn Stream>, text: &str) -> Result<()> {
-    stream.write_all(text.as_bytes()).map_err(unreached)?;
+fn send(stream: &mut Box<dyn Stream>, bytes: &[u8]) -> Result<()> {
+    stream.write_all(bytes).map_err(unreached)?;
     stream.flush().map_err(unreached)
 }
 
@@ -499,6 +628,7 @@ mod tests {
             login: None,
             direct: true,
             tunnel: None,
+            forwarded_login: None,
         };
         std::thread::spawn(move || drop(server.accept()));
         let error = get(&route, "http://pages.example.net/", &[], None)
@@ -546,6 +676,7 @@ mod tests {
             ("http:rel", "http://h.example/rel", "/rel"),
             ("https:/x", "https:///x", ""),
             ("/a\tb", "http://h.example/ab", "/ab"),
+            ("/p//q", "http://h.example/p//q", "/p//q"),
         ] {
             assert_eq!(redirected(deep, location).unwrap(), from_deep, "{location}");
             // An empty third column: the same answer from both addresses.
@@ -580,6 +711,7 @@ mod tests {
             login: None,
             direct: false,
             tunnel: None,
+            forwarded_login: None,
         };
         std::thread::spawn(move || {
             let (mut link, _) = server.accept().unwrap();

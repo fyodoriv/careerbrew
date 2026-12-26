@@ -20,15 +20,22 @@ const ENV: Record<string, string | undefined> = {
   CAREERBREW_HOME: join(DIR, "data"), CAREERBREW_KEY_FILE: join(DIR, "key"), CAREERBREW_PAIR_KEY_FILE: join(DIR, "pair"),
   CAREERBREW_BACKUP_DIRS: join(DIR, "backups"), CAREERBREW_COMMANDS_DIR: join(DIR, "commands"),
   CAREERBREW_LLM: "off", CAREERBREW_NOTIFY: "off", CAREERBREW_EVENTS: "on", CAREERBREW_NOW: NOW, CAREERBREW_TEST_OWNER: "1",
+  HOME: DIR, CAREERBREW_NATIVE_PYTHON: "off", CAREERBREW_NATIVE_REPO: ROOT,
   BROWSER: join(DIR, "browser.sh"),
 };
 delete ENV.CAREERBREW_SERVE_TOKEN;  // the real path: no pinned token
 let PORT = 0;
 let BASE = "";
 
-const cb = (...args: string[]) => execFileSync(join(ROOT, ".venv/bin/careerbrew"), args, { env: ENV, encoding: "utf8" });
+const cb = (...args: string[]) => execFileSync(join(ROOT, "target/release/careerbrew-native"), args, { cwd: ROOT, env: ENV, encoding: "utf8" });
 const tokenOf = (url: string) => url.split("token=")[1];
-const serverPid = () => Number(execFileSync(join(ROOT, ".venv/bin/python"), ["-c", "from careerbrew import server, store; print(store.read_json(server.web_state_path(), {})['pid'])"], { env: ENV, encoding: "utf8" }).trim());
+function serverPid(): number {
+  const tool = process.env.CAREERBREW_STORY_DATA_BIN ?? join(ROOT, "target/debug/story-data");
+  const state = execFileSync(tool, ["cat", "day/web.json"], { env: ENV, encoding: "utf8" });
+  const { pid } = JSON.parse(state);
+  if (!Number.isSafeInteger(pid) || pid <= 1) throw new Error("Missing server PID");
+  return pid;
+}
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {

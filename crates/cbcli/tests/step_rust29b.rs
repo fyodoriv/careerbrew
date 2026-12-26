@@ -256,6 +256,37 @@ fn slack_gdocs_and_outlook() {
     assert_same(&h, &COLLECT, true, "slack gdocs outlook");
     no_python(&mut h);
     assert_same(&h, &COLLECT, true, "slack gdocs outlook without python");
+    // The pinned answer above checks the entire evidence file. A successful
+    // refresh must save the same Slack rows, even when run from start (#2167).
+    let evidence = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    let expected: Vec<_> = evidence
+        .lines()
+        .filter(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["kind"] == "slack")
+        .collect();
+    assert_eq!(expected.len(), 3);
+    let mut refresh = home("seeded-slack", &[
+        LINES, PLAIN,
+        ("work/tasks.yaml", "tasks:\n- id: t1\n  title: Write a note\n  status: open\n  impact: 3\n  est: 1\n  source: user\n"),
+        ("work/connectors.yaml", "connectors:\n- kind: slack\n  token: env:SYNTH_TOKEN\n"),
+    ]);
+    native_checkout(&mut refresh);
+    no_python(&mut refresh);
+    with_env(&mut refresh, "CAREERBREW_NOTIFY", "off");
+    with_env(&mut refresh, "SYNTH_TOKEN", "synthetic-token");
+    fixtures(
+        &mut refresh,
+        &[("slack.com/api_search.messages.json", slack)],
+    );
+    for args in [
+        ["start", "--no-watch", "--no-web"],
+        ["day", "watch", "once"],
+    ] {
+        let got = observe(&refresh, &args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{args:?}: {got:?}");
+        assert!(got.events.iter().any(|row| row.contains("day.cycle")));
+        let saved = std::fs::read_to_string(refresh.data.join("work/evidence.jsonl")).unwrap();
+        assert_eq!(saved.lines().collect::<Vec<_>>(), expected, "{args:?}");
+    }
 
     // Slack says no.
     const SLACK: (&str, &str) = (

@@ -433,7 +433,7 @@ fn outlook_collection_reports_a_denied_device_connector_like_python() {
 }
 
 #[test]
-fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
+fn outlook_collection_past_a_proxy_leaves_a_refused_device_token_alone() {
     strict(NOW);
     const TOKEN_FILE: &str = "work/synthetic-refresh.txt";
     const EXPIRED: &str = "expired-synthetic-refresh-token\n";
@@ -457,7 +457,8 @@ fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
         "NO_PROXY",
         "login.microsoftonline.com,graph.microsoft.com",
     );
-    // A regression reaches this stub instead of getting a token for a request.
+    // `NO_PROXY` names both hosts, so the program reads the token. The stub
+    // refuses it: no request is sent.
     fake_tools(
         &mut h,
         &[(
@@ -470,12 +471,17 @@ else
 fi"#,
         )],
     );
-    assert_refused_unwritten(&h, &["work", "collect"], "proxied Outlook device");
+    let seen = observe(&h, &["work", "collect"], &Side::Native);
+    assert_eq!(seen.code, Some(1), "{seen:?}");
+    assert!(seen.stdout.contains("0 new, 0 total, 1 source error(s)"));
+    assert!(seen
+        .stdout
+        .contains("secret keychain reference did not resolve"));
+    assert!(h.data.join("work/synthetic-token-read").exists());
     assert_eq!(
         std::fs::read_to_string(h.data.join(TOKEN_FILE)).unwrap(),
         EXPIRED
     );
-    assert!(!h.data.join("work/synthetic-token-read").exists());
 }
 
 #[test]

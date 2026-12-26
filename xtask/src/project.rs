@@ -1,7 +1,6 @@
 //! The project's name, version, license and authors (#2461).
 //! Their home is `[workspace.metadata.careerbrew]` in the root `Cargo.toml`, and the version
-//! of the vault crate, which the native program reports. Until #304 a tree may hold only
-//! `pyproject.toml`, so its `[project]` table is the fallback.
+//! of the vault crate, which the native program reports.
 use std::{fs, path::Path};
 use toml::{Table, Value};
 
@@ -21,16 +20,7 @@ fn metadata(read: &impl Fn(&str) -> Option<String>) -> Option<Table> {
     )
 }
 
-/// The file a message about these values names.
-pub fn home(read: impl Fn(&str) -> Option<String>) -> &'static str {
-    if metadata(&read).is_some() {
-        ROOT
-    } else {
-        PYTHON
-    }
-}
-
-/// The values in the shape of `[project]`. `read` takes a repository path.
+/// Read only the workspace identity and the version reported by the native program.
 pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
     let parse = |path| {
         read(path)
@@ -38,8 +28,9 @@ pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
             .unwrap_or_default()
     };
     let Some(mut native) = metadata(&read) else {
-        return inner(&parse(PYTHON), "project").unwrap_or_default();
+        return Table::new();
     };
+    native.remove("version");
     if let Some(version) = inner(&parse(VERSION), "package").and_then(|p| p.get("version").cloned())
     {
         native.insert("version".into(), version);

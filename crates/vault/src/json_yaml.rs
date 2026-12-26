@@ -635,6 +635,7 @@ enum Frame {
 
 #[derive(Default)]
 struct Builder {
+    diagnostic: bool,
     stack: Vec<Frame>,
     anchors: HashMap<usize, Canon>,
     docs: Vec<Canon>,
@@ -740,9 +741,15 @@ impl MarkedEventReceiver for Builder {
                     {
                         Ok(Canon::Str(text))
                     }
+                    (Some(tag), _) if self.diagnostic && tag.suffix == "binary" => {
+                        Ok(Canon::List(vec![Canon::Null]))
+                    }
                     (Some(_), _) => Err("tags other than !!str are not supported".to_owned()),
                     (None, TScalarStyle::Plain) if self.editing_settings => {
                         resolve_setting(&text, self.settings_allow_float)
+                    }
+                    (None, TScalarStyle::Plain) if self.diagnostic => {
+                        Ok(resolve(&text).unwrap_or(Canon::Str(text)))
                     }
                     (None, TScalarStyle::Plain) => resolve(&text),
                     (None, _) => Ok(Canon::Str(text)),
@@ -755,6 +762,10 @@ impl MarkedEventReceiver for Builder {
             Event::SequenceStart(anchor, None) => self.stack.push(Frame::Seq(anchor, Vec::new())),
             Event::MappingStart(anchor, None) => {
                 self.stack.push(Frame::Map(anchor, Vec::new(), None))
+            }
+            Event::MappingStart(anchor, Some(tag)) if self.diagnostic && tag.suffix == "set" => {
+                self.stack
+                    .push(Frame::Map(anchor, vec![(Canon::Null, Canon::Null)], None))
             }
             Event::SequenceStart(_, Some(_)) | Event::MappingStart(_, Some(_)) => {
                 self.fail("tagged collections are not supported")
@@ -875,6 +886,23 @@ pub fn top_key_count(text: &str, name: &str) -> usize {
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {
     single_document(text, false, false)
+}
+
+/// For schema diagnostics only. Keep invalid dates as text and represent
+/// binary and set tags as nonempty collections so even empty tags stay
+/// distinct from JSON [] and {}. Never plan from or save this tree.
+pub fn diagnostic_yaml(text: &str) -> Option<Canon> {
+    let mut builder = Builder {
+        diagnostic: true,
+        ..Builder::default()
+    };
+    Parser::new_from_str(unmarked(text))
+        .load(&mut builder, true)
+        .ok()?;
+    if builder.error.is_some() || builder.docs.len() != 1 {
+        return None;
+    }
+    builder.docs.pop()
 }
 
 /// True when a hand-written `text` means `value` to PyYAML too: the strict

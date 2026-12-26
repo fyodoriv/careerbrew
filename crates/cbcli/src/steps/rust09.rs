@@ -1369,16 +1369,45 @@ pub(super) mod populated {
     /// file cannot be loaded, and logs a `work.promise` error.
     /// Two cases stay with Python, before the first write: YAML that this
     /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
-    /// terminal a file that cannot be opened and is no folder.
+    /// terminal a file that fails to read for another reason than its
+    /// permissions (`closed_projects` answers that one).
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
             Err(StoreError::Codec(_)) => None,
+            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                Some(allowed)
+            }
             Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
             _ => Some(allowed),
         }
+    }
+
+    /// The refusal for a project file that the user may not read (#2496). It
+    /// comes before the first write. With the sync off, Python never stops on
+    /// the file, so there is nothing to refuse.
+    pub(crate) fn closed_projects(ctx: &Ctx) -> Option<Outcome> {
+        if !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
+            return None;
+        }
+        let error = std::fs::File::open(ctx.root.join("work/projects.yaml")).err()?;
+        if error.kind() != std::io::ErrorKind::PermissionDenied {
+            return None;
+        }
+        let message = careerbrew_vault::damaged::message(
+            "work/projects.yaml",
+            "whole file",
+            "no permission to read it",
+            "run chmod u+r work/projects.yaml in the data folder",
+        );
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: format!("{message}\n"),
+            code: 1,
+            emit_event: true,
+        })
     }
 
     /// The class of the exception Python's project memory sync stops with on
