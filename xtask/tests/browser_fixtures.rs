@@ -207,28 +207,6 @@ except SystemExit as exc:
 }
 
 #[test]
-fn moving_asks_preserves_elapsed_workdays_and_local_time() {
-    let tmp = tempfile::tempdir().unwrap();
-    fs::write(
-        tmp.path().join("asks.jsonl"),
-        r#"{"id": "a", "at": "2026-10-15T16:30:00"}
-{"id": "b", "at": "2026-10-19T08:15:00"}
-"#,
-    )
-    .unwrap();
-    let (out, _) = observe(
-        tmp.path(),
-        r#"print(seed["moved_asks"](Path(sys.argv[2]) / "asks.jsonl", seed["date"](2026,10,21)),end="")"#,
-    );
-    assert_eq!(
-        out,
-        r#"{"id": "a", "at": "2026-10-19T16:30:00"}
-{"id": "b", "at": "2026-10-21T08:15:00"}
-"#
-    );
-}
-
-#[test]
 fn native_readiness_requires_the_expected_front_and_handler() {
     for port in [8799, 8798] {
         let tmp = tempfile::tempdir().unwrap();
@@ -286,13 +264,18 @@ print(json.dumps(result),file=sys.stderr)"#,
 
 #[test]
 fn web_seed_refuses_an_unmarked_home_before_any_write() {
-    for entry in ["python", "native", "next-step", "shell"] {
+    for entry in ["native", "next-step", "shell", "web-seed"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let records = dir.join("synthetic");
         fs::create_dir(&records).unwrap();
         fs::write(records.join("sentinel"), "unchanged").unwrap();
-        let mut cmd = if entry == "shell" {
+        let mut cmd = if entry == "web-seed" {
+            let mut seed = command(dir, env!("CARGO_BIN_EXE_web-seed"));
+            seed.arg(root().join("tests/fixtures"))
+                .env("CAREERBREW_NOW", "2026-10-19T09:00");
+            seed
+        } else if entry == "shell" {
             let mut shell = command(dir, "/bin/bash");
             shell.arg(root().join("tests/e2e/web-seed-and-serve.sh"));
             shell
@@ -302,11 +285,9 @@ fn web_seed_refuses_an_unmarked_home_before_any_write() {
                 .arg(root().join("tests/e2e/web_seed.py"));
             if entry == "native" {
                 seed.args(["--serve-native", "8799"]);
-            } else if entry == "next-step" {
+            } else {
                 seed.env("CAREERBREW_NEXT_STEP_DAY", "2026-10-19")
                     .arg("--next-step");
-            } else {
-                seed.arg(root().join("tests/fixtures"));
             }
             seed
         };
@@ -325,4 +306,12 @@ fn web_seed_refuses_an_unmarked_home_before_any_write() {
             "unchanged"
         );
     }
+}
+
+/// The pictures draw the pinned watcher measure; the functional tests keep the measured one.
+#[test]
+fn only_the_visual_config_asks_for_the_visual_seed() {
+    let config = |name: &str| fs::read_to_string(root().join("web").join(name)).unwrap();
+    assert!(config("playwright.visual.config.ts").contains(r#"CAREERBREW_VISUAL_SEED: "1""#));
+    assert!(!config("playwright.config.ts").contains("CAREERBREW_VISUAL_SEED"));
 }

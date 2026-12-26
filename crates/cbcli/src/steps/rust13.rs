@@ -2121,6 +2121,77 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// Whether the values of one feed rule have the types Python's `_check_rule`
+/// takes. The name is left to the caller: Python takes any.
+fn rule_fits(rule: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    let words = |value: &Value| value.as_str().is_some_and(|word| !word.is_empty());
+    rule.get("triage").is_none_or(Value::is_string)
+        && ["personal", "evidence"]
+            .iter()
+            .all(|key| rule.get(key).is_none_or(Value::is_boolean))
+        && rule["when"].as_object().is_none_or(|when| {
+            when.iter().all(|(key, value)| match value {
+                Value::Array(list) => !list.is_empty() && list.iter().all(words),
+                Value::Bool(_) => matches!(key.as_str(), "to_me" | "team"),
+                other => words(other),
+            })
+        })
+}
+
+/// Ok for a file that holds one plain YAML document. Python takes the last of
+/// two equal keys, so a repeated key can change what it reads.
+fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
+    let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
+    let value = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    careerbrew_vault::json_yaml::plain_document(&text, &value).then_some(())
+}
+
+/// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
+/// inner None is Python's `FeedError`: no rule is proposed, and the inbox
+/// still works. The outer None hands over YAML that Rust may read in another
+/// way, or that stops Python.
+fn inbox_feed_rules(store: &Store, root: &Path) -> Option<Option<Vec<serde_json::Value>>> {
+    const RULES: &str = "work/feed-rules.yaml";
+    let path = root.join(RULES);
+    if absent(&path) {
+        return Some(Some(Vec::new()));
+    }
+    plain_yaml(store, &path)?;
+    let Some(data) = load(store, root, RULES).ok()?.filter(filled) else {
+        return Some(Some(Vec::new()));
+    };
+    let Some(map) = data.as_object() else {
+        return Some(None);
+    };
+    let Some(list) = map.get("rules") else {
+        return Some(Some(Vec::new()));
+    };
+    let Some(mut list) = list.as_array().cloned() else {
+        return Some(None);
+    };
+    if !list.iter().all(rule_fits) {
+        return Some(None);
+    }
+    // Python takes any name, and reads a false `when` as no condition.
+    for rule in list.iter_mut().filter_map(serde_json::Value::as_object_mut) {
+        rule.remove("name");
+        if rule.get("when").is_some_and(|when| !filled(when)) {
+            rule.remove("when");
+        }
+    }
+    let count = list.len();
+    Some(
+        careerbrew_feed::feed::rules_from(&list)
+            .ok()
+            .map(|mut rules| {
+                // The built-in rules follow the owner's.
+                rules.truncate(count);
+                rules
+            }),
+    )
+}
+
 /// None when Python would stop on the owner's feed rules or live sources.
 /// The native readers take more forms, so those go to Python.
 fn python_takes_feed_settings(store: &Store, root: &Path) -> Option<()> {
@@ -2128,33 +2199,19 @@ fn python_takes_feed_settings(store: &Store, root: &Path) -> Option<()> {
     let rules = "work/feed-rules.yaml";
     let path = root.join(rules);
     if !absent(&path) {
-        // Python takes the last of two equal keys, so a repeated key can
-        // change what it reads.
-        let text = String::from_utf8(store.read_bytes(&path, false).ok()??).ok()?;
-        let value = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-        if !careerbrew_vault::json_yaml::plain_document(&text, &value) {
-            return None;
-        }
+        plain_yaml(store, &path)?;
     }
-    let words = |value: &Value| value.as_str().is_some_and(|word| !word.is_empty());
-    let rule_fits = |rule: &Value| {
-        rule.get("name")
-            .is_none_or(|name| name.is_string() || name.is_null())
-            && rule.get("triage").is_none_or(Value::is_string)
-            && ["personal", "evidence"]
-                .iter()
-                .all(|key| rule.get(key).is_none_or(Value::is_boolean))
-            && rule["when"].as_object().is_none_or(|when| {
-                when.iter().all(|(key, value)| match value {
-                    Value::Array(list) => !list.is_empty() && list.iter().all(words),
-                    Value::Bool(_) => matches!(key.as_str(), "to_me" | "team"),
-                    other => words(other),
-                })
-            })
-    };
     if let Some(value) = load(store, root, rules).ok()? {
         if let Some(list) = value.get("rules") {
-            if !list.as_array()?.iter().all(rule_fits) {
+            let named = |rule: &Value| {
+                rule.get("name")
+                    .is_none_or(|name| name.is_string() || name.is_null())
+            };
+            if !list
+                .as_array()?
+                .iter()
+                .all(|rule| named(rule) && rule_fits(rule))
+            {
                 return None;
             }
         }
@@ -2554,11 +2611,6 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
     // Every caller passes `<root>/day/inbox.json`.
     inbox::load(store, path.parent()?.parent()?).ok()
 }
-
-/// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
-/// `inbox.Context` read besides the inbox, the settings and the ladders.
-/// Any of them present sends the command to Python.
-const INBOX_ABSENT: [&str; 1] = ["work/feed-rules.yaml"];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
@@ -3170,6 +3222,17 @@ fn printed(row: &Canon, keys: &[&str]) -> Canon {
     Canon::Map(pairs.collect())
 }
 
+/// The feed rows for the rule finder, which names a place as Python prints it.
+fn rule_places(saved: &[Canon]) -> Vec<Value> {
+    saved
+        .iter()
+        .map(|row| {
+            let row = printed(row, &["channel", "from", "source"]);
+            careerbrew_setup::value::from_canon(&row)
+        })
+        .collect()
+}
+
 /// `issues[at].fields.summary` of an answer read with its key order.
 fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
     fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
@@ -3198,13 +3261,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let at = super::rust18::py_now(ctx)?;
     let day = at.date_naive();
     let today = day.to_string();
-    for rel in INBOX_ABSENT {
-        if !absent(&root.join(rel)) && !super::rust15::initial_list_ok(root, rel) {
-            return None;
-        }
-    }
     let context = vault_context()?;
     let store = context.store();
+    let owner_rules = inbox_feed_rules(&store, root)?;
     other_connectors(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
@@ -3330,12 +3389,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
     let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
     fresh.splice(reviewed_at..reviewed_at, reviewed);
-    // A rule names its place as Python prints it.
-    let places = saved
-        .iter()
-        .map(|row| from_canon(&printed(row, &["channel", "from", "source"])))
-        .collect::<Vec<_>>();
-    fresh.extend(inbox::candidates::feed_rules(&places, &notices).ok()?);
+    let rules = owner_rules.as_deref().unwrap_or_default();
+    let suggested = inbox::candidates::feed_rules(&rule_places(&saved), &notices, rules).ok()?;
+    if owner_rules.is_some() {
+        fresh.extend(suggested);
+    }
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
@@ -3618,7 +3676,7 @@ fn merge_inbox(
     let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
-    let mut stdout = inbox_lines(&open, &groups, group, show, terms)?;
+    let mut stdout = inbox_lines(&open, &groups, group, show, terms, INBOX_LIMIT)?;
     if expired > 0 && group.is_none() {
         stdout.push_str(&say_text(
             &format!(
@@ -3713,12 +3771,13 @@ const INBOX_LIMIT: usize = 100;
 
 /// `_say_inbox`: one line for each group, then each other item. A terminal
 /// with no plugin also gets the texts, the links and what each answer does.
-fn inbox_lines(
+pub(super) fn inbox_lines(
     open: &[Canon],
     groups: &[Canon],
     group: Option<&str>,
     show: bool,
     terms: &[String],
+    limit: usize,
 ) -> Option<String> {
     use super::rust14::{get, int};
     let member = |item: &Canon| {
@@ -3743,7 +3802,7 @@ fn inbox_lines(
             items
         }
         None => {
-            for row in groups.iter().take(INBOX_LIMIT) {
+            for row in groups.iter().take(limit) {
                 let id = cstr(row, "id")?;
                 let count = int(get(row, "count"))?;
                 let label = if show {
@@ -3770,9 +3829,9 @@ fn inbox_lines(
         }
     };
     // One group is listed whole.
-    if group.is_none() && items.len() > INBOX_LIMIT {
-        more = Some((items.len() - INBOX_LIMIT, items.len()));
-        items.truncate(INBOX_LIMIT);
+    if group.is_none() && items.len() > limit {
+        more = Some((items.len() - limit, items.len()));
+        items.truncate(limit);
     }
     for item in items {
         let id = cstr(item, "id")?;

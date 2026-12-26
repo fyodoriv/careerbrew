@@ -35,7 +35,8 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, or on a corporate role for `indie`. The watcher and refresh
+//! crash on. A corporate role gets the role refusal of `indie` from `run`
+//! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
 //! company changes, which are only noted.
 //!
@@ -90,6 +91,13 @@ const MAX_SESSION_HOURS: f64 = 12.0;
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python's `machine.guard("indie")` answers before it reads anything else.
+    if name.starts_with("indie.")
+        && ctx.root.is_absolute()
+        && super::rust19::corporate(ctx) == Some(true)
+    {
+        return super::rust19::role_error(ctx, name);
+    }
     // The domain crates panic on a pinned clock they cannot parse; that is a
     // refusal here, and every handler reads its clock before any write.
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
@@ -572,8 +580,8 @@ impl Files<'_> {
         std::fs::create_dir_all(self.root.join(folder)).ok()
     }
 
-    /// `machine.guard("indie")`: a corporate role (or a machine file Python
-    /// could not read the same way) refuses natively.
+    /// `machine.guard("indie")`: None hands over, on a machine file Python
+    /// could not read the same way. `run` already refused a corporate role.
     fn personal(&self) -> Option<()> {
         let info = self.yaml("machine.yaml")?;
         let role = match &info {
@@ -1295,6 +1303,59 @@ fn income_lines(ident: &str, b: &Canon) -> Option<(String, String)> {
         _ => "None".to_owned(),
     };
     Some((line("success"), line("pivot")))
+}
+
+use careerbrew_career::search::J;
+
+/// What `jobs metric income-per-hour` adds from the careerbrew bet whose
+/// measure is that metric: its two lines and its latest baseline reading.
+pub(super) struct IncomeBet {
+    pub success: J,
+    pub pivot: J,
+    /// The value and the day of the reading.
+    pub baseline: Option<(J, String)>,
+}
+
+/// Some(None) with no such bet; None where a saved record cannot be read.
+pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let files = Files {
+        root: ctx.root.clone(),
+        vault: &vault,
+    };
+    let Some(bet) = files.bet("careerbrew")? else {
+        return Some(None);
+    };
+    if income_lines("careerbrew", &bet).is_none() {
+        return Some(None);
+    }
+    let number = |value: Option<&Canon>| match value {
+        Some(Canon::Int(n)) => i64::try_from(n.clone()).ok().map(J::Int),
+        Some(Canon::Float(x)) if x.is_finite() => Some(J::Float(*x)),
+        _ => Some(J::Null),
+    };
+    let rows = files.readings()?;
+    let row = live("careerbrew", &rows)
+        .filter(|(_, row)| get(row, "baseline").is_some_and(|value| !falsy(value)))
+        .last();
+    let baseline = match row {
+        None => None,
+        Some((_, row)) => {
+            let value = number(get(row, "value"))?;
+            if matches!(value, J::Null) {
+                return None;
+            }
+            Some((value, text(row, "at")?.chars().take(10).collect()))
+        }
+    };
+    Some(Some(IncomeBet {
+        success: number(get(&bet, "success"))?,
+        pivot: number(get(&bet, "pivot"))?,
+        baseline,
+    }))
 }
 
 /// What `indie bet` prints.
@@ -2606,7 +2667,7 @@ fn peer_experiment(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
 
 /// `paths.REPO_ROOT / "knowledge"` of the checkout this binary was built from.
 fn knowledge() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge")
+    careerbrew_vault::checkout::program().join("knowledge")
 }
 
 /// `paths.extra_knowledge()`.
@@ -3014,6 +3075,27 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
+/// False when a mapping anywhere in `value` has more than one key.
+fn one_order(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => items.iter().all(one_order),
+        Value::Object(map) => map.len() <= 1 && map.values().all(one_order),
+        _ => true,
+    }
+}
+
+/// Every mapping key in the value is text.
+fn text_keys(value: &Canon) -> bool {
+    match value {
+        Canon::List(items) => items.iter().all(text_keys),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| matches!(key, Canon::Str(_)) && text_keys(value)),
+        _ => true,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -3026,18 +3108,20 @@ fn document_ladder(
 ) -> std::result::Result<serde_json::Value, Option<&'static str>> {
     use careerbrew_setup::value::from_canon;
     use serde_json::{json, Value};
-    // `str(value)`.
-    // A float, a list or a mapping prints in another way here, so Python
-    // keeps it.
+    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
+    // `str(value)`. A mapping of two or more keys loses its order here, and an
+    // empty value counts as no text to Python's `or`, so Python keeps those.
     let said = |value: &Value| match value {
         Value::String(text) => Ok(text.clone()),
         Value::Null => Ok("None".to_owned()),
         Value::Bool(true) => Ok("True".to_owned()),
         Value::Bool(false) => Ok("False".to_owned()),
         Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
+        other if !falsy(other) && one_order(other) => Ok(super::rust19levels::py_str(
+            &careerbrew_setup::value::to_canon(other),
+        )),
         _ => Err(None),
     };
-    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
     // `int` and `float` stop on these.
     let no_number =
         |value: &Value| matches!(value, Value::Null | Value::Array(_) | Value::Object(_));
@@ -3050,6 +3134,21 @@ fn document_ladder(
         let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
         if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
             return Err(None);
+        }
+        // `from_canon` writes every key as text, and Python prints the key
+        // as it is.
+        for (_, value) in pairs.iter().filter(|(key, _)| comps(key)) {
+            let Canon::List(list) = value else { continue };
+            for comp in list {
+                let Canon::Map(fields) = comp else { continue };
+                let printed = |key: &Canon| matches!(key, Canon::Str(key) if ["how_to_close", "descriptions", "examples"].contains(&key.as_str()));
+                if fields
+                    .iter()
+                    .any(|(key, value)| printed(key) && !text_keys(value))
+                {
+                    return Err(None);
+                }
+            }
         }
     }
     let mut data = from_canon(&record.data);

@@ -184,7 +184,7 @@ fn stale_sources(
 
 /// No installed plugin limits the hosts: there is none, or each one only
 /// adds redaction terms.
-pub(super) fn open_hosts(ctx: &Ctx) -> bool {
+pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> bool {
     use careerbrew_setup::redaction::{installed, terms_only};
     !ctx.plugins_present() || installed().is_some_and(|all| all.iter().all(terms_only))
 }
@@ -208,7 +208,7 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> O
     )
 }
 
-pub(super) fn stale_warnings(
+pub(in crate::steps) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
     open_hosts: bool,
@@ -417,7 +417,11 @@ fn save<T>(
     let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
-            super::planner_settings(ctx, &store, true)
+            let mut cfg = super::planner_settings(ctx, &store, true)?;
+            // Python rates the gaps for the level in force. A level the ladder
+            // lacks has no gaps, so the log has no quarter line.
+            cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
+            Some(cfg)
         } else if web {
             careerbrew_day::loader::web_log_settings(&store, root)
         } else {
@@ -497,10 +501,18 @@ fn save<T>(
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
             },
+            true,
             false,
         )
     };
     let log_home = load_home(report_clock.day)?;
+    // Both hand-overs come before the plan, which may fetch a calendar.
+    let questions = log_home.questions.as_deref()?;
+    let today_home = if historical.is_some() {
+        Some(load_home(today.day)?)
+    } else {
+        None
+    };
     let now = careerbrew_teacher::now_local(root);
     let load_plan = |clock: &DayPlan, files, inputs| {
         careerbrew_day::loader::planner_with_sources(
@@ -526,8 +538,7 @@ fn save<T>(
     let due = careerbrew_projects::checks::due(root, checked).unwrap_or_default();
     notes.extend(due.iter().map(careerbrew_projects::checks::due_line));
     let other_focus;
-    let (focus_planner, focus_home) = if historical.is_some() {
-        let today_home = load_home(today.day)?;
+    let (focus_planner, focus_home) = if let Some(today_home) = today_home {
         let (today_plan, _) = load_plan(&today, today_home.files, read_cfg()?.inputs)?;
         other_focus = (today_plan, today_home);
         (&other_focus.0, &other_focus.1)
@@ -606,7 +617,7 @@ fn save<T>(
         linked: &linked,
         of: &of,
         housekeeping: &notes,
-        questions: &log_home.questions,
+        questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
     })

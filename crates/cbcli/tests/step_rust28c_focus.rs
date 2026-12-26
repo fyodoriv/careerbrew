@@ -315,15 +315,8 @@ fn the_focus_build_matches_python() {
 
     // With no task, with nothing left of the day, and on a day off.
     serve("focus-no-tasks", &[PLAIN, SETTINGS], ALL);
-    // A setting only Python serves: no output, no event.
-    for args in FOCUS {
-        let home = prepare_setup(&Setup {
-            id: "focus-refused",
-            cli: &[],
-            files: &[PLAIN, OTHER_LADDER, TASKS],
-        });
-        assert!(!assert_same(&home, args, false, "focus-refused"));
-    }
+    // A ladder that cannot be used empties three horizons, with the reason.
+    serve("focus-other-ladder", &[PLAIN, OTHER_LADDER, TASKS], FOCUS);
     // A ref over two lines would slip past the redaction of each line. With no
     // private word the same home is served, so the word is why it is refused.
     // This part has no Python: the homes with no private word only prove that

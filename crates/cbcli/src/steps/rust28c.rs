@@ -204,9 +204,19 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
-    let planned = (name == "work.focus").then_some(today.as_str());
-    if !inputs::readable(&store, &ctx.root, planned) {
-        return None;
+    let (page, story) = match name {
+        "work.focus" => (inputs::Page::Focus, "US-88"),
+        "day.send" => (inputs::Page::Send, "US-59"),
+        _ => (inputs::Page::Grade, "US-88"),
+    };
+    match inputs::stops_on(&store, &ctx.root, &today, page) {
+        Some(inputs::Unread::Stop(rel, code)) => {
+            args.accept(&["again"]); // Nothing is sent.
+            let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
+            return super::said(super::rust16::out(line, code), &terms, super::Said::One);
+        }
+        Some(inputs::Unread::Python) => return None,
+        None => {}
     }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
@@ -325,18 +335,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let log = ctx.root.join(format!("day/log-{day}.md"));
         store.read_text(&log, None, false).ok()?;
     }
-    // A level the ladder does not have gives another focus page in Python.
-    if focus {
-        let ladders = crate::steps::rust18::ladders()?;
-        let (ladder, _) = cfg.inputs.promotion_target();
-        let lacking = ladders.get(ladder).is_some_and(|found| {
-            let levels = found.get("levels").and_then(Value::as_array);
-            !levels.is_some_and(|levels| levels.iter().any(|level| *level == cfg.level))
-        });
-        if lacking {
-            return None;
-        }
-    }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
     let home = home(
@@ -370,11 +368,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
         },
+        true,
         false,
     );
     // Asked before either draft is built, so a hand-over writes nothing.
     let impact = sender && holds_impact(&store, &ctx.root);
-    let Some(home) = home else {
+    // Only the focus page needs no questions. Decided before the planner, which
+    // may fetch a calendar.
+    let Some(home) = home.filter(|home| focus || home.questions.is_some()) else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
         }
@@ -418,7 +419,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, &home.questions);
+    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     let saved = store
         .read_text(&ctx.root.join(&draft_rel), None, false)
         .ok()?
@@ -1129,7 +1130,8 @@ struct Home {
     plan: Plan,
     files: Files,
     /// The inbox's open questions, in the order the day log lists them.
-    questions: Vec<String>,
+    /// None: the inbox cannot be read, which stops only a command that lists them.
+    questions: Option<Vec<String>>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
     /// The stored title of each kept gate and study block, by id.
@@ -1480,15 +1482,6 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     Some(())
 }
 
-/// `day log` hands over a level that the ladder lacks, before its first write.
-/// The level is the one in force: the team's values, then the personal ones.
-fn log_level_ok(ctx: &Ctx) -> Option<()> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let cfg = planner_settings(ctx, &vault.store(), true)?;
-    careerbrew_career::ladder_grade::levels(&cfg.ladder, &cfg.level).ok()?;
-    Some(())
-}
-
 /// `day end` takes these locks after its first writes. A lock that cannot be
 /// opened stops Python earlier, so such a home stays with it.
 pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
@@ -1517,6 +1510,7 @@ fn home(
     allow_tasks: bool,
     wide: bool,
     extra: &dyn Fn(&str) -> bool,
+    reads_plan: bool,
     replan: bool,
 ) -> Option<Home> {
     if !root.exists() {
@@ -1527,7 +1521,7 @@ fn home(
                 metrics: false,
                 yesterday: false,
             },
-            questions: Vec::new(),
+            questions: Some(Vec::new()),
             study_ends: Vec::new(),
             block_titles: Vec::new(),
         });
@@ -1590,11 +1584,12 @@ fn home(
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
-        real::questions(&ctx.store(), root, wide)?
+        real::questions(&ctx.store(), root, wide)
     } else {
-        Vec::new()
+        Some(Vec::new())
     };
-    if !kept {
+    // `day plan` builds anew and never reads the plan it replaces.
+    if !kept || !reads_plan {
         return Some(Home {
             plan: Plan::Missing,
             files: Files {
@@ -1608,10 +1603,23 @@ fn home(
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
-    let pairs = match ctx.store().read_json(&path, Canon::Null, false).ok()? {
-        Canon::Map(pairs) => pairs,
-        Canon::List(items) if items.is_empty() => Vec::new(),
-        _ => return None,
+    let saved = ctx.store().read_json(&path, Canon::Null, false).ok()?;
+    // `next_step` builds the plan again when the saved one is empty.
+    if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&saved))) {
+        return Some(Home {
+            plan: Plan::Missing,
+            files: Files {
+                tasks,
+                metrics,
+                yesterday,
+            },
+            questions,
+            study_ends: Vec::new(),
+            block_titles: Vec::new(),
+        });
+    }
+    let Canon::Map(pairs) = saved else {
+        return None;
     };
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
@@ -1862,6 +1870,7 @@ fn build_task_plan(
                 || rel == format!("day/{0}.jsonl", clock.day)
                 || also(rel)
         },
+        false,
         replan,
     )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
@@ -2132,6 +2141,7 @@ pub(super) fn next_step(
                 || output_terms_file(rel)
                 || also(rel)
         },
+        true,
         false,
     )?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
@@ -2351,7 +2361,6 @@ pub(super) fn rebuild_log(
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
         return Some((super::say_text(&line, terms), false));
     }
-    log_level_ok(ctx)?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
@@ -2431,7 +2440,8 @@ fn focus_writes(
             Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
         };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
-        if current == Canon::Null {
+        // Missing, or an empty value that `next_step` builds over.
+        if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
             store.write_json_if_changed(&path, &canon).ok()?;
@@ -2528,7 +2538,7 @@ fn focus_tasks(
         month,
         "No task is due within 31 days or bigger than a day.",
     );
-    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(planner)?;
+    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(&ctx.root, planner)?;
     let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone());
     line("This quarter", quarter, &quarter_empty);
     line("This year", parts.year_first.clone(), &year_empty);
@@ -3174,10 +3184,11 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
-    let home = home(&ctx.root, day_plan.day, true, false, extra, false)?;
+    let home = home(&ctx.root, day_plan.day, true, false, extra, true, false)?;
+    home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, &home.questions);
+    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     Some(SavedLog {
         day_plan,
         parts,

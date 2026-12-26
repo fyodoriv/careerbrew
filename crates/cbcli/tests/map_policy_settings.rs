@@ -335,6 +335,28 @@ fn a_plan_reads_every_number_python_reads_and_ties_go_by_id() {
 }
 
 #[test]
+fn a_score_past_the_largest_number_prints_inf_as_python_does() {
+    let task = |id: &str, size: &str| {
+        format!("- id: {id}\n  title: a\n  impact: {size}\n  urgency: {size}\n  estimate_h: 1\n  competencies: []\n  status: open\n")
+    };
+    let tasks = format!(
+        "tasks:\n{}{}{}",
+        task("t001", "3"),
+        task("t002", "'1e308'"),
+        task("t003", "'-1e308'"),
+    );
+    let home = Home::new(&[QUIET, ("work/tasks.yaml", &tasks)]);
+    let out = home.ok(NOW, &["work", "plan"]);
+    let at = |start: &str| out.find(start).unwrap_or_else(|| panic!("{start}: {out}"));
+    let order = [
+        at("- t002 score inf "),
+        at("- t001 score 6.0 "),
+        at("- t003 score -inf "),
+    ];
+    assert!(order.is_sorted(), "{out}");
+}
+
+#[test]
 fn a_task_is_done_once_and_one_outlier_is_capped() {
     let home = Home::new(&[QUIET]);
     let task = ["work", "task", "x", "--hours", "0.05", "--why", "made up"];
