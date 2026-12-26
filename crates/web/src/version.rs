@@ -112,7 +112,7 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
 }
 
 /// The response cache watches settings and the entire data root, except its event log.
-pub(crate) fn cache_version(root: &Path) -> String {
+pub fn cache_version(root: &Path) -> String {
     let mut rows = Vec::new();
     scan(root, "", &mut rows, true);
     digest(rows)

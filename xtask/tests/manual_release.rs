@@ -76,6 +76,10 @@ fn run(root: &Path, version: &str, native: bool) -> Output {
 
 #[test]
 fn versions_branch_cleanliness_and_lock_agreement() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = fixture();
     let root = dir.path();
     let reject = |version: &str| {
@@ -101,6 +105,10 @@ fn versions_branch_cleanliness_and_lock_agreement() {
 
 #[test]
 fn preview_matches_release_files_without_mutating_history() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     for tagged in [false, true] {
         let dir = fixture();
         let root = dir.path();
@@ -131,6 +139,10 @@ fn preview_matches_release_files_without_mutating_history() {
 
 #[test]
 fn private_path_in_subject_is_not_printed() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = fixture();
     let root = dir.path();
     git(root, &["switch", "-qc", "preview"]);
@@ -152,6 +164,10 @@ fn private_path_in_subject_is_not_printed() {
 /// #2244: the native program takes its version from the vault crate.
 #[test]
 fn release_moves_the_native_version_with_the_project_version() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = fixture();
     let root = dir.path();
     let vault = "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n";
