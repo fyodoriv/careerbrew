@@ -132,6 +132,7 @@ fn check_characters(text: &str) -> Result<(), NoValue> {
 fn check_tokens(text: &str) -> Result<(), NoValue> {
     let mut names = HashSet::new();
     let mut flow = 0_usize;
+    let mut unknown = 0;
     // The token before this one opens a flow entry.
     let mut opened = false;
     for Token(_, token) in Scanner::new(text.chars()) {
@@ -146,6 +147,14 @@ fn check_tokens(text: &str) -> Result<(), NoValue> {
             }
             TokenType::VersionDirective(major, _) if *major != 1 => {
                 return Err(NoValue::Refused("another major YAML version"));
+            }
+            // The parser gives an unknown directive as an empty TAG one. The
+            // C loader raises on a second one.
+            TokenType::TagDirective(handle, _) if handle.is_empty() => {
+                unknown += 1;
+                if unknown > 1 {
+                    return Err(NoValue::Refused("two unknown directives"));
+                }
             }
             // Inside brackets PyYAML takes these as markers, not as text.
             TokenType::Scalar(TScalarStyle::Plain, value)
