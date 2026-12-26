@@ -791,8 +791,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "launcher",
             vec!["bash".into(), "scripts/install-launcher.sh".into()],
         )];
-        // A machine without uv runs no Python: the program repairs itself (#2251).
-        let uv = which("uv").is_some();
+        // A machine without uv runs no Python: the program repairs itself
+        // (#2251). So does one with a released program and no `.venv` (#2482).
+        let program_only = !repo.join(".venv").exists()
+            && repo.join("target/release/careerbrew-native.release").is_file();
+        let uv = !program_only && which("uv").is_some();
         let plugin_refresh = if uv {
             ["uv", "run", "careerbrew", "plugin", "refresh"]
                 .map(String::from)

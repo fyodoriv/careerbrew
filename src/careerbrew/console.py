@@ -191,8 +191,6 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
         if prefix and not any(key.startswith(prefix + ".") for key in routes):
             return None
         name = "actions"
-    if name == "day.start" and ("--update-only" in rest or "--force" in rest):
-        return None  # All launcher invocations share the Python refresh stamp and lock.
     override = os.environ.get("CAREERBREW_ROUTE_" + re.sub(r"[^A-Z0-9]", "_", name.upper()), "").strip().lower()
     if (override if override in ("native", "python") else routes[name]) != "native":
         return None

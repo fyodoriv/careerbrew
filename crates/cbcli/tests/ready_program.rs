@@ -618,6 +618,16 @@ fn doctor_checks_python_while_python_answers() {
     };
     let native = doctor();
     assert!(!native.contains("python deps"), "{native}");
+    // The kill switch makes Python answer through a native launcher too.
+    let off = text(
+        &machine
+            .command("bash")
+            .arg("scripts/doctor.sh")
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap(),
+    );
+    assert!(off.contains("FAIL  python deps missing"), "{off}");
     ok(machine
         .command("bash")
         .args(["scripts/install-launcher.sh", "--python"]));
@@ -625,10 +635,10 @@ fn doctor_checks_python_while_python_answers() {
     assert!(python.contains("FAIL  python deps missing"), "{python}");
 }
 
-/// The count for "no command needs Python" (#1236): what a normal install, on a
-/// machine that has uv, still runs through uv. Shorten this list as each goes.
+/// The count for "no command needs Python" (#1236): a normal install and the
+/// daily refresh after it, on a machine that has uv, run nothing through uv.
 #[test]
-fn a_normal_install_still_runs_these_through_uv() {
+fn a_normal_install_and_its_refresh_run_nothing_through_uv() {
     if triple().is_none() {
         return;
     }
@@ -639,19 +649,57 @@ fn a_normal_install_still_runs_these_through_uv() {
         &format!("echo \"$*\" >>'{}'", log.display()),
     );
     machine.install();
-    assert_eq!(
-        std::fs::read_to_string(log)
+    let calls = || std::fs::read_to_string(&log).unwrap_or_default();
+    assert_eq!(calls(), "");
+    let done = machine
+        .command(machine.checkout.join("target/release/careerbrew-native"))
+        .args(["day", "start", "--update-only", "--json"])
+        .env("CAREERBREW_NATIVE_REPO", &machine.checkout)
+        .output()
+        .unwrap();
+    let said = text(&done);
+    assert!(done.status.success(), "{said}");
+    assert!(
+        said.contains("\"check\": \"plugins\", \"ok\": true"),
+        "{said}"
+    );
+    assert!(!said.contains("\"dependencies\""), "{said}");
+    assert_eq!(calls(), "");
+}
+
+/// A run that stops after the program is in place and before its release is
+/// written down fetches the release again (#2518).
+#[test]
+fn a_download_that_stops_halfway_is_fetched_again() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let mv = machine.fake.join("mv");
+    script(
+        &mv,
+        "/bin/mv \"$@\"\ncase \"$*\" in *target/release/careerbrew-native) kill -9 $PPID ;; esac",
+    );
+    let get = || {
+        machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
             .unwrap()
-            .lines()
-            .collect::<Vec<_>>(),
-        [
-            "sync --quiet",
-            "run --quiet careerbrew machine set personal",
-            "run --quiet careerbrew init",
-            "run --quiet careerbrew plugin list",
-            "run --quiet careerbrew machine show",
-            "run --quiet careerbrew --version",
-        ]
+    };
+    let done = get();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(machine
+        .checkout
+        .join("target/release/careerbrew-native")
+        .exists());
+    std::fs::remove_file(mv).unwrap();
+    let done = get();
+    assert!(done.status.success(), "{}", text(&done));
+    assert!(
+        text(&done).contains(&format!("downloaded {TAG}")),
+        "{}",
+        text(&done)
     );
 }
 

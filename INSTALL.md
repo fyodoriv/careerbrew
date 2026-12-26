@@ -123,6 +123,8 @@ On a machine with no `uv`, the install needs no Python and no Rust:
 - A release that is older than a program you built yourself never replaces it.
   A program built from a commit that is not on `main` gives way to a release
   made after the build.
+  For a local build, the time that counts is the time of its commit.
+- With `git config careerbrew.allowDownload true`, a machine downloads even when its role is corporate or cannot be read.
 - A sealed `private/machine.yaml` with no program to read it downloads nothing.
   On a personal machine run `scripts/install.sh --role personal`.
 - On a corporate machine it downloads only after

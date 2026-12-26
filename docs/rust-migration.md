@@ -9023,8 +9023,10 @@ checkout heads, and agent client roots) under an exclusive lock on the data
 root. Both Python and `rust28b_start.rs` skip fetches and repairs when the
 stamp is under 30 minutes old and every checkout is still clean and at the
 recorded head (`--force` refreshes anyway; `--force` without `--update-only`
-is refused with exit 2). The launcher routes every `--update-only` and
-`--force` call to Python so all callers share one stamp owner. Adding
+is refused with exit 2). Since #2482 the launcher runs `--update-only` and
+`--force` natively: both programs use the same stamp and the same `.update.lock`.
+With a released program and no `.venv`, the install and this refresh run nothing through `uv`.
+The one kept call is `uv sync`, on a checkout that has a `.venv`, because Python still answers hand-overs. Adding
 `--force` to `day.start` makes `actions-reference-refresh-v21.json` and
 `http-reference-refresh-v21.json` the successor to merge-train-v20 (276 actions).
 
