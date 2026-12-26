@@ -1901,7 +1901,7 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
 fn a_new_event_pops_up_like_python() {
     strict(NOW);
     let settings = "timezone: Etc/UTC\nnotify_events: true\nnotify_quiet_hours: ''\n";
-    let page = "{\"at\": \"2026-11-30T08:40:00Z\", \"id\": \"pd:1\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page\", \"url\": \"https://example.invalid/incidents/1\"}\n";
+    let page = "{\"at\": \"2026-11-30T08:40:00Z\", \"id\": \"pd:1\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page\", \"triage\": \"act\", \"url\": \"https://example.invalid/incidents/1\"}\n";
     let stored = "{\"items\": [], \"popups\": []}";
     let work: &[(&str, &str)] = &[("work/tasks.yaml", TASKS), ("work/feed/events.jsonl", page)];
     for (id, files, shows, start) in [
