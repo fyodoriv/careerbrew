@@ -1,0 +1,955 @@
+{
+  "cases": {
+    "a_claim_on_a_resource_the_store_refuses_matches_python#0": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a b",
+        "--session",
+        "sess-1"
+      ],
+      "label": "file:a b",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'file:a b': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "cf1dca1033e71cdf0bdaa1caeb0bc67945cc2f7a7934dd97e1c6bd3f7ad6cc79"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#1": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "notes.md",
+        "--session",
+        "sess-1"
+      ],
+      "label": "notes.md",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'notes.md': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "353f8f83e424be6a38290ef4bca99ccaacd372a2a0bc9d3dde45bfc05c77b902"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#10": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "pr:a/b#1 ",
+        "--session",
+        "sess-1"
+      ],
+      "label": "pr:a/b#1 ",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "35ab4fd89ba90214780e3f93249e081f80ffd847701bde350850c2865e6ef3dd"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#11": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "pr:../b#1",
+        "--session",
+        "sess-1"
+      ],
+      "label": "pr:../b#1",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "efbc6d3744c95a21c07059c9e25e36b0f82aeb48a460c5ba210eaac7b58370fc"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#12": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "bad",
+        "--session",
+        "no one",
+        "--minutes",
+        "900"
+      ],
+      "label": "the resource is read before the session and the minutes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'bad': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "b4c8977223b2aef6825ed16ca2e33d5ac7edbb7286653a655794c785cf4d5648"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#13": {
+      "args": [
+        "work",
+        "claim",
+        "release",
+        "file:a b",
+        "--session",
+        "sess-1"
+      ],
+      "label": "release of a bad resource",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'file:a b': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "2b2674b97cb388258b63cbe7ca9e7b466c9fd166021dc79bce17a1210173d5d1"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#14": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:résumé.md",
+        "--session",
+        "sess-1"
+      ],
+      "label": "a name outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 362 49c0404ce5d4e5ef"
+        ],
+        "stdout": "claimed file:résumé.md for session sess-1 until 09:30; release it when done: careerbrew work claim release file:résumé.md --session sess-1\n"
+      },
+      "served": true,
+      "start": "f771ea10be048c9d9c797740c64ab6b1b4fa3edd9006618a5ac214aace69f9b0"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#15": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:résumé.md",
+        "--session",
+        "sess-1"
+      ],
+      "label": "renewed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"renewed\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 362 49c0404ce5d4e5ef"
+        ],
+        "stdout": "renewed file:résumé.md for session sess-1 until 09:30; release it when done: careerbrew work claim release file:résumé.md --session sess-1\n"
+      },
+      "served": true,
+      "start": "81036cfbb7a0d82bf120cc69be723b4eb688b5222f81303f081bdc2b17276561"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#16": {
+      "args": [
+        "work",
+        "claim",
+        "release",
+        "file:résumé.md",
+        "--session",
+        "sess-1"
+      ],
+      "label": "released",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";status\": \"released\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 190 b32c0ba9903b6a81"
+        ],
+        "stdout": "released file:résumé.md\n"
+      },
+      "served": true,
+      "start": "5448d53bfff9742fd16619738c4df6b1dc6cf70aabfa595404a02358eee94ce2"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#2": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "mail:synthetic",
+        "--session",
+        "sess-1"
+      ],
+      "label": "mail:synthetic",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'mail:synthetic': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "974c55bfa75e06319b0a82d3e297b486dd45888a1eb7c89f39b8e940ef8624c1"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#3": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:",
+        "--session",
+        "sess-1"
+      ],
+      "label": "file:",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'file:': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "ec4084043d886edebeaeb4ed5bb24897eadfb1bc275824c8065e4f8a5b1906b3"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#4": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "it's a \"file\"",
+        "--session",
+        "sess-1"
+      ],
+      "label": "it's a \"file\"",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'it\\'s a \"file\"': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "a32162da8a0a00ab3af9fb178c3dc80618a65e4fd8c178d2ae2d051307fad1f3"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#5": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "  café notes  ",
+        "--session",
+        "sess-1"
+      ],
+      "label": "  café notes  ",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'café notes': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "904cc8084de1ac1eeff03dd00e61a0cafcb405b350830a17a449af94d94e3440"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#6": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a b",
+        "--session",
+        "sess-1"
+      ],
+      "label": "file:a b",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'file:a\\xa0b': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "6c82a2c7fd84a84690423162a7adb799753fafb8841068d6d3d9671fb8d4d14d"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#7": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a\nb",
+        "--session",
+        "sess-1"
+      ],
+      "label": "file:a\nb",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'file:a\\nb': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "e93c62b19fc76a7ce320e6266059069c1bd185f52c9e6189d97c512280c4426e"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#8": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "--session",
+        "sess-1"
+      ],
+      "label": "file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: claim 'file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "226eb34eb66daf1778fbf3f5176814f1399533c94c1810b063ccff1020a3b0f4"
+    },
+    "a_claim_on_a_resource_the_store_refuses_matches_python#9": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "pr:a/b#01",
+        "--session",
+        "sess-1"
+      ],
+      "label": "pr:a/b#01",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "cfbbcb1e66734d6d1da4b161897bbd145ca5d343b38da97de503f220cea90716"
+    },
+    "a_session_ask_with_a_saved_quiet_date_matches_python#0": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Which synthetic option?",
+        "--recheck",
+        "https://example.com/decision"
+      ],
+      "label": "a quiet project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 47 b73b9e13d9e1d86c",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: this project is quiet until its saved date; clear --quiet-until to resume it (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "8ff8fc247e53f5570e72535abec032f30f757999e58635789bc8cb99ba550268"
+    },
+    "a_session_ask_with_a_saved_quiet_date_matches_python#1": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "synth",
+        "   "
+      ],
+      "label": "quiet is checked before the question",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 47 b73b9e13d9e1d86c",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: this project is quiet until its saved date; clear --quiet-until to resume it (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "9adb7f4c9a1fa152806e0952904fec5c27996edc57ca29791d4827125f5f1628"
+    },
+    "a_session_ask_with_a_saved_quiet_date_matches_python#2": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Which synthetic option?",
+        "--recheck",
+        "https://example.com/decision"
+      ],
+      "label": "a quiet project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 45 75ff26d510e79488",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: this project is quiet until its saved date; clear --quiet-until to resume it (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "7ea4342949620e9e9de3b90f004f4913a8919f985ff66fc4fc61394bec75203f"
+    },
+    "a_session_ask_with_a_saved_quiet_date_matches_python#3": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "synth",
+        "   "
+      ],
+      "label": "quiet is checked before the question",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 45 75ff26d510e79488",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: this project is quiet until its saved date; clear --quiet-until to resume it (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "dd762f7f221387226fbd764df0c4a0a7fb5f781edb0de305873bfd22357731e1"
+    },
+    "a_session_ask_with_a_saved_quiet_date_matches_python#4": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Which synthetic option?",
+        "--recheck",
+        "https://example.com/decision"
+      ],
+      "label": "asked from the return date on",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-30.json 391 568de569373164c8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 47 7db1808349696401",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "question q-1af4db33 saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true,
+      "start": "4d76fe9116308a123261bec040cf1423d45d4c7e198fd5ce7eaf0def9344b969"
+    },
+    "a_session_ask_with_a_saved_quiet_date_matches_python#5": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Which synthetic option?",
+        "--recheck",
+        "https://example.com/decision"
+      ],
+      "label": "asked from the return date on",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-30.json 391 568de569373164c8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 47 747d2ea6d6cc070e",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "question q-1af4db33 saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true,
+      "start": "81a581c846b8c2d3c400faa137a9591bfb5107c9439725888cbf1cca339b525f"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#0": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "did a step",
+        "--session",
+        "nobody"
+      ],
+      "label": "nobody",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: no open session 'nobody': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "cf3f476aaf8642e982bc5b9c13f76ad88b84689442fef5694d0683b2914e36d5"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#1": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "did a step",
+        "--session",
+        "o'brien"
+      ],
+      "label": "o'brien",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: no open session \"o'brien\": open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "220bf5b8fe53f5bbb4fd416744b3a3695f4832438a47ec9187eb3628d307e7e3"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#2": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "did a step",
+        "--session",
+        "renée"
+      ],
+      "label": "renée",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: no open session 'renée': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "0cde0ab5b6b68d35165942726d7c707a47e482649cbd0c10f2405735f15f3659"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#3": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "did a step",
+        "--session",
+        "a \\ \"b\""
+      ],
+      "label": "a \\ \"b\"",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: no open session 'a \\\\ \"b\"': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "13c025f9f9d6e0eae56c718bd8059c5820d6735b314ead9310baeb0d701ccc75"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#4": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "did a step",
+        "--session",
+        "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      ],
+      "label": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: no open session 'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "3049c93cf6c5d6176cc2288ac79194f6c606c4af9b557d4f546b6b60e4c793f0"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#5": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bad name!",
+        "café",
+        "--session",
+        "nobody"
+      ],
+      "label": "the session is read before the other words",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 22 4d289a4393d64c85",
+          "work/sessions.json 140 a10686a232e47063"
+        ],
+        "stdout": "error: no open session 'nobody': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "8c1d86f4dd59e766cc8b4f182b8368ff3d4e650ebc2e63e48833ddaf0db31785"
+    },
+    "an_agent_event_for_a_session_that_does_not_exist_matches_python#6": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--session",
+        "sess-1"
+      ],
+      "label": "no saved session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no open session 'sess-1': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "97e5e224d10c9caf69edd72a3ce580d762346653469988573dac0fd3f5f57cf5"
+    },
+    "plugin/h1835d-since-fragment": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "735009f357c9a0f6f55c97ecebbd5f5896d167bf53a0bda99b9bccabf1921f18"
+    },
+    "plugin/h1835d-since-none": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "f34a82e06b065b6abf32b46c9c395842e2daa0b5e47c4138d9988356e86cfb9d"
+    },
+    "plugin/h1835d-since-read": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "b81334b8a1d451b88de9ac9ff032bcea4a5a4f49c84c2f49dd391372ab1b0a0d"
+    },
+    "plugin/h1835d-since-space": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "e4cdc6b0e5057c39a62ea26834cf147dafbbe0767537c28ac1f51caa84d2eec1"
+    },
+    "project_check_since_a_source_saved_as_a_link_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "no connector",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 735 500acd93db1735f8"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  https://synthetic.atlassian.net/issues/SYN-1  why: no jira connector (fix: careerbrew connect jira)\n  unknown    chat     https://synthetic.slack.com/messages/C0SYNTH  why: careerbrew has no reader for synthetic.slack.com links (they open a sign-in page)\n  unknown    chat     https://chat.example.com/messages/C0SYNTH  why: no slack connector (fix: careerbrew connect slack)\n  unknown    doc      https://example.com/document/u/0/synthetic#heading=h.1  why: no gdocs connector (fix: careerbrew connect gdocs)\n  unknown    repo     https://git.example.org/demo/synthetic  why: no github connector (fix: careerbrew connect github)\n  unknown    doc      https://example.com/shared/plan?tab=1  why: no gdocs connector (fix: careerbrew connect gdocs)\nread these 6 of 6 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "1d89f1bf7c7c086f8177aa46a3fb460c22dc60d314a3923c5c60ce2ae9b401d0"
+    },
+    "project_check_since_a_source_saved_as_a_link_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "each service answers",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 3;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "http/api.github.com/repos_https_git.example.org_demo_synthetic_pulls.json 106 4315d8503bca6dd2",
+          "http/slack.com/api_search.messages.json 132 5341f37a5f3abcd8",
+          "http/synthetic.atlassian.net/rest_api_3_issue_https_synthetic.atlassian.net_issues_SYN-1.json 17 b91b4c108bd0b8bb",
+          "http/www.googleapis.com/drive_v3_files_https_example.com_document_u_0_synthetic.json 17 b91b4c108bd0b8bb",
+          "http/www.googleapis.com/drive_v3_files_https_example.com_shared_plan.json 70 f84bdec7cf3412ad",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 283 cb72e2929604b3af",
+          "work/projects.yaml 735 500acd93db1735f8"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  https://synthetic.atlassian.net/issues/SYN-1  why: tracker answered 404\n  unknown    chat     https://synthetic.slack.com/messages/C0SYNTH  why: careerbrew has no reader for synthetic.slack.com links (they open a sign-in page)\n  changed    chat     https://chat.example.com/messages/C0SYNTH  1 change(s) since 2026-11-18 12:00 UTC\n  unknown    doc      https://example.com/document/u/0/synthetic#heading=h.1  why: doc answered 404\n  changed    repo     https://git.example.org/demo/synthetic  1 change(s) since 2026-11-18 12:00 UTC\n  changed    doc      https://example.com/shared/plan?tab=1  1 change(s) since 2026-11-18 12:00 UTC\nread these 6 of 6 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "531243fe3d61ac981b86378c6b481f279032da4748159bd439abf5b543a357f3"
+    },
+    "project_check_since_a_source_saved_as_a_link_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "a link with a space",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 283 cb72e2929604b3af",
+          "work/projects.yaml 260 7c58cb54603e3cc4"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  https://synthetic.atlassian.net/issues/SYN 1  why: tracker could not be read (InvalidURL)\n  unknown    repo     https://git.example.org/demo/syn thetic  why: repo could not be read (InvalidURL)\nread these 2 of 2 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "c2afc4b6e112cbfae512bebb78265c171b306f308e9636c0c732e8d581a0154c"
+    },
+    "project_check_since_a_source_saved_as_a_link_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "a space after the fragment sign",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "http/api.github.com/repos_https_git.example.org_demo_synthetic_pulls.json 106 4315d8503bca6dd2",
+          "http/slack.com/api_search.messages.json 132 5341f37a5f3abcd8",
+          "http/synthetic.atlassian.net/rest_api_3_issue_https_synthetic.atlassian.net_issues_SYN-1.json 17 b91b4c108bd0b8bb",
+          "http/www.googleapis.com/drive_v3_files_https_example.com_document_u_0_synthetic.json 17 b91b4c108bd0b8bb",
+          "http/www.googleapis.com/drive_v3_files_https_example.com_shared_plan.json 70 f84bdec7cf3412ad",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 283 cb72e2929604b3af",
+          "work/projects.yaml 252 82ce44c481e50122"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  changed    doc      https://example.com/shared/plan?tab=1#my part  1 change(s) since 2026-11-18 12:00 UTC\n  unknown    doc      https://example.com/document/u/0/synthetic#my part  why: doc answered 404\nread these 2 of 2 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "1d08272dedc04cd5b28f09e912316f65d2d47b229eea0554f6860fc5c3db966d"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

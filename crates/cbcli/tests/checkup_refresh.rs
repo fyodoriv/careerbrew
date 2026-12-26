@@ -1005,3 +1005,39 @@ fn a_notes_path_or_proposal_list_that_cannot_be_saved_sends_no_request() {
         assert_eq!(count.load(Ordering::SeqCst), 0, "{new}");
     }
 }
+
+/// A home with one stale link and a plugin that allows one host.
+fn one_host(allowed: &str, link: &str) -> Home {
+    let ledger = format!(
+        "projects:\n  billing:\n    sources:\n    - {{kind: url, ref: '{link}', checked_at: null, status: ''}}\n"
+    );
+    let home = Home::new(&[SETTINGS, (LEDGER, &ledger)]);
+    plugin(
+        &home,
+        &format!("policy:\n  agent_may_read_business: true\n  allowed_hosts: ['{allowed}']\n"),
+    );
+    home
+}
+
+/// `_` in an `allowed_hosts` entry is that character only.
+#[test]
+fn a_look_alike_host_is_not_the_allowed_one() {
+    let home = one_host("a_b.example.org", "https://a~b.example.org/x");
+    let saved = home.read(LEDGER);
+    let out = checkup(&home, &["checkup"]);
+    assert!(
+        out.contains("pass  project sources fresh (0 stale)"),
+        "{out}"
+    );
+    assert_eq!(home.read(LEDGER), saved, "nothing is read or marked");
+}
+
+/// The native host check cannot judge this pair, so Python does.
+#[test]
+fn an_allowed_entry_the_host_check_cannot_read_hands_over() {
+    let home = one_host("a~b.example.org", "https://a~b.example.org/x");
+    let saved = home.read(LEDGER);
+    let (code, out, err) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(home.read(LEDGER), saved);
+}

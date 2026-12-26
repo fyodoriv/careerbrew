@@ -1,7 +1,7 @@
 //! The focus build of `careerbrew_day::focus` (#1073), through the commands
 //! that print it: `work focus` names each horizon's first id, and the day log
 //! that `day pm-grade` and `day send` keep holds the focus advice. One home per
-//! input group, then homes with all of them. All cases live in one test:
+//! input group, then homes with all of them. The build cases live in one test:
 //! `strict` sets the clock for the whole test binary.
 mod common;
 #[path = "python_need/home.rs"]
@@ -9,7 +9,7 @@ mod home;
 #[path = "common/oracle.rs"]
 mod oracle;
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
-use common::{strict, Setup};
+use common::{strict, strict_here, Setup};
 use oracle::{assert_same, prepare_setup};
 
 const FOCUS: &[&[&str]] = &[&["work", "focus"]];
@@ -278,6 +278,39 @@ fn an_impact_python_prints_otherwise_is_handed_over() {
             files,
         });
         common::assert_refused_unwritten(&home, &["work", "focus"], id);
+    }
+}
+
+/// A ref can hold a line break inside a private term, and inside the host of
+/// a sign-in link, which Python then reads as a reference.
+const SPLIT_TERM: &[(&str, &str)] = &[
+    PLAIN,
+    SETTINGS,
+    TASKS,
+    ("profile.yaml", "sensitive: [zorblequix]\n"),
+    (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    tasks: []\n    sources:\n    - {kind: memory, ref: \"notes/zorble\\nquix.md\"}\n    - {kind: url, ref: \"https://sla\\nck.com/x\"}\n",
+    ),
+];
+
+#[test]
+fn a_term_split_by_a_line_break_stays_hidden() {
+    strict_here("2026-11-30T10:00:00");
+    for args in [&["day", "next"][..], &["work", "focus"][..]] {
+        let fresh = || {
+            prepare_setup(&Setup {
+                id: "focus-stale-split-term",
+                cli: &[],
+                files: SPLIT_TERM,
+            })
+        };
+        assert_same(&fresh(), args, true, "a split term in a stale note");
+        let out = common::observe(&fresh(), args, &common::Side::Native).stdout;
+        assert!(out.contains("stale: alpha memory"), "{out}");
+        for part in ["zorble", "quix", "ck.com"] {
+            assert!(!out.contains(part), "{out}");
+        }
     }
 }
 

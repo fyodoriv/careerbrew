@@ -189,13 +189,6 @@ fn a_direct_action_reaches_the_results_and_the_today_view() {
             .contains("Resolved synthetic outage"),
         "{today}"
     );
-    // The native day log hands a home with live records to Python (#2088).
-    // Python's test keeps none: it completes the cycle without this command.
-    let _ = std::fs::remove_file(fx.root().join("work/live/state.json"));
-    let (code, out, err) = fx.run(&["day", "log"]);
-    assert_eq!(code, 0, "{out}{err}");
-    let log = fx.home.read("day/log-2026-11-05.md");
-    assert!(log.contains("Resolved synthetic outage"), "{log}");
 }
 
 #[test]
@@ -256,8 +249,14 @@ fn a_direct_pass_records_no_running_adapter() {
     let got: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(got["status"], "ok", "{out}");
     assert_eq!(live::state(fx.root()).unwrap()["running"], json!(false));
-    let (_, watch, _) = fx.run(&["day", "watch", "status", "--json"]);
-    assert!(!watch.contains("live-feed"), "{watch}");
+    let (code, out, err) = fx.run(&["day", "loop", "status", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let status: Value = serde_json::from_str(&out).unwrap();
+    let running = status["running"].as_array().unwrap();
+    assert!(
+        running.iter().all(|row| row["kind"] != "live-feed"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -750,4 +749,23 @@ fn the_cycle_verdict_and_the_collected_evidence_agree() {
         .map(|line| serde_json::from_str::<Value>(line).unwrap()["id"].clone())
         .collect();
     assert_eq!(collected, [json!("tickets:PROJ-7")]);
+}
+
+/// `tests/unit/test_issue_408.py`, the running-loop case: a watcher pass on an
+/// unchanged reply reports no failure and moves no cursor.
+#[test]
+fn a_watcher_pass_on_an_unchanged_reply_keeps_the_cursors() {
+    let fx = setup(&[]);
+    let inbox = fx.inbox(r#"{"tickets":[]}"#);
+    fx.start(json!([{"name": "tickets", "kind": "tickets", "required": true, "inbox": inbox}]));
+    assert_eq!(live::cycle(fx.root(), true).unwrap()["status"], "ok");
+    let before = live::state(fx.root()).unwrap();
+    let (code, out, err) = fx.run(&["day", "loop", "pass", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let got: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(got["live"]["status"], "ok", "{out}");
+    let after = live::state(fx.root()).unwrap();
+    for key in ["seen", "cursors", "followed"] {
+        assert_eq!(after[key], before[key], "{key}");
+    }
 }

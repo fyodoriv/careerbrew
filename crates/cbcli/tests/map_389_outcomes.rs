@@ -632,7 +632,7 @@ fn a_failed_write_of_the_sent_text_retires_the_old_proposal() {
     let before = std::fs::read(&sent).unwrap();
     // `ulimit -f` counts blocks of 512 or 1024 bytes: the long text does not
     // fit, and the small files before it do.
-    let limited = r#"ulimit -c 0; ulimit -f 16; exec "$0" --exact child_save_under_a_size_limit"#;
+    let limited = r#"trap '' XFSZ; ulimit -c 0; ulimit -f 16; exec "$0" --exact child_save_under_a_size_limit"#;
     let done = std::process::Command::new("/bin/sh")
         .args(["-c", limited])
         .arg(std::env::current_exe().unwrap())
@@ -640,10 +640,63 @@ fn a_failed_write_of_the_sent_text_retires_the_old_proposal() {
         .output()
         .unwrap();
     assert!(!done.status.success(), "the write did not fail: {done:?}");
+    // The signal is ignored, so the write returns an error to the save.
+    let said = [done.stdout.as_slice(), &done.stderr].concat();
+    let said = String::from_utf8_lossy(&said);
+    assert!(
+        said.contains("File too large") || said.contains("FileTooLarge"),
+        "{said}"
+    );
     assert_eq!(std::fs::read(&sent).unwrap(), before);
     assert!(fx.outcomes().iter().all(|row| row["id"] != old.as_str()));
     stale(&fx.root, &old);
     assert!(fx.record(&original)["promise"].get("closed").is_none());
     fx.next("O02");
     assert_eq!(fx.row(&original)["state"], "moved");
+}
+
+/// The old proposal is gone, and a later save applies the update.
+fn retired(fx: &Fx, original: &str, old: &str) {
+    assert!(fx.outcomes().iter().all(|row| row["id"] != old));
+    stale(&fx.root, old);
+    assert!(fx.record(original)["promise"].get("closed").is_none());
+    fx.next("O02");
+    assert_eq!(fx.row(original)["state"], "moved");
+}
+
+/// A folder stands where the file goes, so the write of it fails.
+fn block(path: &Path) {
+    std::fs::remove_file(path).unwrap();
+    std::fs::create_dir(path).unwrap();
+}
+
+#[test]
+fn a_failed_write_of_the_receipt_retires_the_old_proposal() {
+    let (fx, original) = setup();
+    fx.next("O01");
+    let old = fx.id(&original);
+    let day = text(&fx.d["next_day"]).to_owned();
+    let receipt = fx.root.join(pm_learn::receipt_relative(&day));
+    block(&receipt);
+    let body = text(&fx.d["O02"]["sent"]);
+    let next = Some(&fx.d["next_receipt"]);
+    assert!(save_to(&fx.root, &day, body, next, &ProsePromises).is_err());
+    std::fs::remove_dir(&receipt).unwrap();
+    retired(&fx, &original, &old);
+}
+
+#[test]
+fn a_failed_write_of_the_revision_retires_the_old_proposal() {
+    let (fx, original) = setup();
+    fx.next("O01");
+    let old = fx.id(&original);
+    let day = text(&fx.d["next_day"]).to_owned();
+    let revision = fx.root.join(pm_learn::outcome_relative(&day));
+    block(&revision);
+    // The same text and receipt, so the save reaches the write of the revision.
+    let body = text(&fx.d["O01"]["sent"]);
+    let next = Some(&fx.d["next_receipt"]);
+    assert!(save_to(&fx.root, &day, body, next, &ProsePromises).is_err());
+    std::fs::remove_dir(&revision).unwrap();
+    retired(&fx, &original, &old);
 }
