@@ -15050,5 +15050,5 @@ A file that cannot be opened and is no folder, such as one with no read permissi
 - **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
 - **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
 - **Pivot**: more than 40 net lines of product code; then keep the hand-over.
-- **Observed**: 44 net lines. The port stays, because each line has a recorded case.
+- **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.

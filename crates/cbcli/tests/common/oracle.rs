@@ -193,9 +193,16 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let live = home.home.parent().unwrap();
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
+    // A signed plugin home (`python_need/home.rs`) has a new key and commit in
+    // each run, so only its fixture name can be signed.
+    let files = if home.fixture.starts_with("census/") {
+        json!({})
+    } else {
+        snapshot(&data, &key, normalize, mask)
+    };
     let mut inputs = json!([
         normalize(&home.fixture),
-        snapshot(&data, &key, normalize, mask),
+        files,
         env,
         portable_args(home, args)
     ]);
