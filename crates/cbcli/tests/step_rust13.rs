@@ -1427,26 +1427,12 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
-/// Each shape hands over: a null summary, a note impact that is not text on
-/// a day with results, and a marked feed event.
+/// Each shape hands over: a note impact that is not text on a day with
+/// results, and a marked feed event.
 #[test]
 fn day_inbox_hands_over_summaries_and_marked_rows() {
     strict(NOW);
-    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
-    const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
-    const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
-        (
-            "inbox-null-summary",
-            vec![
-                PLAIN,
-                HOME_SOURCE,
-                (
-                    ANSWER,
-                    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": null}}]}"#,
-                ),
-            ],
-        ),
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 3] = [
         (
             "inbox-note-impact",
             vec![
@@ -1494,6 +1480,131 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
             fixtures.to_str().unwrap(),
         );
         assert_same(&home, &["day", "inbox"], false, id);
+    }
+}
+
+/// A summary that is not text is written as Python writes it: `None` in the
+/// task title for a null one, and nothing in the item's text for an empty one.
+#[test]
+fn day_inbox_writes_odd_summaries_like_python() {
+    strict(NOW);
+    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
+    const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
+    let files = vec![
+        PLAIN,
+        ("work/sources.yaml", SOURCE),
+        (
+            ANSWER,
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": null}}, {"key": "ABC-2", "fields": {"summary": 4.5}}, {"key": "ABC-3", "fields": {"summary": 0}}, {"key": "ABC-4", "fields": {"summary": true}}, {"key": "ABC-5", "fields": {"summary": false}}, {"key": "ABC-6", "fields": {"summary": []}}, {"key": "ABC-7", "fields": {"summary": {}}}, {"key": "ABC-8", "fields": null}, {"key": "ABC-9"}]}"#,
+        ),
+    ];
+    let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-odd-summaries",
+        cli: &[],
+        files,
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let fixtures = home.data.join("fixtures");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    assert_same(&home, &["day", "inbox"], true, "inbox-odd-summaries");
+}
+
+/// A fake Jira that answers every request with `body` and counts them.
+fn counting_jira(body: &'static str) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 1024];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&chunk[..n]),
+                }
+            }
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (port, asked)
+}
+
+/// #2340: nothing hands over once Jira was asked, so it is asked once. An
+/// answer Python cannot read either stops the command natively, and a saved
+/// inbox this port cannot merge hands over before the request.
+#[test]
+fn day_inbox_asks_jira_once() {
+    strict(NOW);
+    const GROUPED: &str = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    let cases: [(&'static str, &'static str, Option<&'static str>, i32, usize); 5] = [
+        (
+            "inbox-once-good",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        ("inbox-once-issues", r#"{"issues": 5}"#, None, 1, 1),
+        (
+            "inbox-once-key",
+            r#"{"issues": [{"fields": {}}]}"#,
+            None,
+            1,
+            1,
+        ),
+        (
+            "inbox-once-summary",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": ["x"]}}]}"#,
+            None,
+            1,
+            1,
+        ),
+        (
+            "inbox-once-grouped",
+            r#"{"issues": []}"#,
+            Some(GROUPED),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+    ];
+    for (id, body, inbox, code, requests) in cases {
+        let (port, asked) = counting_jira(body);
+        let source: &'static str = Box::leak(
+            format!(
+                "sources:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n"
+            )
+            .into_boxed_str(),
+        );
+        let mut files = vec![PLAIN, ("work/sources.yaml", source)];
+        files.extend(inbox.map(|text| ("day/inbox.json", text)));
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(code), "{id}: {}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            requests,
+            "{id}"
+        );
     }
 }
 

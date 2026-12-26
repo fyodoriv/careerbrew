@@ -14101,6 +14101,20 @@ So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0
 Any other value still goes to Python.
 The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.
 
+### `day inbox` asks Jira once (#2340)
+
+Native `day inbox` could hand over after it had asked Jira, and Python then asked again.
+Now every check that can hand over runs before the request, the merge with the saved inbox too.
+From the request on, the command stays native.
+A summary that is null, a number, a bool or empty is written as Python writes it.
+An answer Python stops on, and a summary that is a filled list or mapping, end with `could not refresh the inbox` and write nothing.
+
+- Hypothesis: each refusal after the request can move before it or become a native answer.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust13`.
+- Success: exactly 1 request in each case of `day_inbox_asks_jira_once`, and 0 differences from Python.
+- Pivot: 1 or more refusals cannot move or be answered natively; then stop with a native error there.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.

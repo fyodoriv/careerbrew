@@ -2850,51 +2850,117 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
-/// The first installed Jira source provides assignments before inbox writes.
-fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(String, Pairs)>> {
-    use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+/// The Jira search of one source, checked and ready to send.
+struct TicketSearch {
+    transport: careerbrew_sources::transport::Transport,
+    url: String,
+    headers: [(&'static str, String); 1],
+    allowed: Option<Vec<String>>,
+}
 
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if !policy["allowed_connectors"].is_null()
-        && !policy["allowed_connectors"]
-            .as_array()?
-            .iter()
-            .any(|kind| kind == "jira")
-    {
-        return None;
-    }
-    let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
-    if transport.requires_proxy_handoff() {
-        return None;
-    }
-    let base = cstr(config, "base_url")?.trim_end_matches('/');
-    let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
-    let allowed = allowed_hosts().ok()?;
-    http::check_host(&url, allowed.as_deref()).ok()?;
-    let email = cstr(config, "email").unwrap_or_default();
-    let token = transport::secret(cstr(config, "token")?).ok()?;
-    let headers = [("Authorization", connectors::jira_auth(email, &token))];
-    let answer = match transport.get_json(&url, &headers, allowed.as_deref()) {
-        Ok(answer) => answer,
-        Err(_) => return Some(Vec::new()),
-    };
-    let issues = match answer.get("issues") {
-        Some(issues) => issues.as_array()?.as_slice(),
-        None => &[],
-    };
-    let mut candidates = Vec::new();
-    for issue in issues {
-        let key = issue["key"].as_str()?;
-        if !tracked.contains(key) {
-            let summary = match issue["fields"].get("summary") {
-                None => "",
-                // Python writes a null summary as `None` in the title.
-                Some(summary) => summary.as_str()?,
-            };
-            candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
+impl TicketSearch {
+    /// Every check that can hand over to Python. It sends nothing.
+    fn check(config: &Canon) -> Option<TicketSearch> {
+        use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if !policy["allowed_connectors"].is_null()
+            && !policy["allowed_connectors"]
+                .as_array()?
+                .iter()
+                .any(|kind| kind == "jira")
+        {
+            return None;
         }
+        let transport =
+            transport::Transport::from_env().within(std::time::Duration::from_secs(30));
+        if transport.requires_proxy_handoff() {
+            return None;
+        }
+        let base = cstr(config, "base_url")?.trim_end_matches('/');
+        let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
+        let allowed = allowed_hosts().ok()?;
+        http::check_host(&url, allowed.as_deref()).ok()?;
+        let email = cstr(config, "email").unwrap_or_default();
+        let token = transport::secret(cstr(config, "token")?).ok()?;
+        let headers = [("Authorization", connectors::jira_auth(email, &token))];
+        Some(TicketSearch {
+            transport,
+            url,
+            headers,
+            allowed,
+        })
     }
-    Some(candidates)
+
+    /// Asks Jira once, so it never hands over. None is an answer that stops
+    /// Python too, or a summary that is a filled list or mapping.
+    fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+        let answer = self
+            .transport
+            .get_json(&self.url, &self.headers, self.allowed.as_deref());
+        let Ok(answer) = answer else {
+            return Some(Vec::new());
+        };
+        let issues = match answer.as_object()?.get("issues") {
+            None => &[],
+            Some(Value::Array(issues)) => issues.as_slice(),
+            // Python walks an empty mapping or text as no ticket.
+            Some(Value::Object(map)) if map.is_empty() => &[],
+            Some(Value::String(text)) if text.is_empty() => &[],
+            Some(_) => return None,
+        };
+        let mut candidates = Vec::new();
+        for issue in issues {
+            let key = issue.as_object()?.get("key")?.as_str()?;
+            let (text, title) = summary_texts(issue.get("fields"))?;
+            if !tracked.contains(key) {
+                candidates.push(inbox::assigned_ticket_item(key, &text, &title).ok()?);
+            }
+        }
+        Some(candidates)
+    }
+}
+
+/// What Python writes for `(fields or {}).get("summary", "")`: in the item's
+/// text `str(summary or "")`, in the task title `str(summary)`.
+fn summary_texts(fields: Option<&Value>) -> Option<(String, String)> {
+    let empty = |value: &Value| match value {
+        Value::Null => true,
+        Value::Bool(on) => !on,
+        Value::Number(n) => n.as_f64() == Some(0.0),
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        Value::Object(map) => map.is_empty(),
+    };
+    let summary = match fields {
+        Some(Value::Object(map)) => map.get("summary"),
+        Some(other) if !empty(other) => return None,
+        _ => None,
+    };
+    let Some(summary) = summary else {
+        return Some((String::new(), String::new()));
+    };
+    let printed = match summary {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(n) => match n.as_i64() {
+            Some(n) => n.to_string(),
+            None => careerbrew_career::py::float_repr(
+                n.as_f64().filter(|f| f.abs() < 1e15)?,
+            ),
+        },
+        Value::String(text) => text.clone(),
+        Value::Array(items) if items.is_empty() => "[]".to_owned(),
+        Value::Object(map) if map.is_empty() => "{}".to_owned(),
+        _ => return None,
+    };
+    let text = if empty(summary) {
+        String::new()
+    } else {
+        printed.clone()
+    };
+    Some((text, printed))
 }
 
 /// Refresh the promotion goal and ungrouped agent proposals.
@@ -3123,11 +3189,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
     fresh.extend(memory_questions(&store, root)?);
-    let mut assigned = Vec::new();
-    if let Some(config) = jira {
-        assigned = assigned_ticket_candidates(&config, &tracked.join(" "))?;
-    }
-    fresh.splice(tickets_at..tickets_at, assigned);
+    let search = match &jira {
+        Some(config) => Some(TicketSearch::check(config)?),
+        None => None,
+    };
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
@@ -3138,10 +3203,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
-    let merge = |items| {
+    let merge = |items, fresh: &[(String, Pairs)]| {
         merge_inbox(
             items,
-            &fresh,
+            fresh,
             &proposed,
             signals.as_ref(),
             &created,
@@ -3149,7 +3214,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             (terms, show, &view, at.to_utc(), question_limit),
         )
     };
-    let checked = merge(stored)?;
     let failed = || {
         cli_error(
             ctx,
@@ -3158,6 +3222,21 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "could not refresh the inbox; check the saved inbox before retrying",
         )
     };
+    // A saved inbox this port cannot merge hands over here. Jira is asked
+    // after it, and from that request on nothing goes to Python.
+    let mut checked = merge(stored.clone(), &fresh)?;
+    if let Some(search) = search {
+        let Some(assigned) = search.send(&tracked.join(" ")) else {
+            return failed();
+        };
+        if !assigned.is_empty() {
+            fresh.splice(tickets_at..tickets_at, assigned);
+            let Some(merged) = merge(stored, &fresh) else {
+                return failed();
+            };
+            checked = merged;
+        }
+    }
     let Ok(_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
         return failed();
     };
@@ -3172,7 +3251,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         maybe,
     } = if current == before {
         checked
-    } else if let Some(refreshed) = merge(latest) {
+    } else if let Some(refreshed) = merge(latest, &fresh) {
         refreshed
     } else {
         return failed();
