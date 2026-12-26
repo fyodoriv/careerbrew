@@ -58,24 +58,8 @@ fn key(root: &Path, memory: &str) -> String {
 /// `Path.resolve()` (not strict): the deepest part of the path that exists
 /// resolved, and the rest joined on unchanged.
 fn resolved(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut current = path;
-    loop {
-        if let Ok(found) = current.canonicalize() {
-            let mut out = found;
-            for part in rest.iter().rev() {
-                out.push(part);
-            }
-            return out;
-        }
-        match (current.parent(), current.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name.to_os_string());
-                current = parent;
-            }
-            _ => return path.to_path_buf(),
-        }
-    }
+    // A link to a missing file is followed too, as `Path.resolve()` does.
+    careerbrew_vault::store::resolve(path).unwrap_or_else(|| path.to_path_buf())
 }
 
 fn inside(root: &Path, path: &Path) -> bool {

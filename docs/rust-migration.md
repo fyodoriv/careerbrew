@@ -14250,3 +14250,15 @@ An empty token is not saved (Python saves it).
 A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
 When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
 Input typed or pasted after the token line is dropped.
+
+### A new notes file behind a link is sealed (#2431)
+
+The store compared only the text of a path for a file that was not there yet.
+A notes file named through a link or `..` then stayed unencrypted inside the data folder.
+`careerbrew_vault::store::resolve` now resolves such a path as Python's `Path.resolve()` does.
+
+- Hypothesis: one resolve step in the store seals each new file inside the data folder.
+- Measurement: the hosted `seal_linked_notes` suite.
+- Success: 0 unsealed new files.
+- Pivot: at 1 caller that writes around the store, fix that caller too.
+- Anchor: [`Path.resolve`](https://docs.python.org/3/library/pathlib.html#pathlib.Path.resolve).

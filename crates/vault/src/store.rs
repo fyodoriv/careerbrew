@@ -12,7 +12,46 @@ use careerbrew_policy::text::{splitlines, strip};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
+
+/// Python's `Path.resolve()`: a relative path starts at the working folder and
+/// each link is followed as it is met, so a later `..` leaves the link's
+/// target. A missing part stays as written. None after a loop of links.
+pub fn resolve(path: &Path) -> Option<PathBuf> {
+    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
+        path.components()
+            .map(|part| part.as_os_str().to_owned())
+            .collect()
+    };
+    let mut done = std::env::current_dir().ok()?;
+    let mut todo: std::collections::VecDeque<_> = parts(path).into();
+    let mut links = 0;
+    while let Some(part) = todo.pop_front() {
+        match part.to_str() {
+            Some("/") => done = PathBuf::from("/"),
+            Some(".") => {}
+            Some("..") => {
+                done.pop();
+            }
+            _ => {
+                let next = done.join(&part);
+                match std::fs::read_link(&next) {
+                    Ok(target) => {
+                        links += 1;
+                        if links > 40 {
+                            return None;
+                        }
+                        for part in parts(&target).into_iter().rev() {
+                            todo.push_front(part);
+                        }
+                    }
+                    Err(_) => done = next,
+                }
+            }
+        }
+    }
+    Some(done)
+}
 
 /// Optional synthetic-verification write receipt. The log is invocation-scoped
 /// by its explicit path and records paths only, never stored content.
@@ -100,12 +139,15 @@ impl<'a> Store<'a> {
             .root
             .canonicalize()
             .unwrap_or_else(|_| self.root.clone());
-        let relative = match path.canonicalize() {
-            Ok(resolved) => resolved
+        // A file that is not there yet resolves too: a link or `..` on the way
+        // can lead into the data folder (#2431). After a loop of links only
+        // the text of the path is left.
+        let relative = match path.canonicalize().ok().or_else(|| resolve(path)) {
+            Some(resolved) => resolved
                 .strip_prefix(&resolved_root)
                 .ok()
                 .map(Path::to_path_buf),
-            Err(_) => path.strip_prefix(&self.root).ok().map(Path::to_path_buf),
+            None => path.strip_prefix(&self.root).ok().map(Path::to_path_buf),
         };
         let Some(relative) = relative else {
             return false;
@@ -483,8 +525,6 @@ impl<'a> Store<'a> {
     }
 }
 
-use std::path::PathBuf;
-
 fn row_id(row: &Canon) -> Result<String, StoreError> {
     match map_get(row, "id") {
         Some(Canon::Str(id)) => Ok(id.clone()),
@@ -773,6 +813,32 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_file_behind_a_link_or_dots_is_sealable() {
+        let base = scratch("missing");
+        let root = base.join("data");
+        std::fs::create_dir_all(root.join("notes")).unwrap();
+        std::fs::create_dir_all(base.join("out")).unwrap();
+        let link = |from: &str, to: &Path| std::os::unix::fs::symlink(to, base.join(from)).unwrap();
+        link("out/linked", &root.join("notes"));
+        link("out/dangling.md", &root.join("notes/b.md"));
+        link("out/away.md", &base.join("elsewhere.md"));
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        for inside in [
+            "out/linked/a.md",
+            "out/dangling.md",
+            "out/../data/notes/c.md",
+            "data/none/../notes/d.md",
+        ] {
+            assert!(store.sealable(&base.join(inside)), "{inside}");
+        }
+        for outside in ["out/away.md", "out/e.md", "data/../out/f.md"] {
+            assert!(!store.sealable(&base.join(outside)), "{outside}");
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn career_ops_files_stay_plaintext() {
         let root = scratch("career-ops");
         let path = root.join("career-ops/reports/001-synthetic.md");
@@ -841,5 +907,27 @@ mod python_eq_tests {
         assert!(python_eq(&map("a", "b"), &map("b", "a")));
         assert!(!python_eq(&one, &Canon::Float(1.5)));
         assert!(!python_eq(&one, &Canon::Str("1".into())));
+    }
+}
+
+#[cfg(test)]
+mod resolve_tests {
+    use super::resolve;
+
+    /// A saved source identity holds the resolved inbox, present or not.
+    #[test]
+    fn links_and_missing_parts_resolve_as_python_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(base.join("real/deep")).unwrap();
+        std::os::unix::fs::symlink("real/deep", base.join("link")).unwrap();
+        std::os::unix::fs::symlink("loop", base.join("loop")).unwrap();
+        assert_eq!(
+            resolve(&base.join("link/missing.json")),
+            Some(base.join("real/deep/missing.json"))
+        );
+        // A later `..` leaves the link's target.
+        assert_eq!(resolve(&base.join("link/../x")), Some(base.join("real/x")));
+        assert_eq!(resolve(&base.join("loop")), None);
     }
 }
