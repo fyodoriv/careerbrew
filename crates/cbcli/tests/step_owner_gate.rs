@@ -184,7 +184,6 @@ fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
         ("int-tag", "team-a: {work_wrap_minutes: !!int 5}\n"),
         ("nested-null-key", "team-a: {extra: {~: 1}}\n"),
         ("map-tag", "team-a: !!map {work_wrap_minutes: 5}\n"),
-        ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
     ] {
         let home = team_home(id, teams);
         let show = &["config", "show"][..];
@@ -198,16 +197,20 @@ fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
     }
 }
 
-/// #2381: a flow list closed at its key's indent. This reader reads it, so
-/// the answer is Python's.
+/// #2381: a flow list or map closed at its key's indent. This reader reads
+/// both, so the answer is Python's.
 #[test]
-fn a_team_file_with_a_low_list_close_answers_as_python_does() {
+fn a_team_file_with_a_low_flow_close_answers_as_python_does() {
     strict("2026-11-20T09:00:00");
-    let home = team_home(
-        "low-list-close",
-        "team-a:\n  work_days: [\n    mon,\n    tue\n  ]\n",
-    );
-    assert_same(&home, &["config", "show"], true, "low-list-close");
-    let team = &["settings", "team", "team-a"];
-    assert_same(&home, team, false, "low-list-close");
+    for (id, teams) in [
+        (
+            "low-list-close",
+            "team-a:\n  work_days: [\n    mon,\n    tue\n  ]\n",
+        ),
+        ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
+    ] {
+        let home = team_home(id, teams);
+        assert_same(&home, &["config", "show"], true, id);
+        assert_same(&home, &["settings", "team", "team-a"], false, id);
+    }
 }
