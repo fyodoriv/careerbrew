@@ -645,10 +645,17 @@ fn a_blocked_proof_pack_leaves_no_report() {
     let reports = home.data.join("out/reports");
     for since in ["yesterday", "2026-13-01", "2026-9-1"] {
         let out = cli(&home, &["work", "linkedin", "--pack", "--since", since], 2);
-        assert!(out.contains("date") || out.contains("YYYY-MM-DD"), "{out}");
+        assert!(out.contains("--since takes a date as YYYY-MM-DD"), "{out}");
         assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
     }
-    let out = cli(&home, &["work", "linkedin", "--pack"], 2);
+    let mut command = Command::new(common::BIN);
+    common::base(&mut command, &home);
+    let result = command
+        .args(["work", "linkedin", "--pack"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8([result.stdout, result.stderr].concat()).unwrap();
+    assert_eq!(result.status.code(), Some(2), "{out}");
     assert!(out.contains("proof pack blocked"), "{out}");
     assert!(!out.contains("2026-09-01"), "{out}");
     assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());

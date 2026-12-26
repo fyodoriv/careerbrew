@@ -1249,11 +1249,17 @@ fn day_watch_on_replaces_the_stale_pid_after_a_crash() {
     until("the replacement loop names itself", || {
         fs::read_to_string(&announced).is_ok_and(|text| text == pid.to_string())
     });
+    let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
+    let locked = matches!(lock.try_lock_shared(), Err(fs::TryLockError::WouldBlock));
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
     assert!(stopped.unwrap().success());
     until("the restarted watcher stops", || {
         home.state()["pid"].is_null()
     });
+    assert!(
+        locked,
+        "the replacement announced its PID without holding the watcher lock"
+    );
 }
 
 #[test]
