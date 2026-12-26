@@ -13,6 +13,7 @@
 //! The helpers marked `pub(super)` are shared with `rust19`.
 use super::Ctx;
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_career::{evidence, ladder_grade, promo, py, standup, when};
 use careerbrew_day::clock;
@@ -854,7 +855,12 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
                 return None;
             }
         }
-        let mut urgency = py_num(task.get("urgency"), 3.0)?;
+        let Some(mut urgency) = py_num(task.get("urgency"), 3.0) else {
+            if task.get("urgency").is_some_and(|value| value.is_string()) {
+                return blame("impact or urgency needs a number");
+            }
+            return None;
+        };
         let mut due_soon = false;
         if let Some(due) = task.get("due") {
             if careerbrew_career::truthy(Some(due)) {
@@ -902,7 +908,12 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         let bonus = ladder(&dims);
         // The goal drops `ai-*` tags; the goal-off score keeps them.
         let goal_off = if own.is_empty() { bonus } else { ladder(&own) };
-        let impact = py_num(task.get("impact"), 3.0)?;
+        let Some(impact) = py_num(task.get("impact"), 3.0) else {
+            if task.get("impact").is_some_and(|value| value.is_string()) {
+                return blame("impact or urgency needs a number");
+            }
+            return None;
+        };
         let estimate = py_estimate(task)?;
         let size = if estimate > 0.25 { estimate } else { 0.25 };
         let project_bonus = match project_priority::of_task(task_value, &linked, &ranked_projects) {
@@ -970,7 +981,7 @@ fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let assessment = assessment(args, ctx)?;
     let gaps: Vec<(String, f64)> = promo::gaps(&assessment)
         .iter()
-        .map(|g| (g.id.clone(), g.priority))
+        .map(|g| (g.tag_key(), g.priority))
         .collect();
     if gaps.iter().any(|(_, p)| !p.is_finite()) {
         return None;

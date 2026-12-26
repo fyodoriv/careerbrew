@@ -106,7 +106,7 @@ struct StaleSource {
     kind: String,
     reference: String,
     age: Option<f64>,
-    limit: u64,
+    limit: i64,
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
@@ -130,7 +130,8 @@ fn stale_sources(
         }
         let limit = match project.get("stale_after_days") {
             None => 7,
-            Some(value) => value.as_u64()?,
+            Some(Value::String(days)) => careerbrew_projects::views::int_text(days)?,
+            Some(value) => value.as_i64()?,
         };
         for source in project["sources"].as_array()? {
             let explicit = match source.get("reference") {
@@ -142,11 +143,7 @@ fn stale_sources(
             }
             let reference = source["ref"].as_str()?;
             let kind = source["kind"].as_str()?;
-            if [name.as_str(), kind, reference]
-                .iter()
-                .any(|text| text.contains(['\n', '\r']))
-                || reference.is_empty()
-            {
+            if reference.is_empty() {
                 return None;
             }
             if explicit.is_none() && reference.contains("://") {
@@ -185,6 +182,13 @@ fn stale_sources(
     Some(notes)
 }
 
+/// No installed plugin limits the hosts: there is none, or each one only
+/// adds redaction terms.
+pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> bool {
+    use careerbrew_setup::redaction::{installed, terms_only};
+    !ctx.plugins_present() || installed().is_some_and(|all| all.iter().all(terms_only))
+}
+
 /// The five stalest sources, one housekeeping line each.
 fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> Option<Vec<String>> {
     Some(
@@ -208,6 +212,7 @@ pub(in crate::steps) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
     open_hosts: bool,
+    terms: &[String],
 ) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
@@ -219,8 +224,9 @@ pub(in crate::steps) fn stale_warnings(
             None => "never checked".to_owned(),
             Some(days) => format!("{}d ago", super::super::rust18::py_g(days)?),
         };
-        use std::fmt::Write;
-        writeln!(output, "stale: {} {} {} ({age}, limit {}d) -> read it, then careerbrew work project check {} {}", s.project, s.kind, s.reference, s.limit, s.project, s.reference).ok()?;
+        // One `say` text: a ref's line break must not split a term.
+        let note = format!("stale: {} {} {} ({age}, limit {}d) -> read it, then careerbrew work project check {} {}", s.project, s.kind, s.reference, s.limit, s.project, s.reference);
+        output.push_str(&crate::steps::say_text(&note, terms));
     }
     if notes.len() > 3 {
         use std::fmt::Write;
@@ -505,7 +511,7 @@ fn save<T>(
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
-        Some(file) => housekeeping(&file, now, !ctx.plugins_present())?,
+        Some(file) => housekeeping(&file, now, open_hosts(ctx))?,
         None => Vec::new(),
     };
     // Python's log names no checks from a list that cannot be read.

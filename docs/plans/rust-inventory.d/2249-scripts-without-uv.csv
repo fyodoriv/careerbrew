@@ -1,0 +1,2 @@
+scripts/native.sh,port,rust-27,Runs the built program for the scripts and gate steps that need no uv (#2249)
+crates/cbcli/tests/gate_without_uv.rs,keep-native,rust-00,Planted faults through the gate scripts with no uv or Python (#2249)

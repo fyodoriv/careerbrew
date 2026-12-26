@@ -452,16 +452,19 @@ impl Inbox {
         let created = careerbrew_career::when::iso_seconds(&at);
         let resets = inbox::signal_resets(store, ctx.root.as_path()).ok()?;
         let resets = resets.as_ref();
-        let mut items = merge_fresh(
-            stored,
-            &self.fresh,
-            resets,
-            &created,
-            at.to_utc(),
-            super::DEFAULT_QUESTIONS_PER_DAY,
-        )?;
+        let settings = careerbrew_vault::settings::read_settings(store).ok()?;
+        let setting = |name: &str| super::super::rust14::get(&settings, name);
+        // As `day inbox` reads it: a negative saved value fills no slots.
+        let budget = match setting("questions_per_day") {
+            Some(Canon::Int(n)) => {
+                usize::try_from(n.to_string().parse::<i64>().ok()?.max(0)).ok()?
+            }
+            _ => super::DEFAULT_QUESTIONS_PER_DAY,
+        };
+        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc(), budget)?;
         // Only a plan proposal is an ask here, so no other item is checked.
-        let (expired, maybe) = if self.proposed.is_empty() {
+        let off = setting("inbox_expire_done") == Some(&Canon::Bool(false));
+        let (expired, maybe) = if off || self.proposed.is_empty() {
             (0, 0)
         } else {
             let signals = signals(ctx, store)?;

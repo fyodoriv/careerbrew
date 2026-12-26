@@ -1,0 +1,3 @@
+crates/cbcli/tests/step_map_2088_unowned.rs,keep-native,rust-00,Recorded proofs for the unassigned unit test rows (#2088)
+crates/cbcli/tests/rows_map_2088_company.rs,keep-native,rust-00,Native proof that changed sources find the companies that cite them (#2088)
+crates/cbcli/tests/rows_map_2088_view_versions.rs,keep-native,rust-00,Skipped-file independence for native cached and live routes (#2088)

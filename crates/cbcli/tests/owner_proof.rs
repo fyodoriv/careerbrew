@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{base, prepare_setup, Home, Setup, BIN};
+use common::{base, Home, Setup, BIN};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -25,6 +25,19 @@ impl Drop for Server {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+/// The binary runs its own setup commands: no case here compares with Python.
+fn prepare_setup(setup: &Setup) -> Home {
+    common::prepare_step(setup, tempfile::tempdir().unwrap(), |home, scenario| {
+        for args in scenario.cli {
+            let mut command = Command::new(BIN);
+            command.args(*args);
+            base(&mut command, home);
+            let done = command.output().unwrap();
+            assert!(done.status.success(), "setup {args:?}: {done:?}");
+        }
+    })
 }
 
 fn plain() -> Home {

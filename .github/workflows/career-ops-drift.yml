@@ -35,13 +35,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          enable-cache: false
-          python-version: "3.12.16"
-
-      - name: Python packages
-        run: uv sync --locked
+      - name: Rust toolchain (the pin in rust-toolchain.toml)
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
 
       - name: Compare the newest career-ops release with the manifest
         env:
@@ -58,19 +56,22 @@ jobs:
           git -C "$dir" fetch --quiet --depth 1 https://github.com/career-ops-hq/career-ops.git "$ref"
           git -C "$dir" checkout --quiet --detach FETCH_HEAD
           export CAREERBREW_HOME="$RUNNER_TEMP/home"
+          mkdir -p "$CAREERBREW_HOME"
           set +e
-          uv run careerbrew ops coverage --checkout "$dir" > "$RUNNER_TEMP/coverage.txt" 2>&1
+          scripts/native.sh ops coverage --checkout "$dir" > "$RUNNER_TEMP/coverage.txt" 2>&1
           rc=$?
           set -e
           cat "$RUNNER_TEMP/coverage.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          # 1 means drift. Any other nonzero code is a broken run: fail, and file nothing.
           [ "$rc" -eq 0 ] && exit 0
+          [ "$rc" -eq 1 ] || exit "$rc"
           title="career-ops $tag: map its new features in careerbrew"
           if gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq 'length' | grep -qx 0; then
             {
               echo "- **ID**: career-ops-drift-$tag"
               echo "- **Details**: Check out $ref and run \`careerbrew ops coverage --checkout <clone> --write-lock\`. Remove stale entries and map each new feature via run, mode, or skip with a reason. Check the tag, commit and docs/career-ops.md."
               echo "- **Hypothesis**: mapping every feature keeps careerbrew a full wrapper of career-ops."
-              echo "- **Measurement**: \`uv run careerbrew ops coverage\` (exit 0, 0 unmapped)."
+              echo "- **Measurement**: \`scripts/native.sh ops coverage\` (exit 0, 0 unmapped)."
               echo "- **Success**: 0 unmapped and 0 stale for $tag."
               echo "- **Pivot**: a feature careerbrew cannot run gets via skip with a why, never a careerbrew copy."
               echo "- **Anchor**: https://github.com/career-ops-hq/career-ops/tree/$(git -C "$dir" rev-parse HEAD) and docs/career-ops.md."

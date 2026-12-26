@@ -1,6 +1,13 @@
 //! Team feed visibility, ordering, project matching and research.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
+
 use common::*;
+use oracle::{compare_live, prepare_setup};
+use terminal::{assert_same_tty, observe_tty};
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const EVENTS: (&str, &str) = (
     "work/feed/events.jsonl",

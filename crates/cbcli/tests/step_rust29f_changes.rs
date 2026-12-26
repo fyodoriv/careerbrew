@@ -340,6 +340,83 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+const GIT_SOURCE: &str =
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
+
+/// The evidence step collects a local repository. The next turn reads the
+/// cache; a turn without the cache collects again and finds nothing new.
+#[test]
+fn a_work_turn_with_a_git_source_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for (rel, text) in [
+        ("work/tasks.yaml", TASKS),
+        ("work/sources.yaml", GIT_SOURCE),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    git_home(&h);
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-git");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("work.collect")),
+        "{:?}",
+        first.events
+    );
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    let cache = cache_entries(&h);
+    assert!(!cache.is_empty());
+    let cached = one_turn(&h, &Side::Native);
+    assert!(
+        cached.events.iter().any(|e| e.contains("work.collect"))
+            && !cached
+                .events
+                .iter()
+                .any(|e| e.contains("work.collect.error")),
+        "{:?}",
+        cached.events
+    );
+    // A miss would write the entry again, with a new time.
+    assert_eq!(cache_entries(&h), cache, "the turn reads the cache");
+    restore(&h);
+    // A cache file name hashes the temporary repository path, so it would
+    // change the signature of the recorded case on every run.
+    std::fs::remove_dir_all(h.data.join("cache")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-git-again");
+}
+
+/// Each cache file with its bytes.
+fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
+    let mut entries: Vec<_> = std::fs::read_dir(h.data.join("cache"))
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            (entry.file_name(), std::fs::read(entry.path()).unwrap())
+        })
+        .collect();
+    entries.sort();
+    entries
+}
+
 const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n";
 const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
 
@@ -632,6 +709,101 @@ fn a_work_turn_keeps_new_evidence_like_python() {
         let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
         assert!(results.contains("\"evidence\""), "{id}: {results}");
     }
+}
+
+/// Settings of daily use that no turn reads, beside three the turn honors:
+/// the question budget, the done-elsewhere switch and the pop-up backend.
+#[test]
+fn a_work_turn_serves_daily_settings_like_python() {
+    strict(NOW);
+    let settings = concat!(
+        "agent_keep_days: 3\n",
+        "agent_quiet_minutes: 30\n",
+        "checkup_artifact_url: ''\n",
+        "feed_ask_overdue_hours: 4\n",
+        "feed_keep_days: 10\n",
+        "growth_share_max: 60\n",
+        "inbox_expire_done: false\n",
+        "inbox_group_min: 4\n",
+        "live_source_max_age_minutes: 20\n",
+        "notify_backend: terminal-notifier\n",
+        "notify_batch_minutes: 5\n",
+        "notify_daily_cap: 3\n",
+        "notify_events: false\n",
+        "notify_min_priority: 3\n",
+        "notify_quiet_hours: ''\n",
+        "notify_snooze_minutes: 30\n",
+        "outlook_client_id: ''\n",
+        "outlook_tenant: ''\n",
+        "pm_report_title: Sample update\n",
+        "pro_data_url: ''\n",
+        "project_memory_sync: false\n",
+        "project_priority:\n- sample=*parser*\n",
+        "questions_per_day: 1\n",
+        "standup_days:\n- 0\n- 2\n",
+        "standup_me:\n- sample\n",
+        "standup_minutes: 20\n",
+        "standup_proof_minutes: 30\n",
+        "standup_time: '09:30'\n",
+        "standup_tz: ''\n",
+        "standup_window: since-last\n",
+        "time_baseline_day_log: 5\n",
+        "time_baseline_pm_update: 5\n",
+        "work_checkouts:\n- careerbrew\n",
+        "work_claim_minutes: 20\n",
+        "work_days:\n- 0\n- 1\n- 2\n- 3\n",
+        "work_session_cap: 2\n",
+        "work_signin_probe: ''\n",
+        "work_slow_percent: 300\n",
+        "work_step_timeout: 20\n",
+        "work_wrap_minutes: 15\n",
+    );
+    let shipped = |n: u8| {
+        format!("{{\"id\": \"pr:example/app#{n}\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"Sample change number {n}\", \"source\": \"evidence\", \"origin\": \"user\"}}\n")
+    };
+    let results = shipped(1) + &shipped(2);
+    let id = "rust29f-daily-settings";
+    // Pop-ups are on and both tools are installed: `auto` would pick alerter,
+    // so the turn's event shows that `notify_backend` is honored.
+    let mut h = home(
+        Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    native_checkout(&mut h);
+    fake_tools(&mut h, &[("alerter", "exit 1")]);
+    // By default the merged pull request would expire this proposal.
+    let tasks = proposed("Merge sample/demo#1");
+    let merged = "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"m1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"status\": \"merged\", \"title\": \"sample/demo#1\", \"url\": \"https://example.invalid/pr/1\"}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", tasks.as_str()),
+            ("work/feed/events.jsonl", merged),
+            ("day/2026-11-30.jsonl", results.as_str()),
+            ("settings.yaml", settings),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"question\"").count(), 1, "{inbox}");
+    assert!(inbox.contains("agent-task-"), "{inbox}");
+    assert!(!inbox.contains("\"expired\""), "{inbox}");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events
+            .lines()
+            .any(|row| row.contains("notify.check") && row.contains("terminal-notifier")),
+        "{events}"
+    );
 }
 
 /// Three dismissed goals rank a new goal below the impact question, until a
@@ -1008,6 +1180,28 @@ fn the_scan_notice_is_recorded() {
         let text = said.as_str().unwrap();
         assert_eq!(text.is_empty(), n == 0, "{n}: {text}");
     }
+}
+
+/// A real rebuild leaves sharing off when the owner has never enabled it.
+#[test]
+fn a_work_turn_leaves_weekly_sharing_off_by_default() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "map-b2-weekly-off",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "map-b2-weekly-off");
+    assert!(!out.exists());
+    assert!(!h.data.join("metrics-share.json").exists());
 }
 
 /// With `metrics_share` on, a rebuild writes the week's numbers once.
@@ -1411,41 +1605,9 @@ fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
     same_turn(&h, id);
 }
 
-/// One native watcher turn with a stand-in Python, which notes that it ran and
-/// turns the watcher off, so a hand-over ends the loop. True for a hand-over.
-fn turn_starts_python(h: &Home) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    // Not a Python name: the replay check counts every such run.
-    let script = h.home.join("stand-in");
-    let ran = h.home.join("python-ran");
-    std::fs::write(
-        &script,
-        "#!/bin/sh\n: > \"$HOME/python-ran\"\necho '{\"state\": \"off\", \"version\": 2}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut cmd = std::process::Command::new(BIN);
-    cmd.args(["__day-watch", "--interval=1", "--turns=1"]);
-    base(&mut cmd, h);
-    cmd.env("CAREERBREW_NATIVE_PYTHON", &script);
-    assert!(cmd.output().unwrap().status.success());
-    ran.exists()
-}
-
-/// The turn goes to Python before the notes are read or the log is built.
-fn assert_turn_goes_to_python(h: &Home, label: &str) {
-    let projects = || std::fs::read(h.data.join("work/projects.yaml")).unwrap();
-    let before = projects();
-    assert!(turn_starts_python(h), "{label}: served natively");
-    assert_eq!(projects(), before, "{label}: wrote the projects");
-    for rel in ["work/memory-sync.json", "day/log-2026-11-30.md"] {
-        assert!(!h.data.join(rel).exists(), "{label}: wrote {rel}");
-    }
-}
-
-/// An import the later steps cannot read is found before the first write.
+/// What the notes add outside printable ASCII is served, and a `%` host.
 #[test]
-fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
+fn a_notes_file_that_adds_a_ref_outside_ascii_is_like_python() {
     strict(NOW);
     let cafe = NOTED.replace("parser.md", "caf\u{e9}.md");
     for (id, projects, file, notes) in [
@@ -1470,14 +1632,15 @@ fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
     ] {
         let h = unbuilt_project_home(id, projects, NOTES);
         std::fs::write(h.home.join(file), notes).unwrap();
-        assert_turn_goes_to_python(&h, id);
+        keep(&h);
+        same_turn(&h, id);
     }
 }
 
-/// A plugin that only adds redaction terms is served, until the notes add a
-/// link: its rules decide who may read one.
+/// A plugin that only adds redaction terms is served, also when the notes add
+/// a link.
 #[test]
-fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
+fn a_notes_link_beside_a_terms_plugin_is_like_python() {
     strict(NOW);
     let id = "rust29f-projects-terms";
     let h = unbuilt_project_home(id, NOTED, NOTES);
@@ -1495,13 +1658,9 @@ fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
             ),
         ],
     );
-    keep(&h);
-    // The control: without a link the same home is served.
-    assert!(!turn_starts_python(&h), "{id}: handed over without a link");
-    same_turn(&h, id);
-    restore(&h);
     std::fs::write(h.home.join("notes/parser.md"), "https://example.com/spec\n").unwrap();
-    assert_turn_goes_to_python(&h, id);
+    keep(&h);
+    same_turn(&h, id);
 }
 
 /// `feed.mark` takes a mark back while the turn plans: the row is not saved
@@ -1642,7 +1801,22 @@ fn a_turn_names_odd_feed_places_like_python() {
         state.insert("state".into(), "on".into());
     });
     age_cursors(&h);
+    // With no log for today the turn rebuilds it and the inbox.
+    std::fs::remove_file(h.data.join("day/log-2026-11-30.md")).unwrap();
+    // Each run restores the home, so save what was planted.
+    keep(&h);
     same_turn(&h, "feed places");
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    for rule in [
+        "Treat True messages from #Room as fyi",
+        "messages from #True as fyi",
+        "messages from #['a', 1.5, None] as fyi",
+        "messages from #{'b': True, 'a': 1} as fyi",
+        "messages from 7 as fyi",
+        "messages from Sample as fyi",
+    ] {
+        assert!(inbox.contains(rule), "{rule}: {inbox}");
+    }
 }
 
 /// A project with one source that was never read. It is planted, because
@@ -1666,7 +1840,11 @@ fn a_start_with_run_pages_off_prints_like_python() {
         files: &[PLAIN],
     });
     std::fs::remove_file(fresh.data.join("profile.yaml")).unwrap();
+    // Each run restores the home, so save the removal.
+    keep(&fresh);
     same(&fresh, ARGS, false, "text start with no profile");
+    let said = run(&fresh, ARGS, &Side::Native, false).stdout;
+    assert!(said.contains("data root: "), "{said}");
     let used = started(Setup {
         id: "rust29f-text-start-used",
         cli: &[&["init"], &["config", "set", "run_pages", "false"]],
@@ -1676,7 +1854,36 @@ fn a_start_with_run_pages_off_prints_like_python() {
     std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
     std::fs::write(tasks, TASKS).unwrap();
     std::fs::write(used.data.join("work/projects.yaml"), PROJECT).unwrap();
+    keep(&used);
     same(&used, ARGS, false, "text start in daily use");
+    let said = run(&used, ARGS, &Side::Native, false).stdout;
+    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+}
+
+/// A sensitive term (here the employer's name) that occurs in a line is
+/// redacted, as Python's `say` does it.
+#[test]
+fn a_text_start_redacts_each_line_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-text-start-term",
+        cli: &[
+            &["init"],
+            &["config", "set", "run_pages", "false"],
+            &[
+                "data",
+                "set",
+                "profile.yaml",
+                "--employer",
+                "change a default",
+            ],
+        ],
+        files: &[PLAIN],
+    });
+    same(&h, ARGS, false, "text start with a sensitive term");
+    let said = run(&h, ARGS, &Side::Native, false).stdout;
+    assert!(said.contains("[REDACTED]: careerbrew config set"), "{said}");
+    assert!(!said.contains("change a default"), "{said}");
 }
 
 /// A start in daily use with no pinned clock: the read before the writes

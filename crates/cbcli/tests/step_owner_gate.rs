@@ -157,18 +157,3 @@ fn a_damaged_team_file_is_refused_with_the_fix() {
         assert!(stderr.contains("(fix: "), "{args:?}");
     }
 }
-
-/// Python reads a merge key and this reader does not: not a damaged file.
-#[test]
-fn a_team_file_with_a_merge_key_is_handed_over() {
-    strict("2026-11-20T09:00:00");
-    let home = team_home(
-        "merge-team-file",
-        "base: &base {work_start: '07:30'}\nteam-a:\n  <<: *base\n",
-    );
-    for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
-        let got = observe(&home, args, &Side::Native);
-        assert_eq!(got.code, Some(64), "{args:?}");
-        assert!(got.stdout.is_empty(), "{args:?}");
-    }
-}

@@ -83,6 +83,15 @@ pub fn expand_user(path: &str, home: Option<String>) -> Option<String> {
     })
 }
 
+/// True for `~<this account's name>`, which Python expands and this reader
+/// does not: not another user's home.
+pub fn own_shorthand(path: &str) -> bool {
+    let name = path
+        .strip_prefix('~')
+        .and_then(|rest| rest.split('/').next());
+    careerbrew_vault::keyfile::current_user().is_some_and(|(own, _)| name == Some(own.as_str()))
+}
+
 /// `%Y-%m-%dT%H:%M:%SZ` in UTC for seconds since the epoch.
 pub fn stamp(secs: u64) -> String {
     let days = (secs / 86_400) as i64;

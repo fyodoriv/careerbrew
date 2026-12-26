@@ -361,13 +361,28 @@ fn unedited(
             }
             _ => false,
         };
-        // A turn and a start read local calendar files as Python does.
-        let local = rel == "day/calendars.yaml" && local_calendars(held.as_deref()?);
+        // A turn and a start read local git repositories and local calendar
+        // files as Python does.
+        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?))
+            || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
         if !equivalent && !local {
             return None;
         }
     }
     Some((missing, own_profile))
+}
+
+/// Every source is a git repository on this machine.
+fn local_git(text: &str) -> bool {
+    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
+        return false;
+    };
+    top.iter().all(|(name, list)| {
+        matches!(name, Canon::Str(name) if name == "sources")
+            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git")
+            }))
+    })
 }
 
 /// Every calendar is an `.ics` file on this machine.
@@ -465,9 +480,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
-    let extra = |rel: &str| served_extra(&root, &examples, rel);
-    // None for a home in daily use: `used::start` then serves it.
-    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
     let root_text = shown_root(ctx)?;
@@ -511,7 +523,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // On a terminal: what `say` redacts in the link, and Python's telemetry
     // question.
     let (link_terms, asks) = if ctx.terminal() {
-        let asks = question(ctx)?;
+        let asks = match question(ctx)? {
+            Ok(asks) => asks,
+            Err(message) => return Some(super::super::rust05::settings_refusal(message)),
+        };
         let terms = if want_web {
             Some(ctx.say_terms()?)
         } else {
@@ -524,15 +539,22 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             super::super::rust24::StartQuestion::Skip { missing: false },
         )
     };
+    // Planning reads promotion evidence, which can create the work folder.
+    // Check the settings rewrite first. A home in daily use uses `used::start`.
+    let extra = |rel: &str| served_extra(&root, &examples, rel);
+    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let handoff = earlier_handoff(ctx, &store)?;
     let text = if pages {
         None
     } else {
         let show = ctx.business_visibility()?;
+        // Python's `say` redacts every line. The terms are read before the
+        // first write.
+        let terms = ctx.say_terms()?;
         // Every list the text prints must be readable before the first write.
         // The read leaves the clock as the watcher's turn finds it.
-        crate::steps::rust16::keeping_clock(|| text_lists(ctx, &vault, &root, show))?;
-        Some(show)
+        crate::steps::rust16::keeping_clock(|| text_lists(ctx, &vault, &root, show, &terms))?;
+        Some((show, terms))
     };
     let ready = Ready {
         text,
@@ -691,8 +713,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// What a start found before it writes: both paths share it.
 struct Ready {
-    /// Run pages are off: whether the text lines show the business texts.
-    text: Option<bool>,
+    /// Run pages are off: whether the text lines show the business texts,
+    /// and the terms each line is redacted with.
+    text: Option<(bool, Vec<String>)>,
     handoff: Option<(String, usize)>,
     root: PathBuf,
     init: bool,
@@ -861,17 +884,17 @@ fn text_lists(
     vault: &careerbrew_vault::transfer::Context,
     root: &Path,
     show: bool,
+    terms: &[String],
 ) -> Option<(String, String)> {
     use careerbrew_day::inbox::{self, cstr};
     use serde_json::Value;
-    let terms = ctx.say_terms()?;
     let view = careerbrew_web::work_views::get(vault, "/api/checklist")?.ok()?;
     let view: Value = serde_json::from_str(&careerbrew_web::json::dumps(&view)).ok()?;
     let (done, total) = (view["done"].as_i64()?, view["total"].as_i64()?);
     let first = if view["show"].as_bool()? {
         careerbrew_policy::outputs::redact(
             &format!("getting started: {done} of {total} first steps done (careerbrew checklist)"),
-            &terms,
+            terms,
         ) + "\n"
     } else {
         String::new()
@@ -888,14 +911,14 @@ fn text_lists(
     // As `inbox_lines` reads each row.
     open.iter()
         .try_for_each(|item| cstr(item, "id").map(drop))?;
-    let mut lines = super::super::rust13::inbox_lines(open, groups, None, show, &terms, 5)?;
+    let mut lines = super::super::rust13::inbox_lines(open, groups, None, show, terms, 5)?;
     if !expired.is_empty() {
         lines.push_str(&crate::steps::say_text(
             &format!(
                 "done elsewhere: {} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)",
                 expired.len()
             ),
-            &terms,
+            terms,
         ));
     }
     let projects = vault
@@ -905,15 +928,22 @@ fn text_lists(
     let stale = super::super::rust28c::daylog::stale_warnings(
         Some(&projects).filter(|file| **file != Canon::Null),
         careerbrew_teacher::now_local(root),
-        !ctx.plugins_present(),
+        super::super::rust28c::daylog::open_hosts(ctx),
+        terms,
     )?;
-    lines.push_str(&crate::say_lines(&stale, &terms));
+    lines.push_str(&stale);
     Some((first, lines))
 }
 
 /// `cmd_start` with run pages off: each step's line, up to the telemetry
 /// question.
-fn text_steps(ctx: &Ctx, ready: &Ready, run: &Run, link: &str, show: bool) -> Option<String> {
+fn text_steps(
+    ctx: &Ctx,
+    ready: &Ready,
+    run: &Run,
+    link: &str,
+    (show, terms): &(bool, Vec<String>),
+) -> Option<String> {
     let mut out = String::new();
     let count = |name: &str| run.counts.iter().find(|(k, _)| *k == name).map(|(_, n)| *n);
     if let Some((day, items)) = &ready.handoff {
@@ -961,7 +991,9 @@ fn text_steps(ctx: &Ctx, ready: &Ready, run: &Run, link: &str, show: bool) -> Op
         count("questions")?
     ));
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let (first, lists) = text_lists(ctx, &vault, &ready.root, show)?;
+    let (first, lists) = text_lists(ctx, &vault, &ready.root, *show, terms)?;
+    // The lists are redacted by their own `say` calls.
+    let mut out = crate::say_lines(&out, terms);
     out.push_str(&first);
     out.push_str(&lists);
     Some(out)
@@ -982,13 +1014,13 @@ fn publish(
     // Python's `say` redacts every line it prints.
     let mut link = crate::say_lines(&link, &run.terms);
     let mut stdout = crate::say_lines(&stdout, &run.terms);
-    if let Some(show) = ready.text {
+    if let Some(text) = &ready.text {
         // `report.write` writes no page, so only the lines are left.
-        let Some(lines) = text_steps(ctx, ready, run, &link, show) else {
+        let Some(lines) = text_steps(ctx, ready, run, &link, text) else {
             return crash(ctx, "report");
         };
         link = lines;
-        stdout = CHANGE_A_DEFAULT.to_owned();
+        stdout = crate::say_lines(CHANGE_A_DEFAULT, &text.1);
     }
     let html = page(run, &stamp.when);
     let data = summary(run, &stamp.page_path, stamp.seq);
@@ -1056,10 +1088,12 @@ fn publish(
 }
 
 /// Python asks only when stdin, stdout and stderr are all terminals.
-fn question(ctx: &Ctx) -> Option<super::super::rust24::StartQuestion> {
+fn question(ctx: &Ctx) -> Option<Result<super::super::rust24::StartQuestion, String>> {
     use std::io::IsTerminal;
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        return Some(super::super::rust24::StartQuestion::Skip { missing: false });
+        return Some(Ok(super::super::rust24::StartQuestion::Skip {
+            missing: false,
+        }));
     }
     super::super::rust24::start_question(ctx)
 }
@@ -1170,8 +1204,10 @@ fn get_pair<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 }
 
 /// `watch.read_state()`: `{"state": "off"}` for a missing or falsy file,
-/// and the version 2 keys filled in. None for a shape this port does not
-/// read (a truthy value that is no map, an odd `version` or `pid`).
+/// and the version 2 keys filled in. A `version` may be a number or number
+/// text, which stays as saved unless the fill-in replaces it. None for a
+/// shape this port does not read (a truthy value that is no map, another
+/// `version`, an odd `pid`).
 fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let value = store
         .read_json(&root.join("day/watch.json"), Canon::Null, false)
@@ -1192,6 +1228,7 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let version = match get_pair(&pairs, "version") {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+        Some(Canon::Str(text)) => token::py_int(text)?,
         Some(_) => return None,
     };
     match get_pair(&pairs, "pid") {
@@ -1459,11 +1496,8 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         _ => return None,
     };
     let stored = token::stored_token(vault);
-    // With no token stored, `running_url` settles one first, as `open` does:
-    // an old per-run token here is adopted and a tracked server gets one.
-    if stored.is_some() && get_pair(&pairs, "token").is_some() {
-        return None;
-    }
+    // A token here counts only while none is stored: `running_url` then
+    // settles one first, as `open` does, and adopts it.
     let number = |name: &str| -> Option<i64> {
         match get_pair(&pairs, name) {
             None | Some(Canon::Null) => Some(0),

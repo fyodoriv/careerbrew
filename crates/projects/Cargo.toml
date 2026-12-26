@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+careerbrew-policy = { path = "../policy" }
 careerbrew-vault = { path = "../vault" }
 careerbrew-setup = { path = "../setup" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }

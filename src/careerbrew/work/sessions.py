@@ -626,7 +626,7 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
 
 
 # Shared by the work-day and indie tracks of /work (one session per project or bet). Changing one side's session model changes both:
-# tests/unit/test_session_parity.py fails when the two plans, contracts or skill blocks drift apart.
+# crates/cbcli/tests/wrong_answers.rs::work_and_indie_keep_one_shared_sessions_block fails when the skill blocks drift.
 # A session's title emoji says how much it needs the owner, from what careerbrew already records (asks, handoff, claims, agent events).
 ATTENTION = {
     "now": {"emoji": "🔴", "means": "needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in"},

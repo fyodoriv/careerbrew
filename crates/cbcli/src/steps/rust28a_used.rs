@@ -143,6 +143,10 @@ pub(super) fn start(
     let Some(stale) = stale(root) else {
         return crash(ctx, "report");
     };
+    let Some(promises) = promises_step(root) else {
+        return crash(ctx, "report");
+    };
+    run.done.extend(promises);
     if fill(&mut run, &day, &items, &stale).is_none() {
         return crash(ctx, "report");
     }
@@ -164,11 +168,11 @@ fn field(item: &Canon, name: &str) -> String {
 }
 
 /// The stale sources the page lists and counts, as (project, kind, ref).
-/// None for a project that is a promise, which adds a step to the start.
+/// None for a promise record Python reads another way.
 fn stale(root: &std::path::Path) -> Option<Vec<(String, String, String)>> {
     let every = careerbrew_projects::projects::load(root).ok()?;
     let mut records = every.as_object().into_iter().flat_map(|rows| rows.values());
-    if records.any(|record| record["kind"] == "promise") {
+    if !records.all(promise_read) {
         return None;
     }
     let text = |row: &serde_json::Value, key: &str| Some(row[key].as_str()?.to_owned());
@@ -177,6 +181,42 @@ fn stale(root: &std::path::Path) -> Option<Vec<(String, String, String)>> {
         .iter()
         .map(|row| Some((text(row, "project")?, text(row, "kind")?, text(row, "ref")?)))
         .collect()
+}
+
+/// `promises.view` sorts the open promises by these fields, so each one is
+/// text or absent.
+fn promise_read(record: &Value) -> bool {
+    if record["kind"] != "promise" {
+        return true;
+    }
+    let text = |value: Option<&Value>| matches!(value, None | Some(Value::String(_)));
+    let or_null =
+        |value: Option<&Value>| matches!(value, None | Some(Value::Null | Value::String(_)));
+    let map = |value: Option<&Value>| matches!(value, None | Some(Value::Null | Value::Object(_)));
+    let promise = record.get("promise");
+    let field = |name: &str| promise.and_then(|promise| promise.get(name));
+    map(promise)
+        && map(field("steps"))
+        && text(field("made_at"))
+        && text(field("closed"))
+        && or_null(field("due"))
+        && or_null(record.get("archived_at"))
+}
+
+/// The step `cmd_start` adds for the promises still open.
+fn promises_step(root: &std::path::Path) -> Option<Option<Item>> {
+    let owed = careerbrew_projects::promises::open_list(root, false, false).ok()?;
+    if owed.is_empty() {
+        return Some(None);
+    }
+    let late = owed.iter().filter(|row| row["overdue"] == true).count();
+    let mut item = Item::new(
+        "promises",
+        "Promises you made",
+        "careerbrew work promise list --json",
+    );
+    item.evidence = format!("{} open, {late} overdue", owed.len());
+    Some(Some(item))
 }
 
 /// `runs.start` after the first steps.

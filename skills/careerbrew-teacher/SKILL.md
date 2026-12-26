@@ -11,7 +11,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 2. `careerbrew teach improvements`. Every line is a predicted or written complaint with a proposed fix. Lines marked `applied:` were already fixed automatically by the teacher (watch-out tips, worked examples, lesson examples, suspended leeches); check the fix worked and fix the root cause in the content. Fix each other line at its source:
    - `stuck-exercise`, `low-confirm`: rewrite the exercise's `lesson` (an analogy plus a tiny example) or add an easier warm-up exercise before it in the same pattern (`knowledge/exercises/`), then `careerbrew exercises check`.
    - `repeat-mistake`: add a `pitfalls:` tip for that kind to the pattern's exercises; make the tip specific to the pattern.
-   - `slow-step`, `skipped`: change the step order or size in `src/careerbrew/teacher.py` with a test in `tests/unit/test_teacher.py`.
+   - `slow-step`, `skipped`: change the step order or size in `src/careerbrew/teacher.py`. Its tests are in `crates/cbcli/tests/rows_teacher.rs`.
    - `card-leech`: rewrite the card smaller, or improve its public explanation with the `careerbrew-card-explainer` skill.
    - `written`: treat the owner's words as a defect report; fix it and say what changed.
 3. Best practices: once a month, check the rules in `knowledge/teaching.yaml` against current learning-science and interview-prep sources (use `careerbrew-browser-research`; every new source goes through `knowledge/research/` and `cargo xtask check-sources`). Change a rule only with a source or a measured reason; the rules hash in every teacher log row shows its effect.

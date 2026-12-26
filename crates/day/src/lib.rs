@@ -11,6 +11,7 @@ pub mod difflib;
 pub mod done_elsewhere;
 pub mod focus;
 pub mod handoff;
+mod impact;
 pub mod inbox;
 pub mod loader;
 pub mod log_build;

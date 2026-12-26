@@ -13,8 +13,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-py=(.venv/bin/python)
-[ -x .venv/bin/python ] || py=(uv run --quiet python)
+# No uv: the built program answers, else an existing .venv, else scripts/native.sh builds the program.
+py=.venv/bin/python
 pages=1
 native=target/release/careerbrew-native
 enabled=64
@@ -26,10 +26,12 @@ if [ -x "$native" ]; then
     echo "checkup: $native did not answer (exit $enabled): asking Python. An old binary: scripts/build-native.sh. Exit 64 also means that HOME or the data folder is unknown." >&2
 fi
 if [ "$enabled" != 0 ] && [ "$enabled" != 1 ]; then
-  "${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1
+  if [ -x "$py" ]; then "$py" -m careerbrew.report enabled >/dev/null 2>&1
+  else bash scripts/native.sh __report-html enabled >/dev/null 2>&1; fi
   enabled=$?
 fi
-[ "$enabled" = 0 ] || pages=0
+# Only 1 means "off". With no answer the pages stay on, and a page that fails prints its text.
+[ "$enabled" != 1 ] || pages=0
 
 rc=0
 exec 3>&2
@@ -101,7 +103,16 @@ speed() { scripts/metrics.sh; }
 
 # Telemetry on this machine: the answer, the events waiting, and the last send day. Never a key or the install id:
 # the checkup page is not personal, so an agent may publish it.
-telemetry() { "${py[@]}" -c 'from careerbrew import telemetry; print(telemetry.brief())'; }
+telemetry() {
+  if [ -x "$py" ]; then "$py" -c 'from careerbrew import telemetry; print(telemetry.brief())'; return; fi
+  local text answer pending
+  text="$(bash scripts/native.sh telemetry status)" || return 1
+  # A plugin-managed collector prints neither a consent nor a pending line.
+  answer="$(sed -nE 's/^consent: ([a-z]+).*/\1/p' <<< "$text")"
+  pending="$(grep '^pending: ' <<< "$text")"
+  printf 'telemetry: %s%s%s\n' "$(sed -n 's/^telemetry: //p' <<< "$text")" \
+    "${answer:+; answer: $answer}" "${pending:+; $pending}"
+}
 
 open_work() { scripts/open-work.sh; }
 
