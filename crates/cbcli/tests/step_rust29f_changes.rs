@@ -1867,3 +1867,32 @@ fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
         assert_eq!(read("day/2026-11-30.jsonl").contains(title), today, "{id}");
     }
 }
+
+
+/// A home with no work that has today's log but no saved plan: the turn
+/// builds the plan, also where the watcher already announced today's.
+#[test]
+fn a_turn_beside_a_log_with_no_plan_matches_python() {
+    strict(NOW);
+    for (id, said) in [("rust29f-no-plan", false), ("rust29f-no-plan-said", true)] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if said {
+                state.insert("last_plan_day".into(), "2026-11-30".into());
+            }
+        });
+        let plan = h.data.join("day/plan-2026-11-30.json");
+        std::fs::remove_file(&plan).unwrap();
+        assert!(h.data.join("day/log-2026-11-30.md").is_file(), "{id}");
+        age_cursors(&h);
+        same_turn(&h, id);
+        // The next step keeps a plan too, so both homes end with one.
+        assert!(plan.is_file(), "{id}");
+    }
+}
+

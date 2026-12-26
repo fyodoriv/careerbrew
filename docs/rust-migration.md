@@ -14640,3 +14640,16 @@ The web token is random, so its file is compared with the answer by name only.
 Native must also leave the stored token as it was.
 For `ops run -- scan --help`, the pinned console script refuses to stream, so the console side of that one case is dropped.
 
+
+## A watcher turn builds a missing plan (#1835)
+
+A home with no work that had today's log but no saved plan handed each watcher turn to Python.
+The work turn now serves it and keeps a plan, as Python does.
+The rest of the old startup row is two narrower rows: company team settings, and broken watcher state or work hours.
+
+- Hypothesis: a normal home without a company plugin needs no Python for a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in the 2 synthetic homes with a log and no plan.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
