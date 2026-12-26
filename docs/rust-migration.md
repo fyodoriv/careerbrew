@@ -14325,7 +14325,6 @@ A `start` in a home with no work takes the same path.
 An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work still uses Python.
 So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
-
 ## Four saved inputs (#1835, #1995)
 
 Four inputs no longer hand over to Python.
@@ -15045,8 +15044,6 @@ The seeded homes keep the connector, the git source, `notify_events` and, for `s
 - Pivot: 1 difference; then that input keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
 
-
-
 ## The browser seed is native (#2246)
 
 `xtask/src/bin/web-seed.rs` replaces the seeding part of `tests/e2e/web_seed.py`.
@@ -15342,3 +15339,10 @@ The repair browser fixture starts the native program in the same process group i
 US-102 and US-117 request the standalone server from the shared browser launcher.
 This mode disables the Python handler and leaves the other stories' server selection unchanged.
 US-137 posts the token report action to a fresh server for each role with the same pinned date as the CLI.
+
+### Assigned tickets and connector policy (#2685)
+
+Both Rust and Python skip the assigned-ticket search when the
+plugin policy lists allowed connectors and leaves out `jira`. Neither reads
+the token or contacts Jira. This also holds after a console handover.
+The watcher and `start` share this check. An absent list leaves Jira available.

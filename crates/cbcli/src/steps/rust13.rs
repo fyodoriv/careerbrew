@@ -3184,8 +3184,8 @@ struct TicketSearch {
 
 impl TicketSearch {
     /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` is a
-    /// source Python gets no ticket from: no hand-over may follow the tool.
+    /// which may run a password tool. It sends nothing. `Some(None)` skips
+    /// the source without handing over, including when policy denies Jira.
     fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
         use careerbrew_sources::{allowed_hosts, connectors, http, transport};
 
@@ -3201,7 +3201,8 @@ impl TicketSearch {
                 .iter()
                 .any(|kind| kind == "jira")
         {
-            return None;
+            // Finish before reading a token, as in the Python fallback.
+            return Some(None);
         }
         let transport = transport::Transport::from_env();
         if transport.requires_proxy_handoff() {
