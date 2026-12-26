@@ -411,3 +411,25 @@ fn a_calendar_reply_stores_events_with_a_stable_id() {
     let pager = json!({"events": [{"id": "pg-1", "at": "2026-10-29T15:00:00Z", "title": "Disk full on db-3"}]});
     assert_eq!(feed::raw_events(&pager, "pager").unwrap(), None);
 }
+
+/// The refusal texts of a source list. The program hands these commands over,
+/// so this is the only native check of the words.
+#[test]
+fn a_bad_or_missing_source_is_refused_with_the_fix() {
+    let workspace = workspace();
+    let root = &workspace.root;
+    let cycle = |required: &[String]| {
+        feed::mark_cycle(root, Some(required), &NoTools)
+            .unwrap_err()
+            .message
+    };
+    let none = cycle(&[]);
+    assert!(none.contains("--require"), "{none}");
+    let bad = cycle(&["Not A Source".to_owned()]);
+    assert!(bad.contains("short lowercase name"), "{bad}");
+    let reply = r#"{"tickets": [{"key": "ABC-1", "summary": "one"}]}"#;
+    let add = feed::add_lines(root, reply, "", "Bad Source", &NoTools)
+        .unwrap_err()
+        .message;
+    assert!(add.contains("short lowercase name"), "{add}");
+}

@@ -772,8 +772,8 @@ fn split_reports_remote_evidence_without_a_local_checkout() {
 #[test]
 fn plugin_refresh_and_split_refuse_what_python_must_run() {
     strict(NOW);
-    // A lock (a redaction input) or a command fragment: Python reads the
-    // plugins, or runs the deployer.
+    // An empty lock or a command fragment with no plugin: native refreshes
+    // as Python does (#2088).
     let lock = prepare_setup(&Setup {
         id: "refresh-lock",
         cli: &[],
@@ -782,10 +782,10 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
             ("plugins.lock.json", "{\"plugins\": {}}"),
         ],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &lock,
         &["plugin", "refresh"],
-        false,
+        true,
         "plugin.refresh"
     ));
     assert!(!split(&lock, true, false));
@@ -808,10 +808,10 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
             ("agentbrew/Agentfile.yaml", "commands: []\n"),
         ],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &fragment,
         &["plugin", "refresh"],
-        false,
+        true,
         "plugin.refresh"
     ));
     // Entry shapes Python fails on: a null list, a list of words, a list
