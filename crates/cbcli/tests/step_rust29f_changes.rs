@@ -2137,7 +2137,7 @@ fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
         ("rust29f-text-watch-list", "[1]"),
     ] {
         let h = with_list(id, "day/watch.json", text);
-        let got = run(&h, UNREFRESHED, &Side::Native, false);
+        let got = observe(&h, UNREFRESHED, &Side::Native);
         assert_eq!(got.code, Some(2), "{id}: {got:?}");
         let lines: Vec<&str> = got.stdout.lines().collect();
         assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
