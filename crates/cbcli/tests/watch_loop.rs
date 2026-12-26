@@ -1338,7 +1338,7 @@ fn a_damaged_day_retries_in_the_same_watcher() {
     assert_eq!(home.state(), state);
     assert_eq!(home.cycles(), 0);
     assert_eq!(fs::read_to_string(home.data().join(file)).unwrap(), damaged);
-    fs::remove_file(home.data().join(file)).unwrap();
+    home.write(file, "tasks:\n- id: t001\n  title: Example\n  due: 20261208\n  status: open\n  estimate_h: 1.0\n");
     watcher.signal("-USR1");
     until("the repaired home runs", || home.cycles() > 0);
     assert_eq!(said(&log, message), 2);
