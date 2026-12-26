@@ -371,8 +371,9 @@ fn join(base: &str, url: &str) -> String {
         }
         return unparse(&to);
     }
+    let relative = !to.path.starts_with('/');
     let mut segments: Vec<&str> = Vec::new();
-    if !to.path.starts_with('/') {
+    if relative {
         segments = from.path.split('/').collect();
         if segments.last() != Some(&"") {
             segments.pop();
@@ -383,8 +384,9 @@ fn join(base: &str, url: &str) -> String {
     let mut resolved = Vec::new();
     for (at, segment) in segments.iter().enumerate() {
         match *segment {
-            // Empty segments inside the path are dropped.
-            "" if at > 0 && at < end => {}
+            // A relative path drops its empty inner segments; a path from
+            // the root keeps them.
+            "" if relative && at > 0 && at < end => {}
             ".." => {
                 resolved.pop();
             }
@@ -593,6 +595,7 @@ mod tests {
             ("http:rel", "http://h.example/rel", "/rel"),
             ("https:/x", "https:///x", ""),
             ("/a\tb", "http://h.example/ab", "/ab"),
+            ("/p//q", "http://h.example/p//q", "/p//q"),
         ] {
             assert_eq!(redirected(deep, location).unwrap(), from_deep, "{location}");
             // An empty third column: the same answer from both addresses.
