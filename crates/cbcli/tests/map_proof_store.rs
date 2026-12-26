@@ -950,8 +950,8 @@ fn the_same_words_about_other_sources_are_another_proof() {
     let fx = granted();
     let first = flaky("2026-11", "shop", &[1, 2]);
     let second = flaky("2026-12", "tools", &[9, 10]);
-    fx.pass(&[first.clone()]);
-    assert_eq!(counts(&fx.pass(&[second.clone()])).0, 1);
+    fx.pass(std::slice::from_ref(&first));
+    assert_eq!(counts(&fx.pass(std::slice::from_ref(&second))).0, 1);
     let of = |month: &str| {
         fx.count(&["--month", month])
             .iter()
@@ -1018,7 +1018,7 @@ fn when_two_records_still_match_neither_changes() {
         fx.pass(&[flaky("2026-11", "b", &[9])]);
         let before = fx.records();
         let both = flaky("2026-11", "c", &[9, 1]);
-        assert_eq!(counts(&fx.pass(&[both.clone()])).0, 1);
+        assert_eq!(counts(&fx.pass(std::slice::from_ref(&both))).0, 1);
         assert_eq!(fx.records()[..2], before[..]);
         assert_eq!(counts(&fx.pass(&[both])).2, 1);
         assert_eq!(fx.records().len(), 3);
