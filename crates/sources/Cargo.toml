@@ -24,6 +24,9 @@ imap = "=3.0.0-alpha.14"
 mailparse = "=0.17.0"
 ureq = { version = "=2.12.1", default-features = false, features = ["tls", "native-certs"] }
 url = "=2.5.9"
+# The TLS of `ureq`, for the proxy requests it cannot send (#2327).
+rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "=0.7.3"
 
 [[bin]]
 name = "sources-component"

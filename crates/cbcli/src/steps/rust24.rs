@@ -1198,6 +1198,7 @@ fn read_error(kind: &str, error: &careerbrew_sources::SourceError) -> String {
 /// One request at a time, each with its own time limit.
 struct Api {
     transport: careerbrew_sources::transport::Transport,
+    address: String,
     allowed: Option<Vec<String>>,
     auth: String,
 }
@@ -1206,46 +1207,50 @@ impl Api {
     /// None when only Python can send to this address.
     fn new(address: &str, auth: String) -> Option<Self> {
         let transport = careerbrew_sources::transport::Transport::from_env();
-        let parsed = careerbrew_sources::http::parse_url(address).ok()?;
-        if !sendable(&transport, &parsed.scheme, address) {
-            return None;
-        }
+        requested(address)?;
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         Some(Self {
             transport,
+            address: address.to_owned(),
             allowed,
             auth,
         })
     }
 
+    /// The reason for a link `urllib` cannot send: the host policy is
+    /// checked first, then `http.client` raises `class`.
+    fn unsent(&self, kind: &str, class: &str) -> String {
+        match careerbrew_sources::http::check_host(&self.address, self.allowed.as_deref()) {
+            Ok(()) => format!("{kind} could not be read ({class})"),
+            Err(error) => read_error(kind, &error),
+        }
+    }
+
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
+        // `urllib` drops the fragment before it sends.
+        let url = url.split_once('#').map_or(url, |(sent, _)| sent);
         self.transport
             .within(std::time::Duration::from_secs(30))
             .get_json_as_urllib(
                 url,
-                &[("Authorization", self.auth.clone())],
+                &[
+                    ("Content-Type", "application/json".to_owned()),
+                    ("Authorization", self.auth.clone()),
+                ],
                 self.allowed.as_deref(),
             )
             .map_err(|error| read_error(kind, &error))
     }
 }
 
-/// False for an address only Python can send to: a proxy this client cannot
-/// use, a user name in the address, or a text `urllib` sends another way.
-fn sendable(
-    transport: &careerbrew_sources::transport::Transport,
-    scheme: &str,
-    address: &str,
-) -> bool {
-    let authority = address.split('/').nth(2).unwrap_or("");
-    let query = address.split_once('?').map_or("", |(_, query)| query);
-    address.is_ascii()
-        && !authority.contains(['@', '?', '#'])
-        && query
-            .bytes()
-            // What both clients send as it is.
-            .all(|b| b.is_ascii_alphanumeric() || b"._~-=&%/?+,:;!$()*@".contains(&b))
-        && !transport.urllib_refuses(scheme, &authority.to_ascii_lowercase())
+/// The parts of the address `urllib` requests for this text. None when this
+/// client cannot read it as Python does.
+fn requested(address: &str) -> Option<careerbrew_sources::http::Url> {
+    if careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address) {
+        return None;
+    }
+    let sent = careerbrew_sources::transport::urllib_url(address);
+    careerbrew_sources::http::parse_url(&sent.clean).ok()
 }
 
 /// `connectors.http_get` of a saved web page, ready to send.
@@ -1259,12 +1264,10 @@ pub(super) struct PageTarget {
 /// can read it.
 pub(super) fn page_target(reference: &str) -> Option<Result<PageTarget, String>> {
     let transport = careerbrew_sources::transport::Transport::from_env();
-    let parsed = careerbrew_sources::http::parse_url(reference).ok()?;
-    if !sendable(&transport, &parsed.scheme, reference) {
-        return None;
-    }
+    requested(reference)?;
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    if let Err(error) = careerbrew_sources::http::check_host(reference, allowed.as_deref()) {
+    let sent = careerbrew_sources::transport::urllib_url(reference);
+    if let Err(error) = careerbrew_sources::http::check_host(&sent.clean, allowed.as_deref()) {
         return Some(Err(read_error("url", &error)));
     }
     Some(Ok(PageTarget {
@@ -1335,6 +1338,11 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
     if !valid_part(owner) || !valid_part(repo) {
         return None;
     }
+    repo_source_target(vault, reference)
+}
+
+/// [`repo_target`] for a reference the caller has checked.
+fn repo_source_target(vault: &Context, reference: &str) -> Option<Result<RepoTarget, String>> {
     if let Some(reason) = denied_connector("github")? {
         return Some(Err(reason));
     }
@@ -1344,9 +1352,6 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains('#') {
-        return None;
-    }
     let api = api.trim_end_matches('/');
     let token = match source_token("repo", config.get("token")?.as_str()?) {
         Ok(token) => token,
@@ -1408,14 +1413,12 @@ pub(super) fn github_item_target(
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains('#') {
-        return None;
-    }
     let api = api.trim_end_matches('/');
-    let target = careerbrew_sources::http::parse_url(api).ok()?;
-    let original = careerbrew_sources::http::parse_url(reference).ok()?;
+    let target = requested(api)?;
+    let original = requested(reference)?;
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    careerbrew_sources::http::check_host(reference, allowed.as_deref()).ok()?;
+    let sent = careerbrew_sources::transport::urllib_url(reference);
+    careerbrew_sources::http::check_host(&sent.clean, allowed.as_deref()).ok()?;
     if target.host != original.host
         && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com")
     {
@@ -1562,14 +1565,6 @@ pub(super) fn network_target(
     kind: &str,
     reference: &str,
 ) -> Option<Result<NetworkTarget, String>> {
-    use careerbrew_sources::connectors::jira_auth;
-    use serde_json::Value;
-    let connector = match kind {
-        "tracker" => "jira",
-        "chat" => "slack",
-        "doc" => "gdocs",
-        _ => return None,
-    };
     if reference.is_empty()
         || !reference.bytes().all(|b| {
             b.is_ascii_alphanumeric()
@@ -1579,6 +1574,23 @@ pub(super) fn network_target(
     {
         return None;
     }
+    source_target(vault, kind, reference)
+}
+
+/// [`network_target`] for a reference the caller has checked.
+fn source_target(
+    vault: &Context,
+    kind: &str,
+    reference: &str,
+) -> Option<Result<NetworkTarget, String>> {
+    use careerbrew_sources::connectors::jira_auth;
+    use serde_json::Value;
+    let connector = match kind {
+        "tracker" => "jira",
+        "chat" => "slack",
+        "doc" => "gdocs",
+        _ => return None,
+    };
     if let Some(reason) = denied_connector(connector)? {
         return Some(Err(reason));
     }
@@ -1596,9 +1608,6 @@ pub(super) fn network_target(
     };
     let base = if kind == "tracker" {
         let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
-        if base.contains('#') {
-            return None;
-        }
         base.to_owned()
     } else {
         String::new()
@@ -1619,7 +1628,7 @@ pub(super) fn network_target(
 impl NetworkTarget {
     /// None when the answer has a shape only Python reads.
     pub(super) fn read(&self, stamp: Option<&str>) -> Option<Result<ProjectReading, String>> {
-        use careerbrew_sources::connectors::urlencode;
+        use careerbrew_sources::connectors::quote;
         let (kind, reference) = (self.kind.as_str(), self.reference.as_str());
         macro_rules! fetch {
             ($url:expr) => {
@@ -1663,7 +1672,7 @@ impl NetworkTarget {
                 };
                 let data = fetch!(format!(
                     "{base}/rest/api/3/search/jql?jql={}&fields=summary,status,updated&maxResults=50",
-                    urlencode(&jql)
+                    quote(&jql)
                 ));
                 let mut count = 0;
                 // An answer without its list is empty, as in Python.
@@ -1701,7 +1710,7 @@ impl NetworkTarget {
                 };
                 let data = fetch!(format!(
                     "https://slack.com/api/search.messages?query={}&count=50&sort=timestamp",
-                    urlencode(&query)
+                    quote(&query)
                 ));
                 if data["ok"].as_bool() != Some(true) {
                     return Some(Err(format!(
@@ -1809,8 +1818,18 @@ fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
     Some(naive.and_utc() - chrono::Duration::seconds(ahead.into()))
 }
 
-fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
-    let pulls = match repo_pulls(vault, reference)? {
+/// `since <first 16 characters of the stamp> UTC`, as the CLI prints it.
+fn since_text(stamp: &str) -> String {
+    let start: String = stamp.chars().take(16).collect();
+    format!("since {} UTC", start.replace('T', " "))
+}
+
+/// The pull requests updated after `stamp`, or the reason of a failed read.
+fn count_updated(
+    pulls: Result<Vec<serde_json::Value>, String>,
+    stamp: &str,
+) -> Option<Result<usize, String>> {
+    let pulls = match pulls {
         Ok(pulls) => pulls,
         Err(error) => return Some(Err(error)),
     };
@@ -1823,6 +1842,108 @@ fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<us
         count += usize::from(updated > stamp);
     }
     Some(Ok(count))
+}
+
+/// A read with every pre-request decision made: it only sends.
+/// None: an answer with a shape only Python reads.
+type SinceRead = Box<dyn FnOnce() -> Option<Result<usize, String>>>;
+
+fn unread(reason: String) -> SinceRead {
+    Box::new(move || Some(Err(reason)))
+}
+
+/// `research.read` for a tracker, chat, doc or repo source saved as a link:
+/// Python puts the whole link where the key or name goes and reports what
+/// the service answers. None: a link that only Python sends as it is.
+fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) -> Option<SinceRead> {
+    // A chat link goes into an encoded query. Elsewhere it is part of the
+    // path, and `urllib` drops the fragment before it sends.
+    let sent = reference
+        .split_once('#')
+        .map_or(reference, |(sent, _)| sent);
+    let path = kind != "chat";
+    // A repository link with a fragment loses `/pulls`, and Python then
+    // fails on the answer.
+    if path
+        && (careerbrew_sources::http::rewritten(sent)
+            || reference.matches('#').count() > 1
+            || (kind == "repo" && sent != reference))
+    {
+        return None;
+    }
+    // `http.client` refuses a space in a path, then a letter outside ASCII,
+    // before it sends.
+    let refused = if !path {
+        None
+    } else if sent.contains(' ') {
+        Some("InvalidURL")
+    } else {
+        (!sent.is_ascii()).then_some("UnicodeEncodeError")
+    };
+    if kind == "repo" {
+        return Some(match repo_source_target(vault, reference)? {
+            Ok(target) => match refused {
+                Some(class) => unread(target.api.unsent(kind, class)),
+                None => repo_read(target, stamp),
+            },
+            Err(reason) => unread(reason),
+        });
+    }
+    Some(match source_target(vault, kind, reference)? {
+        Ok(target) => match refused {
+            Some(class) => unread(target.api.unsent(kind, class)),
+            None => item_read(target, stamp),
+        },
+        Err(reason) => unread(reason),
+    })
+}
+
+/// The link as the sign-in rules read it. They decide by the host, so a letter
+/// outside ASCII after the host does not change their answer.
+fn checkable_link(reference: &str) -> std::borrow::Cow<'_, str> {
+    let Some(start) = reference.find("://").map(|at| at + 3) else {
+        return reference.into();
+    };
+    let path = reference[start..]
+        .find(['/', '?', '#'])
+        .map_or(reference.len(), |at| start + at);
+    let (host, rest) = reference.split_at(path);
+    let rest = rest.replace(|c: char| !c.is_ascii(), "_");
+    format!("{host}{rest}").into()
+}
+
+/// [`saved_url_since`] for a source saved as a key or an `owner/name`.
+fn saved_key_since(vault: &Context, kind: &str, reference: &str, stamp: &str) -> Option<SinceRead> {
+    Some(if kind == "repo" {
+        match repo_target(vault, reference)? {
+            Ok(target) => repo_read(target, stamp),
+            Err(reason) => unread(reason),
+        }
+    } else {
+        match network_target(vault, kind, reference)? {
+            Ok(target) => item_read(target, stamp),
+            Err(reason) => unread(reason),
+        }
+    })
+}
+
+fn repo_read(target: RepoTarget, stamp: &str) -> SinceRead {
+    let stamp = stamp.to_owned();
+    Box::new(move || count_updated(target.send(), &stamp))
+}
+
+fn item_read(target: NetworkTarget, stamp: &str) -> SinceRead {
+    let stamp = stamp.to_owned();
+    Box::new(move || {
+        let read = target.read(Some(&stamp))?;
+        Some(read.map(|reading| reading.changed))
+    })
+}
+
+/// One source's line, before or after its read.
+enum Since {
+    Known(&'static str, String),
+    Read(String, SinceRead),
 }
 
 fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
@@ -1849,9 +1970,9 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         Ok(targets) => targets,
         Err(message) => return project_error(ctx, &message),
     };
-    let mut out =
-        format!("{name}: what changed since each source's last check (nothing stamped)\n");
-    let (mut todo, mut tracked, mut changed_count) = (0, 0, 0);
+    // Every source is decided before the first request, so a link that only
+    // Python reads hands over unsent. An odd reply still hands over later.
+    let mut found = Vec::new();
     for index in targets {
         let row = plain_map(&sources[index])?;
         let Canon::Str(reference) = get(row, "ref")? else {
@@ -1860,18 +1981,24 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let Canon::Str(kind) = get(row, "kind")? else {
             return None;
         };
-        if !printable(kind) || !printable(reference) {
+        // A link may hold letters outside ASCII. A key, a name or a path
+        // with them is Python's.
+        if !printable(kind)
+            || reference.chars().any(char::is_control)
+            || (!reference.contains("://") && !printable(reference))
+        {
             return None;
         }
+        let link = checkable_link(reference);
         let reason = match get(row, "reference") {
             Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
             Some(Canon::Bool(false)) => String::new(),
-            None | Some(Canon::Null) => reading.unreadable_reason(reference, kind)?,
+            None | Some(Canon::Null) => reading.unreadable_reason(&link, kind)?,
             _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));
-        let (state, detail) = if !reason.is_empty() {
-            ("reference", format!("skipped: {reason}"))
+        let since = if !reason.is_empty() {
+            Since::Known("reference", format!("skipped: {reason}"))
         } else if let Some(checked) = checked {
             let Canon::Str(stamp) = checked else {
                 return None;
@@ -1880,40 +2007,54 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                 careerbrew_memory::research::file_change(&ctx.root, kind, reference, Some(stamp));
             if let Some(changed) = file_changed {
                 stamp_secs(stamp)?;
-                let when = format!("since {} UTC", stamp.get(..16)?.replace('T', " "));
+                let when = since_text(stamp);
                 if changed {
-                    ("changed", format!("1 change(s) {when}"))
+                    Since::Known("changed", format!("1 change(s) {when}"))
                 } else {
-                    ("unchanged", when)
+                    Since::Known("unchanged", when)
                 }
             } else if kind == "url" {
-                (
+                Since::Known(
                     "unknown",
                     "why: a url source has no change date: read it".to_owned(),
                 )
             } else if !show {
-                (
+                Since::Known(
                     "unknown",
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
-            } else if reading.reader(kind, reference)? == "agent" {
-                ("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
+            } else if let Some(why) =
+                Some(reading.unreadable_reason(&link, kind)?).filter(|why| !why.is_empty())
+            {
+                // `research.read` refuses a sign-in link before any request,
+                // also one that the person chose to track.
+                Since::Known("unknown", format!("why: {why}"))
+            } else if reading.reader(kind, &link)? == "agent" {
+                Since::Known("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
-                let when = || Some(format!("since {} UTC", stamp.get(..16)?.replace('T', " ")));
-                let read = if kind == "repo" {
-                    repo_since(&vault, reference, stamp)?
+                let send = if reference.contains("://") {
+                    saved_url_since(&vault, kind, reference, stamp)?
                 } else {
-                    project_network_read(&vault, kind, reference, Some(stamp))?
-                        .map(|reading| reading.changed)
+                    saved_key_since(&vault, kind, reference, stamp)?
                 };
-                match read {
-                    Ok(0) => ("unchanged", when()?),
-                    Ok(count) => ("changed", format!("{count} change(s) {}", when()?)),
-                    Err(reason) => ("unknown", format!("why: {reason}")),
-                }
+                Since::Read(since_text(stamp), send)
             }
         } else {
-            ("never read", "never checked".to_owned())
+            Since::Known("never read", "never checked".to_owned())
+        };
+        found.push((kind.clone(), reference.clone(), since));
+    }
+    let mut out =
+        format!("{name}: what changed since each source's last check (nothing stamped)\n");
+    let (mut todo, mut tracked, mut changed_count) = (0, 0, 0);
+    for (kind, reference, since) in found {
+        let (state, detail) = match since {
+            Since::Known(state, detail) => (state, detail),
+            Since::Read(when, send) => match send()? {
+                Ok(0) => ("unchanged", when),
+                Ok(count) => ("changed", format!("{count} change(s) {when}")),
+                Err(reason) => ("unknown", format!("why: {reason}")),
+            },
         };
         tracked += usize::from(state != "reference");
         todo += usize::from(matches!(state, "changed" | "never read" | "unknown"));
@@ -2041,7 +2182,8 @@ fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     stderr: format!(
                         "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got {shown})\n"
                     ),
-                    code: 1,
+                    // Python's web app answers 2 for a `SystemExit` message.
+                    code: if ctx.owner_in_web_app() { 2 } else { 1 },
                     emit_event: false,
                 });
             }
@@ -2747,14 +2889,6 @@ fn seal_is_certain(root: &Path, log: &Path) -> bool {
             std::fs::symlink_metadata(step).is_ok_and(|meta| meta.file_type().is_symlink())
         })
         && log.starts_with(root) == log.starts_with(&real)
-}
-
-/// True when notes that do not exist yet get the seal that Python gives
-/// them. Outside the data root both write plain text. Inside it the store
-/// must recognise the path by its text, or it would write them unsealed.
-fn new_notes_are_certain(root: &Path, notes: &Path) -> bool {
-    !notes.components().any(|part| part == Component::ParentDir)
-        && (!careerbrew_setup::inside(notes, root) || seal_is_certain(root, notes))
 }
 
 /// The error of `projects.memory_path` for a `MEMORY.md` index; `expanded`
@@ -3920,10 +4054,7 @@ fn cards_repo() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .ok(),
+        Err(_) => careerbrew_vault::checkout::program().canonicalize().ok(),
     }
 }
 
@@ -5166,18 +5297,6 @@ fn proven_item(row: &Canon) -> bool {
         }
 }
 
-fn universal_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// Python also splits lines at these, so its line digests and rewrites would
-/// differ. Inside the data root `\r` is one too: the file is read as it is.
-fn plain_line_breaks(text: &str) -> bool {
-    !text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
-}
-
 /// What [`sync_ready`] found.
 pub(super) struct SyncReady {
     enabled: bool,
@@ -5240,16 +5359,13 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
             let file = ctx.root.join(expanded);
             // Not written yet: the synchronizer starts it when a note fits.
             if absent(&file) {
-                if !new_notes_are_certain(&ctx.root, &file) {
-                    return None;
-                }
                 has_memory = true;
                 continue;
             }
             if !file.is_file() {
                 return None;
             }
-            let text = if file
+            if file
                 .canonicalize()
                 .ok()?
                 .starts_with(ctx.root.canonicalize().ok()?)
@@ -5257,13 +5373,10 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
                 if !seal_is_certain(&ctx.root, &file) {
                     return None;
                 }
-                store.read_text_nofollow(&file, false).ok()?
+                store.read_text_nofollow(&file, false).ok()?;
             } else {
-                // Python reads it in text mode, as the engine does.
-                universal_newlines(&std::fs::read_to_string(&file).ok()?)
-            };
-            if !plain_line_breaks(&text) {
-                return blame("unusual line breaks");
+                // Python reads it with `errors="replace"`, as the engine does.
+                std::fs::read(&file).ok()?;
             }
             has_memory = true;
         }
@@ -7044,9 +7157,10 @@ fn send_of(
             Some(why) => return stop(why),
             None => return fail("OSError"),
         }
-        let posted = transport
-            .within(wait)
-            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        let posted =
+            transport
+                .within(wait)
+                .post_collector(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
             return fail(if error.status.is_some() {
                 "HTTPError"
@@ -8359,6 +8473,10 @@ fn review_rows(
 /// branch, the agent-hours and the owner asks; then the bets and the trend.
 /// The text form ends with a run page.
 fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python's `machine.guard("indie")` answers before the weeks are checked.
+    if ctx.root.is_absolute() && super::rust19::corporate(ctx) == Some(true) {
+        return super::rust19::role_error(ctx, "indie.review");
+    }
     let json = args.flag("json");
     let weeks: i64 = match args.get("weeks") {
         Value::Missing => 4,
@@ -8737,25 +8855,6 @@ mod competing_writer {
         assert!(serve(command, &parsed, &ctx).is_none());
         assert!(REPLACE.take().is_none(), "did not reach the lock");
         assert_eq!(fs::read_to_string(path).unwrap(), changed);
-    }
-
-    #[test]
-    fn new_notes_reached_through_a_link_are_not_certain() {
-        let home = tempfile::tempdir().unwrap();
-        let home = home.path().canonicalize().unwrap();
-        let root = home.join("records");
-        fs::create_dir_all(root.join("work")).unwrap();
-        std::os::unix::fs::symlink(&root, home.join("alias")).unwrap();
-        for (notes, certain) in [
-            ("records/work/new.md", true),
-            ("elsewhere/new.md", true),
-            ("alias/work/new.md", false),
-            ("records/work/../new.md", false),
-            ("gone/../records/new.md", false),
-        ] {
-            let got = super::new_notes_are_certain(&root, &home.join(notes));
-            assert_eq!(got, certain, "{notes}");
-        }
     }
 
     #[test]

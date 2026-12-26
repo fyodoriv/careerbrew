@@ -13,7 +13,6 @@
 //! The helpers marked `pub(super)` are shared with `rust19`.
 use super::Ctx;
 use crate::args::Parsed;
-use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_career::{evidence, ladder_grade, promo, py, standup, when};
 use careerbrew_day::clock;
@@ -97,7 +96,7 @@ pub(super) fn named_same_repo() -> bool {
 }
 
 fn matches_repo(repo: &Path) -> bool {
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let built = careerbrew_vault::checkout::program();
     match (repo.canonicalize(), built.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
@@ -671,6 +670,15 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     match std::fs::symlink_metadata(src) {
         Ok(meta) if meta.is_file() => {}
+        // Python ends with IsADirectoryError.
+        Ok(meta) if meta.is_dir() => {
+            return Some(super::rust14::cli_error(
+                ctx,
+                "ladder.import",
+                "isadirectoryerror",
+                "that is a folder; name the ladder YAML file",
+            ))
+        }
         // Python reads a missing file as an empty mapping.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return refused(),
         _ => return None,
@@ -723,37 +731,28 @@ pub(super) fn py_g(value: f64) -> Option<String> {
         .then(|| careerbrew_projects::python_g(value))
 }
 
-/// `float(value)` for a stored task field, or `default` where Python's
-/// `_num` falls back. None for a value whose `float()` this does not model
-/// (text, a huge int).
-fn py_num(value: Option<&Value>, default: f64) -> Option<f64> {
-    let Some(value) = value else {
-        return Some(default);
+/// `priorities._num`: `float(value)`, or `default` for what `float` refuses
+/// or what is not finite.
+fn py_num(value: Option<&Value>, default: f64) -> f64 {
+    let number = match value {
+        Some(Value::Bool(b)) => Some(if *b { 1.0 } else { 0.0 }),
+        Some(Value::String(text)) => py::float(text),
+        Some(value) => value.as_f64(),
+        None => None,
     };
-    if let Some(b) = value.as_bool() {
-        return Some(if b { 1.0 } else { 0.0 });
-    }
-    if value.is_null() || value.is_array() || value.is_object() {
-        return Some(default);
-    }
-    if value.is_string() {
-        return None;
-    }
-    if (value.is_i64() || value.is_u64()) && value.as_f64()?.abs() > 1e15 {
-        return None;
-    }
-    let number = value.as_f64()?;
-    Some(if number.is_finite() { number } else { default })
+    number
+        .filter(|number| number.is_finite())
+        .unwrap_or(default)
 }
 
 /// `priorities.estimate(t)`.
-fn py_estimate(task: &Map) -> Option<f64> {
-    let hours = py_num(task.get("estimate_h"), 1.0)?;
-    Some(if hours.is_finite() && hours > 0.0 && hours <= 200.0 {
+fn py_estimate(task: &Map) -> f64 {
+    let hours = py_num(task.get("estimate_h"), 1.0);
+    if hours > 0.0 && hours <= 200.0 {
         hours
     } else {
         1.0
-    })
+    }
 }
 
 /// Days since 1970-01-01 for the ISO dates Python accepts.
@@ -855,12 +854,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
                 return None;
             }
         }
-        let Some(mut urgency) = py_num(task.get("urgency"), 3.0) else {
-            if task.get("urgency").is_some_and(|value| value.is_string()) {
-                return blame("impact or urgency needs a number");
-            }
-            return None;
-        };
+        let mut urgency = py_num(task.get("urgency"), 3.0);
         let mut due_soon = false;
         if let Some(due) = task.get("due") {
             if careerbrew_career::truthy(Some(due)) {
@@ -908,13 +902,8 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         let bonus = ladder(&dims);
         // The goal drops `ai-*` tags; the goal-off score keeps them.
         let goal_off = if own.is_empty() { bonus } else { ladder(&own) };
-        let Some(impact) = py_num(task.get("impact"), 3.0) else {
-            if task.get("impact").is_some_and(|value| value.is_string()) {
-                return blame("impact or urgency needs a number");
-            }
-            return None;
-        };
-        let estimate = py_estimate(task)?;
+        let impact = py_num(task.get("impact"), 3.0);
+        let estimate = py_estimate(task);
         let size = if estimate > 0.25 { estimate } else { 0.25 };
         let project_bonus = match project_priority::of_task(task_value, &linked, &ranked_projects) {
             Some(project) => project_priority::bonus(
@@ -924,7 +913,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             None => 0.0,
         };
         let score = (impact + urgency + bonus + project_bonus + grown) / size.sqrt();
-        if !score.is_finite() || !bonus.is_finite() {
+        if !bonus.is_finite() {
             return None;
         }
         soon.push((
@@ -1009,8 +998,8 @@ fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let row = format!(
             "- {} score {} promo+{} est {}h  {title}",
             task.id,
-            plain_repr(task.score)?,
-            plain_repr(task.bonus)?,
+            py::float_repr(task.score),
+            py::float_repr(task.bonus),
             py_g(task.estimate)?
         );
         out.push_str(&super::say_text(&row, terms));
@@ -1314,7 +1303,8 @@ fn standup_report(
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let rows_path = ctx.root.join("work/standup.json");
     let saved = match inputs.get("rows") {
-        Some(data) => standup::parse_rows(data, &stamp)?,
+        Some(data) => standup::parse_rows(data, &stamp)
+            .or_else(|| crate::handover::blame("The --rows input cannot be used"))?,
         None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
     };
     let rows = saved["rows"].as_array();
@@ -1333,8 +1323,12 @@ fn standup_report(
     let notes_path = ctx.root.join("work/standup-notes.json");
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
     let window = when::iso(&w.range.start);
+    if save_notes && rows.is_none() {
+        return crate::handover::blame("No standup rows are saved yet");
+    }
     let notes = if save_notes {
-        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
+        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)
+            .or_else(|| crate::handover::blame("A --talk, --extra or --proof input is refused"))?
     } else if current["window"] == window {
         current.clone()
     } else {

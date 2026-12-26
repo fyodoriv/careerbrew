@@ -454,19 +454,6 @@ const ASKED_ONCE: &[&[&str]] = &[
     ],
 ];
 
-const QUIET: &[&[&str]] = &[
-    &["work", "project", "add", "synth-proj"],
-    &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-    &[
-        "work",
-        "project",
-        "set",
-        "synth-proj",
-        "--quiet-until",
-        "2026-12-01",
-    ],
-];
-
 /// A session opened on an earlier day, written as `sessions._load` reads it.
 const STALE: &[(&str, &str)] = &[
     (".plaintext", ""),
@@ -871,11 +858,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         cli: OPEN,
         files: PLAIN,
     });
-    let quiet = prepare_setup(&Setup {
-        id: "ask-refuse-quiet",
-        cli: QUIET,
-        files: PLAIN,
-    });
     let redact = prepare_setup(&Setup {
         id: "ask-refuse-redaction",
         cli: OPEN,
@@ -914,11 +896,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
                 "--recheck",
                 "careerbrew:signin",
             ][..],
-        ),
-        (
-            "quiet project",
-            &quiet,
-            &["work", "session", "ask", "sess-1", "q"][..],
         ),
         (
             "redaction input",
@@ -1543,10 +1520,10 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     let (answer, _) = compare_live(&passed, &update, true, "verify passes");
     assert_eq!(answer.code, Some(0));
     assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        false,
+        true,
         "a handled item it does not check",
     ));
 }
@@ -1617,6 +1594,192 @@ fn day_writers_read_an_old_day_file_that_is_not_a_map_as_empty() {
         ][..],
     ] {
         assert_same(&home, argv, true, "an old day file that is not a map");
+    }
+}
+
+/// Python reads today's or yesterday's status file that is no map as empty
+/// (#2413).
+#[test]
+fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    for rel in ["day/work-2026-11-20.json", "day/work-2026-11-19.json"] {
+        for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
+            let home = prepare_setup(&Setup {
+                id: "work-day-recent-no-map",
+                cli: &[],
+                files: Box::leak(Box::new([(".plaintext", ""), (rel, body)])),
+            });
+            for argv in [
+                &["day", "run"][..],
+                &["day", "update", "/careerbrew", "--status", "done"][..],
+            ] {
+                assert_same(&home, argv, true, "a recent day file that is not a map");
+            }
+        }
+    }
+}
+
+/// Settings work steps with the optional fields, and both spellings of one
+/// (#2346). No command of a field runs.
+#[test]
+fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
+    strict(NOW);
+    for (label, fields) in [
+        ("cycle", "cycle: touch ran"),
+        ("empty cycle field", "cycle: null"),
+        ("review ask cycle", "review_ask_cycle: touch ran"),
+        ("watch list", "watch: [feed:chat, 'file:a']"),
+        ("watch text", "watch: feed:chat"),
+        ("operator turn", "operatorTurn: true"),
+        ("snake operator turn", "operator_turn: true"),
+        (
+            "camel then snake",
+            "operatorTurn: true, operator_turn: false",
+        ),
+        (
+            "snake then camel",
+            "operator_turn: false, operatorTurn: true",
+        ),
+        ("long then snake", "longRunning: true, long_running: false"),
+        ("snake then long", "long_running: false, longRunning: true"),
+        (
+            "later long spelling with operator turn",
+            "long_running: false, longRunning: true, operatorTurn: true",
+        ),
+        ("bad cycle and watch", "cycle: 5, watch: [chat]"),
+        ("bad watch", "watch: [chat]"),
+    ] {
+        let text = format!("timezone: Etc/UTC\nwork_steps: [{{step: /one, {fields}}}]\n");
+        let home = prepare_setup(&Setup {
+            id: "work-day-step-fields",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("settings.yaml", &*Box::leak(text.into_boxed_str())),
+            ])),
+        });
+        for argv in [
+            &["day", "check", "--json"][..],
+            &["day", "update", "/one", "--status", "running"][..],
+            &["day", "check"][..],
+        ] {
+            assert_same(&home, argv, true, label);
+        }
+    }
+}
+
+/// A second reason stops the native plan: the step's fault is read from the
+/// same later spelling that Python takes, so no wrong error is printed.
+#[test]
+fn a_later_alias_gives_no_step_fault_when_another_setting_goes_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-staging-alias",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nsample_note: x\nwork_steps: [{step: /one, long_running: true, longRunning: false, operatorTurn: true}]\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "update", "/one", "--status", "running"],
+        false,
+        "a later alias with another setting",
+    );
+}
+
+/// Python crashes on a refused installed plugin, so no plan exists to port.
+/// The native program names the repair and writes no record (#2353).
+#[test]
+fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
+    strict(NOW);
+    for (role, plugin) in [
+        (
+            "role: personal\n",
+            ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+        ),
+        (
+            "role: corporate\nlabel: synthetic\n",
+            ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+        ),
+        // The lock names a plugin whose folder is gone.
+        ("role: personal\n", ("plugins/.keep", "")),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "work-day-refused-plugin",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("machine.yaml", role),
+                (
+                    "plugins.lock.json",
+                    "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+                ),
+                plugin,
+            ])),
+        });
+        for argv in [
+            &["day", "run"][..],
+            &["day", "run", "--json"][..],
+            &["day", "start"][..],
+        ] {
+            let records = |mut rows: Vec<String>| {
+                rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
+                rows.sort();
+                rows
+            };
+            let python = observe(&home, argv, &Side::Python);
+            assert_ne!(python.code, Some(0), "{role} {argv:?}: {python:?}");
+            let native = observe(&home, argv, &Side::Native);
+            assert_eq!(native.code, Some(2), "{role} {argv:?}: {native:?}");
+            assert!(
+                native.stdout.contains("careerbrew plugin remove"),
+                "{native:?}"
+            );
+            assert_eq!(
+                records(native.files),
+                records(python.files),
+                "{argv:?} wrote"
+            );
+        }
+    }
+}
+
+/// Python's shlex keeps a backslash in single quotes, and its limits count
+/// characters. A plugin that passes there is not refused (#2353).
+#[test]
+fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
+    strict(NOW);
+    let manifest = format!(
+        "name: steps-co\nversion: '1'\nwork_steps:\n- step: /one\n  verify: grep 'x\\' notes\n- step: /two\n  verify: test {long}\n  scope: [{wide}]\n",
+        long = "\u{e9}".repeat(300),
+        wide = "\u{e9}".repeat(150),
+    );
+    let home = prepare_setup(&Setup {
+        id: "work-day-accepted-plugin",
+        cli: &[],
+        files: Box::leak(Box::new([
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                "{\"plugins\": {\"steps-co\": {\"name\": \"steps-co\", \"version\": \"1\", \"origin\": \"plugin:steps-co\"}}}",
+            ),
+            (
+                "plugins/steps-co/careerbrew-plugin.yaml",
+                &*Box::leak(manifest.into_boxed_str()),
+            ),
+        ])),
+    });
+    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        let python = observe(&home, argv, &Side::Python);
+        assert_eq!(python.code, Some(0), "{argv:?}: {python:?}");
+        assert_same(&home, argv, false, "a plugin Python accepts");
+        let native = observe(&home, argv, &Side::Native);
+        assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
     }
 }
 
@@ -3361,29 +3524,91 @@ fn the_plan_log_and_end_serve_the_used_home() {
     }
 }
 
-/// Python's log has no quarter line for a level that the ladder lacks, so
-/// such a home stays with it (#1995).
+/// `day end` over the same hand-written files as `step_day_rows` (#1995).
 #[test]
-fn the_day_log_leaves_an_unknown_level_to_python() {
-    // `day plan` hands over a pin with an offset.
-    strict("2026-12-03T10:00:00");
-    for used_home in [false, true] {
+fn the_day_end_serves_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("goals.yaml", "extra: 1\n"),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/plan-2026-11-20.json", "null"),
+        ("day/inbox.json", "null"),
+    ] {
         let home = prepare_setup(&Setup {
-            id: "unknown-level",
-            cli: &[&["init"]],
-            files: &[],
+            id: "hand-written-end",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
-        if used_home {
-            used::fill(&home);
+        plant(&home, rel, text);
+        assert_same(&home, &["day", "end"], true, rel);
+    }
+}
+
+/// The focus page and the PM commands over the same hand-written files.
+#[test]
+fn focus_and_the_pm_commands_serve_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/inbox.json", "null"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-pm",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, text);
+        for args in [&["work", "focus"], &["day", "pm-grade"], &["day", "send"]] {
+            assert_same(&home, args, true, rel);
         }
-        let set = python(&home, &["config", "set", "target_level", "nope"])
-            .status()
-            .unwrap();
-        assert!(set.success());
-        // A hand-over must add no event, so drop the rows of the setup.
-        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
-        keep(&home);
-        assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
+    }
+}
+
+/// An inbox that the log cannot list hands over before a calendar is fetched.
+#[test]
+fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    strict(NOW);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A calendar `url` is a secret reference, not an address.
+    let url = format!("http://{}/sample.ics", listener.local_addr().unwrap());
+    let (sent, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            sent.send(()).unwrap();
+            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+    });
+    let calendar = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n";
+    for (status, served) in [("open", true), ("snoozed", false)] {
+        let mut home = prepare_setup(&Setup {
+            id: "unread-inbox",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        common::with_env(&mut home, "SYNTHETIC_ICS", &url);
+        plant(&home, "day/calendars.yaml", calendar);
+        let item = format!(
+            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"{status}\", \"type\": \"question\", \"text\": \"sample\"}}]}}"
+        );
+        plant(&home, "day/inbox.json", &item);
+        let got = observe(&home, &["day", "log"], &Side::Native);
+        assert_eq!(got.code != Some(64), served, "{status}");
+        assert_eq!(requests.try_recv().is_ok(), served, "{status}");
     }
 }
 
@@ -3391,7 +3616,7 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
 #[test]
 fn the_day_log_reads_the_level_that_the_team_names() {
     strict(NOW);
-    for (level, native) in [("staff", true), ("nope", false)] {
+    for level in ["staff", "nope"] {
         let teams = format!("sample-team:\n  target_level: {level}\n");
         let home = prepare_setup(&Setup {
             id: "team-level",
@@ -3414,8 +3639,7 @@ fn the_day_log_reads_the_level_that_the_team_names() {
             ],
         });
         plant(&home, "plugins/sample/teams.yaml", &teams);
-        let served = assert_same(&home, &["day", "log"], false, "team level");
-        assert_eq!(served, native, "team level {level}");
+        assert_same(&home, &["day", "log"], true, "team level");
     }
 }
 
@@ -3462,7 +3686,7 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
 fn the_plan_commands_refuse_shapes_the_app_never_writes() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    // None: Python reads it, so it goes there. Else the exit code of the stop.
+    // None: Python reads it, and so does native. Else the exit code of the stop.
     for (rel, text, command, stop) in [
         ("goals.yaml", "long_term: x\n", "next", Some(2)),
         (
@@ -3504,7 +3728,7 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
         let args = ["day", command];
         match stop {
             Some(code) => assert_stopped_on_a_file(&home, &args, code, rel, rel),
-            None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
+            None => assert!(assert_same(&home, &args, true, "plan shapes"), "{rel}"),
         }
     }
     let home = prepare_setup(&Setup {

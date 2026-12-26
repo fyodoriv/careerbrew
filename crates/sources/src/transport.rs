@@ -3,7 +3,7 @@
 //! `connectors.http_json` and `msauth.py`: the host policy before each hop, no
 //! token on a redirect to another address, and a time limit per source.
 
-use crate::{http, Result, SourceError};
+use crate::{http, proxy_send, Result, SourceError};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -216,11 +216,56 @@ impl Transport {
         headers: &[(&str, String)],
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
+        self.follow_as_urllib(url, headers, allowed, 0)
+    }
+
+    fn follow_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        hops: usize,
+    ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
+                let target = urllib_url(url);
+                http::check_host(&target.clean, allowed)?;
+                // A proxy gets the whole address, so its host must be ASCII too.
+                if target.failure.is_none()
+                    && url.starts_with("http://")
+                    && !target.clean.is_ascii()
+                    && (proxied(&target.clean) || raw_route(url).is_some())
+                {
+                    return Err(SourceError::new(
+                        "UnicodeEncodeError",
+                        "the address is not ASCII",
+                    ));
+                }
+                // A user name makes `urllib` fail only with no proxy to take it.
+                let route = match target.failure {
+                    None | Some("URLError") => raw_route(url),
+                    Some(_) => None,
+                };
+                if let Some(route) = route {
+                    return self.through_route(&route, url, headers, allowed, *deadline, hops);
+                }
+                if let Some(class) = target.failure {
+                    return Err(SourceError::new(class, "the address cannot be requested"));
+                }
+                let mut headers = headers.to_vec();
+                headers.extend(urllib_login(&target.clean)?);
                 let (code, reason, body) = request(
-                    url, headers, None, *deadline, allowed, None, false, true, page_proxy, false,
+                    &target.clean,
+                    &headers,
+                    None,
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    true,
+                    signed_proxy,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -228,6 +273,61 @@ impl Transport {
                 Ok(body)
             }
         }
+    }
+
+    /// One hop `ureq` cannot send. A redirect picks its route again.
+    fn through_route(
+        &self,
+        route: &proxy_send::Route,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        deadline: Option<Instant>,
+        hops: usize,
+    ) -> Result<Vec<u8>> {
+        // `urllib` sends a proxy the fragment too.
+        let url = url.trim();
+        let answer = proxy_send::get(route, url, headers, deadline)?;
+        if (200..300).contains(&answer.code) {
+            return Ok(answer.body);
+        }
+        let next = answer
+            .location
+            .filter(|_| matches!(answer.code, 301..=303 | 307 | 308))
+            .and_then(|location| ::url::Url::parse(url).ok()?.join(&location).ok())
+            .map(String::from);
+        let Some(next) = next else {
+            return Err(status_error(answer.code, &answer.reason));
+        };
+        if hops >= http::MAX_REDIRECTS {
+            return Err(SourceError::connector("too many redirects"));
+        }
+        let mut names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
+        // `urllib`'s redirect policy counts the proxy's password as a secret.
+        if route.login.is_some() {
+            names.push("Proxy-Authorization".to_owned());
+        }
+        http::redirect(
+            &urllib_url(url).clean,
+            &urllib_url(&next).clean,
+            &names,
+            allowed,
+        )?;
+        self.follow_as_urllib(&next, headers, allowed, hops + 1)
+    }
+
+    /// True when only Python can send this address: a proxy setting this
+    /// client cannot read, or an address `ureq` changes on the way. A command asks before its first request.
+    pub fn urllib_needs_python(&self, url: &str) -> bool {
+        if !matches!(self, Self::Network { .. }) {
+            return false;
+        }
+        let target = urllib_url(url);
+        let sent = url.trim().split('#').next().unwrap_or_default();
+        if target.failure.is_none() && http::rewritten(sent) {
+            return true;
+        }
+        matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -245,12 +345,6 @@ impl Transport {
         Ok(serde_json::from_slice(
             &self.get_as_urllib(url, &all, allowed)?,
         )?)
-    }
-
-    /// True when `urllib`'s proxy for this address is one this client cannot
-    /// use. A command checks this before it sends a token.
-    pub fn urllib_refuses(&self, scheme: &str, authority: &str) -> bool {
-        matches!(self, Self::Network { .. }) && urllib_proxy(scheme, authority).is_err()
     }
 
     /// Public link reads pin validated addresses and cannot use a proxy to
@@ -354,7 +448,19 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
-        self.post(url, headers, text, allowed, own_proxy)
+        self.post(url, headers, text, allowed, own_proxy, false)
+    }
+
+    /// `post_text` for the telemetry collector the owner names. Python sends
+    /// to it over plain HTTP too, once the host policy allows the host.
+    pub fn post_collector(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        self.post(url, headers, text, allowed, own_proxy, true)
     }
 
     /// A live POST whose reply is an event stream that may close without its
@@ -420,7 +526,14 @@ impl Transport {
         body: &Value,
         allowed: Option<&[String]>,
     ) -> Result<Value> {
-        let data = self.post(url, headers, &body.to_string(), allowed, urllib_proxy)?;
+        let data = self.post(
+            url,
+            headers,
+            &body.to_string(),
+            allowed,
+            urllib_proxy,
+            false,
+        )?;
         Ok(serde_json::from_slice(&data)?)
     }
 
@@ -431,6 +544,7 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
         rule: ProxyRule,
+        plain_http: bool,
     ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::posted(root, url, allowed),
@@ -448,7 +562,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    false,
+                    plain_http,
                     rule,
                     false,
                 )?;
@@ -522,6 +636,50 @@ fn form_encode(value: &str) -> String {
             _ => format!("%{byte:02X}"),
         })
         .collect()
+}
+
+/// An address as `urllib` sends it.
+pub struct UrllibUrl {
+    /// What is requested: no fragment. After a failure, the origin only.
+    pub clean: String,
+    /// The class of the error `urllib` raises before it sends anything.
+    pub failure: Option<&'static str>,
+}
+
+/// `urllib.request.Request` and `http.client` over one address: the fragment
+/// is dropped, a space or control character is `InvalidURL`, a path or query
+/// outside ASCII is `UnicodeEncodeError`, and a user name stays part of the
+/// host name, which then resolves to nothing (`URLError`).
+pub fn urllib_url(url: &str) -> UrllibUrl {
+    let url = url.trim();
+    let url = url.split_once('#').map_or(url, |(before, _)| before);
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return UrllibUrl {
+            clean: url.to_owned(),
+            failure: None,
+        };
+    };
+    let (authority, selector) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let failure = if selector.chars().any(|c| c <= ' ' || c == '\u{7f}') {
+        Some("InvalidURL")
+    } else if !selector.is_ascii() {
+        Some("UnicodeEncodeError")
+    } else if authority.contains('@') {
+        Some("URLError")
+    } else {
+        None
+    };
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let slash = if selector.starts_with('/') { "" } else { "/" };
+    let clean = match failure {
+        Some(_) => format!("{scheme}://{host}/"),
+        None if selector.is_empty() => format!("{scheme}://{host}"),
+        // A `\` is sent as it is, and the URL parser reads it as `/`.
+        None => format!("{scheme}://{host}{slash}{}", selector.replace('\\', "%5C")),
+    };
+    UrllibUrl { clean, failure }
 }
 
 fn status_error(code: u16, reason: &str) -> SourceError {
@@ -716,7 +874,7 @@ fn system_tunnel(
         return Ok(None);
     };
     let port = port.map_or_else(String::new, |port| format!(":{port}"));
-    tunnel_address(&format!("http://{server}{port}"))
+    tunnel_address(&format!("http://{server}{port}"), 443)
         .map(Some)
         .map_err(|problem| match problem {
             ProxyProblem::Stops(_) => ProxyProblem::Stops("the system proxy settings".to_owned()),
@@ -892,15 +1050,214 @@ fn own_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::
     proxy_for(scheme, Some(authority))
 }
 
-/// `urllib` as it reads a page: an https request goes by `tunnel_rule`.
+/// `urllib` as it reads a page: an https request goes by `tunnel_rule`. A
+/// plain request whose proxy asks for a password is not sent from here.
 fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    let signs_in = |route: PlainRoute| route.is_some_and(|(_, login)| login.is_some());
+    if scheme != "https" && plain_route(authority).is_ok_and(signs_in) {
+        return Err(());
+    }
+    signed_proxy(scheme, authority)
+}
+
+/// `page_proxy` for a caller that sends the proxy's password header itself
+/// (`urllib_login`).
+fn signed_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
     if scheme != "https" {
-        return urllib_proxy(scheme, authority);
+        let route = plain_route(authority).map_err(|_| ())?;
+        return route
+            .map(|(address, _)| ureq::Proxy::new(address).map_err(|_| ()))
+            .transpose();
     }
     tunnel_for(authority)
         .map_err(|_| ())?
         .map(|address| ureq::Proxy::new(address).map_err(|_| ()))
         .transpose()
+}
+
+/// True when `urllib` sends this address to a proxy.
+fn proxied(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("").to_ascii_lowercase();
+    signed_proxy(&scheme.to_ascii_lowercase(), &authority).is_ok_and(|proxy| proxy.is_some())
+}
+
+const PROXY_UNREAD: &str =
+    "careerbrew cannot read this proxy setting; set HTTPS_PROXY or HTTP_PROXY to http://host:port.";
+
+/// The proxy of an address only `proxy_send` can send: a plain request to a
+/// TLS proxy, or an address with a user name that some proxy takes. The name
+/// stays in the host that `NO_PROXY` is matched against, as in `urllib`.
+fn raw_route(url: &str) -> Option<proxy_send::Route> {
+    let url = url.trim();
+    let url = url.split_once('#').map_or(url, |(sent, _)| sent);
+    let (scheme, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?.to_ascii_lowercase();
+    let named = authority.contains('@');
+    let (address, login, tls) = if scheme.eq_ignore_ascii_case("https") {
+        if !named {
+            return None;
+        }
+        let (address, login) = split_login(&tunnel_for(&authority).ok()??);
+        (address, login, false)
+    } else {
+        match plain_route(&authority) {
+            Ok(Some((address, login))) if named => (address, login, false),
+            Err(PlainProblem::Tls(value)) => {
+                if behind_a_proxy(&value) {
+                    return None;
+                }
+                let (address, login) = split_login(&tunnel_address(&value, 443).ok()?);
+                (address, login, true)
+            }
+            _ => return None,
+        }
+    };
+    let server = address.strip_prefix("http://").unwrap_or(&address);
+    Some(proxy_send::Route {
+        server: server.trim_end_matches('/').to_owned(),
+        tls,
+        login,
+    })
+}
+
+/// `urllib` picks a proxy for an `https://` proxy too: it then tunnels to it
+/// through `HTTPS_PROXY`, which only Python does here.
+fn behind_a_proxy(setting: &str) -> bool {
+    let rest = setting.split_once("://").map_or(setting, |(_, rest)| rest);
+    let netloc = rest.split('/').next().unwrap_or_default();
+    let netloc = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    !matches!(tunnel_for(&netloc.to_ascii_lowercase()), Ok(None))
+}
+
+/// The address and the `user:password` of a `tunnel_address`.
+fn split_login(address: &str) -> (String, Option<String>) {
+    let rest = address.strip_prefix("http://").unwrap_or(address);
+    match rest.rsplit_once('@') {
+        Some((login, server)) => (format!("http://{server}"), Some(login.to_owned())),
+        None => (address.to_owned(), None),
+    }
+}
+
+/// Stop as `urllib` stops on the proxy of this address, before any request.
+/// Some holds the header that signs in to a proxy of a plain request.
+fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Ok(None);
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.to_ascii_lowercase();
+    let problem = |problem| match problem {
+        ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
+        ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
+        ProxyProblem::Unknown => SourceError::connector(PROXY_UNREAD),
+        ProxyProblem::Unreachable => SourceError::new(
+            "URLError",
+            "<urlopen error the proxy setting names no server>",
+        ),
+    };
+    if scheme.eq_ignore_ascii_case("https") {
+        tunnel_for(&authority).map_err(problem)?;
+        return Ok(None);
+    }
+    let route = match plain_route(&authority) {
+        // `proxy_send` speaks to this one.
+        Err(PlainProblem::Tls(value)) => {
+            tunnel_address(&value, 443).map_err(problem)?;
+            if behind_a_proxy(&value) {
+                return Err(SourceError::connector(PROXY_UNREAD));
+            }
+            return Ok(None);
+        }
+        other => other,
+    };
+    let route = route.map_err(|why| match why {
+        PlainProblem::Scheme(kind) => SourceError::new(
+            "URLError",
+            format!("<urlopen error unknown url type: {kind}>"),
+        ),
+        PlainProblem::Tls(_) => SourceError::connector(PROXY_UNREAD),
+        PlainProblem::Other(other) => problem(other),
+    })?;
+    Ok(route.and_then(|(_, login)| login).map(|login| {
+        use base64::Engine as _;
+        let coded = base64::engine::general_purpose::STANDARD.encode(login);
+        ("Proxy-Authorization", format!("Basic {coded}"))
+    }))
+}
+
+/// Why a plain request has no route here.
+#[derive(Debug, PartialEq, Eq)]
+enum PlainProblem {
+    /// A proxy of another kind, such as `socks5://`: `urllib` opens no URL.
+    Scheme(String),
+    /// `urllib` speaks TLS to this proxy and sends it the request; the text
+    /// is the setting.
+    Tls(String),
+    Other(ProxyProblem),
+}
+
+/// A proxy address, and the `user:password` it takes.
+type PlainRoute = Option<(String, Option<String>)>;
+
+/// The proxy of a plain request to this `host:port`.
+fn plain_route(authority: &str) -> std::result::Result<PlainRoute, PlainProblem> {
+    let env = proxy_variables(std::env::vars_os()).map_err(PlainProblem::Other)?;
+    if env.iter().all(|(_, value)| value.is_empty()) {
+        // The system settings hold no login and no scheme.
+        let read = |name: &str| std::env::var(name).ok();
+        let address = proxy_rule("http", Some(authority), &read, &system_settings)
+            .map_err(|()| PlainProblem::Other(ProxyProblem::Unknown))?;
+        return Ok(address.map(|address| (address, None)));
+    }
+    plain_rule(
+        &env,
+        std::env::var_os("REQUEST_METHOD").is_some(),
+        authority,
+    )
+}
+
+fn plain_rule(
+    env: &[(String, String)],
+    cgi: bool,
+    authority: &str,
+) -> std::result::Result<PlainRoute, PlainProblem> {
+    let mut set = environment_proxies(env);
+    if cgi
+        && !env
+            .iter()
+            .any(|(name, value)| name == "http_proxy" && !value.is_empty())
+    {
+        // `urllib` ignores `HTTP_PROXY` in a CGI environment.
+        set.remove("http");
+    }
+    let Some((_, value)) = set.get("http") else {
+        return Ok(None);
+    };
+    let skipped = |name: &str| {
+        (name == "no_proxy")
+            .then(|| set.get("no").map(|(_, value)| (*value).clone()))
+            .flatten()
+    };
+    if bypassed(&skipped, authority) {
+        return Ok(None);
+    }
+    if let Some((scheme, _)) = value.split_once("://") {
+        if scheme.eq_ignore_ascii_case("https") {
+            return Err(PlainProblem::Tls((*value).clone()));
+        }
+        if !scheme.eq_ignore_ascii_case("http") {
+            return Err(PlainProblem::Scheme(scheme.to_ascii_lowercase()));
+        }
+    }
+    let address = tunnel_address(value, 80).map_err(PlainProblem::Other)?;
+    let rest = address.strip_prefix("http://").unwrap_or(&address);
+    Ok(Some(match rest.rsplit_once('@') {
+        Some((login, server)) => (format!("http://{server}"), Some(login.to_owned())),
+        None => (address.clone(), None),
+    }))
 }
 
 /// `tunnel_rule` over this process and this machine.
@@ -909,7 +1266,7 @@ fn tunnel_for(authority: &str) -> std::result::Result<Option<String>, ProxyProbl
     tunnel_rule(&env, &system_settings, authority)
 }
 
-/// The `*_proxy` variables. Only the two that an https page reads must be
+/// The `*_proxy` variables. Only the three that a page reads must be
 /// UTF-8: another one counts as set, whatever its bytes are.
 fn proxy_variables(
     vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
@@ -923,7 +1280,7 @@ fn proxy_variables(
         if !lower.ends_with("_proxy") {
             continue;
         }
-        let value = if matches!(lower.as_str(), "https_proxy" | "no_proxy") {
+        let value = if matches!(lower.as_str(), "http_proxy" | "https_proxy" | "no_proxy") {
             value.into_string().map_err(|_| ProxyProblem::Unknown)?
         } else {
             value.to_string_lossy().into_owned()
@@ -940,20 +1297,16 @@ pub enum ProxyProblem {
     Stops(String),
     /// `urllib` raises a `ValueError` for each request, so no page answers.
     NoRequest,
+    /// The setting names no server, so no request of `urllib` gets one.
+    Unreachable,
     /// A form this client does not read as `urllib` does.
     Unknown,
 }
 
-/// The proxy `urllib` uses for an https address, from the `*_proxy`
-/// variables or, with none, the system settings. `urllib` sends CONNECT to
-/// the proxy's host whatever its scheme says, so `socks5://host:port` is
-/// read as that address too, and a real SOCKS server then answers no page,
-/// as in Python.
-fn tunnel_rule(
+/// The proxies the variables name, by scheme, each with its variable.
+fn environment_proxies(
     env: &[(String, String)],
-    system: &dyn Fn() -> std::result::Result<String, ()>,
-    authority: &str,
-) -> std::result::Result<Option<String>, ProxyProblem> {
+) -> std::collections::BTreeMap<String, (&String, &String)> {
     // `getproxies_environment`: any case, then the lower-case names win, and
     // an empty lower-case name removes the setting.
     let mut set = std::collections::BTreeMap::new();
@@ -973,6 +1326,20 @@ fn tunnel_rule(
             }
         }
     }
+    set
+}
+
+/// The proxy `urllib` uses for an https address, from the `*_proxy`
+/// variables or, with none, the system settings. `urllib` sends CONNECT to
+/// the proxy's host whatever its scheme says, so `socks5://host:port` is
+/// read as that address too, and a real SOCKS server then answers no page,
+/// as in Python.
+fn tunnel_rule(
+    env: &[(String, String)],
+    system: &dyn Fn() -> std::result::Result<String, ()>,
+    authority: &str,
+) -> std::result::Result<Option<String>, ProxyProblem> {
+    let set = environment_proxies(env);
     if set.is_empty() {
         // `urllib` asks macOS itself, not `scutil`: with no answer from the
         // tool there is no proxy to take.
@@ -986,7 +1353,7 @@ fn tunnel_rule(
     let Some((name, value)) = set.get("https") else {
         return Ok(None);
     };
-    let address = tunnel_address(value);
+    let address = tunnel_address(value, 443);
     // `urllib` parses the value before it looks at `NO_PROXY`, and reads the
     // port only after.
     if address == Err(ProxyProblem::NoRequest) {
@@ -1003,7 +1370,7 @@ fn tunnel_rule(
 
 /// `urllib`'s `_parse_proxy` and `http.client`'s host and port, written as
 /// an HTTP proxy address.
-fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
+fn tunnel_address(value: &str, unnamed: u16) -> std::result::Result<String, ProxyProblem> {
     let authority = match value.split_once(':') {
         Some((scheme, rest))
             if !scheme.is_empty() && !scheme.contains('/') && rest.starts_with('/') =>
@@ -1027,13 +1394,19 @@ fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
         _ => (host.as_str(), ""),
     };
     let port = if port.is_empty() {
-        443
+        unnamed
     } else {
         python_int(port).parse::<u16>().map_err(|_| {
             // `int` also reads signs, spaces and `_`; any other character
             // is `http.client.InvalidURL`, which no caller catches.
-            if port.chars().all(|c| c.is_numeric() || " +-_".contains(c)) {
+            if !port.is_ascii() && port.chars().all(char::is_numeric) {
+                // `int` reads the digits of another script.
                 ProxyProblem::Unknown
+            } else if port
+                .chars()
+                .all(|c| c.is_ascii_digit() || " +-_".contains(c))
+            {
+                ProxyProblem::Unreachable
             } else {
                 ProxyProblem::Stops(String::new())
             }
@@ -1061,7 +1434,7 @@ fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
         // macOS resolves an empty host to this machine.
         "localhost".to_owned()
     } else if name.is_empty() || name.contains([':', '[', '/']) {
-        return Err(ProxyProblem::Unknown);
+        return Err(ProxyProblem::Unreachable);
     } else {
         name.to_owned()
     };
@@ -1094,7 +1467,7 @@ fn python_int(text: &str) -> String {
 const IPV6_NAME: &str = ".ipv6.invalid";
 
 /// The addresses of a `host:port` that `ureq` is about to dial.
-fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+pub(crate) fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
     use std::net::ToSocketAddrs;
     if let Some((name, port)) = netloc.split_once(IPV6_NAME) {
         let bad = || std::io::Error::other("an address this client did not write");
@@ -1379,10 +1752,11 @@ fn request(
         if public.is_none()
             && !plain_http
             && parsed.scheme != "https"
-            && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
+            && !matches!(http::policy_host(host), "127.0.0.1" | "localhost" | "::1")
         {
             return Err(SourceError::connector(format!(
-                "plain HTTP is refused, so {host} was not read (fix: use an https address)"
+                "plain HTTP is refused, so {} was not read (fix: use an https address)",
+                http::policy_host(host)
             )));
         }
         let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);
@@ -2583,5 +2957,59 @@ mod tests {
         assert_eq!(slow.class, "TimeoutError", "{slow:?}");
         let none = tool_within("/nonexistent/security", &[], Duration::from_secs(5)).unwrap_err();
         assert_eq!(none.class, "OSError", "{none:?}");
+    }
+
+    #[test]
+    fn a_plain_request_takes_the_proxy_and_login_urllib_takes() {
+        let env = |value: &str| vec![("http_proxy".to_owned(), value.to_owned())];
+        let route = |value: &str| plain_rule(&env(value), false, "h.example:80");
+        assert_eq!(
+            route("us%20er:p%40ss@proxy.example"),
+            Ok(Some((
+                "http://proxy.example:80".to_owned(),
+                Some("us er:p@ss".to_owned())
+            )))
+        );
+        assert_eq!(
+            route("socks5://proxy.example:1"),
+            Err(PlainProblem::Scheme("socks5".to_owned()))
+        );
+        assert_eq!(
+            route("https://proxy.example"),
+            Err(PlainProblem::Tls("https://proxy.example".to_owned()))
+        );
+        // A CGI process ignores the upper-case name.
+        let upper = vec![("HTTP_PROXY".to_owned(), "proxy.example:1".to_owned())];
+        assert_eq!(plain_rule(&upper, true, "h.example:80"), Ok(None));
+    }
+
+    #[test]
+    fn an_address_is_cut_and_judged_as_urllib_does() {
+        for (address, clean, failure) in [
+            ("http://h.example/a?q=1#f", "http://h.example/a?q=1", None),
+            ("http://h.example?q#f", "http://h.example/?q", None),
+            (
+                "http://h.example/a b",
+                "http://h.example/",
+                Some("InvalidURL"),
+            ),
+            (
+                "http://h.example/\u{e9}",
+                "http://h.example/",
+                Some("UnicodeEncodeError"),
+            ),
+            (
+                "http://me@h.example/a",
+                "http://h.example/",
+                Some("URLError"),
+            ),
+        ] {
+            let sent = urllib_url(address);
+            assert_eq!(
+                (sent.clean.as_str(), sent.failure),
+                (clean, failure),
+                "{address}"
+            );
+        }
     }
 }
