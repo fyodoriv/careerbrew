@@ -1490,16 +1490,16 @@ pub(super) mod populated {
                 return None;
             }
         }
-        for path in ["work/live-sources.yaml", "work/feed-rules.yaml"] {
-            rust14::read_yaml(root, path)?;
-        }
-        // `team::load` reads the roster as PyYAML does.
-        let roster = store.read_bytes(&root.join("work/team.yaml"), false).ok()?;
-        if !roster.is_none_or(|bytes| {
-            std::str::from_utf8(&bytes)
-                .is_ok_and(|text| careerbrew_vault::pyyaml_read::read(text).is_ok())
-        }) {
-            rust14::read_yaml(root, "work/team.yaml")?;
+        rust14::read_yaml(root, "work/live-sources.yaml")?;
+        // `team::load` and `feed::rules` read these as PyYAML does.
+        for path in ["work/feed-rules.yaml", "work/team.yaml"] {
+            let saved = store.read_bytes(&root.join(path), false).ok()?;
+            if !saved.is_none_or(|bytes| {
+                std::str::from_utf8(&bytes)
+                    .is_ok_and(|text| careerbrew_vault::pyyaml_read::read(text).is_ok())
+            }) {
+                rust14::read_yaml(root, path)?;
+            }
         }
         if needs_projects {
             rust14::read_yaml(root, "work/projects.yaml")?;

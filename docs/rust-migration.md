@@ -15158,3 +15158,8 @@ The story files that fail went from 82 to 76 (-7%).
 - The release scripts without `pyproject.toml` (S-G22): their own tests cover #2611, this run does not.
 - Public readiness, the installer, the launcher, `doctor.sh`, the evals, the hooks and the CI workflows did not run.
 - #2249, #2251 and #2355 are closed. The run does not show that each of their points is repaired.
+
+## Feed rules with a YAML merge key (#2088)
+
+`work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
+Other forms that the new reader refuses still go to Python.

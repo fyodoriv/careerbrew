@@ -372,13 +372,26 @@ fn entry<'a>(data: &'a Canon, key: &str) -> Option<&'a Canon> {
         .map(|(_, value)| value)
 }
 
+/// `work/feed-rules.yaml` as PyYAML reads it, merge keys too. A form that
+/// reader refuses goes to the store reader.
+fn saved_rules(root: &Path) -> Result<Canon> {
+    let context = crate::context()?;
+    let store = context.store();
+    let path = root.join("work/feed-rules.yaml");
+    if let Ok(Some(bytes)) = store.read_bytes(&path, false) {
+        if let Some(value) = std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|text| careerbrew_vault::pyyaml_read::read(text).ok())
+        {
+            return Ok(value);
+        }
+    }
+    Ok(store.read_yaml(&path, Canon::Map(Vec::new()), true)?)
+}
+
 /// The owner's rules (checked, in file order), then the built-in rules.
 pub fn rules(root: &Path) -> Result<Vec<Value>> {
-    let data = crate::context()?.store().read_yaml(
-        &root.join("work/feed-rules.yaml"),
-        Canon::Map(Vec::new()),
-        true,
-    )?;
+    let data = saved_rules(root)?;
     let plain = careerbrew_setup::value::from_canon(&data);
     let listed = || {
         FeedError::feed(
