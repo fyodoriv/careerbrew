@@ -1643,7 +1643,10 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
     let mut guarded = 0;
     for name in &recorded {
         let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
-        let code: String = fs::read_to_string(path).unwrap().split_whitespace().collect();
+        let code: String = fs::read_to_string(path)
+            .unwrap()
+            .split_whitespace()
+            .collect();
         let live = code.contains(r#"join(".venv/bin/python").is_file()"#);
         guarded += usize::from(live);
         assert_eq!(skipped.contains(name), !live, "{name}");
