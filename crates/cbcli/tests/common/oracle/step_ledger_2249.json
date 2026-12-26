@@ -401,6 +401,56 @@
       "served": true,
       "start": "68cdc2a990a9f7f3108a4f758abe8de9bd1de8ebf7abb2e086aae8327d2a88c1"
     },
+    "live_status_counts_a_direct_cycle_bound_to_an_odd_pull#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "direct-inf",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 284 fe1f3e40a3cd0010",
+          "work/live-sources.yaml 109 e380db6b46feb2d0",
+          "work/live/state.json 78 c6f19c5cf0162fe3",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); direct coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "7822a14a57d981deae9c146b6e9b0942e2a8898dccdc290a244bc4153201add4"
+    },
+    "live_status_counts_a_direct_cycle_bound_to_an_odd_pull#1": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "direct-number-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 284 81d7b76e0bd79c2a",
+          "work/live-sources.yaml 104 bf83381dc1e26701",
+          "work/live/state.json 78 c6f19c5cf0162fe3",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); direct coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "1d450e070f524f8a9a6e8dd7697b49aac81f06e9b914ee0818e95075921cf27c"
+    },
     "synced/project_sync_makes_a_missing_memory_file_as_python_does#0": {
       "answer": {
         "memory": null,
