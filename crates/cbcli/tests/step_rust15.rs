@@ -1665,6 +1665,10 @@ fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
         ),
         ("long then snake", "longRunning: true, long_running: false"),
         ("snake then long", "long_running: false, longRunning: true"),
+        (
+            "later long spelling with operator turn",
+            "long_running: false, longRunning: true, operatorTurn: true",
+        ),
         ("bad cycle and watch", "cycle: 5, watch: [chat]"),
         ("bad watch", "watch: [chat]"),
     ] {
@@ -1692,7 +1696,18 @@ fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
 #[test]
 fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
     strict(NOW);
-    for role in ["role: personal\n", "role: corporate\nlabel: synthetic\n"] {
+    for (role, plugin) in [
+        (
+            "role: personal\n",
+            ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+        ),
+        (
+            "role: corporate\nlabel: synthetic\n",
+            ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+        ),
+        // The lock names a plugin whose folder is gone.
+        ("role: personal\n", ("plugins/.keep", "")),
+    ] {
         let home = prepare_setup(&Setup {
             id: "work-day-refused-plugin",
             cli: &[],
@@ -1703,7 +1718,7 @@ fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
                     "plugins.lock.json",
                     "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
                 ),
-                ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+                plugin,
             ])),
         });
         for argv in [
@@ -1730,6 +1745,40 @@ fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
                 "{argv:?} wrote"
             );
         }
+    }
+}
+
+/// Python's shlex keeps a backslash in single quotes, and its limits count
+/// characters. A plugin that passes there is not refused (#2353).
+#[test]
+fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
+    strict(NOW);
+    let manifest = format!(
+        "name: steps-co\nversion: '1'\nwork_steps:\n- step: /one\n  verify: grep 'x\\' notes\n- step: /two\n  verify: test {long}\n  scope: [{wide}]\n",
+        long = "\u{e9}".repeat(300),
+        wide = "\u{e9}".repeat(150),
+    );
+    let home = prepare_setup(&Setup {
+        id: "work-day-accepted-plugin",
+        cli: &[],
+        files: Box::leak(Box::new([
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+            ),
+            (
+                "plugins/steps-co/careerbrew-plugin.yaml",
+                &*Box::leak(manifest.into_boxed_str()),
+            ),
+        ])),
+    });
+    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        let python = observe(&home, argv, &Side::Python);
+        assert_eq!(python.code, Some(0), "{argv:?}: {python:?}");
+        assert_same(&home, argv, false, "a plugin Python accepts");
+        let native = observe(&home, argv, &Side::Native);
+        assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
     }
 }
 
