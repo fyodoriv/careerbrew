@@ -1993,6 +1993,7 @@ def test_the_saved_minute_is_masked_and_a_missing_one_still_differs() -> None:
     def view(updated_at: str) -> dict[str, Any]:
         return {"log": {"pm": {"updated_at": updated_at}}}
 
+    assert view("10:59") != view("11:00")  # the two sides as run 51917049520 read them
     assert _mask_minute(view("10:59")) == _mask_minute(view("11:00"))
     assert _mask_minute(view("")) != _mask_minute(view("11:00"))
 
