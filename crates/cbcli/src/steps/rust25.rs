@@ -4167,12 +4167,23 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
 enum Stop {
     /// A failed write, or the class of the exception a model reply raises.
     Model(Option<String>),
-    Save,
+    /// A failed write, by the name of Python's exception.
+    Save(&'static str),
 }
 
 impl From<careerbrew_vault::atomic::StoreError> for Stop {
-    fn from(_: careerbrew_vault::atomic::StoreError) -> Self {
-        Self::Save
+    fn from(error: careerbrew_vault::atomic::StoreError) -> Self {
+        use std::io::ErrorKind as Kind;
+        Self::Save(match error {
+            careerbrew_vault::atomic::StoreError::Io(error) => match error.kind() {
+                Kind::PermissionDenied => "PermissionError",
+                Kind::NotFound => "FileNotFoundError",
+                Kind::IsADirectory => "IsADirectoryError",
+                Kind::NotADirectory => "NotADirectoryError",
+                _ => "OSError",
+            },
+            _ => "OSError",
+        })
     }
 }
 
@@ -4202,7 +4213,6 @@ pub(crate) struct Prepared {
     found: Vec<Found>,
     at: String,
     stdout: String,
-    marks: Canon,
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
     /// The answer in place of every write.
@@ -4244,6 +4254,7 @@ fn prepare_pivots(
         ("changes", true),
         ("prep", true),
         ("prep/stale.json", false),
+        ("prep/.stale.json.lock", false),
         ("changes/snapshot.json", false),
         ("changes/.events.jsonl.lock", false),
         ("changes/events.jsonl", false),
@@ -4259,14 +4270,10 @@ fn prepare_pivots(
             .ok()?;
         store.read_text(&log, None, false).ok()?;
     }
-    let mut marks = Canon::Map(Vec::new());
     if changes.iter().any(|c| !c.names.is_empty()) {
         let old = store.read_json(&stale, Canon::Null, false).ok()?;
-        if !falsy(&old) {
-            if !plain_map(&old) {
-                return None;
-            }
-            marks = old;
+        if !falsy(&old) && !plain_map(&old) {
+            return None;
         }
     }
     let ladder = if changes.iter().any(|c| replans(c.kind)) {
@@ -4325,7 +4332,6 @@ fn prepare_pivots(
         found,
         at,
         stdout,
-        marks,
         ladder,
         strategy,
         stop: None,
@@ -4338,7 +4344,6 @@ impl Prepared {
             found: Vec::new(),
             at: String::new(),
             stdout: String::new(),
-            marks: Canon::Map(Vec::new()),
             ladder: None,
             strategy: None,
             stop: Some(message),
@@ -4359,7 +4364,6 @@ impl Prepared {
         let store = vault.store();
         let stale = ctx.root.join("prep/stale.json");
         let at = &self.at;
-        let mut marks = self.marks.clone();
         let mut rows = Vec::new();
         store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
         for Found {
@@ -4383,14 +4387,7 @@ impl Prepared {
                 let mark = to_canon(
                     &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
                 );
-                if let Canon::Map(pairs) = &mut marks {
-                    careerbrew_vault::canon::insert(
-                        pairs,
-                        Canon::Str(careerbrew_learn::casefold(name)),
-                        mark,
-                    );
-                }
-                store.write_json(&stale, &marks)?;
+                add_mark(&store, &stale, name, mark)?;
             }
             rows.push(to_canon(
                 &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
@@ -4448,7 +4445,7 @@ impl Prepared {
     }
 
     /// The refresh's writes. Err holds the class Python records for the
-    /// source when the model gives no usable summary.
+    /// source after a failed write or an unusable model summary.
     pub(crate) fn apply(
         &self,
         ctx: &Ctx,
@@ -4457,9 +4454,31 @@ impl Prepared {
     ) -> Result<(), Option<String>> {
         self.write(ctx, vault, snapshot).map_err(|stop| match stop {
             Stop::Model(class) => class,
-            Stop::Save => None,
+            Stop::Save(class) => Some(class.to_owned()),
         })
     }
+}
+
+/// `prep.mark_stale`: the file is read again for each mark, under its lock,
+/// so a mark another run saved in between stays.
+fn add_mark(
+    store: &careerbrew_vault::store::Store<'_>,
+    path: &std::path::Path,
+    company: &str,
+    mark: Canon,
+) -> Result<(), Stop> {
+    careerbrew_vault::lock::with_lock(path, || {
+        let old = store.read_json(path, Canon::Null, false)?;
+        let mut pairs = match old {
+            Canon::Map(pairs) => pairs,
+            old if falsy(&old) => Vec::new(),
+            _ => return Err(Stop::Save("TypeError")),
+        };
+        let key = Canon::Str(careerbrew_learn::casefold(company));
+        careerbrew_vault::canon::insert(&mut pairs, key, mark);
+        Ok(store.write_json(path, &Canon::Map(pairs))?)
+    })
+    .map_err(|error| Stop::from(careerbrew_vault::atomic::StoreError::Io(error)))?
 }
 
 /// No handover after a write.

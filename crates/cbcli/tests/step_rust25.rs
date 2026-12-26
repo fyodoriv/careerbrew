@@ -2579,6 +2579,10 @@ fn pivot_home_after(
         files,
     });
     edit_snapshot(&home, |prev| {
+        let companies = prev["companies"].as_object_mut().unwrap();
+        companies.remove("amazon").unwrap();
+        *companies.get_mut("gitlab").unwrap() = "old".into();
+        companies.insert("former".into(), "old".into());
         if pages {
             prev["pages"] = serde_json::json!({
                 "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
@@ -2590,7 +2594,7 @@ fn pivot_home_after(
 }
 
 #[test]
-fn changes_page_pivots_match_python() {
+fn changes_company_and_page_pivots_match_python() {
     strict(NOW);
     for files in [
         &[PLAIN] as &[(&str, &str)],
@@ -2604,8 +2608,17 @@ fn changes_page_pivots_match_python() {
         ],
     ] {
         let home = pivot_home(true, files);
-        assert_same(&home, &["changes"], true, "page pivots");
-        check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
+        assert_same(&home, &["changes"], true, "company and page pivots");
+        check_pivot_writes(
+            home,
+            &[
+                "changes/snapshot.json",
+                "prep/stale.json",
+                "prep/stale.json",
+                "prep/stale.json",
+            ],
+            0,
+        );
     }
 }
 
@@ -2665,12 +2678,6 @@ const REPORT: (&str, &str) = (
 fn a_changed_company_marks_its_prep_stale() {
     strict(NOW);
     let home = pivot_home(false, &[PLAIN, REPORT]);
-    edit_snapshot(&home, |prev| {
-        let companies = prev["companies"].as_object_mut().unwrap();
-        companies.remove("amazon").unwrap();
-        *companies.get_mut("gitlab").unwrap() = "old".into();
-        companies.insert("former".into(), "old".into());
-    });
     assert_same(&home, &["changes"], true, "company changes without pages");
     let seen = observe(&home, &["changes"], &Side::Native);
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
@@ -2718,8 +2725,13 @@ fn changes_rebuilds_strategy_for_each_removed_page() {
             "jobs/strategy.json",
             "prep/stale.json",
             "jobs/strategy.json",
+            "prep/stale.json",
+            "jobs/strategy.json",
+            "jobs/strategy.json",
+            "prep/stale.json",
+            "jobs/strategy.json",
         ],
-        2,
+        5,
     );
 }
 
@@ -2999,7 +3011,7 @@ fn changes_ladder_attention_matches_python() {
 /// Ladder rows come first, as in `changes.check`, in a plaintext and an
 /// encrypted folder.
 #[test]
-fn changes_ladder_attention_joins_page_pivots() {
+fn changes_ladder_attention_joins_company_and_page_pivots() {
     strict(NOW);
     for (cli, files) in [
         (BASELINE, &[PLAIN, RETIRED] as &[(&str, &str)]),
@@ -3007,7 +3019,7 @@ fn changes_ladder_attention_joins_page_pivots() {
     ] {
         let home = pivot_home_after(cli, true, files);
         edit_snapshot(&home, stale_ladders);
-        assert_same(&home, &["changes"], true, "ladder and page");
+        assert_same(&home, &["changes"], true, "ladder, company and page");
         let read = |side| {
             let seen = observe(&home, &["changes"], &side);
             assert_eq!(seen.code, Some(0));
@@ -3016,7 +3028,10 @@ fn changes_ladder_attention_joins_page_pivots() {
                 .lines()
                 .map(|line| line.split(' ').nth(1).unwrap().to_owned())
                 .collect();
-            assert_eq!(kinds, ["ladder", "ladder", "page", "page"]);
+            assert_eq!(
+                kinds,
+                ["ladder", "ladder", "company", "company", "company", "page", "page"]
+            );
             let key = std::fs::read_to_string(&home.key).ok();
             ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {
                 let raw = std::fs::read(home.data.join(rel)).unwrap();

@@ -52,15 +52,46 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// A kept JSON file of the home, sealed or not.
-fn kept_json(h: &Home, rel: &str) -> serde_json::Value {
+/// A kept file of the home, sealed or not.
+fn kept_text(h: &Home, rel: &str) -> String {
     let keys = |create| {
         careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
     };
     let store =
         careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
     let text = store.read_text(&h.data.join(rel), None, false).unwrap();
-    serde_json::from_str(&text.unwrap()).unwrap()
+    text.unwrap_or_else(|| panic!("{rel} is not there"))
+}
+
+/// What a run that served `move_companies` leaves: the event, one result row
+/// and one event row for each change, the inbox, log and plan, and the marks.
+fn served(h: &Home, id: &str, seen: &Observed) {
+    assert_eq!(seen.code, Some(0), "{id}: {seen:?}");
+    assert!(
+        seen.events.iter().any(|e| e.contains("changes.pivot")),
+        "{id}: {:?}",
+        seen.events
+    );
+    let results = kept_text(h, "day/2026-11-30.jsonl");
+    assert_eq!(
+        results.matches("pivot:company:").count(),
+        3,
+        "{id}: {results}"
+    );
+    let rows = kept_text(h, "changes/events.jsonl");
+    assert_eq!(rows.lines().count(), 3, "{id}: {rows}");
+    for change in ["added", "changed", "removed"] {
+        assert!(rows.contains(change), "{id}: {rows}");
+    }
+    for rel in [
+        "day/inbox.json",
+        "day/log-2026-11-30.md",
+        "day/plan-2026-11-30.json",
+    ] {
+        assert!(!kept_text(h, rel).trim().is_empty(), "{id}: {rel}");
+    }
+    let marks: serde_json::Value = serde_json::from_str(&kept_text(h, "prep/stale.json")).unwrap();
+    assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
 }
 
 /// A company data change is served by the refresh itself: the pivot rows,
@@ -81,14 +112,8 @@ fn a_company_change_marks_its_prep_stale() {
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
-        assert!(
-            want.events.iter().any(|e| e.contains("changes.pivot")),
-            "{id}: {:?}",
-            want.events
-        );
+        served(&h, id, &want);
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
-        let marks = kept_json(&h, "prep/stale.json");
-        assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
     }
 }
 
@@ -123,7 +148,7 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
     let first = run(&h, once, &Side::Native, false);
-    assert_eq!(first.code, Some(0), "{first:?}");
+    served(&h, "the first change", &first);
     edit_snapshot(&h, |snapshot| {
         let companies = snapshot["companies"].as_object_mut().unwrap();
         let id = companies.keys().next().unwrap().clone();
@@ -136,6 +161,95 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
         "{}",
         again.stdout
     );
+    assert_eq!(again.code, Some(0), "{again:?}");
+    // The change ran: one more event row, and no new result row.
+    let rows = kept_text(&h, "changes/events.jsonl");
+    assert_eq!(rows.lines().count(), 4, "{rows}");
+    let results = kept_text(&h, "day/2026-11-30.jsonl");
+    assert_eq!(results.matches("pivot:company:").count(), 3, "{results}");
+}
+
+/// A strategy that cannot be written fails the `changes` source only: the
+/// cycle records the class and finishes, as `watch` does.
+#[test]
+fn a_refresh_that_cannot_write_the_strategy_finishes_the_cycle() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-company-strategy",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for (rel, text) in [
+        (
+            "career-ops/reports/007-synthetic-co.md",
+            "# Evaluation: Synthetic Co \u{2014} Staff Engineer\n**Score:** 4/5\n",
+        ),
+        // A folder in the place of the file the strategy is written to.
+        ("out/strategy.md/kept", "x"),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    let seen = run(&h, ARGS, &Side::Native, false);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(seen.stdout.contains("start: ok"), "{}", seen.stdout);
+    assert!(
+        seen.events
+            .iter()
+            .any(|e| e.contains("day.source.error") && e.contains("IsADirectoryError")),
+        "{:?}",
+        seen.events
+    );
+    let cursors: serde_json::Value =
+        serde_json::from_str(&kept_text(&h, "day/cursors.json")).unwrap();
+    assert_eq!(cursors["changes"]["ok"], false, "{cursors}");
+    assert_eq!(
+        cursors["changes"]["error"], "IsADirectoryError",
+        "{cursors}"
+    );
+}
+
+/// A mark another run saves while this one works stays in the file.
+#[test]
+fn a_mark_saved_in_between_stays() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-company-marked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    restore(&h);
+    let stale = h.data.join("prep/stale.json");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    let held =
+        careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&stale)).unwrap();
+    let before = kept_text(&h, "changes/snapshot.json");
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(ARGS);
+    base(&mut cmd, &h);
+    let mut child = cmd
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // The snapshot is written first; then the run waits for the marks' lock.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while kept_text(&h, "changes/snapshot.json") == before {
+        assert!(std::time::Instant::now() < deadline, "no snapshot write");
+        assert!(child.try_wait().unwrap().is_none(), "the run ended early");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::fs::write(&stale, r#"{"other":{"company":"Other"}}"#).unwrap();
+    drop(held);
+    assert!(child.wait().unwrap().success());
+    let marks: serde_json::Value = serde_json::from_str(&kept_text(&h, "prep/stale.json")).unwrap();
+    assert_eq!(marks.as_object().unwrap().len(), 3, "{marks}");
+    assert_eq!(marks["other"]["company"], "Other", "{marks}");
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
@@ -336,11 +450,7 @@ fn a_work_turn_serves_a_company_change() {
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let first = one_turn(&h, &Side::Native);
-        assert!(
-            first.events.iter().any(|e| e.contains("changes.pivot")),
-            "{id}: {:?}",
-            first.events
-        );
+        served(&h, id, &first);
         // The loop's pid, start time and lock differ on every run.
         edit_state(&h, |state| {
             for name in ["code_stamp", "pid", "started_at"] {

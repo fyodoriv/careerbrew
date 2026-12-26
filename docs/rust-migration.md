@@ -6088,6 +6088,10 @@ creating a key. In the same suite, compare the three decrypted output files
 and require all three to stay sealed. Refuse an unreadable encrypted event
 log before any write. A single mismatch keeps sealed pivots on Python.
 
+**Superseded by #2430.** Python and native now spell the kind `company`.
+A changed company rebuilds the strategy and marks its prep stale, on both
+sides. The finding below records the old behavior.
+
 **Compatibility finding (ea0f67240)**. The first comparison failed for both
 storage modes. Python removes the last letter of each section name. For
 `companies` that gives `companie`, so the CLI prints `noted` and writes no
