@@ -448,6 +448,11 @@ fn a_terminal_notifier_click_runs_notify_open_without_a_token() {
 fn the_web_app_lists_and_acts_on_notifications() {
     let desk = Desk::new("notify_min_priority: 3");
     desk.propose();
+    // The web app accepts only into a task file in the form it writes.
+    desk.home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Review the rollout checklist\n  status: proposed\n  source: agent\n",
+    );
     desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
     desk.check(NOW);
     let kind = |view: &Value, kind: &str| {
