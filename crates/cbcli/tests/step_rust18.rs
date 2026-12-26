@@ -1703,8 +1703,9 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let output = piped(b"[]\n");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let fifo = dir.path().join("note.fifo");
-    let made = std::process::Command::new("mkfifo").arg(&fifo).status();
-    assert!(made.unwrap().success());
+    // No `mkfifo` program: the replay run does not have it on its `PATH`.
+    let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
     let writer = std::thread::spawn({
         let fifo = fifo.clone();
         move || std::fs::write(fifo, b"{\"not\": \"a list\"}\n").unwrap()
