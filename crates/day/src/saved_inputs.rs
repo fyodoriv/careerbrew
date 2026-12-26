@@ -128,7 +128,7 @@ pub fn tasks(store: &Store, root: &Path, reader: Reader) -> Option<String> {
                 Reader::Web => matches!(due, Canon::Map(_) | Canon::List(_)),
                 _ => false,
             };
-            if invalid {
+            if invalid && !crate::planner::api_due(due) {
                 return problem("due", "due must be a date", "write the date as 2026-12-31");
             }
         }
@@ -172,9 +172,14 @@ pub fn goals(store: &Store, root: &Path) -> Option<String> {
                 .parse::<i64>()
                 .map_or(true, |n| n.unsigned_abs() > 1_000_000),
             Some(Canon::Float(n)) => n.abs() > 1_000_000.0,
-            Some(Canon::Str(s)) => {
-                s.contains('_') || s.trim().parse::<f64>().is_ok_and(|n| n.abs() > 1_000_000.0)
+            Some(Canon::Str(s)) if s.contains('_') => {
+                return problem(
+                    "minutes_per_day",
+                    "minutes_per_day contains an unsupported underscore",
+                    "write minutes_per_day: 30",
+                );
             }
+            Some(Canon::Str(s)) => s.trim().parse::<f64>().is_ok_and(|n| n.abs() > 1_000_000.0),
             _ => false,
         };
         if excess {

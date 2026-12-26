@@ -742,7 +742,7 @@ impl MarkedEventReceiver for Builder {
                         Ok(Canon::Str(text))
                     }
                     (Some(tag), _) if self.diagnostic.is_some() && tag.suffix == "binary" => {
-                        Ok(Canon::List(Vec::new()))
+                        Ok(Canon::List(vec![Canon::Null]))
                     }
                     (Some(_), _) => Err("tags other than !!str are not supported".to_owned()),
                     (None, TScalarStyle::Plain) if self.editing_settings => {
@@ -773,7 +773,8 @@ impl MarkedEventReceiver for Builder {
             Event::MappingStart(anchor, Some(tag))
                 if self.diagnostic.is_some() && tag.suffix == "set" =>
             {
-                self.stack.push(Frame::Map(anchor, Vec::new(), None))
+                self.stack
+                    .push(Frame::Map(anchor, vec![(Canon::Null, Canon::Null)], None))
             }
             Event::SequenceStart(_, Some(_)) | Event::MappingStart(_, Some(_)) => {
                 self.fail("tagged collections are not supported")
@@ -897,7 +898,8 @@ pub fn yaml_read(text: &str) -> Result<Canon, String> {
 }
 
 /// For schema diagnostics only. Keep invalid dates as text and represent
-/// binary and set tags as collections. Never plan from or save this tree.
+/// binary and set tags as nonempty collections so even empty tags stay
+/// distinct from JSON [] and {}. Never plan from or save this tree.
 /// For the listed keys preserve numeric separators that YAML would discard.
 pub fn diagnostic_yaml(text: &str, keep_separators: &'static [&'static str]) -> Option<Canon> {
     let mut builder = Builder {

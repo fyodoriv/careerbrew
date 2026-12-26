@@ -963,6 +963,7 @@ GET /api/week;GET /api/today,The planner encounters an older task with an invali
 GET /api/week;GET /api/today,"A saved due date that is not text, or a date written without dashes or as an ISO week.",crates/web/src/plan_views.rs::load,state,done,#1995
 GET /api/week;GET /api/today,"A saved due date is a binary value or a set, a list or mapping that holds a date or time, or a mapping with keys that Python reads as one.",crates/day/src/planner.rs::saved_texts,state,done,#1995
 GET /api/week;GET /api/today,"A saved due date is binary, a set, a list or a mapping, so write the date as 2026-12-31.",crates/day/src/planner.rs::saved_texts,rare,refuse,
+POST /api/tasks;day.plan;day.next;day.watch;GET /api/week;GET /api/today,"The task API saves the original due value because numeric dates rank by their ISO date and empty values have no deadline.",crates/day/src/planner.rs::api_due,state,done,#1995
 day.plan;day.next,"Saved compact or ISO week dates written as text by work task.",crates/day/src/planner.rs::tasks_from_rows_keeping,state,done,#1995
 day.plan;day.next,"A saved task due date has the wrong type, so write the date as 2026-12-31.",crates/day/src/planner.rs::tasks_from_rows_keeping,rare,refuse,
 day.watch,A watcher turn with a gh evidence source follows the draft and merge state of a pull request,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
