@@ -1,3 +1,3 @@
 crates/cbcli/tests/secret_terminal.rs,keep-native,rust-00,secret set on a controlling terminal does not echo the value (#2247)
 crates/cbcli/tests/day_start_live.rs,keep-native,rust-00,day start cases that still compare with live Python (#2247)
-crates/cbcli/tests/day_end_live.rs,keep-native,rust-00,first day end cases that print a file write time and still compare with live Python (#2247)
+crates/cbcli/tests/work_day_live.rs,keep-native,rust-00,work day cases with a file write time or a random port that still compare with live Python (#2247)

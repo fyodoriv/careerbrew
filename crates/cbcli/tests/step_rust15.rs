@@ -10,7 +10,7 @@ mod used;
 
 use common::*;
 use oracle::{assert_same, compare_live, control};
-use terminal::{assert_same_tty, observe_tty};
+use terminal::assert_same_tty;
 
 /// The recorder's Python runs from the pinned tree. Name both checkouts
 /// `<repo>`, and give the console the built one.
@@ -28,6 +28,7 @@ fn prepare_setup(setup: &Setup) -> Home {
             keep(&home);
         }
     }
+    fix_ids(&home);
     home
 }
 
@@ -213,7 +214,6 @@ fn a_handoff_follows_a_legacy_local_wrap_timestamp() {
         cli: OPEN,
         files: &[(".plaintext", "")],
     });
-    fix_ids(&home);
     let path = home.data.join("work/sessions.json");
     restore(&home);
     let mut sessions: serde_json::Value =
@@ -2574,80 +2574,6 @@ fn day_end_text_retry_after_only_the_claim_matches_python() {
 }
 
 #[test]
-fn first_day_end_uses_the_team_pm_title() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-team-pm-title",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "settings.yaml",
-                "run_pages: false\nselected_team: sample-team\n",
-            ),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
-            ),
-            (
-                "plugins/sample/teams.yaml",
-                "sample-team:\n  pm_report_title: Synthetic team update\n  pm_email: ignored@example.com\n",
-            ),
-        ],
-    });
-    let (end, _) = compare_live(
-        &home,
-        &["day", "end", "--json"],
-        true,
-        "first end with a team PM title",
-    );
-    assert_eq!(end.code, Some(0));
-}
-
-#[test]
-fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-team-pm-delivery",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "run_pages: false\nselected_team: sample-team\npm_report_title: Personal update\npm_send_via: email\npm_email: personal@example.com\n"),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
-            ),
-            (
-                "plugins/sample/teams.yaml",
-                "sample-team:\n  pm_send_via: slack\n  pm_slack: synthetic-channel\n",
-            ),
-        ],
-    });
-    let (end, _) = compare_live(
-        &home,
-        &["day", "end", "--json"],
-        true,
-        "team delivery does not override personal PM settings",
-    );
-    assert_eq!(end.code, Some(0));
-    let args = ["day", "end"];
-    let python = observe_tty(&home, &args, &Side::Python);
-    let native = observe_tty(&home, &args, &Side::Native);
-    assert_eq!(native.code, Some(0));
-    assert!(python.stdout.contains("Personal update 2026-11-20"));
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(native.events, python.events);
-}
-
-#[test]
 fn a_round_across_a_minute_runs_again() {
     // A round reads the clock twice, or once when its answers agree.
     let rounds = |clock: &[u64], agree_at: usize| {
@@ -2686,289 +2612,6 @@ fn a_quiet_refusal_agrees_and_a_difference_does_not() {
 }
 
 #[test]
-fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::time::{Duration, Instant};
-
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "questions-review-proxy",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "work/connectors.yaml",
-                "connectors: [{kind: github, api: 'https://api.example.com', token: 'env:SYNTH_REVIEW_TOKEN'}]\n",
-            ),
-            (
-                "day/work-2026-11-20.json",
-                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://example.com/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
-            ),
-        ],
-    });
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    listener.set_nonblocking(true).unwrap();
-    with_env(
-        &mut home,
-        "https_proxy",
-        &format!("http://{}", listener.local_addr().unwrap()),
-    );
-    with_env(&mut home, "NO_PROXY", "api.example.com:8443");
-    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
-    let proxy = std::thread::spawn(move || {
-        let end = Instant::now() + Duration::from_secs(10);
-        let mut count = 0;
-        while count < 3 && Instant::now() < end {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    // An accepted socket can inherit the listener's nonblocking mode.
-                    stream.set_nonblocking(false).unwrap();
-                    stream
-                        .set_read_timeout(Some(Duration::from_secs(2)))
-                        .unwrap();
-                    let mut reader = BufReader::new(&stream);
-                    let mut line = String::new();
-                    reader.read_line(&mut line).unwrap();
-                    assert!(line.starts_with("CONNECT api.example.com:443 "));
-                    while !line.trim().is_empty() {
-                        assert!(!line.to_lowercase().starts_with("authorization:"));
-                        assert!(!line.contains("synthetic-review"));
-                        line.clear();
-                        if reader.read_line(&mut line).unwrap() == 0 {
-                            break;
-                        }
-                    }
-                    stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
-                    count += 1;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Err(error) => panic!("proxy accept: {error}"),
-            }
-        }
-        count
-    });
-    let (out, _) = compare_live(
-        &home,
-        &["day", "question", "recheck", "--json"],
-        true,
-        "review recheck uses the proxy despite a no-proxy entry for another port",
-    );
-    assert!(out
-        .stdout
-        .contains("review recheck: could not verify PR state"));
-    assert_eq!(proxy.join().unwrap(), 3);
-}
-
-/// Both clients trust this test's CA through their regular certificate loader.
-fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig> {
-    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
-
-    let openssl = |args: &[&str]| {
-        let out = std::process::Command::new("openssl")
-            .current_dir(dir)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    };
-    // Own settings: the system's may already mark a CA, and an old openssl
-    // then writes `basicConstraints` twice, which rustls refuses (#1934).
-    std::fs::write(
-        dir.join("ca.cnf"),
-        "[req]\ndistinguished_name=name\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n",
-    )
-    .unwrap();
-    openssl(&[
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "2",
-        "-subj",
-        "/CN=Careerbrew Test CA",
-        "-config",
-        "ca.cnf",
-        "-extensions",
-        "ca",
-        "-keyout",
-        "ca.key",
-        "-out",
-        "ca.pem",
-    ]);
-    openssl(&[
-        "req",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-subj",
-        "/CN=localhost",
-        "-keyout",
-        "server.key",
-        "-out",
-        "server.csr",
-    ]);
-    std::fs::write(
-        dir.join("server.ext"),
-        "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
-    )
-    .unwrap();
-    openssl(&[
-        "x509",
-        "-req",
-        "-in",
-        "server.csr",
-        "-CA",
-        "ca.pem",
-        "-CAkey",
-        "ca.key",
-        "-CAcreateserial",
-        "-days",
-        "2",
-        "-extfile",
-        "server.ext",
-        "-out",
-        "server.pem",
-    ]);
-    let cert = CertificateDer::from_pem_file(dir.join("server.pem")).unwrap();
-    let key = PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap();
-    std::sync::Arc::new(
-        rustls::ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(vec![cert], key)
-            .unwrap(),
-    )
-}
-
-#[test]
-fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::time::{Duration, Instant};
-
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "questions-review-redirect",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "day/work-2026-11-20.json",
-                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://127.0.0.1/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
-            ),
-        ],
-    });
-    let certs = tempfile::tempdir().unwrap();
-    let tls = review_test_tls(certs.path());
-    with_env(
-        &mut home,
-        "SSL_CERT_FILE",
-        certs.path().join("ca.pem").to_str().unwrap(),
-    );
-    with_env(&mut home, "NO_PROXY", "*");
-    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
-
-    for (status, cross) in [("307 Temporary Redirect", false), ("302 Found", true)] {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let address = listener.local_addr().unwrap();
-        plant(
-            &home,
-            "work/connectors.yaml",
-            &format!("connectors: [{{kind: github, api: 'https://{address}', token: 'env:SYNTH_REVIEW_TOKEN'}}]\n"),
-        );
-        let location = if cross {
-            format!("https://localhost:{}/redirected", address.port())
-        } else {
-            "/redirected".into()
-        };
-        let tls = tls.clone();
-        let (stop, stopped) = std::sync::mpsc::channel();
-        let server = std::thread::spawn(move || {
-            let end = Instant::now() + Duration::from_secs(20);
-            let mut requests = Vec::new();
-            while Instant::now() < end {
-                let stream = match listener.accept() {
-                    Ok((stream, _)) => stream,
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        match stopped.recv_timeout(Duration::from_millis(5)) {
-                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-                            _ => break,
-                        }
-                    }
-                    Err(error) => panic!("review API accept: {error}"),
-                };
-                // An accepted socket can inherit the listener's nonblocking mode.
-                stream.set_nonblocking(false).unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                stream
-                    .set_write_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                let mut stream = rustls::StreamOwned::new(
-                    rustls::ServerConnection::new(tls.clone()).unwrap(),
-                    stream,
-                );
-                let mut reader = BufReader::new(&mut stream);
-                let mut request = String::new();
-                let mut line = String::new();
-                while reader.read_line(&mut line).unwrap() != 0 && line != "\r\n" {
-                    request.push_str(&line);
-                    line.clear();
-                }
-                let first = request.starts_with("GET /repos/sample/widget/pulls/7 ");
-                requests.push((
-                    first,
-                    request
-                        .to_ascii_lowercase()
-                        .contains("authorization: bearer synthetic-review\r\n"),
-                ));
-                if first {
-                    write!(stream, "HTTP/1.1 {status}\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
-                } else {
-                    let closed = r#"{"html_url":"https://127.0.0.1/sample/widget/pull/7","number":7,"merged":false,"state":"closed"}"#;
-                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{closed}", closed.len()).unwrap();
-                }
-                stream.flush().unwrap();
-                stream.conn.send_close_notify();
-                let _ = stream.flush();
-            }
-            requests
-        });
-
-        let (out, _) = compare_live(
-            &home,
-            &["day", "question", "recheck", "--json"],
-            true,
-            status,
-        );
-        let _ = stop.send(());
-        assert_eq!(
-            server.join().unwrap(),
-            [(true, true); 3],
-            "{status}: only the original authenticated requests may reach the server"
-        );
-        assert!(
-            out.stdout
-                .contains("review recheck: could not verify PR state"),
-            "{out:?}"
-        );
-        let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
-        let day: serde_json::Value = serde_json::from_str(&day).unwrap();
-        assert_eq!(day["questions"][0]["closed"], "");
-    }
-}
-
-#[test]
 fn a_business_grant_serves_day_and_session_commands_like_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -2980,7 +2623,6 @@ fn a_business_grant_serves_day_and_session_commands_like_python() {
         ],
         files: PLAIN,
     });
-    fix_ids(&home);
     for args in [
         &["day", "active"][..],
         &["day", "render"][..],
