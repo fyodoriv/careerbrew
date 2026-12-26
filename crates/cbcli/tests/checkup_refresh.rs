@@ -812,11 +812,11 @@ fn a_local_file_source_is_read_in_any_shape_python_reads() {
     let dir = tempfile::tempdir().unwrap();
     let base = dir.path().canonicalize().unwrap();
     let mut big = "x\n".repeat(600_000);
-    big.push_str("Decision: caf\u{e9}\n");
+    big.push_str("decided: caf\u{e9}\n");
     std::fs::write(base.join("caf\u{e9}.md"), big).unwrap();
     std::fs::write(
         base.join("bad.md"),
-        b"Decision: \xff\r\ntodo: one\x0crisk: two\n",
+        b"decided: \xff\r\ntodo: one\x0crisk: two\n",
     )
     .unwrap();
     std::os::unix::fs::symlink(base.join("bad.md"), base.join("link.md")).unwrap();
