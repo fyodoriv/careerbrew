@@ -181,18 +181,6 @@ const CASES: &[Case] = &[
         "company name stale is reserved",
     ),
     (
-        &[
-            (
-                "data/work/projects.yaml",
-                "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
-            ),
-            // Windows line breaks are read as Python reads them; this separator is not.
-            ("memory.md", "a\u{2028}b\n"),
-        ],
-        &["work", "project", "sync"],
-        "unusual line breaks",
-    ),
-    (
         &[(
             "data/work/feed/events.jsonl",
             "{\"id\":\"a\",\"title\":1}\n",

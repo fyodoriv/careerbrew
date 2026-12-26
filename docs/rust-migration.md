@@ -13380,8 +13380,13 @@ It also reads a web page that is no GitHub item, a memory source while project m
 One read of a synced memory file parses every changed file, so a later memory source it stamped is skipped and a source it added is not proposed, as in Python.
 A memory file that is not written yet, CRLF text outside the data folder, and a query with `+ , : ; ! $ ( ) * @` are served.
 A failed sync marks each synced source unreadable and keeps the other answers.
-The evidence collect uses no proxy, so `checkup` with a connector and a proxy hands over before the first request.
-The other shapes that still go to Python have `port` rows (#2327).
+#2327 serves the six shapes that were left.
+An address is requested as `urllib` requests it: no fragment, and the same errors for a space, a non-ASCII path or a user name.
+A proxy is read as `urllib` reads it, `socks5://` and `https://` settings included, and the evidence collect reads through it too.
+A local file source is read in any shape: a symlink, any size, any path and any bytes.
+A sync reads a memory file with Windows line endings, and repairs old source refs.
+Three proxy cases go to Python before the first request (#2327): an `https://` proxy for an `http` address, a setting that cannot be read, and an address with a user name behind a proxy.
+Three differences stay (#2327): `"`, `<`, `>` and `'` in a query are sent percent-encoded, a proxy gets no fragment, and the words of a failed collect request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
