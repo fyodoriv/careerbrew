@@ -118,12 +118,14 @@ fn an_alternate_index_keeps_odd_paths_symlinks_and_private_paths() {
         Err(err) => panic!("{err}"),
     }
     fs::write(repo.join(names[0]), TERM).unwrap();
-    fs::create_dir(repo.join("private")).unwrap();
-    fs::write(repo.join("private/record.txt"), "clean\n").unwrap();
+    let private_dir = Path::new("private");
+    let record = private_dir.join("record.txt");
+    fs::create_dir(repo.join(private_dir)).unwrap();
+    fs::write(repo.join(&record), "clean\n").unwrap();
     symlink(TERM, repo.join("linked-draft")).unwrap();
     let mut args = vec![OsStr::new("add"), OsStr::new("--")];
     args.extend(names.iter().copied());
-    args.extend([OsStr::new("linked-draft"), OsStr::new("private/record.txt")]);
+    args.extend([OsStr::new("linked-draft"), record.as_os_str()]);
     git(&args);
     for name in &names {
         fs::remove_file(repo.join(name)).unwrap();
