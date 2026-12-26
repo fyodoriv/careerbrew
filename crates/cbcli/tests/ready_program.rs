@@ -655,45 +655,27 @@ fn a_normal_install_still_runs_these_through_uv() {
     );
 }
 
-/// The plain start on a clean home, through the native launcher. The web app is
-/// left out: the test would leave its server running.
+/// The count for "no command needs Python" (#1236): the plain start on a clean
+/// home refuses while the `machine.yaml` that the install wrote is there
+/// (#2488). Without that file it runs, with no Python. When the refusal is
+/// fixed, keep only the second half. The web app is left out: the test would
+/// leave its server running.
 #[test]
-fn a_start_on_a_clean_home_runs_no_python() {
+fn a_start_on_a_clean_home_refuses_only_for_the_machine_file() {
     if triple().is_none() {
         return;
     }
     let machine = machine();
     machine.install();
-    let mut seen = String::new();
-    let mut probe = |label: &str| {
-        for args in [
-            &["day", "watch", "status"][..],
-            &["day", "watch", "off"],
-            &["start", "--no-web", "--no-watch", "--no-refresh"],
-        ] {
-            let done = machine.command(machine.launcher()).args(args).output().unwrap();
-            let all = text(&done);
-            seen.push_str(&format!(
-                "PROBE {label} {args:?} {:?} {}\n",
-                done.status.code(),
-                all.lines().skip(1).take(2).collect::<Vec<_>>().join(" / ")
-            ));
-        }
-    };
-    probe("as-installed");
-    for file in [
-        "mail.yaml",
-        "day/calendars.yaml",
-        "work/sources.yaml",
-        "sensitive-terms.txt",
-        "settings.yaml",
-        "profile.yaml",
-        "machine.yaml",
-    ] {
-        std::fs::remove_file(machine.checkout.join("private").join(file)).unwrap();
-        probe(&format!("without {file}"));
-    }
-    panic!("{seen}");
+    let args = ["start", "--no-web", "--no-watch", "--no-refresh"];
+    let done = machine
+        .command(machine.launcher())
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(64), "{}", text(&done));
+    std::fs::remove_file(machine.checkout.join("private/machine.yaml")).unwrap();
+    machine.careerbrew(&args);
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),
