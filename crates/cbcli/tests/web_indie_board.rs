@@ -2,6 +2,27 @@
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
+use std::{path::Path, process::Command};
+
+fn git(repo: &Path, home: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .current_dir(repo)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", home)
+        .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
+        .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
+        .args([
+            "-c",
+            "user.name=Synthetic",
+            "-c",
+            "user.email=synthetic@example.com",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
+}
 
 #[test]
 fn saved_bets_with_missing_checkouts_match_python() {
@@ -85,7 +106,7 @@ fn saved_bets_with_missing_checkouts_match_python() {
 /// counts subprocess calls and compares competing sources across three repos.
 fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     use serde_json::{json, Value};
-    use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+    use std::{fs, os::unix::fs::PermissionsExt};
 
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("data");
@@ -106,26 +127,12 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     for name in ["alpha", "beta", "gamma"] {
         let path = temp.path().join(name);
         fs::create_dir(&path).unwrap();
-        for args in [
-            &["init", "--initial-branch=main"][..],
-            &["commit", "--allow-empty", "-m", "feat: synthetic sample"],
-        ] {
-            let out = Command::new("git")
-                .current_dir(&path)
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .env("HOME", temp.path())
-                .args([
-                    "-c",
-                    "user.name=Synthetic",
-                    "-c",
-                    "user.email=synthetic@example.com",
-                ])
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(out.status.success(), "{out:?}");
-        }
+        git(&path, temp.path(), &["init", "--initial-branch=main"]);
+        git(
+            &path,
+            temp.path(),
+            &["commit", "--allow-empty", "-m", "feat: sample"],
+        );
         bets["bets"][name] =
             json!({"path":path,"origin":format!("https://github.com/synthetic-owner/{name}.git")});
     }
@@ -160,12 +167,7 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
             .unwrap();
         serde_json::from_str::<Value>(&careerbrew_web::json::dumps(&answer.body)).unwrap()
     };
-    let calls = || {
-        fs::read_to_string(tools.join("calls"))
-            .unwrap()
-            .lines()
-            .count()
-    };
+    let calls = || fs::read_to_string(tools.join("calls")).unwrap();
     let first = board(false);
     let project = |board: &Value, id: &str| {
         board["projects"]
@@ -176,35 +178,21 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
             .unwrap()
             .clone()
     };
-    assert_eq!(calls(), 3);
+    assert_eq!(calls(), "call\n".repeat(3));
     assert!(board(false)["projects"]
         .as_array()
         .unwrap()
         .iter()
         .all(|row| row["cached"] == true));
-    assert_eq!(calls(), 3);
+    assert_eq!(calls(), "call\n".repeat(3));
     board(true);
-    assert_eq!(calls(), 6);
+    assert_eq!(calls(), "call\n".repeat(6));
     for row in first["projects"].as_array().unwrap() {
-        for key in [
-            "users",
-            "mrr",
-            "revenue",
-            "open_source",
-            "license",
-            "ci",
-            "rust",
-            "stars",
-            "open_prs",
-            "outside_authors",
-            "release",
-            "tasks",
-            "bet",
-            "goal",
-            "last_commit",
-            "outcomes",
-            "agent_hours",
-        ] {
+        let fields = concat!(
+            "users mrr revenue open_source license ci rust stars open_prs ",
+            "outside_authors release tasks bet goal last_commit outcomes agent_hours"
+        );
+        for key in fields.split_whitespace() {
             let cell = &row[key];
             let field = if cell["value"].is_null() {
                 "why"
@@ -246,14 +234,13 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         .contains("CI is red"));
     assert_eq!(alpha["tasks"]["value"], "tasks-md");
     assert_eq!(alpha["tasks"]["open"]["value"], 2);
-    for (name, backend, source) in [
-        ("beta", "github-issues", "Agentfile.yaml"),
-        ("gamma", "jira", ".tasksmd.json"),
-    ] {
-        let row = project(&first, name);
-        assert_eq!(row["tasks"]["value"], backend);
+    let backend = |answer, name, value, source| {
+        let row = project(answer, name);
+        assert_eq!(row["tasks"]["value"], value);
         assert_eq!(row["tasks"]["source"], source);
-    }
+    };
+    backend(&first, "beta", "github-issues", "Agentfile.yaml");
+    backend(&first, "gamma", "jira", ".tasksmd.json");
     assert_eq!(alpha["users"]["source"], "typed");
     assert_eq!(alpha["users"]["value"].as_f64(), Some(100.0));
     bets["bets"]["alpha"]["users_command"] = json!("/usr/bin/printf 4321");
@@ -268,21 +255,12 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     )
     .unwrap();
     let changed = board(false);
-    assert_eq!(
-        project(&changed, "alpha")["users"]["value"].as_f64(),
-        Some(4321.0)
-    );
-    assert_eq!(project(&changed, "alpha")["users"]["source"], "command");
-    assert_eq!(project(&changed, "alpha")["mrr"]["source"], "stripe");
-    assert_eq!(
-        project(&changed, "alpha")["mrr"]["value"].as_f64(),
-        Some(40.0)
-    );
-    assert_eq!(project(&changed, "gamma")["tasks"]["value"], "tasks-md");
-    assert_eq!(
-        project(&changed, "gamma")["tasks"]["source"],
-        "Agentfile.yaml"
-    );
+    let alpha = project(&changed, "alpha");
+    for (field, number, source) in [("users", 4321.0, "command"), ("mrr", 40.0, "stripe")] {
+        assert_eq!(alpha[field]["value"].as_f64(), Some(number), "{field}");
+        assert_eq!(alpha[field]["source"], source, "{field}");
+    }
+    backend(&changed, "gamma", "tasks-md", "Agentfile.yaml");
     std::env::set_var("PATH", old_path);
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("SYNTHETIC_STRIPE_KEY");
@@ -293,7 +271,7 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
 /// folder, so it runs last in the only test of this file.
 fn saved_inputs_match_python(request: &Request) {
     use serde_json::Value;
-    use std::{fs, process::Command};
+    use std::fs;
 
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/web_indie_saved_inputs.json")).unwrap();
@@ -328,23 +306,7 @@ fn saved_inputs_match_python(request: &Request) {
         &["add", "TASKS.md"],
         &["commit", "-m", "feat: add a synthetic feature"],
     ] {
-        let output = Command::new("git")
-            .current_dir(&repo)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap())
-            .env("HOME", &root)
-            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
-            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
-            .args([
-                "-c",
-                "user.name=Synthetic",
-                "-c",
-                "user.email=synthetic@example.com",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
+        git(&repo, &root, args);
     }
     std::env::set_current_dir(home.path()).unwrap();
 
@@ -385,29 +347,11 @@ fn saved_inputs_match_python(request: &Request) {
 
 fn active_checkout_matches_python(state: &State, request: &Request, root: &std::path::Path) {
     use serde_json::{json, Value};
-    use std::{fs, process::Command};
+    use std::fs;
 
     let repo = root.parent().unwrap().join("repo");
     fs::create_dir_all(repo.join(".github/workflows")).unwrap();
-    let git = |args: &[&str]| {
-        let output = Command::new("git")
-            .current_dir(&repo)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap())
-            .env("HOME", root)
-            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
-            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
-            .args([
-                "-c",
-                "user.name=Synthetic",
-                "-c",
-                "user.email=synthetic@example.com",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
-    };
+    let git = |args: &[&str]| git(&repo, root, args);
     git(&["init", "--initial-branch=main"]);
     for (name, text) in [
         ("Cargo.toml", "[workspace]\n"),

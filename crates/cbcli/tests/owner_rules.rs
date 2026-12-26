@@ -135,18 +135,10 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
         "Prepare a specific answer to 'Why this company?'.",
         "Giving a specific salary number or your pay history early.",
     ] {
-        assert!(
-            cited
-                .lines()
-                .any(|line| line.contains(advice) && marker.is_match(line)),
-            "{advice}"
-        );
-        assert!(
-            uncited
-                .lines()
-                .any(|line| line.contains(advice) && !marker.is_match(line)),
-            "{advice}"
-        );
+        for (text, has_marker) in [(&cited, true), (&uncited, false)] {
+            let line = text.lines().find(|line| line.contains(advice)).unwrap();
+            assert_eq!(marker.is_match(line), has_marker, "{line}");
+        }
     }
     let detail = careerbrew_web::jobs_views::read(
         &vault,
@@ -200,13 +192,6 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
         )
         .unwrap();
     }
-    let ids = || {
-        interview::companies(&ctx, &base)
-            .unwrap()
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect::<Vec<_>>()
-    };
     let detail = |id: &str| {
         let got = careerbrew_web::jobs_views::read(
             &ctx,
@@ -217,28 +202,28 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
         .unwrap();
         serde_json::from_str::<Value>(&careerbrew_web::json::dumps(&got)).unwrap()
     };
-    assert_eq!(ids(), ["base-co"]);
-    assert_eq!(detail("base-co")["source_list"]["base"]["title"], "base");
-    assert_eq!(detail("batch-co")["known"], false);
-    env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "1");
-    let mut found = ids();
-    found.sort();
-    assert_eq!(found, ["base-co", "batch-co"]);
-    let batch = detail("batch-co");
-    assert_eq!(batch["known"], true);
-    assert_eq!(batch["company"], "batch-co");
-    assert_eq!(batch["loop"][0]["company_sources"], json!(["batch"]));
-    assert_eq!(batch["source_list"]["batch"]["title"], "batch");
-    assert_eq!(detail("base-co")["source_list"]["base"]["title"], "base");
+    for (flag, known) in [("0", false), ("1", true)] {
+        env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", flag);
+        assert_eq!(detail("base-co")["source_list"]["base"]["title"], "base");
+        let batch = detail("batch-co");
+        assert_eq!(batch["known"], known);
+        assert_eq!(
+            interview::companies(&ctx, &base).unwrap().len(),
+            1 + usize::from(known)
+        );
+        if known {
+            assert_eq!(batch["company"], "batch-co");
+            assert_eq!(batch["loop"][0]["company_sources"], json!(["batch"]));
+            assert_eq!(batch["source_list"]["batch"]["title"], "batch");
+        }
+    }
 }
 
 #[test]
 fn ambiguous_legal_names_do_not_choose_a_company() {
     let company = |id: &str, name: &str| {
-        (
-            id.to_owned(),
-            vec![(Canon::Str("name".into()), Canon::Str(name.into()))],
-        )
+        let fields = vec![(Canon::Str("name".into()), Canon::Str(name.into()))];
+        (id.to_owned(), fields)
     };
     let both = [company("one", "Test Inc"), company("two", "Test LLC")];
     assert!(interview::find_company(&both, "Test Ltd").is_none());
@@ -256,16 +241,13 @@ fn base_interview_research_cites_each_company_round_and_tip() {
         &f.repo.join("knowledge/research/interview-research.yaml"),
     )
     .unwrap();
-    let Canon::Map(meta) = interview::get(&data, "meta").unwrap() else {
-        panic!("research metadata")
+    let map = |key| match interview::get(&data, key) {
+        Some(Canon::Map(fields)) => fields,
+        _ => panic!("missing research {key}"),
     };
-    assert_eq!(
-        interview::get(meta, "researched_on"),
-        Some(&Canon::Str("2026-10-18".into()))
-    );
-    let Canon::Map(companies) = interview::get(&data, "companies").unwrap() else {
-        panic!("researched companies")
-    };
+    let date = &Canon::Str("2026-10-18".into());
+    assert_eq!(interview::get(map("meta"), "researched_on"), Some(date));
+    let companies = map("companies");
     assert!(!companies.is_empty());
     for (id, company) in companies {
         let Canon::Map(company) = company else {
@@ -275,12 +257,8 @@ fn base_interview_research_cites_each_company_round_and_tip() {
         let tips = interview::maps(interview::get(company, "company_tips")).unwrap();
         assert!(!rounds.is_empty(), "{id:?}");
         for item in rounds.into_iter().chain(tips) {
-            assert!(
-                !interview::texts(interview::get(item, "sources"))
-                    .unwrap()
-                    .is_empty(),
-                "{id:?}: {item:?}"
-            );
+            let sources = interview::texts(interview::get(item, "sources")).unwrap();
+            assert!(!sources.is_empty(), "{id:?}: {item:?}");
         }
     }
 }
