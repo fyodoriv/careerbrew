@@ -1,8 +1,6 @@
 //! Claude/Codex transcript normalization into the feed component.
 
-use crate::{
-    emit, feed, field, now_utc, read_yaml, text, truthy, ComponentProvider, FeedError, Result,
-};
+use crate::{emit, feed, field, now_utc, text, truthy, ComponentProvider, FeedError, Result};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, TimeDelta};
 use regex::Regex;
@@ -27,15 +25,28 @@ const COPY: &[&str] = &[
 ];
 
 pub fn tool_map(root: &Path) -> Result<Vec<(String, String)>> {
-    let settings = read_yaml(root, "settings.yaml", json!({}))?;
-    let values = field(&settings, "feed_tool_sources")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    values
+    let context = crate::context()?;
+    let settings =
+        context
+            .store()
+            .read_yaml(&root.join("settings.yaml"), Canon::Map(Vec::new()), true)?;
+    let Canon::Map(settings) = settings else {
+        return Ok(Vec::new());
+    };
+    let values = settings
         .iter()
+        .find(|(key, _)| matches!(key, Canon::Str(key) if key == "feed_tool_sources"))
+        .map(|(_, value)| value);
+    // Python iterates a mapping as its keys.
+    let values: Vec<&Canon> = match values {
+        Some(Canon::List(values)) => values.iter().collect(),
+        Some(Canon::Map(values)) => values.iter().map(|(key, _)| key).collect(),
+        _ => Vec::new(),
+    };
+    values
+        .into_iter()
         .map(|value| {
-            let value = text(Some(value));
+            let value = text(Some(&careerbrew_setup::value::from_canon(value)));
             value
                 .split_once('=')
                 .map(|(glob, source)| (glob.to_owned(), source.to_owned()))
@@ -65,7 +76,15 @@ fn source(tool: &str, pairs: &[(String, String)]) -> String {
         .unwrap_or_default()
 }
 
-fn since(_root: &Path, value: &str) -> Result<String> {
+/// The time `--since` cuts at, as Python's `store` reads it: empty for none.
+pub fn since_cut(value: &str) -> Result<String> {
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    since(value)
+}
+
+fn since(value: &str) -> Result<String> {
     let value = value.trim();
     if let Some(capture) = Regex::new(r"^(\d+)([mhd])$")
         .expect("since regex")
@@ -83,9 +102,11 @@ fn since(_root: &Path, value: &str) -> Result<String> {
         return Ok((now_utc() - delta).format("%Y-%m-%dT%H:%M:%SZ").to_string());
     }
     feed::utc(&json!(value)).map_err(|_| {
+        // `{value!r}` of the first 40 characters.
+        let shown = value.chars().take(40).collect::<String>();
         FeedError::feed(format!(
-            "--since {:?}: use an ISO time or a duration such as 30m, 2h, 1d",
-            value.chars().take(40).collect::<String>()
+            "--since {}: use an ISO time or a duration such as 30m, 2h, 1d",
+            careerbrew_policy::approvals::py_repr(&shown)
         ))
     })
 }
@@ -272,8 +293,44 @@ pub fn mend(line: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
+/// The line with each bare `NaN` and `Infinity` as a number that
+/// `serde_json` takes. Python reads them.
+pub fn mend_numbers(line: &str) -> std::borrow::Cow<'_, str> {
+    let mut out = String::new();
+    let (mut at, mut kept, mut quoted) = (0, 0, false);
+    let bytes = line.as_bytes();
+    while at < bytes.len() {
+        let rest = &bytes[at..];
+        let word = [
+            ("NaN", "5e-324"),
+            ("-Infinity", "-1e999"),
+            ("Infinity", "1e999"),
+        ]
+        .into_iter()
+        .find(|(word, _)| !quoted && rest.starts_with(word.as_bytes()));
+        if let Some((word, number)) = word {
+            out.push_str(&line[kept..at]);
+            out.push_str(number);
+            at += word.len();
+            kept = at;
+            continue;
+        }
+        match bytes[at] {
+            b'"' => quoted = !quoted,
+            b'\\' if quoted => at += 1,
+            _ => {}
+        }
+        at += 1;
+    }
+    if kept == 0 && out.is_empty() {
+        return line.into();
+    }
+    out.push_str(&line[kept..]);
+    out.into()
+}
+
 fn read_row(line: &str) -> Option<Value> {
-    serde_json::from_str::<Value>(&mend(line))
+    serde_json::from_str::<Value>(&mend_numbers(&mend(line)))
         .ok()
         .filter(|row| row.is_object())
 }
@@ -389,7 +446,7 @@ fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
 /// or the saved-output file it points to. A caller checks them before the
 /// first write.
 pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
-    let found = replies_by_source(path, pairs)?;
+    let found = replies_by_source(path, pairs, "")?;
     Ok(found.into_iter().map(|(_, text)| text).collect())
 }
 
@@ -416,7 +473,7 @@ pub fn plain_types(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
             }
         }
     }
-    for (source, text) in replies_by_source(path, pairs)? {
+    for (source, text) in replies_by_source(path, pairs, "")? {
         let data = unwrap(&parse(&text));
         // A raw search reply goes through `feed.raw_events` instead.
         if feed::raw_events(&data, &source)?.is_none() && !candidates(&data).iter().all(plain_event)
@@ -483,12 +540,23 @@ fn plain_event(object: &Value) -> bool {
 }
 
 /// Whether `store` would keep at least one event of this transcript, so that
-/// it reads the rules and the team roster. A reply with no items does not count.
-pub fn keeps_an_item(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
-    for (source, text) in replies_by_source(path, pairs)? {
+/// it reads the saved feed files. A reply with no items does not count.
+pub fn keeps_an_item(path: &Path, pairs: &[(String, String)], cut: &str) -> Result<bool> {
+    any_reply(path, pairs, cut, false)
+}
+
+/// Whether `store` calls `feed.ingest`, which reads the roster and
+/// `feed_keep_days`: for an event, and for a quiet source too
+/// (`items or quiet`, work/transcript.py).
+pub fn calls_ingest(path: &Path, pairs: &[(String, String)], cut: &str) -> Result<bool> {
+    any_reply(path, pairs, cut, true)
+}
+
+fn any_reply(path: &Path, pairs: &[(String, String)], cut: &str, quiet: bool) -> Result<bool> {
+    for (source, text) in replies_by_source(path, pairs, cut)? {
         let data = unwrap(&parse(&text));
         let keeps = match feed::raw_events(&data, &source)? {
-            Some((events, _, _)) => !events.is_empty(),
+            Some((events, skipped, _)) => !events.is_empty() || (quiet && skipped == 0),
             None => candidates(&data)
                 .iter()
                 .any(|object| matches!(event(object, &source), Ok(Some(_)))),
@@ -500,39 +568,83 @@ pub fn keeps_an_item(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
     Ok(false)
 }
 
-fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(String, String)>> {
-    let path = expand(path);
-    let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
-    let bytes = std::fs::read(&path)?;
+/// Calls `each` with the line number, the source and the content of each
+/// mapped reply that `store` reads: not an error, and not before `cut`.
+fn mapped_replies(
+    path: &Path,
+    pairs: &[(String, String)],
+    cut: &str,
+    mut each: impl FnMut(usize, &str, &Value) -> Result<()>,
+) -> Result<()> {
+    let bytes = std::fs::read(expand(path))?;
     let mut tools = BTreeMap::new();
-    let mut texts = Vec::new();
-    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
-        let Some(raw) = read_row(line) else {
-            continue;
-        };
-        let row = normalized(&raw);
-        for block in blocks(&row, "tool_use") {
-            let id = text(field(&block, "id"));
-            let source = source(&text(field(&block, "name")), pairs);
-            if !source.is_empty() && !id.is_empty() {
-                tools.insert(id, source);
-            }
-        }
-        for block in blocks(&row, "tool_result") {
-            let Some(source) = tools.get(&text(field(&block, "tool_use_id"))) else {
+    for (number, line) in String::from_utf8_lossy(&bytes).split('\n').enumerate() {
+        for piece in python_lines(line) {
+            let Some(raw) = read_row(piece) else {
                 continue;
             };
-            if truthy(field(&block, "is_error")) {
-                continue;
+            let row = normalized(&raw);
+            for block in blocks(&row, "tool_use") {
+                let id = text(field(&block, "id"));
+                let source = source(&text(field(&block, "name")), pairs);
+                if !source.is_empty() && !id.is_empty() {
+                    tools.insert(id, source);
+                }
             }
-            let value = content_text(field(&block, "content").unwrap_or(&Value::Null));
-            let value = match saved_output(&value, &folder) {
-                Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
-                _ => value,
-            };
-            texts.push((source.clone(), value));
+            for block in blocks(&row, "tool_result") {
+                let Some(source) = tools.get(&text(field(&block, "tool_use_id"))) else {
+                    continue;
+                };
+                if (!cut.is_empty() && stamp(&row).as_str() < cut)
+                    || truthy(field(&block, "is_error"))
+                {
+                    continue;
+                }
+                let content = field(&block, "content").unwrap_or(&Value::Null);
+                each(number + 1, source, content)?;
+            }
         }
     }
+    Ok(())
+}
+
+/// The first line with a mapped reply that has a list or mapping as the type
+/// of a block: `_text` stops there.
+pub fn unhashable_reply(
+    path: &Path,
+    pairs: &[(String, String)],
+    cut: &str,
+) -> Result<Option<usize>> {
+    let mut found = None;
+    mapped_replies(path, pairs, cut, |line, _, content| {
+        let odd = content.as_array().into_iter().flatten().any(|block| {
+            field(block, "type").is_some_and(|kind| kind.is_array() || kind.is_object())
+        });
+        if odd && found.is_none() {
+            found = Some(line);
+        }
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+fn replies_by_source(
+    path: &Path,
+    pairs: &[(String, String)],
+    cut: &str,
+) -> Result<Vec<(String, String)>> {
+    let path = expand(path);
+    let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
+    let mut texts = Vec::new();
+    mapped_replies(&path, pairs, cut, |_, source, content| {
+        let value = content_text(content);
+        let value = match saved_output(&value, &folder) {
+            Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
+            _ => value,
+        };
+        texts.push((source.to_owned(), value));
+        Ok(())
+    })?;
     Ok(texts)
 }
 
@@ -553,11 +665,7 @@ pub fn store(
         ));
     }
     let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
-    let cut = if since_value.is_empty() {
-        String::new()
-    } else {
-        since(root, since_value)?
-    };
+    let cut = since_cut(since_value)?;
     let sources = mapped_sources(&pairs);
     let mut replies = sources
         .iter()

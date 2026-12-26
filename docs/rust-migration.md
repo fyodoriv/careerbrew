@@ -14257,27 +14257,30 @@ It names the file, the key or line number, what is wrong and the fix.
 They serve, among other forms, an extra key, a missing optional key, an empty file or `null` where Python reads `or {}`, a number as a teammate name, and a JSON schema or a `type`, `id`, `name` or `text` key in the input of a tool call.
 
 Both commands also serve the forms that the app does not write, and count them as Python does (#2380).
-`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, reads a `level` only where `_mastered` does, and reads `learn/<short form>` for a folder of another name.
-`work feed transcript` reads a line with a cut emoji (a lone surrogate) unless a reply that it stores holds one.
+`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, and reads `learn/<short form>` for a folder of another name.
+It writes a card id as `str()` does, reads YAML as PyYAML does (merge keys too), and takes `NaN`, `Infinity` and a lone surrogate in JSON.
+`work feed transcript` takes those values in a line that it does not store, and a line time of any size.
+It reads a roster with a bool or decimal teammate or `team` as a mapping, `feed_tool_sources` as a mapping and any `feed_keep_days` that `int()` takes.
+With `--since`, it names a damaged line or saved feed file.
+
+Where Python stops with a traceback, the command says so in one sentence:
+
+- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines (other broken YAML still goes to Python);
+- a mapped reply holds a list or mapping as the `type` of a block;
+- the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
 Python reads each of these forms and this app does not yet.
 They go to Python before any write (`port` rows, #2380):
 
 | Form | Example |
 |---|---|
-| YAML that only PyYAML reads | `deck: {<<: *base}` |
-| A card id that is a list, a mapping or a date | `id: 2026-01-01` |
-| `NaN` or `Infinity` | `{"n": NaN}` |
-| A lone surrogate in a learn file, or in a reply that the transcript stores | a cut emoji |
-| A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
-| A line time or a reply number of 9.2e18 or more | `{"n": 1e20}` |
-| A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
-| `feed_tool_sources` as a mapping | |
-| `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
-| A damaged `work/memory-sync.json`, or a damaged saved feed file or transcript line in a run with `--since` | `[1]` |
+| A card id that is a list or mapping holding a date | `id: [2026-01-01]` |
+| A YAML form that the YAML reader refuses, or JSON nested too deep | a time as a key |
+| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a reply, or a Codex line with `NaN` | `{"n": NaN}` |
+| A teammate value that is a list or mapping | `name: [sam]` |
+| A damaged `work/memory-sync.json`, or a damaged file in a run that stores no event | `[1` |
 
-Python itself stops when a `level` that it reads is missing or not known, when `learn` is a file, or when a saved feed row has a number as its time, and says so.
-A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
+Python itself also stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
 

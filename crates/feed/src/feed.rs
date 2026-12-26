@@ -126,6 +126,26 @@ pub fn project_label(value: Option<&Value>) -> String {
     }
 }
 
+/// The time before which originals are dropped: now less
+/// `int(feed_keep_days)` days. `None` where Python stops on the value.
+pub fn keep_cut(settings: &Value) -> Option<String> {
+    let days = match settings.get("feed_keep_days") {
+        None => 30,
+        Some(Value::Bool(flag)) => i64::from(*flag),
+        Some(Value::String(text)) => text.trim().parse().ok()?,
+        Some(Value::Number(number)) => match number.as_i64() {
+            Some(days) => days,
+            // `int()` drops the fraction.
+            None => number.as_f64().filter(|n| n.abs() < 1e15)?.trunc() as i64,
+        },
+        Some(_) => return None,
+    };
+    let cut = now_utc().checked_sub_signed(TimeDelta::try_days(days)?)?;
+    (1..=9999)
+        .contains(&cut.year())
+        .then(|| cut.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
 pub fn utc(value: &Value) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     // A naive time is local.
@@ -870,15 +890,9 @@ pub fn ingest(
                 rows.insert(id.clone(), row);
                 originals.insert(id, original);
             }
-            let keep_days = field(
-                &read_yaml(root, "settings.yaml", json!({}))?,
-                "feed_keep_days",
-            )
-            .and_then(Value::as_i64)
-            .unwrap_or(30);
-            let cut = (now_utc() - TimeDelta::days(keep_days))
-                .format("%Y-%m-%dT%H:%M:%SZ")
-                .to_string();
+            let settings = read_yaml(root, "settings.yaml", json!({}))?;
+            let cut = keep_cut(&settings)
+                .ok_or_else(|| FeedError::value("feed_keep_days is not a whole number of days"))?;
             let old = originals
                 .keys()
                 .filter(|id| {

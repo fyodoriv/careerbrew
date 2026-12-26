@@ -1388,12 +1388,7 @@ pub(super) mod populated {
             return None;
         }
         let settings = rust18::peek_map_yaml(&root.join("settings.yaml"))?;
-        if settings
-            .get("feed_keep_days")
-            .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
-        {
-            return None;
-        }
+        careerbrew_feed::feed::keep_cut(&serde_json::Value::Object(settings))?;
         if ctx.plugins_present() {
             if !root.join("plugins").is_dir()
                 || (!live_cycle && ctx.team_layers()?.contains_key("project_priority"))
@@ -1453,12 +1448,16 @@ pub(super) mod populated {
                 return None;
             }
         }
-        for path in [
-            "work/live-sources.yaml",
-            "work/feed-rules.yaml",
-            "work/team.yaml",
-        ] {
+        for path in ["work/live-sources.yaml", "work/feed-rules.yaml"] {
             rust14::read_yaml(root, path)?;
+        }
+        // `team::load` reads the roster as PyYAML does.
+        let roster = store.read_bytes(&root.join("work/team.yaml"), false).ok()?;
+        if !roster.is_none_or(|bytes| {
+            std::str::from_utf8(&bytes)
+                .is_ok_and(|text| careerbrew_vault::pyyaml_read::read(text).is_ok())
+        }) {
+            rust14::read_yaml(root, "work/team.yaml")?;
         }
         if needs_projects {
             rust14::read_yaml(root, "work/projects.yaml")?;

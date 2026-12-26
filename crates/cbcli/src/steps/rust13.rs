@@ -2038,7 +2038,12 @@ fn tool_sources(store: &Store, root: &Path) -> Result<usize, Stop> {
         // Python iterates an empty text into no pairs.
         _ if value.as_str() == Some("") => Ok(0),
         // It reads each key of a mapping as `glob=source`.
-        _ if value.is_object() => Err(Stop::HandOver),
+        _ if value
+            .as_object()
+            .is_some_and(|keys| keys.keys().all(|key| key.contains('='))) =>
+        {
+            Ok(value.as_object().map_or(0, serde_json::Map::len))
+        }
         _ => damaged(
             file,
             "key feed_tool_sources is not a list of glob=source texts",
@@ -2051,28 +2056,31 @@ fn tool_source_count(root: &Path) -> Option<usize> {
     tool_sources(&context.store(), root).ok()
 }
 
-/// Whether this app reads the roster as Python does. Python reads it only
-/// when it stores an event, so an odd one is handed over, not named.
-fn team_reads(store: &Store, root: &Path) -> bool {
-    let Ok(data) = load(store, root, "work/team.yaml") else {
-        return false;
-    };
-    let data = data.unwrap_or_default();
+/// `team.load`, which Python calls in `feed.ingest`. It takes
+/// any `str()` of a value, and no rows from a mapping or a text.
+fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
+    let file = "work/team.yaml";
+    let data = load(store, root, file)?.unwrap_or_default();
     if filled(&data) && !data.is_object() {
-        return false;
+        return damaged(file, "does not hold a mapping");
     }
     let Some(team) = data.get("team").filter(|team| filled(team)) else {
-        return true;
+        return Ok(());
     };
-    team.as_array().is_some_and(|team| {
-        team.iter().all(|row| {
-            TEAM_KEYS.iter().all(|key| {
-                let value = &row[*key];
-                let number = value.as_i64().is_some_and(|number| number != 0);
-                value.is_null() || value.is_string() || number
-            })
-        })
-    })
+    match team {
+        serde_json::Value::Object(_) | serde_json::Value::String(_) => Ok(()),
+        serde_json::Value::Array(rows) => {
+            // This app does not write `str()` of a list or mapping.
+            let nested = rows.iter().any(|row| {
+                TEAM_KEYS.iter().any(|key| {
+                    let value = &row[*key];
+                    filled(value) && (value.is_array() || value.is_object())
+                })
+            });
+            (!nested).then_some(()).ok_or(Stop::HandOver)
+        }
+        _ => damaged(file, "key team is not a list"),
+    }
 }
 
 /// The saved feed files `ready` will not take. It also refuses for other
@@ -2236,10 +2244,13 @@ fn python_takes_feed_settings(store: &Store, root: &Path) -> Option<()> {
 
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. `name` is the transcript as the person gave it.
-fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Result<(), Stop> {
-    if !team_reads(store, root) {
-        return Err(Stop::HandOver);
-    }
+fn transcript_stop(
+    store: &Store,
+    root: &Path,
+    session: &Path,
+    name: &str,
+    since: &str,
+) -> Result<(), Stop> {
     // `_locked` opens the lock to append.
     let lock = root.join("work/feed/.lock");
     if !absent(&lock) {
@@ -2256,6 +2267,14 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
     for (number, line) in text.split('\n').enumerate() {
         for piece in python_lines(line) {
             cut |= matches!(transcript::mend(piece), std::borrow::Cow::Owned(_));
+            // A Codex line is written again as JSON text and may be stored:
+            // one with `NaN` or `Infinity` is Python's.
+            if matches!(transcript::mend_numbers(piece), std::borrow::Cow::Owned(_))
+                && super::rust12::python_value(piece)
+                    .is_some_and(|row| row["type"] == "response_item" || row["type"] == "event_msg")
+            {
+                return Err(Stop::HandOver);
+            }
             match line_reads(piece) {
                 Some(true) => {}
                 Some(false) => {
@@ -2267,6 +2286,11 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
         }
     }
     let pairs = transcript::tool_map(root).map_err(|_| Stop::HandOver)?;
+    let odd = transcript::unhashable_reply(session, &pairs, since).map_err(|_| Stop::HandOver)?;
+    if let Some(line) = odd {
+        let problem = format!("line {line} holds a value the app cannot read");
+        return damaged(name, problem);
+    }
     let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
     // A cut character in a reply would be stored: that one is Python's.
     let stored_cut = |reply: &String| cut && reply.contains('\u{fffd}');
@@ -2279,6 +2303,15 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
     // Python saves another value for some types, so it saves the event.
     if !transcript::plain_types(session, &pairs).map_err(|_| Stop::HandOver)? {
         return Err(Stop::HandOver);
+    }
+    // Python reads the roster and `feed_keep_days` only in `feed.ingest`.
+    if transcript::calls_ingest(session, &pairs, since).map_err(|_| Stop::HandOver)? {
+        team_stop(store, root)?;
+        let settings = load(store, root, "settings.yaml")?.unwrap_or_default();
+        if careerbrew_feed::feed::keep_cut(&settings).is_none() {
+            let problem = "key feed_keep_days is not a whole number of days";
+            return damaged("settings.yaml", problem);
+        }
     }
     Ok(())
 }
@@ -2304,20 +2337,18 @@ fn small(value: &serde_json::Value) -> bool {
 }
 
 /// One transcript line: Some(false) when `transcript.store` stops on it, None
-/// when Python may read it and this app cannot. Only the fields `_normalized`,
-/// `_blocks` and `_text` read are looked at.
+/// when Python may read it and this app cannot. Only the fields `_normalized`
+/// reads are looked at; `unhashable_reply` reads the blocks of a reply.
 fn line_reads(text: &str) -> Option<bool> {
     use serde_json::Value;
-    let mended = careerbrew_feed::transcript::mend(text);
-    let Ok(row) = serde_json::from_str::<Value>(&mended) else {
-        // Python reads `NaN`.
+    let Some(row) = super::rust12::python_value(text) else {
         return matches!(python_json(text), PyJson::Rejects).then_some(true);
     };
     // `row.get("type") in {...}`, unless `message` is a map.
     if row.is_object() && !row["message"].is_object() && unhashable(&row["type"]) {
         return Some(false);
     }
-    let payload = &row["payload"];
+    let payload: &Value = &row["payload"];
     if row["type"] == "event_msg" && payload["type"] == "mcp_tool_call_end" {
         // `(value or {}).get(...)`.
         let result = &payload["result"];
@@ -2326,21 +2357,7 @@ fn line_reads(text: &str) -> Option<bool> {
             return Some(false);
         }
     }
-    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
-    let results = list(&row["message"]["content"])
-        .into_iter()
-        .filter(|block| block["type"] == "tool_result")
-        .map(|block| block["content"].clone());
-    let native = [
-        payload["output"].clone(),
-        payload["result"]["Ok"]["content"].clone(),
-    ];
-    let odd = results.chain(native).any(|content| {
-        list(&content)
-            .iter()
-            .any(|block| unhashable(&block["type"]))
-    });
-    (!odd && small(&row["timestamp"])).then_some(true)
+    Some(true)
 }
 
 /// `transcript._parse` and `_unwrap` of a reply or a saved-output file: true
@@ -2403,22 +2420,23 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
-    if let Err(stop) = transcript_stop(&store, root, &path, file) {
-        // Python reports a bad `--since` before it reads a line.
-        if args.text("since").is_some_and(|since| !since.is_empty()) {
-            return None;
+    // Python reports a bad `--since` before it reads a line.
+    let since = match transcript::since_cut(args.text("since").unwrap_or("")) {
+        Ok(since) => since,
+        Err(error) => {
+            make_dirs(root, &[])?;
+            let class = error.class.to_ascii_lowercase();
+            return cli_error(ctx, "work.feed", &class, &error.message);
         }
+    };
+    if let Err(stop) = transcript_stop(&store, root, &path, file, &since) {
         return say_stop(ctx, "work.feed", stop, fix);
     }
 
     let Some(allowed) = ready(ctx) else {
         // Python reads the saved feed files only when it stores an event.
-        // `--since` can cut each one, so such a run is Python's.
-        if args.text("since").is_some_and(|since| !since.is_empty()) {
-            return None;
-        }
         let pairs = transcript::tool_map(root).ok()?;
-        if !transcript::keeps_an_item(&path, &pairs).ok()? {
+        if !transcript::keeps_an_item(&path, &pairs, &since).ok()? {
             return None;
         }
         return say_stop(ctx, "work.feed", saved_stop(&store, root).err()?, fix);
