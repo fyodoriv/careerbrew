@@ -1635,7 +1635,8 @@ mod tests {
     #[test]
     fn the_watch_turn_gives_the_scan_its_whole_limit() {
         // No run can see the limit without waiting 20 minutes, so this reads
-        // the two calls in the source, above the tests.
+        // the source above the tests: the two calls, and the wait of the scan.
+        // A new binding of `limit` before the wait would still pass (#2088).
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps/rust19ops.rs");
         let source = std::fs::read_to_string(path).unwrap();
         let (code, _) = source.split_once("\nmod tests {").unwrap();
@@ -1646,6 +1647,10 @@ mod tests {
         ] {
             assert_eq!(code.matches(call).count(), 1, "{call}");
         }
+        let (_, scan) = code.split_once("fnrun_scan(").unwrap();
+        let (scan, _) = scan.split_once("fnwatch_scan(").unwrap();
+        assert_eq!(scan.matches("wait_timeout(").count(), 1);
+        assert!(scan.contains("child.wait_timeout(limit)"), "{scan}");
     }
 
     #[test]
