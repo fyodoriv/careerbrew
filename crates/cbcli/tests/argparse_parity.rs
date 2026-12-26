@@ -1,12 +1,15 @@
-//! The native argument reader against Python's parser, on generated argument
-//! lists for every command (#1835). Python parses; nothing runs.
+//! The native argument reader against pinned argparse answers (#1835).
+//! Generated inputs cover every registered command.
 use careerbrew_cli::args::{read, Read, Value};
 use careerbrew_cli::registry::{Json, Registry};
+use careerbrew_day::sha256_hex;
 use serde_json::Value as J;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 /// Parses each argument list as `cli.main` does, without running a handler.
 const ORACLE: &str = r#"
@@ -231,31 +234,21 @@ fn every_command_reads_its_arguments_as_argparse_does() {
         .map(|(name, rest, names)| {
             let mut argv: Vec<String> = name.split('.').map(str::to_owned).collect();
             argv.extend(rest.iter().cloned());
-            (argv, names)
+            (argv, names.as_slice())
         })
         .collect();
 
-    let home = tempfile::tempdir().unwrap();
-    let mut python = Command::new(common::repo().join(".venv/bin/python"))
-        .args(["-c", ORACLE])
-        .env("CAREERBREW_HOME", home.path())
-        .env("COLUMNS", "80")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let body = serde_json::to_vec(&asked).unwrap();
-    let mut stdin = python.stdin.take().unwrap();
-    let writer = std::thread::spawn(move || stdin.write_all(&body));
-    let out = python.wait_with_output().unwrap();
-    writer.join().unwrap().unwrap();
-    assert!(out.status.success());
-    let wanted: Vec<J> = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(wanted.len(), cases.len());
+    let recorded = oracle::answer("generated-arguments", serde_json::json!(asked), || {
+        record_arguments(&asked)
+    });
+    let answers = recorded["answers"].as_array().unwrap();
+    let indexes = recorded["indexes"].as_array().unwrap();
+    assert_eq!(indexes.len(), cases.len());
 
     let mut wrong = Vec::new();
     let mut counts = [0usize; 3];
-    for ((name, rest, names), want) in cases.iter().zip(&wanted) {
+    for ((name, rest, names), index) in cases.iter().zip(indexes) {
+        let want = &answers[index.as_u64().unwrap() as usize];
         let got = read(&reg, name, rest).unwrap();
         let agrees = match &got {
             Read::Parsed(parsed) => {
@@ -271,7 +264,8 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             }
             Read::Help => {
                 counts[2] += 1;
-                want.get("help").and_then(J::as_str) == reg.help(&name.replace('.', " "))
+                let digest = reg.help(&name.replace('.', " ")).map(sha256_hex);
+                want.get("help").and_then(J::as_str) == digest.as_deref()
             }
         };
         if !agrees {
@@ -293,83 +287,167 @@ fn every_command_reads_its_arguments_as_argparse_does() {
     );
 }
 
+/// Many generated inputs show the same help page. Keep each answer once.
+fn record_arguments(asked: &[(Vec<String>, &[String])]) -> J {
+    let h = parser_home();
+    let mut python = Command::new(common::repo().join(".venv/bin/python"));
+    common::base(&mut python, &h);
+    let mut python = python
+        .args(["-P", "-s", "-B", "-c", ORACLE])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let body = serde_json::to_vec(asked).unwrap();
+    let mut stdin = python.stdin.take().unwrap();
+    let writer = std::thread::spawn(move || stdin.write_all(&body));
+    let out = python.wait_with_output().unwrap();
+    writer.join().unwrap().unwrap();
+    assert!(out.status.success());
+    let wanted: Vec<J> = serde_json::from_slice(&out.stdout).unwrap();
+    let mut keys = std::collections::HashMap::new();
+    let mut answers = Vec::new();
+    let indexes: Vec<_> = wanted
+        .into_iter()
+        .map(|mut answer| {
+            // The full help includes platform names. Record its exact bytes
+            // as a digest so the portable fixture holds no platform marker.
+            if let Some(help) = answer.get("help").and_then(J::as_str) {
+                answer["help"] = J::String(sha256_hex(help));
+            }
+            *keys.entry(answer.to_string()).or_insert_with(|| {
+                let index = answers.len();
+                answers.push(answer);
+                index
+            })
+        })
+        .collect();
+    serde_json::json!({"answers": answers, "indexes": indexes})
+}
+
+fn parser_home() -> common::Home {
+    oracle::prepare_setup(&common::Setup {
+        id: "argparse-parity",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    })
+}
+
+fn parser_output(command: &mut Command, columns: &str) -> J {
+    let out = command.env("COLUMNS", columns).output().unwrap();
+    serde_json::json!({
+        "code": out.status.code(),
+        "stdout": String::from_utf8(out.stdout).unwrap(),
+        "stderr": String::from_utf8(out.stderr).unwrap(),
+    })
+}
+
+fn record_error(h: &common::Home, args: &[&str], columns: &str) -> J {
+    parser_output(
+        common::python(h, args).env("CAREERBREW_NATIVE", "off"),
+        columns,
+    )
+}
+
+fn native_parser(h: &common::Home, args: &[&str], columns: &str) -> J {
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    parser_output(
+        cmd.args(args)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python"),
+        columns,
+    )
+}
+
 /// A parse error reads as argparse words it, at any terminal width.
 #[test]
 fn parser_errors_match_python_at_other_widths() {
-    let h = common::prepare_setup(&common::Setup {
-        id: "handover-parser",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
+    let h = parser_home();
     let reg = careerbrew_cli::registry::Registry::load().unwrap();
-    let mut cases: Vec<Vec<String>> = Vec::new();
+    let mut cases = Vec::new();
     for row in &reg.rows {
         let name = row.get("name").and_then(|n| n.as_str()).unwrap();
-        let words: Vec<String> = name.split('.').map(str::to_owned).collect();
-        cases.push(words.clone());
+        cases.push((name, Vec::new()));
         for arg in row.get("args").and_then(|a| a.as_array()).unwrap() {
             let kind = arg.get("kind").and_then(|k| k.as_str());
             let flag = arg.get("flag").and_then(|k| k.as_str());
             if let Some(flag) = flag {
                 if kind == Some("int") || kind == Some("choice") {
-                    let mut case = words.clone();
-                    case.extend([flag.to_owned(), "zz".to_owned()]);
-                    cases.push(case);
+                    cases.push((name, vec![flag, "zz"]));
                 }
             }
         }
     }
-    // A switch with a value, a prefix of two flags, a wrong positional.
-    cases.push(["checkup", "--offline=yes"].map(str::to_owned).to_vec());
-    cases.push(["indie", "review", "--json=1"].map(str::to_owned).to_vec());
-    cases.push(["start", "--no-w"].map(str::to_owned).to_vec());
+    // Switch values and a prefix that matches two flags.
+    cases.extend([
+        ("checkup", vec!["--offline=yes"]),
+        ("indie.review", vec!["--json=1"]),
+        ("start", vec!["--no-w"]),
+    ]);
     // Every command whose one positional lists choices.
     for row in &reg.rows {
         let name = row.get("name").and_then(|n| n.as_str()).unwrap();
         let args = row.get("args").and_then(|a| a.as_array()).unwrap();
         let positional: Vec<_> = args.iter().filter(|a| a.get("flag").is_none()).collect();
         if positional.len() == 1 && positional[0].get("choices").is_some() {
-            let mut case: Vec<String> = name.split('.').map(str::to_owned).collect();
-            case.push("zz".to_owned());
-            cases.push(case);
+            cases.push((name, vec!["zz"]));
         }
     }
-    // A flag with no value after it.
-    cases.push(["indie", "review", "--weeks"].map(str::to_owned).to_vec());
-    cases.push(
-        ["indie", "review", "--weeks", "--json"]
-            .map(str::to_owned)
-            .to_vec(),
-    );
-    // A number outside a list of numbers.
-    cases.push(
-        ["indie", "review", "--weeks", "30"]
-            .map(str::to_owned)
-            .to_vec(),
-    );
+    // A missing value and a number outside a list of numbers.
+    cases.extend([
+        ("indie.review", vec!["--weeks"]),
+        ("indie.review", vec!["--weeks", "--json"]),
+        ("indie.review", vec!["--weeks", "30"]),
+    ]);
     let mut served = 0;
     let mut wrong = Vec::new();
-    for (at, case) in cases.iter().enumerate() {
-        let columns = ["120", "50"][at % 2];
-        let mut native = Command::new(common::BIN);
-        native.args(case);
-        common::base(&mut native, &h);
-        let native = native.env("COLUMNS", columns).output().unwrap();
-        // Only a parse error is compared: a command that runs is another test.
-        let said = String::from_utf8_lossy(&native.stderr).into_owned();
-        if native.status.code() != Some(2) || !said.starts_with("usage: ") {
-            continue;
-        }
-        let args: Vec<&str> = case.iter().map(String::as_str).collect();
-        let want = common::python(&h, &args)
-            .env("COLUMNS", columns)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        let want = String::from_utf8_lossy(&want.stderr).into_owned();
-        served += 1;
+    let inputs: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(at, (name, rest))| {
+            let args = name
+                .split('.')
+                .chain(rest.iter().copied())
+                .collect::<Vec<_>>();
+            (args, ["120", "50"][at % 2])
+        })
+        .collect();
+    let parse_errors: Vec<_> = inputs
+        .iter()
+        .zip(&cases)
+        .map(|((args, cols), (name, rest))| {
+            // A valid list could launch a handler. Stop at the reader for those.
+            let words: Vec<_> = rest.iter().map(|word| (*word).to_owned()).collect();
+            if !matches!(read(&reg, name, &words).unwrap(), Read::Error(_)) {
+                return J::Null;
+            }
+            let said = native_parser(&h, args, cols);
+            if said["code"] == 2 && said["stderr"].as_str().unwrap().starts_with("usage: ") {
+                said
+            } else {
+                J::Null
+            }
+        })
+        .collect();
+    let recorded = oracle::answer("parser-widths", serde_json::json!(inputs), || {
+        inputs
+            .iter()
+            .zip(&parse_errors)
+            .map(|((args, cols), said)| {
+                if said.is_null() {
+                    J::Null
+                } else {
+                    record_error(&h, args, cols)
+                }
+            })
+            .collect::<J>()
+    });
+    let answers = recorded.as_array().unwrap();
+    assert_eq!(answers.len(), parse_errors.len());
+    for (((args, cols), said), want) in inputs.iter().zip(&parse_errors).zip(answers) {
+        served += usize::from(!want.is_null());
         if said != want {
-            wrong.push(format!("{case:?} at {columns}:\n{said}---\n{want}"));
+            wrong.push(format!("{args:?} at {cols}:\n{said}\n{want}"));
         }
     }
     assert!(
@@ -384,11 +462,7 @@ fn parser_errors_match_python_at_other_widths() {
 /// A word that names no command of its group, at every group.
 #[test]
 fn unknown_commands_match_python() {
-    let h = common::prepare_setup(&common::Setup {
-        id: "handover-unknown-command",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
+    let h = parser_home();
     let reg = careerbrew_cli::registry::Registry::load().unwrap();
     let mut groups: Vec<String> = Vec::new();
     for row in &reg.rows {
@@ -404,25 +478,28 @@ fn unknown_commands_match_python() {
             }
         }
     }
+    let inputs: Vec<_> = groups
+        .iter()
+        .enumerate()
+        .map(|(at, group)| {
+            let mut args: Vec<&str> = group.split_whitespace().collect();
+            args.push("zz");
+            (args, ["80", "120", "50"][at % 3])
+        })
+        .collect();
+    let recorded = oracle::answer("unknown-commands", serde_json::json!(inputs), || {
+        inputs
+            .iter()
+            .map(|(args, cols)| record_error(&h, args, cols))
+            .collect::<J>()
+    });
+    let answers = recorded.as_array().unwrap();
+    assert_eq!(answers.len(), inputs.len());
     let mut wrong = Vec::new();
-    for (at, group) in groups.iter().enumerate() {
-        let columns = ["80", "120", "50"][at % 3];
-        let mut args: Vec<&str> = group.split_whitespace().collect();
-        args.push("zz");
-        let mut native = Command::new(common::BIN);
-        native.args(&args);
-        common::base(&mut native, &h);
-        native
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-            .env("COLUMNS", columns);
-        let native = native.output().unwrap();
-        let mut want = common::python(&h, &args);
-        want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
-        let want = want.output().unwrap();
-        let said = String::from_utf8_lossy(&native.stderr).into_owned();
-        let want_said = String::from_utf8_lossy(&want.stderr).into_owned();
-        if said != want_said || native.status.code() != want.status.code() {
-            wrong.push(format!("{args:?}:\n{said}---\n{want_said}"));
+    for ((args, columns), want) in inputs.iter().zip(answers) {
+        let said = native_parser(&h, args, columns);
+        if &said != want {
+            wrong.push(format!("{args:?}:\n{said}\n{want}"));
         }
     }
     assert!(
@@ -433,80 +510,4 @@ fn unknown_commands_match_python() {
         wrong.join("\n")
     );
     assert!(groups.len() > 30, "only {} groups", groups.len());
-}
-
-/// Runs a command on a new terminal and types `argv[1]` at the question.
-const ANSWER_PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[2], sys.argv[2:])\nout = b''\nsent = False\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if not sent and b'[y/n] ' in out:\n        os.write(fd, (sys.argv[1] + '\\n').encode())\n        sent = True\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
-
-/// Python's half of the case in `ported_inputs`: a save that fails at the
-/// telemetry question names the file to check.
-#[test]
-fn python_names_the_file_when_a_save_fails_at_the_question() {
-    let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
-    // `ANSWER_PTY`, which damages `argv[2]` before it types the answer.
-    let damage = "        p, k = sys.argv[2], sys.argv[3]\n        if k == 'folder':\n            os.path.exists(p) and os.remove(p)\n            os.mkdir(p)\n        else:\n            open(p, 'w').write('{')\n        os.write(fd,";
-    let script = ANSWER_PTY
-        .replace("sys.argv[2], sys.argv[2:]", "sys.argv[4], sys.argv[4:]")
-        .replace("        os.write(fd,", damage);
-    let mut wrong = Vec::new();
-    let answer_lost = "error: could not save the answer; check telemetry.json, then retry";
-    let time_lost =
-        "error: saved the answer, but not the consent time; check telemetry.json, then retry";
-    let settings_lost =
-        "error: could not save settings.yaml; check the settings file and local data key, then retry";
-    let cases = [
-        ("y", "telemetry.json", "text", answer_lost),
-        ("n", "telemetry.json", "text", time_lost),
-        ("y", "telemetry.json", "folder", answer_lost),
-        ("n", "telemetry.json", "folder", time_lost),
-        ("y", "settings.yaml", "text", settings_lost),
-        ("n", "settings.yaml", "text", settings_lost),
-        ("y", "settings.yaml", "folder", settings_lost),
-        ("n", "settings.yaml", "folder", settings_lost),
-    ];
-    for (answer, file, kind, expected) in cases {
-        let h = common::prepare_setup(&common::Setup {
-            id: "handover-start-question-failed",
-            cli: &[],
-            files: &[(".plaintext", "")],
-        });
-        let venv = common::repo().join(".venv/bin/python");
-        {
-            common::restore(&h);
-            let mut cmd = Command::new(&venv);
-            cmd.arg("-c")
-                .arg(&script)
-                .arg(answer)
-                .arg(h.data.join(file))
-                .arg(kind);
-            cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
-            common::base(&mut cmd, &h);
-            cmd.env_remove("DO_NOT_TRACK")
-                .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
-                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
-            cmd.env("CAREERBREW_NATIVE", "off");
-            let out = cmd.output().unwrap();
-            let text = String::from_utf8_lossy(&out.stdout);
-            let case = format!("{answer}, {file} {kind}");
-            assert!(text.contains("careerbrew: share"), "{case}: {text}");
-            // The question may share its line with the error.
-            let said = text
-                .lines()
-                .find_map(|line| line.find("error: ").map(|at| &line[at..]));
-            if said != Some(expected) {
-                wrong.push(format!("{case}: said {said:?}"));
-            }
-            // Python's `start` reads the settings again after the question
-            // and stops there.
-            let stops = file == "settings.yaml";
-            if !stops && out.status.code() != Some(0) {
-                wrong.push(format!("{case}: exit {:?}", out.status.code()));
-            }
-            let settings = std::fs::read_to_string(h.data.join("settings.yaml"));
-            if settings.is_ok_and(|text| text.contains("telemetry_consent: 'yes'")) {
-                wrong.push(format!("{case}: saved a yes"));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

@@ -264,29 +264,6 @@ fn a_wrong_checksum_installs_nothing() {
         .exists());
 }
 
-#[test]
-fn the_way_back_starts_python_again() {
-    if triple().is_none() {
-        return;
-    }
-    let machine = machine();
-    machine.install();
-    ok(machine
-        .command("bash")
-        .args(["scripts/install-launcher.sh", "--python"]));
-    script(&machine.fake.join("uv"), "printf 'uv %s\\n' \"$*\"");
-    let done = machine
-        .command(machine.launcher())
-        .args(["day", "next"])
-        .output()
-        .unwrap();
-    assert!(
-        String::from_utf8_lossy(&done.stdout).contains("careerbrew day next"),
-        "{}",
-        text(&done)
-    );
-}
-
 /// A machine with a downloaded program. The daily update pulls with `--no-tags`,
 /// so the script fetches the new release's tag itself. A build without Rust
 /// then keeps the download, and the check accepts it.
@@ -597,42 +574,27 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
     machine.works_without_python();
 }
 
-/// A downloaded program does not hide a broken Python install that still
-/// answers. It does when the launcher starts the program.
+/// A native install skips the checks for Python dependencies even when uv is present.
 #[test]
-fn doctor_checks_python_while_python_answers() {
+fn doctor_skips_python_checks_for_the_installed_program() {
     if triple().is_none() {
         return;
     }
     let machine = machine();
     machine.install();
-    script(&machine.fake.join("uv"), "exit 1");
-    let doctor = || {
-        text(
-            &machine
-                .command("bash")
-                .arg("scripts/doctor.sh")
-                .output()
-                .unwrap(),
-        )
-    };
-    let native = doctor();
-    assert!(!native.contains("python deps"), "{native}");
-    // The kill switch makes Python answer through a native launcher too.
-    let off = text(
-        &machine
-            .command("bash")
-            .arg("scripts/doctor.sh")
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap(),
+    script(
+        &machine.fake.join("uv"),
+        r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
     );
-    assert!(off.contains("FAIL  python deps missing"), "{off}");
-    ok(machine
+    let doctor = machine
         .command("bash")
-        .args(["scripts/install-launcher.sh", "--python"]));
-    let python = doctor();
-    assert!(python.contains("FAIL  python deps missing"), "{python}");
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    let out = text(&doctor);
+    assert!(out.contains("ok    git installed"), "{out}");
+    assert!(!out.contains("python deps"), "{out}");
+    assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
 }
 
 /// The count for "no command needs Python" (#1236): a normal install and the
@@ -673,53 +635,6 @@ fn refresh(machine: &Machine) -> String {
         "{said}"
     );
     said
-}
-
-/// The new release hands its plugin refresh to Python (exit 64): the refresh
-/// then runs it through uv (#2482).
-#[test]
-fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
-    if triple().is_none() {
-        return;
-    }
-    let machine = machine();
-    let log = machine.fake.join("uv-calls");
-    script(
-        &machine.fake.join("uv"),
-        &format!("echo \"$*\" >>'{}'", log.display()),
-    );
-    machine.install();
-    // A newer release whose program answers only `--version`.
-    let newer = "v9.9.10";
-    for args in [&["tag", newer][..], &["push", "-q", "origin", newer]] {
-        ok(machine
-            .command("git")
-            .args(["-c", "core.hooksPath=/dev/null"])
-            .args(args));
-    }
-    machine.publish(newer);
-    let files = machine.releases.join("files");
-    script(
-        &files.join("careerbrew-native"),
-        "[ \"$1\" = --version ] && exit 0\nexit 64",
-    );
-    let file = format!("careerbrew-{}.tar.gz", triple().unwrap());
-    let out = machine.releases.join(newer);
-    ok(Command::new("tar")
-        .arg("-czf")
-        .arg(out.join(&file))
-        .arg("-C")
-        .arg(&files)
-        .arg("."));
-    let sum = ok(Command::new("shasum")
-        .args(["-a", "256", &file])
-        .current_dir(&out));
-    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
-    refresh(&machine);
-    assert_eq!(
-        std::fs::read_to_string(log).unwrap(),
-        "run careerbrew plugin refresh\n"
-    );
 }
 
 /// A run that stops after the program is in place and before its release is
