@@ -3613,7 +3613,12 @@ fn indie_run_with_a_plugin_refuses_on_a_corporate_machine() {
         ],
     });
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
-        common::assert_stopped_unwritten(&h, args, "indie run on a corporate machine");
+        // The refusal logs its error event, as Python does, and saves nothing.
+        let python = observe(&h, args, &Side::Python);
+        let native = observe(&h, args, &Side::Native);
+        assert_eq!(native.code, Some(2), "{args:?}");
+        assert_eq!(native.stdout, python.stdout, "{args:?}");
+        assert!(!h.data.join("indie").exists(), "{args:?} saved a record");
     }
 }
 
