@@ -15025,6 +15025,8 @@ A configured source can supply the first result even before you add a task.
 Startup and watcher turns use the same collector for GitHub searches and command sources.
 A command needs an installed plugin with permission to run it.
 A rebuild checks due project sources when the plugin grants access to business data.
+The watcher applies the plugin host list even when business reads are off.
+If a GitHub connector lacks a user, checkup reports the token or user error before trying the address.
 Planning checks the jobs without sending requests.
 
 ## A watcher turn runs your `github` connector (#1835)

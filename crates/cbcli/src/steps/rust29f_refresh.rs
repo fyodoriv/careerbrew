@@ -904,9 +904,26 @@ fn plan_as(
                 .is_some_and(|items| items.len() == 1 && items.contains_key("evidence_sources"))
             {
                 manifest.remove("provides");
-                manifest.remove("description");
-                manifest.remove("requires");
             }
+            // The project reader checks the original host list on every
+            // read. It does not change which steps the watcher plans.
+            if let Some(policy) = manifest
+                .get_mut("policy")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                if policy
+                    .get("allowed_hosts")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|hosts| hosts.iter().all(serde_json::Value::is_string))
+                {
+                    policy.remove("allowed_hosts");
+                    if policy.is_empty() {
+                        manifest.remove("policy");
+                    }
+                }
+            }
+            manifest.remove("description");
+            manifest.remove("requires");
             if !watched && careerbrew_setup::redaction::watch_served(&plugin) {
                 // A start now runs the same granted project refresh. Team settings
                 // still need the watcher-specific validation below.

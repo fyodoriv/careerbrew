@@ -1078,6 +1078,10 @@ pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
 
 /// True for a connector address outside ASCII, which `split_url` refuses.
 pub(super) fn odd_address(kind: &str, cfg: &Canon) -> bool {
+    // github() reports the token or missing user before it builds any URL.
+    if kind == "github" && get(cfg, "user").is_none() {
+        return false;
+    }
     address_of(kind, cfg).is_some_and(|address| !address.is_ascii())
 }
 
