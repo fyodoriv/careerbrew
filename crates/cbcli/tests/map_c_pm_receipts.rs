@@ -420,8 +420,10 @@ fn an_app_send_without_an_identity_keeps_the_recorded_text() {
         "work/feed/originals.jsonl",
         &jsonl(&[json!({"id":ID,"text":EDIT})]),
     );
+    // `day send` posts and records the subject line above the text.
+    let posted = format!("*Daily update {DAY}*\n{SENT}");
     assert_eq!(
         pm_learn::pm_sent_text(&home.data, DAY).unwrap().as_deref(),
-        Some(SENT)
+        Some(posted.as_str())
     );
 }

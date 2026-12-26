@@ -112,6 +112,13 @@ fn the_catalog_is_one_for_the_cli_and_the_web_app() {
         .map(name)
         .collect();
     assert_eq!(web, names);
+    let actions = body["actions"].as_array().unwrap();
+    let show = actions.iter().find(|r| name(r) == "config.show").unwrap();
+    assert_eq!(
+        show["help"],
+        "every setting, its value, and where it comes from"
+    );
+    assert_eq!(ran("config.show", json!({}), false).0, 0);
     let command = include_str!("../../../commands/careerbrew.md");
     assert!(command.contains("careerbrew actions"));
 

@@ -540,7 +540,9 @@ fn the_command_says_when_no_pop_up_went_out() {
         fs::write(&alerter, tool).unwrap();
         fs::set_permissions(&alerter, fs::Permissions::from_mode(0o700)).unwrap();
         case.add(&[invoice("t1")]);
-        let out = case.run(args);
+        let path = format!("{}:/usr/bin:/bin", case.home.base.join("bin").display());
+        let (code, out, err) = case.home.run_with(case.now, &[("PATH", &path)], args);
+        assert_eq!(code, 0, "{out}{err}");
         assert!(out.contains(said), "{said}: {out}");
     }
 }
