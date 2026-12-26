@@ -433,9 +433,9 @@ work.project.sync;work.project.check;work.project.prd;work.project.explain,"Sync
 work.project.sync;work.project.check;work.project.prd;work.project.explain,"Sync a memory file outside the data root or remove a personal feed event from memory, or run --since against a custom GitHub API or a tracker, chat or cloud-document connector.",crates/cbcli/src/steps/rust24.rs::serve,normal,done,#1930
 work.project.sync,Sync a project with saved sources and no memory file,crates/cbcli/src/steps/rust24.rs::project_sync,normal,done,#1930
 work.project.sync,Sync a project whose saved source refs are in an old form that needs repair,crates/cbcli/src/steps/rust24.rs::project_sync,normal,done,#2337
+work.project.sync,"A project memory file has Windows or other unusual line breaks, so save it with Unix line breaks before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,done,#2327
 work.project.sync,"A stored work item has a compact or week-form time, so write its at value as YYYY-MM-DDTHH:MM before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A stored work item has a printed field that is not text, so repair that feed or evidence record before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
-work.project.sync,"A project memory file has Windows or other unusual line breaks, so save it with Unix line breaks before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,Sync an exact linked GitHub item into a configured project memory file that does not exist yet.,crates/cbcli/src/steps/rust24.rs::project_sync,state,port,#2088
 work.promise.*,Promises from supported saved messages or ledgers outside the native subset,crates/cbcli/src/steps/rust16.rs::promise_scan;crates/cbcli/src/steps/rust16.rs::promise_step;crates/cbcli/src/steps/rust16.rs::promise_add;crates/cbcli/src/steps/rust16.rs::promise_close;crates/cbcli/src/steps/rust17.rs::promise_list,normal,done,#1922
 work.promise.list,"A saved promise has a plain value in its sources list, so replace it with a source record.",crates/cbcli/src/steps/rust17.rs::row_of,rare,refuse,
@@ -861,12 +861,15 @@ review,"No machine time zone can be read, so the command uses UTC and needs to n
 GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the same minute and data version.,crates/web/src/response_cache.rs::respond,normal,port,#1995
 work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05 to 200.",crates/cbcli/src/steps/rust13.rs::work_task;crates/cbcli/src/steps/rust09.rs::done,rare,refuse,
 serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,port,#1995
-checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
-checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
-checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
-checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
-checkup,The checkup collects from a connector while a proxy is set,crates/cbcli/src/steps/rust28b2_collect.rs::collect_ready,state,port,#2327
-checkup,"The refresh meets a local file source that is a symlink, over 1 MiB, a relative path, invalid UTF-8, or holds text outside ASCII or a control character",crates/cbcli/src/steps/rust28absorb.rs::local_notes,state,port,#2327
+checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
+checkup,"The refresh or the collect reads an http address through an https:// proxy, which needs TLS to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh or the collect meets a proxy setting the native client cannot read, such as a name with a colon that is no address.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh or the collect reads an address with a user name through a proxy, which Python sends to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
+checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327
+checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327
+checkup,The checkup collects from a connector while a proxy is set,crates/cbcli/src/steps/rust28b2_collect.rs::collect_ready,state,done,#2327
+checkup,"The refresh meets a local file source that is a symlink, over 1 MiB, a relative path, invalid UTF-8, or holds text outside ASCII or a control character",crates/cbcli/src/steps/rust28absorb.rs::local_notes,state,done,#2327
 start;day.watch,"A start, or a watcher turn in a home with work, where every calendar is a readable local .ics file.",crates/cbcli/src/steps/rust29f_refresh.rs::meetings,normal,done,#1995
 start;day.watch,"A calendar that is a relative or ~user path, a folder, unreadable, empty, with a byte-order mark, not UTF-8 or refused by the parser, a me value that is not a list of text, a team roster next to an ended meeting, or any calendar in a watcher turn with no work.",crates/day/src/meetings.rs::local_events,state,port,#1995
 jobs.metric,"Calculate income-per-hour from saved preferences and show any matching Indie bet baseline, target, pivot and change.",crates/cbcli/src/steps/rust28f.rs::metric,normal,port,#2301

@@ -95,7 +95,8 @@ pub(super) struct Refresh {
     pub(super) proposed: usize,
 }
 
-/// The reads and `checkup` take printable ASCII names, kinds and refs only.
+/// The reads and `checkup` take printable ASCII names and kinds, and a ref
+/// with no control character.
 pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
     use super::super::rust24::printable;
     for (name, project) in every {
@@ -108,7 +109,7 @@ pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
         };
         for source in sources {
             let (kind, reference) = absorb::kind_ref(source)?;
-            if ![name, kind, reference].iter().all(|text| printable(text)) {
+            if !printable(name) || !printable(kind) || reference.chars().any(char::is_control) {
                 return None;
             }
         }
@@ -254,8 +255,8 @@ fn prepare(
         }
         let path = crate::events::expand_user(reference, std::env::var("HOME").ok())?;
         let path = root.join(path);
-        let notes = absorb::local_notes(&vault.store(), root, path.to_str()?)?;
-        return Some(Ok(Job::Done(notes)));
+        let notes = absorb::local_notes(&vault.store(), root, kind, path.to_str()?)?;
+        return Some(notes.map(Job::Done));
     }
     match kind {
         "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),
