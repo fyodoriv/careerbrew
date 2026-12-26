@@ -14,10 +14,9 @@
 //! error or not JSON, a field of a type Python would print or compare
 //! another way, a stamp outside the plain ISO forms, and a proxy that the
 //! environment or the macOS system settings name. Slack and PagerDuty
-//! evidence passes the work feed's rules; the caller serves them only with
-//! no owner rules or marks, where only the built-in rules decide
-//! (`feed.personal_check`, `feed.evidence_from`); a team roster changes
-//! neither.
+//! evidence passes the work feed's rules and marks (`feed.personal_check`,
+//! `feed.evidence_from`): the caller gives them as a [`Judge`] when the owner
+//! has either. With only the built-in rules no judge is needed.
 use super::rust14::get;
 use super::rust28b2_collect::{
     json_float, key_error, py_format, py_strip, spawn_error, tags_for, universal,
@@ -25,6 +24,7 @@ use super::rust28b2_collect::{
 use careerbrew_sources::net::{self, Got};
 use careerbrew_vault::canon::Canon;
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
 
 /// `connectors.KINDS`.
@@ -86,12 +86,47 @@ pub(super) enum Ev {
     CollectError(String),
 }
 
+/// The work feed's rules, marks and roster. An `Err` rule list is Python's
+/// `FeedError` for the owner's rules file: each judged source records it.
+pub(super) struct Judge {
+    pub(super) rules: Result<Vec<Value>, String>,
+    pub(super) marks: BTreeMap<String, bool>,
+    pub(super) roster: Vec<Value>,
+}
+
+impl Judge {
+    fn rules(&self) -> R<&[Value]> {
+        self.rules
+            .as_deref()
+            .map_err(|said| Fail::Reason(said.clone()))
+    }
+
+    /// `analyze(clean(item), ...)` with the owner's mark of the event.
+    fn row(&self, item: &Value, origin: &str) -> R<Value> {
+        use careerbrew_feed::feed;
+        let rules = self.rules()?;
+        let mark = item["id"].as_str().and_then(|id| self.marks.get(id));
+        let clean = feed::clean(item, "event").map_err(|error| Fail::Reason(error.message))?;
+        Ok(feed::analyze(
+            &clean,
+            rules,
+            origin,
+            mark.copied(),
+            &self.roster,
+        ))
+    }
+}
+
 /// The run's reader state: where HTTP answers come from, and the events.
 pub(super) struct Conn {
     /// `CAREERBREW_HTTP_FIXTURES`, when set and not empty.
     fixtures: Option<String>,
     /// Whether the macOS system settings name a proxy (read once).
     system_proxy: Option<bool>,
+    /// Set when the owner has feed rules or marked events.
+    pub(super) judge: Option<Judge>,
+    /// Where the source in hand was configured: `user` or a plugin.
+    pub(super) origin: String,
     pub(super) events: Vec<Ev>,
 }
 
@@ -119,11 +154,13 @@ impl Conn {
         Some(Conn {
             fixtures,
             system_proxy: None,
+            judge: None,
+            origin: "user".to_owned(),
             events: Vec::new(),
         })
     }
 
-    /// `connectors.run` for one source (`origin` is "user").
+    /// `connectors.run` for one source.
     pub(super) fn run(&mut self, cfg: &Canon, kind: &str, refreshed: &mut bool) -> R<Vec<Canon>> {
         // `if "token" in cfg: secrets.backend_of(cfg["token"])`.
         if let Some(token) = get(cfg, "token") {
@@ -488,6 +525,10 @@ impl Conn {
                 "slack error: {error} (fix: a user token with search:read)"
             )));
         }
+        // `feed.personal_check` reads the rules before the first message.
+        if let Some(judge) = &self.judge {
+            judge.rules()?;
+        }
         let mut out = Vec::new();
         let matches = match or_obj(data.get("messages"))? {
             Some(messages) => list_of(messages, "matches")?,
@@ -495,8 +536,8 @@ impl Conn {
         };
         for message in matches {
             let message = obj(message)?;
-            // `personal(_slack_item(m, ""))`: with only the built-in rules
-            // it is never personal; only its errors matter.
+            // `personal(_slack_item(m, ""))`. With only the built-in rules it
+            // is never personal; only its errors matter.
             let channel = or_obj(message.get("channel"))?;
             let link = message.get("permalink");
             if truthy(link) {
@@ -515,6 +556,12 @@ impl Conn {
                     .unwrap_or(&Value::String("dm".to_owned())))?,
                 None => "dm".to_owned(),
             };
+            if let Some(judge) = &self.judge {
+                let event = slack_event(message, channel, ts, &when)?;
+                if truthy(judge.row(&event, &self.origin)?.get("personal")) {
+                    continue;
+                }
+            }
             let url = scalar(
                 message
                     .get("permalink")
@@ -748,7 +795,7 @@ impl Conn {
         let start = end - chrono::Duration::days(days);
         let iso = |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%SZ").to_string();
         // `_pd_actions`: your acknowledged and resolved pages.
-        let mut actions: Vec<(String, Value, String, String)> = Vec::new();
+        let mut actions: Vec<PageAction> = Vec::new();
         let mut offset: usize = 0;
         for _ in 0..PD_MAX_PAGES {
             let url = format!(
@@ -789,7 +836,13 @@ impl Conn {
                     Some(value) => fmt(value)?,
                 };
                 fmt(incident.get("id").unwrap_or(&Value::String(String::new())))?;
-                actions.push((id, at, format!("{verb}: {summary}"), url));
+                actions.push(PageAction {
+                    id,
+                    at,
+                    verb,
+                    summary,
+                    url,
+                });
             }
             if !truthy(data.get("more")) {
                 break;
@@ -800,10 +853,21 @@ impl Conn {
                 entries.len()
             };
         }
-        // `feed.evidence_from` with only the built-in rules: `clean`, then
-        // every action is the owner's handled page, so it is evidence.
+        // `feed.evidence_from`: `clean`, then the rules. With only the built-in
+        // ones every action is the owner's handled page, so it is evidence.
+        if let Some(judge) = &self.judge {
+            judge.rules()?;
+        }
         let mut out = Vec::new();
-        for (id, at, title, url) in actions {
+        for PageAction {
+            id,
+            at,
+            verb,
+            summary,
+            url,
+        } in actions
+        {
+            let title = format!("{verb}: {summary}");
             let present = truthy(Some(&at)) && !py_strip(&fmt(&at)?).is_empty();
             if !present {
                 return Err(Fail::Reason(
@@ -813,6 +877,23 @@ impl Conn {
             let Value::String(at) = at else {
                 return Err(Fail::Refuse);
             };
+            if let Some(judge) = &self.judge {
+                let event = serde_json::json!({
+                    "id": id,
+                    "source": "pagerduty",
+                    "kind": "incident-action",
+                    "at": at,
+                    "title": title,
+                    "actor": "me",
+                    "status": if verb.starts_with("Ack") { "acknowledged" } else { "resolved" },
+                    "url": url,
+                    "tags": ["ownership"],
+                    "text": summary,
+                });
+                if !truthy(judge.row(&event, &self.origin)?.get("evidence")) {
+                    continue;
+                }
+            }
             let at = utc(&at).ok_or(Fail::Refuse)?;
             let title = short(&title, 200);
             let mut tags = tags_for(&title);
@@ -838,6 +919,70 @@ impl Conn {
 }
 
 // ---------- helpers ----------
+
+/// One of your acknowledged or resolved pages.
+struct PageAction {
+    id: String,
+    at: Value,
+    verb: &'static str,
+    summary: String,
+    url: String,
+}
+
+/// `connectors._slack_item(m, "")`: what the rules read of one message.
+fn slack_event(
+    message: &Map<String, Value>,
+    channel: Option<&Map<String, Value>>,
+    ts: &Value,
+    at: &str,
+) -> R<Value> {
+    // Python's `str(x or "")`.
+    let said = |value: Option<&Value>| match value {
+        Some(value) if truthy(Some(value)) => fmt(value),
+        _ => Ok(String::new()),
+    };
+    let in_channel = |key: &str| channel.and_then(|map| map.get(key));
+    let user = said(message.get("user"))?;
+    let bot = truthy(message.get("bot_id"))
+        || message.get("subtype") == Some(&Value::String("bot_message".to_owned()))
+        || user.is_empty();
+    let dm = truthy(in_channel("is_im")) || truthy(in_channel("is_mpim"));
+    let mut name = said(message.get("username"))?;
+    if name.is_empty() {
+        name = if user.is_empty() {
+            "someone".to_owned()
+        } else {
+            user.clone()
+        };
+    }
+    let title = if dm {
+        format!("DM from {name}")
+    } else {
+        let channel = match in_channel("name") {
+            Some(value) => fmt(value)?,
+            None => "channel".to_owned(),
+        };
+        format!("{name} in #{channel}")
+    };
+    let mut cid = said(in_channel("id"))?;
+    if cid.is_empty() {
+        cid = said(in_channel("name"))?;
+    }
+    Ok(serde_json::json!({
+        "id": format!("slack:{cid}:{}", fmt(ts)?),
+        "source": "slack",
+        "kind": if dm { "dm" } else { "message" },
+        "at": at,
+        "title": title,
+        "actor": if bot { "bot" } else { "other" },
+        "actor_id": user,
+        "to_me": dm,
+        "channel": if dm { String::new() } else { said(in_channel("name"))? },
+        "from": name,
+        "url": said(message.get("permalink"))?,
+        "text": said(message.get("text"))?,
+    }))
+}
 
 /// `secrets.backend_of`.
 fn backend_of(reference: &str) -> R<&'static str> {

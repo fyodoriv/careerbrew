@@ -344,8 +344,8 @@ fn pagerduty_pages_you_handled() {
     assert_same(&h, &COLLECT, true, "pagerduty entry with no time");
 }
 
-/// Python keeps the runs this port does not read the same way: an Outlook
-/// device sign-in, and Slack or PagerDuty with the owner's feed rules.
+/// Both once stayed with Python and now run natively: an Outlook device
+/// sign-in, and Slack or PagerDuty with the owner's feed rules.
 #[test]
 fn device_sign_in_and_feed_rules_stay_with_python() {
     strict(NOW);
@@ -364,7 +364,7 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
         &[("api.pagerduty.com/users_me.json", r#"{"user": null}"#)],
     );
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
-    assert_same(&h, &COLLECT, false, "feed rules");
+    assert_same(&h, &COLLECT, true, "feed rules");
 }
 
 #[test]
