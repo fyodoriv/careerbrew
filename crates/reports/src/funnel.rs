@@ -368,12 +368,12 @@ mod tests {
         };
         write(
             &script,
-            "console.log(JSON.stringify(process.env.CAREER_OPS_ROOT));\n",
+            "console.log(JSON.stringify({root: process.env.CAREER_OPS_ROOT}));\n",
         );
         let data = root.join("career-ops");
         assert_eq!(
             calibrate(&root, &repo, &var),
-            Some(Some(json!(data.to_str().unwrap())))
+            Some(Some(json!({"root": data.to_str().unwrap()})))
         );
         write(
             &script,
