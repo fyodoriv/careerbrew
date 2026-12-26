@@ -36,7 +36,7 @@ fn run(root: &Path, args: &[&str]) -> std::process::Output {
         .env("CAREERBREW_HOME", root)
         .env("PATH", root.join("traps"))
         .env("CAREERBREW_KEY_FILE", root.join("backup.key"))
-        .env("CAREERBREW_NOW", "2026-11-20T09:00:00")
+        .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
         .env("TZ", "UTC")
         .env("DO_NOT_TRACK", "1")
         .env("CAREERBREW_LLM", "off")
@@ -50,6 +50,7 @@ fn home() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     put(root, ".plaintext", "");
+    put(root, "backup.key", "");
     for tool in [
         "python",
         "python3",
@@ -110,5 +111,99 @@ fn feed_checks_every_line_before_ingest() {
         refuses(root,&args,"input.jsonl, line 1: key at is not an ISO time (fix: write at as 2026-10-21T14:03:00Z)");
     }
     put(root, "input.jsonl", row);
+    repaired(root, &args);
+}
+
+#[test]
+fn mapped_replies_and_saved_files() {
+    let args = ["work", "feed", "transcript", "session.jsonl"];
+    let session = |value: &str| {
+        let result = serde_json::json!({"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":value}]}});
+        format!(
+            "{}\n\n{result}\n",
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#
+        )
+    };
+    let good = session(r#"{"id":"e","title":"Synthetic","at":"2026-11-20T08:00:00Z"}"#);
+    let dir = home();
+    let root = dir.path();
+    put(
+        root,
+        "settings.yaml",
+        "feed_tool_sources: ['mcp__chat__*=chat']\n",
+    );
+    for value in [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "1e999",
+        "9200000000000000000",
+        r#""\ud800""#,
+        "[1]",
+    ] {
+        put(
+            root,
+            "session.jsonl",
+            &session(&format!("[{{\"type\":{value}}}]")),
+        );
+        refuses(root,&args,"session.jsonl, line 3: key content contains an unreadable tool reply (fix: restore it from a backup)");
+    }
+    put(root, "session.jsonl", &good);
+    repaired(root, &args);
+    for bad in ["[x]", "{x: y}"] {
+        put(
+            root,
+            "work/team.yaml",
+            &format!("team:\n- name: sample\n  chat: {bad}\n"),
+        );
+        refuses(
+            root,
+            &args,
+            "work/team.yaml, line 3: key chat needs text (fix: write chat as a quoted string)",
+        );
+    }
+    put(root, "work/team.yaml", "team: []\n");
+    repaired(root, &args);
+    for bad in ["[1]", "{", "true"] {
+        put(root, "work/memory-sync.json", bad);
+        refuses(root,&args,"work/memory-sync.json, item 1: memory-sync needs a JSON object (fix: restore it from a backup)");
+    }
+    put(root, "work/memory-sync.json", "{}");
+    repaired(root, &args);
+}
+
+#[test]
+fn deck_and_model_damage() {
+    let dir = home();
+    let root = dir.path();
+    let args = ["learn", "list"];
+    put(root, "learn/alpha/manifest.json", r#"{"sources":[]}"#);
+    let file = "learn/alpha/srs/decks/concepts.yaml";
+    for bad in ["[2026-11-20]", "{x: 2026-11-20}", "[]", "{}"] {
+        put(root, file, &format!("cards:\n- topic: core\n  id: {bad}\n"));
+        refuses(
+            root,
+            &args,
+            &format!(
+                "{file}, line 3: key id needs a single value (fix: write id as a quoted string)"
+            ),
+        );
+    }
+    put(root, file, "cards: *missing\n");
+    refuses(
+        root,
+        &args,
+        &format!("{file}, line 1: key cards is not readable YAML (fix: restore it from a backup)"),
+    );
+    put(root, file, "cards: [{id: 'a', topic: core}]\n");
+    repaired(root, &args);
+    for bad in [
+        "{".to_owned(),
+        format!("{}{}", "[".repeat(200), "]".repeat(200)),
+    ] {
+        put(root, "learn/alpha/model.json", &bad);
+        refuses(root,&args,"learn/alpha/model.json, item 1: project record is not readable JSON (fix: restore it from a backup)");
+    }
+    put(root, "learn/alpha/model.json", "{}");
     repaired(root, &args);
 }

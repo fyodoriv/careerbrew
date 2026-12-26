@@ -3462,10 +3462,10 @@ fn feed_transcript_names_a_damaged_reply() {
         "{\"n\":1}\n{\"n\":NaN}",
         "{\"id\":\"\\ud800\"}",
     ] {
-        assert_hands_over_damaged(&home, &args, content, || {
+        common::assert_repairs(&home, &args, content, || {
             std::fs::write(file, reply(content)).unwrap();
         });
-        assert_hands_over_damaged(&home, &args, content, || {
+        common::assert_repairs(&home, &args, content, || {
             std::fs::write(&saved, content).unwrap();
             let pointer = format!("Full output saved to: {}", saved.display());
             std::fs::write(file, reply(&pointer)).unwrap();
@@ -3766,7 +3766,11 @@ fn named_where_python_stops(
     want: &str,
     damage: &dyn Fn(),
 ) {
-    assert_one_sentence(home, args, want, damage);
+    if want == "error: work/team.yaml is not valid YAML" {
+        common::assert_repairs(home, args, key, damage);
+    } else {
+        assert_one_sentence(home, args, want, damage);
+    }
     let stops = oracle::answer(key, input, || {
         restore(home);
         damage();
@@ -3781,9 +3785,8 @@ fn named_where_python_stops(
     assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
 }
 
-/// Python reads this input, so native writes nothing and hands it over: the
-/// person sees the recorded Python answer.
-fn left_to_python(
+/// Keep the recorded Python control for a damaged input.
+fn repair_with_recorded_control(
     home: &Home,
     args: &[&str],
     key: &str,
@@ -3800,15 +3803,15 @@ fn left_to_python(
         want["stdout"].as_str().unwrap().contains(said),
         "{key}: {want}"
     );
-    assert_hands_over_damaged(home, args, key, change);
+    common::assert_repairs(home, args, key, change);
 }
 
 /// A tool input with a JSON schema, and names and numbers Python never reads.
 const SCHEMA: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Write","input":{"type":["string","null"],"properties":{"type":{"type":"string"},"id":{},"name":{},"text":{}},"id":1e20,"name":1e400}}]}}"#;
 
-/// Each of these forms Python reads, so none gets a sentence (#2275).
+/// Keep Python controls for forms that now need a repair.
 #[test]
-fn feed_transcript_leaves_what_python_reads_to_python() {
+fn feed_transcript_refuses_damaged_replies_and_saved_state() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-odd");
     let args = ["work", "feed", "transcript", session.as_str()];
@@ -3821,7 +3824,7 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
     let text = format!("{CALL}{big}\n");
     let input = serde_json::json!([NOW, text]);
-    left_to_python(
+    repair_with_recorded_control(
         &home,
         &args,
         "reply-large-number",
@@ -3831,8 +3834,8 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             std::fs::write(file, &text).unwrap();
         },
     );
-    // A cut emoji in a reply that would be stored is Python's.
-    assert_hands_over_damaged(&home, &args, "cut emoji in a reply", || {
+    // A cut emoji in a stored reply needs repair.
+    common::assert_repairs(&home, &args, "cut emoji in a reply", || {
         std::fs::write(file, CALL.replace("Synthetic", "Synthetic \\ud83d")).unwrap();
     });
     // Python stops on this one, and says it.
@@ -3842,14 +3845,14 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     });
     // Memory sync is off: Python never reads its saved state.
     let input = serde_json::json!([NOW, "memory state never read"]);
-    left_to_python(&home, &args, "memory-never-read", input, "stored ", &|| {
+    repair_with_recorded_control(&home, &args, "memory-never-read", input, "stored ", &|| {
         std::fs::write(file, CALL).unwrap();
         put("work/memory-sync.json", "[1]");
     });
     // `--since` cuts each reply: Python never reads the saved cycle.
     let late = [&args[..], &["--since", "2030-01-01T00:00:00Z"]].concat();
     let input = serde_json::json!([NOW, "since cuts each reply"]);
-    left_to_python(&home, &late, "since-cuts-all", input, "stored ", &|| {
+    repair_with_recorded_control(&home, &late, "since-cuts-all", input, "stored ", &|| {
         std::fs::write(file, CALL).unwrap();
         put("work/feed/feed-cycle.json", "[1]");
     });

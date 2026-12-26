@@ -2070,14 +2070,27 @@ fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
     match team {
         serde_json::Value::Object(_) | serde_json::Value::String(_) => Ok(()),
         serde_json::Value::Array(rows) => {
-            // This app does not write `str()` of a list or mapping.
-            let nested = rows.iter().any(|row| {
-                TEAM_KEYS.iter().any(|key| {
-                    let value = &row[*key];
-                    filled(value) && (value.is_array() || value.is_object())
-                })
-            });
-            (!nested).then_some(()).ok_or(Stop::HandOver)
+            for (i, row) in rows.iter().enumerate() {
+                for key in TEAM_KEYS {
+                    if unhashable(&row[key]) {
+                        let text = super::rust12::file_text(store, root, file)?.unwrap_or_default();
+                        let line = careerbrew_vault::damaged::line_of(
+                            &text,
+                            "yaml",
+                            &["team", &i.to_string(), key],
+                        );
+                        let place =
+                            line.map_or_else(|| format!("item {}", i + 1), |n| format!("line {n}"));
+                        return Err(Stop::Repair(careerbrew_vault::damaged::message(
+                            file,
+                            &place,
+                            &format!("key {key} needs text"),
+                            &format!("write {key} as a quoted string"),
+                        )));
+                    }
+                }
+            }
+            Ok(())
         }
         _ => damaged(file, "key team is not a list"),
     }
@@ -2091,8 +2104,6 @@ fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
         Ok::<_, Stop>(path.to_string_lossy().into_owned())
     };
     let cycle = relative(careerbrew_feed::feed::cycle_path(root))?;
-    // Not `work/memory-sync.json`: Python reads it only for some runs
-    // (`sync_out`, work/memory_sync.py), so a damaged one is Python's.
     if load(store, root, &cycle)?.is_some_and(|value| filled(&value) && !value.is_object()) {
         return damaged(&cycle, "does not hold a JSON object");
     }
@@ -2278,17 +2289,27 @@ fn transcript_stop(
     let bytes = std::fs::read(session).map_err(|_| Stop::HandOver)?;
     let text = String::from_utf8_lossy(&bytes);
     use careerbrew_feed::transcript;
-    let mut cut = false;
+    let invalid = |line: usize, key: &str| {
+        Stop::Repair(careerbrew_vault::damaged::message(
+            input_name(root, name),
+            &format!("line {line}"),
+            &format!("key {key} contains an unreadable tool reply"),
+            "restore it from a backup",
+        ))
+    };
+    let mut cut = std::collections::HashSet::new();
     for (number, line) in text.split('\n').enumerate() {
         for piece in python_lines(line) {
-            cut |= matches!(transcript::mend(piece), std::borrow::Cow::Owned(_));
+            if matches!(transcript::mend(piece), std::borrow::Cow::Owned(_)) {
+                cut.insert(number + 1);
+            }
             // A Codex line is written again as JSON text and may be stored:
-            // one with `NaN` or `Infinity` is Python's.
+            // non-finite values cannot be saved as JSON.
             if matches!(transcript::mend_numbers(piece), std::borrow::Cow::Owned(_))
                 && super::rust12::python_value(piece)
                     .is_some_and(|row| row["type"] == "response_item" || row["type"] == "event_msg")
             {
-                return Err(Stop::HandOver);
+                return Err(invalid(number + 1, "payload"));
             }
             match line_reads(piece) {
                 Some(true) => {}
@@ -2307,13 +2328,10 @@ fn transcript_stop(
         return damaged(name, problem);
     }
     let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
-    // A cut character in a reply would be stored: that one is Python's.
-    let stored_cut = |reply: &String| cut && reply.contains('\u{fffd}');
-    if !replies
-        .iter()
-        .all(|reply| !stored_cut(reply) && reply_reads(reply))
-    {
-        return Err(Stop::HandOver);
+    for (line, reply) in replies {
+        if (cut.contains(&line) && reply.contains('\u{fffd}')) || !reply_reads(&reply) {
+            return Err(invalid(line, "content"));
+        }
     }
     // Python saves another value for some types, so it saves the event.
     if !transcript::plain_types(session, &pairs).map_err(|_| Stop::HandOver)? {
@@ -2448,17 +2466,55 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return cli_error(ctx, "work.feed", &class, &error.message);
         }
     };
+    let sync = "work/memory-sync.json";
+    if !absent(&root.join(sync))
+        && !matches!(
+            store.read_json(&root.join(sync), Canon::Map(vec![]), false),
+            Ok(Canon::Map(_))
+        )
+    {
+        let text = super::rust12::file_text(&store, root, sync)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let place = if text.lines().count() > 1 {
+            let line = serde_json::from_str::<serde_json::Value>(&text)
+                .err()
+                .map_or(1, |e| e.line());
+            format!("line {line}")
+        } else {
+            "item 1".to_owned()
+        };
+        let msg = careerbrew_vault::damaged::message(
+            sync,
+            &place,
+            "memory-sync needs a JSON object",
+            "restore it from a backup",
+        );
+        return say_stop(ctx, "work.feed", Stop::Repair(msg), fix);
+    }
     if let Err(stop) = transcript_stop(&store, root, &path, file, &since) {
         return say_stop(ctx, "work.feed", stop, fix);
     }
 
     let Some(allowed) = ready(ctx) else {
-        // Python reads the saved feed files only when it stores an event.
-        let pairs = transcript::tool_map(root).ok()?;
-        if !transcript::keeps_an_item(&path, &pairs, &since).ok()? {
-            return None;
+        let stop = saved_stop(&store, root).err()?;
+        if let Stop::Damaged(file, problem) = &stop {
+            if !transcript::keeps_an_item(&path, &transcript::tool_map(root).ok()?, &since).ok()? {
+                let place = problem
+                    .strip_prefix("line ")
+                    .and_then(|p| p.split_whitespace().next())
+                    .map_or_else(|| "item 1".to_owned(), |n| format!("line {n}"));
+                let msg = careerbrew_vault::damaged::message(
+                    file,
+                    &place,
+                    "feed record needs an object",
+                    "restore it from a backup",
+                );
+                return say_stop(ctx, "work.feed", Stop::Repair(msg), fix);
+            }
         }
-        return say_stop(ctx, "work.feed", saved_stop(&store, root).err()?, fix);
+        return say_stop(ctx, "work.feed", stop, fix);
     };
     python_takes_feed_settings(&store, root)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);

@@ -779,11 +779,11 @@ learn.list,"A YAML file on which PyYAML raises, such as an unknown alias, so fix
 work.feed.transcript,"A mapped reply with a list or mapping as the type of a block, so fix the line.",crates/cbcli/src/steps/rust13.rs::transcript_stop,state,refuse,
 work.feed.transcript,"A damaged work/team.yaml when the run stores an event or finds a quiet source, so fix or restore it.",crates/cbcli/src/steps/rust13.rs::team_stop,state,refuse,
 work.feed.transcript,"A feed_keep_days that is not a whole number of days or reaches outside the years 1 to 9999, so correct it.",crates/cbcli/src/steps/rust13.rs::transcript_stop,state,refuse,
-learn.list,"A card id that is a list or mapping holding a date or time.",crates/cbcli/src/steps/rust12.rs::card_key,state,port,#2380
-learn.list,"A YAML form this app does not read as PyYAML does, or JSON that is nested too deep.",crates/cbcli/src/steps/rust12.rs::yaml,state,port,#2380
-work.feed.transcript,"A tool reply with NaN, Infinity, a lone surrogate, a number of 9.2e18 or more or a list as a nested type, or a Codex line with NaN or Infinity.",crates/cbcli/src/steps/rust13.rs::transcript_stop,state,port,#2380
-work.feed.transcript,"A teammate value that is a list or mapping, or a YAML form this app does not read as PyYAML does.",crates/cbcli/src/steps/rust13.rs::team_stop,state,port,#2380
-work.feed.transcript,"A damaged work/memory-sync.json, or a damaged file in a run that stores no event.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,port,#2380
+learn.list,"A card id is a list or mapping, so write id as a quoted string.",crates/cbcli/src/steps/rust12.rs::card_key,state,refuse,#2380
+learn.list,"A project YAML or JSON file cannot be read, so restore it from a backup.",crates/cbcli/src/steps/rust12.rs::yaml,state,refuse,#2380
+work.feed.transcript,"A mapped reply contains an invalid number, a lone surrogate or a collection as a block type, so restore the transcript from a backup.",crates/cbcli/src/steps/rust13.rs::transcript_stop,state,refuse,#2380
+work.feed.transcript,"A teammate field holds a collection or the roster is unreadable, so restore work/team.yaml from a backup.",crates/cbcli/src/steps/rust13.rs::team_stop,state,refuse,#2380
+work.feed.transcript,"The memory sync or saved feed record is unreadable even on an empty run, so restore the named file from a backup.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,refuse,#2380
 work.live.status,Show the live feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#1995
 work.live.status,Show the live feed in a home that holds a saved live cycle (work/feed/direct-cycle.json).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2070
 GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,done,#1835

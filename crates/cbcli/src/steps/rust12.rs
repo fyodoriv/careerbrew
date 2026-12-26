@@ -171,7 +171,7 @@ pub(super) fn filled(value: &serde_json::Value) -> bool {
 }
 
 /// The text of a file under the root, or None when there is no file.
-fn file_text(store: &Store, root: &Path, file: &str) -> Result<Option<String>, Stop> {
+pub(super) fn file_text(store: &Store, root: &Path, file: &str) -> Result<Option<String>, Stop> {
     let path = root.join(file);
     if path.is_dir() {
         return damaged(file, "is a folder, not a file");
@@ -203,6 +203,19 @@ pub(super) fn load(
         return Ok(Some(value));
     }
     let line = serde_json::from_str::<serde_json::Value>(&text).map_or_else(|e| e.line(), |_| 0);
+    if file.starts_with("learn/") && !text.trim().is_empty() {
+        let place = if text.lines().count() > 1 {
+            format!("line {line}")
+        } else {
+            "item 1".into()
+        };
+        return Err(Stop::Repair(careerbrew_vault::damaged::message(
+            file,
+            &place,
+            "project record is not readable JSON",
+            "restore it from a backup",
+        )));
+    }
     let problem = format!("is not valid JSON (line {line})");
     rejected(&text).and_then(|()| damaged(file, problem))
 }
@@ -213,6 +226,22 @@ fn yaml(file: &str, text: &str) -> Result<Canon, Stop> {
     use careerbrew_vault::pyyaml_read::{read, NoValue};
     match read(text) {
         Ok(value) => Ok(value),
+        Err(_) if file.starts_with("learn/") || file == "work/team.yaml" => {
+            let key = if file == "work/team.yaml" {
+                "team"
+            } else if file.ends_with("concepts.yaml") && !file.contains("/decks/") {
+                "concepts"
+            } else {
+                "cards"
+            };
+            let line = careerbrew_vault::damaged::line_of(text, "yaml", &[key]).unwrap_or(1);
+            Err(Stop::Repair(careerbrew_vault::damaged::message(
+                file,
+                &format!("line {line}"),
+                &format!("key {key} is not readable YAML"),
+                "restore it from a backup",
+            )))
+        }
         Err(NoValue::Error) => damaged(file, "is not valid YAML"),
         Err(NoValue::Refused(_)) => Err(Stop::HandOver),
     }
@@ -258,6 +287,14 @@ pub(super) fn rows(
                     continue;
                 }
                 Some(_) => {}
+                None if file.starts_with("learn/") && rejected(piece).is_err() => {
+                    return Err(Stop::Repair(careerbrew_vault::damaged::message(
+                        file,
+                        &format!("line {}", number + 1),
+                        "record is not readable JSON",
+                        "restore it from a backup",
+                    )))
+                }
                 None => rejected(piece)?,
             }
             return damaged(file, format!("line {} is not a JSON object", number + 1));
@@ -328,23 +365,13 @@ fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, ()> {
     Ok(false)
 }
 
-/// `str(card["id"])`, which the card state is keyed by. `None`: a list or
-/// mapping that holds a date or time, whose `repr` this app does not write.
-fn card_key(id: &Canon) -> Option<String> {
-    fn timed(value: &Canon) -> bool {
-        match value {
-            Canon::Date(_) | Canon::DateTime(_) => true,
-            Canon::List(items) => items.iter().any(timed),
-            Canon::Map(items) => items.iter().any(|(k, v)| timed(k) || timed(v)),
-            _ => false,
-        }
-    }
-    Some(match id {
+/// Scalar identifiers use Python's date and time spelling.
+fn card_key(id: &Canon) -> String {
+    match id {
         Canon::Date(text) => text.clone(),
         Canon::DateTime(text) => text.replacen('T', " ", 1),
-        other if timed(other) => return None,
         other => super::rust19levels::py_str(other),
-    })
+    }
 }
 
 /// The line `learn list` prints for one project, from the files of
@@ -506,7 +533,22 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             let Some(id) = card.get("id") else {
                 return damaged(&file, format!("key cards[{n}].id is missing"));
             };
-            let key = ids.get(n).copied().flatten().and_then(card_key);
+            if id.is_array() || id.is_object() {
+                let line = careerbrew_vault::damaged::line_of(
+                    &text,
+                    "yaml",
+                    &["cards", &n.to_string(), "id"],
+                );
+                let place =
+                    line.map_or_else(|| format!("item {}", n + 1), |line| format!("line {line}"));
+                return Err(Stop::Repair(careerbrew_vault::damaged::message(
+                    &file,
+                    &place,
+                    "key id needs a single value",
+                    "write id as a quoted string",
+                )));
+            }
+            let key = ids.get(n).copied().flatten().map(card_key);
             let key = match key {
                 Some(key) => key,
                 None if id.is_string() => id.as_str().unwrap_or_default().to_owned(),

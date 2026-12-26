@@ -913,10 +913,8 @@ fn learn_list_names_what_is_wrong_in_a_project() {
     });
 }
 
-/// The control: decks Python reads are served with the same answer.
-/// Python reads this input, so native writes nothing and hands it over: the
-/// person sees the recorded Python answer.
-fn left_to_python(
+/// Keep the recorded control for a damaged card that now needs repair.
+fn repair_with_recorded_control(
     home: &Home,
     args: &[&str],
     key: &str,
@@ -933,7 +931,7 @@ fn left_to_python(
         want["stdout"].as_str().unwrap().contains(said),
         "{key}: {want}"
     );
-    assert_hands_over_damaged(home, args, key, change);
+    common::assert_repairs(home, args, key, change);
 }
 
 /// Native names the damage in one sentence, and Python stops on the same home.
@@ -945,7 +943,11 @@ fn named_where_python_stops(
     want: &str,
     damage: &dyn Fn(),
 ) {
-    assert_one_sentence(home, args, want, damage);
+    if key == "yaml-broken" {
+        common::assert_repairs(home, args, key, damage);
+    } else {
+        assert_one_sentence(home, args, want, damage);
+    }
     let stops = oracle::answer(key, input, || {
         restore(home);
         damage();
@@ -1152,7 +1154,7 @@ fn learn_list_serves_what_python_reads_another_way() {
             "card-time-id" => Some("2026-01-01 10:00:00"),
             _ => None,
         };
-        let said = served(&home, args, key, input, &|| {
+        let change = || {
             put(file, &text);
             if let Some(id) = id {
                 let stamp = "2020-01-01T00:00:00+00:00";
@@ -1160,7 +1162,12 @@ fn learn_list_serves_what_python_reads_another_way() {
                     "stability": 1.0, "difficulty": 5.0, "due": stamp, "last_review": stamp}});
                 put("alpha/srs/card-state.json", &state.to_string());
             }
-        });
+        };
+        if matches!(key, "card-list-id" | "card-map-id") {
+            repair_with_recorded_control(&home, args, key, input, "learn project(s)", &change);
+            continue;
+        }
+        let said = served(&home, args, key, input, &change);
         assert!(said.contains("learn project(s)"), "{key}: {said}");
         if id.is_some() {
             assert!(said.contains("1 due"), "{key}: {said}");
@@ -1224,7 +1231,7 @@ fn learn_list_leaves_what_python_reads_to_python() {
     // Python writes a date in a list in its own way.
     let text = "cards: [{id: [2026-01-01], topic: core}]\n";
     let input = serde_json::json!([NOW, text]);
-    left_to_python(
+    repair_with_recorded_control(
         &home,
         args,
         "card-nested-date",
