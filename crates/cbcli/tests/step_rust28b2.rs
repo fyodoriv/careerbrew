@@ -419,8 +419,8 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
     );
 }
 
-/// `indie` is personal-only (#849): on a corporate machine the native binary
-/// hands over, Python refuses with exit 2, and no side writes `indie/`.
+/// `indie` is personal-only (#849): on a corporate machine both sides refuse
+/// with exit 2 and the same text, and no side writes `indie/`.
 #[test]
 fn indie_run_refuses_on_a_corporate_machine() {
     strict(NOW);
@@ -429,7 +429,10 @@ fn indie_run_refuses_on_a_corporate_machine() {
         &[INDIE_SETTINGS, PLAIN, ("machine.yaml", "role: corporate\n")],
     );
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
-        assert_same(&h, args, false, "indie.run corporate");
+        assert!(
+            assert_same(&h, args, true, "indie.run corporate"),
+            "{args:?}"
+        );
         assert_eq!(oracle::control(&h, args).code, Some(2), "{args:?}");
         for side in [Side::Native, Side::Python, Side::Console] {
             if !oracle::recording() && !matches!(side, Side::Native) {

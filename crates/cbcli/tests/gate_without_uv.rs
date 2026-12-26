@@ -205,11 +205,13 @@ fn a_new_upstream_feature_is_drift_without_python() {
     assert!(!out.contains("mode:_onboarding"), "{out}");
     // A dropped mode would show as stale; a README is no mode.
     for line in out.lines().filter(|line| line.starts_with("stale")) {
-        assert!(
-            !line.ends_with("mode:onboarding") && !line.ends_with("mode:eu"),
-            "{out}"
-        );
+        assert!(!line.ends_with("mode:onboarding"), "{out}");
     }
+    // `regional/eu` is the mode `eu`, which the map does not hold.
+    assert!(
+        out.lines().any(|line| line == "  unmapped  mode:eu"),
+        "{out}"
+    );
     for absent in ["interview/README", "lang:interview", "lang:regional"] {
         assert!(!out.contains(absent), "{out}");
     }
@@ -227,6 +229,9 @@ fn a_new_upstream_feature_is_drift_without_python() {
     let tilde = coverage("~/../career-ops");
     assert_eq!(tilde.status.code(), Some(1), "{tilde:?}");
     assert_eq!(String::from_utf8_lossy(&tilde.stdout), out);
+    // `Path` drops a leading `./`, so Python expands this `~` too.
+    let dotted = coverage("./~/../career-ops");
+    assert_eq!(String::from_utf8_lossy(&dotted.stdout), out, "{dotted:?}");
     let empty = coverage("");
     assert!(
         !String::from_utf8_lossy(&empty.stdout).contains("planted"),

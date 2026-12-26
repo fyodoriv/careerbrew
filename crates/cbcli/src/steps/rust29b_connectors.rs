@@ -257,7 +257,7 @@ impl Conn {
             net::get(url, &all, limit)
         };
         match got {
-            Got::Body(body) => serde_json::from_slice(&body).map_err(|_| Fail::Refuse),
+            Got::Body(body) => parsed(&body),
             Got::Status(code, why) => Err(Fail::Http(i64::from(code), why)),
             Got::Other => Err(Fail::Refuse),
         }
@@ -875,6 +875,17 @@ fn getuser() -> R<String> {
         return Err(Fail::Refuse);
     }
     Ok(user.to_owned())
+}
+
+/// `json.loads` over an answer. A sign-in page in place of JSON is the
+/// source's row, with Python's text: other requests may already be sent.
+fn parsed(body: &[u8]) -> R<Value> {
+    let text = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
+    serde_json::from_slice(text).map_err(|_| match careerbrew_web::pyjson::loads(body) {
+        Err(why) => Fail::Reason(why),
+        // Python reads it, such as `NaN`: nothing here can.
+        Ok(_) => Fail::Refuse,
+    })
 }
 
 /// One request by `urllib`'s proxy rule.

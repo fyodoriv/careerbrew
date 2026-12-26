@@ -84,6 +84,16 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     );
 }
 
+/// A corporate machine: Python's role error, natively.
+fn serves(setup: &Setup, args: &[&str], label: &str) {
+    let home = prepare_setup(setup);
+    assert!(
+        assert_same(&home, args, true, label),
+        "{label}: {args:?} handed over"
+    );
+    assert_eq!(observe(&home, args, &Side::Native).code, Some(2), "{label}");
+}
+
 /// A damaged record: one plain line, exit 2, and no output.
 fn stops(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
@@ -301,7 +311,7 @@ fn indie_goal_matches_python() {
         files: &[],
     });
     assert_same(&tie, &["indie", "goal"], true, "indie.goal tie");
-    refuses(
+    serves(
         &Setup {
             id: "goal-corp",
             cli: &[],
@@ -488,7 +498,7 @@ fn indie_bets_matches_python() {
         &["indie", "bets"],
         "indie.bets redaction",
     );
-    refuses(
+    serves(
         &Setup {
             id: "bets-corp",
             cli: &[],
@@ -1537,7 +1547,7 @@ fn indie_scan_matches_python() {
         &["indie", "scan"],
         "indie.scan roots not text",
     );
-    refuses(
+    serves(
         &Setup {
             id: "scan-corporate",
             cli: &[],
@@ -1885,6 +1895,23 @@ fn changes_ladder_replan_writes_a_name_with_a_slash_like_python() {
     assert_same(&home, &["changes"], true, "a slash in a ladder name");
 }
 
+/// Python prints a text field with `str()`, so a list or a decimal number
+/// shows as Python writes it (src/careerbrew/work/promo.py:185, :198).
+#[test]
+fn changes_ladder_replan_prints_a_list_or_a_decimal_field_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/listed.yaml",
+            "id: listed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close:\n      - Lead one synthetic project\n      - Write: it's \"done\"\n      - [2.5, 3, true, null]\n      - 1.0e+16\n      - {Reviews: \"the user's need\"}\n    descriptions: {one: 2.0}\n    examples: {one: {looks_like: [1.5, [a, b]], scope: team}}\n",
+        ),
+        ("settings.yaml", "ladder: listed\ntarget_level: one\n"),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_same(&home, &["changes"], true, "a list and a decimal field");
+}
+
 /// Python multiplies by the weight (src/careerbrew/work/promo.py:120), so a
 /// text one stops it; one sentence names the ladder file first.
 #[test]
@@ -2137,15 +2164,16 @@ fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
     }
 }
 
-/// Python prints a mapping or a float with its own `str`
+/// Python prints a mapping of two or more keys or a date with its own `str`
 /// (src/careerbrew/work/promo.py:188, :198), so it keeps these.
 #[test]
 fn changes_ladder_replan_keeps_text_only_python_prints() {
     strict(NOW);
     for field in [
-        "examples: {one: {looks_like: [{Reviews: \"the user's need\"}]}}",
         "how_to_close: {b: 1, a: 2}",
-        "how_to_close: 1.0e+16",
+        "how_to_close: [{2027: x}]",
+        "descriptions: {one: {true: x}}",
+        "examples: {one: {looks_like: [{2027: x}]}}",
         "how_to_close: 2026-01-01 10:00:00",
         "descriptions: {one: 2026-01-01 10:00:00}",
         "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
@@ -3603,7 +3631,12 @@ fn indie_run_with_a_plugin_refuses_on_a_corporate_machine() {
         ],
     });
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
-        common::assert_refused_unwritten(&h, args, "indie run on a corporate machine");
+        // The refusal logs its error event, as Python does, and saves nothing.
+        let python = observe(&h, args, &Side::Python);
+        let native = observe(&h, args, &Side::Native);
+        assert_eq!(native.code, Some(2), "{args:?}");
+        assert_eq!(native.stdout, python.stdout, "{args:?}");
+        assert!(!h.data.join("indie").exists(), "{args:?} saved a record");
     }
 }
 
@@ -3729,4 +3762,105 @@ fn indie_run_behind_a_proxy_still_prints_the_plan() {
             .contains("failing pull requests were not checked"),
         "{noted:?}"
     );
+}
+
+/// A replan treats linked outputs as Python does and reads no day file that Python's
+/// planner skips (#1995). One run lists every case that differs or is handed
+/// over.
+#[cfg(unix)]
+#[test]
+fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
+    strict(NOW);
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Ship the synthetic export\n",
+    );
+    const ODD: &[(&str, &[(&str, &str)])] = &[
+        ("sessions", &[("work/sessions.json", "{}")]),
+        ("inbox", &[("day/inbox.json", "{\"items\": [1]}")]),
+        ("handoff", &[("day/handoff-2026-11-20.json", "[]")]),
+        ("pm-shown", &[("day/pm-shown-2026-11-20.json", "x")]),
+        (
+            "plan-row",
+            &[(
+                "day/plan-2026-11-20.json",
+                "{\"schedule\": [{\"title\": 1}]}",
+            )],
+        ),
+    ];
+    const LINKED: &[&str] = &[
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "changes/.events.jsonl.lock",
+        "work/.evidence.jsonl.lock",
+        "work/evidence.jsonl",
+        "out/promo-synthetic-ladder-one.md",
+        "day/plan-2026-11-20.json",
+        "logs/events.jsonl",
+    ];
+    let mut wrong = Vec::new();
+    let mut check = |name: String, files: Vec<(&'static str, &'static str)>, link: Option<&str>| {
+        let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        if let Some(rel) = link {
+            let snap = home._dir.path().join("snap");
+            let file = snap.join("data").join(rel);
+            let kept = snap.join("kept");
+            if file.exists() {
+                std::fs::rename(&file, &kept).unwrap();
+            } else {
+                std::fs::write(&kept, if rel.ends_with(".json") { "{}" } else { "" }).unwrap();
+            }
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            // Relative: each run works on its own copy of the snapshot.
+            let up = "../".repeat(rel.split('/').count());
+            std::os::unix::fs::symlink(format!("{up}kept"), &file).unwrap();
+        }
+        let run = std::panic::AssertUnwindSafe(|| {
+            assert_same(&home, &["changes"], true, &name);
+            let Some(rel) = link else { return };
+            // The file list follows links, so compare the link and its target.
+            let after = |side: common::Side| {
+                common::observe(&home, &["changes"], &side);
+                let file = home.data.join(rel);
+                let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
+                let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
+                // Each log row holds its own time.
+                (linked, (rel != "logs/events.jsonl").then_some(kept))
+            };
+            let want = after(common::Side::Python);
+            assert_eq!(
+                after(common::Side::Native),
+                want,
+                "{name}: the link and its target"
+            );
+        });
+        if std::panic::catch_unwind(run).is_err() {
+            wrong.push(name);
+        }
+    };
+    for tasks in [false, true] {
+        let mut base = vec![PLAIN, LADDER];
+        if tasks {
+            base.push(TASK);
+        }
+        check(format!("control, tasks {tasks}"), base.clone(), None);
+        for (name, odd) in ODD {
+            // With tasks, an odd saved plan row stays with Python.
+            if tasks && *name == "plan-row" {
+                continue;
+            }
+            let mut files = base.clone();
+            files.extend_from_slice(odd);
+            check(format!("{name}, tasks {tasks}"), files, None);
+        }
+        for rel in LINKED {
+            check(
+                format!("linked {rel}, tasks {tasks}"),
+                base.clone(),
+                Some(rel),
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "differ or handed over: {wrong:#?}");
 }
