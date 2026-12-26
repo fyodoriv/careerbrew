@@ -917,7 +917,7 @@ start;day.watch,"A watcher turn or start with a plugin connector, or with a gith
 start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,"A watcher turn or start with a command source, or a start with a gh source.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
-start;day.watch,"A watcher turn or start with a git source with a relative or ~user path, or with text, list or map authors.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
+start;day.watch,"A watcher turn or start with a git source with a relative or ~user path and authors the app reads, or with text, list or map authors whose nested map keys are all text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,"A watcher turn or start with a git source whose authors are a number, true or a date, or hold a map with a key that is not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_source,state,port,#1995
 start;day.watch,A home with a configured source and no work.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,"A github connector reply that is cut off, over 16 MiB, past 30 s in total or of another shape records one failed source, where Python may differ.",crates/cbcli/src/steps/rust29b_connectors.rs::as_urllib,state,done,#2520
