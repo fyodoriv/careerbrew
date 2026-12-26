@@ -2,7 +2,7 @@ path,disposition,task,reason
 .cargo/config.toml,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.lock,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.toml,keep-native,rust-00,Native migration workspace source or build configuration
-evals/cli.sh,delete,rust-27,Delete it when issue #2440 ports the seven eval commands
+evals/cli.sh,port,rust-27,Bridge for seven eval commands; issue #2440 ports them and deletes this file
 evals/run.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 hooks/pre-commit,port,rust-27,Executable hook/bootstrap; native tool must retain original policy and exit semantics
 hooks/pre-push,port,rust-27,Executable hook/bootstrap; native tool must retain original policy and exit semantics
