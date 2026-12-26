@@ -30,18 +30,23 @@ pub fn value(output: Invocation) -> Value {
     json!({"exit": output.exit, "stdout": output.stdout})
 }
 
+/// The line `learn list` prints for one project.
+pub fn learn_line(root: &Path, name: &str) -> Result<String> {
+    let status = project::status(root, name, None)?;
+    Ok(format!(
+        "{name}: {}/{} mastered, {} due",
+        status["mastered"].as_u64().unwrap_or(0),
+        status["concepts"].as_u64().unwrap_or(0),
+        status["due_reviews"].as_u64().unwrap_or(0) + status["due_retests"].as_u64().unwrap_or(0)
+    ))
+}
+
 pub fn learn_list(root: &Path) -> Result<Invocation> {
     let names = project::projects(root)?;
     let mut out = String::new();
     for name in &names {
-        let status = project::status(root, name, None)?;
-        out.push_str(&format!(
-            "{name}: {}/{} mastered, {} due\n",
-            status["mastered"].as_u64().unwrap_or(0),
-            status["concepts"].as_u64().unwrap_or(0),
-            status["due_reviews"].as_u64().unwrap_or(0)
-                + status["due_retests"].as_u64().unwrap_or(0)
-        ));
+        out.push_str(&learn_line(root, name)?);
+        out.push('\n');
     }
     out.push_str(&format!(
         "{} learn project(s).{}",

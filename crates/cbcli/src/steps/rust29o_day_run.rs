@@ -328,6 +328,35 @@ fn machine_role(root: &Path) -> Option<O> {
     }
 }
 
+/// Python stops on a goals file it cannot walk. One line says so, before the
+/// first write. `Some(None)` goes on, and `None` hands over: Python may read a
+/// file with a stray byte-order mark.
+pub(crate) fn goals_stop(root: &Path) -> Option<Option<Outcome>> {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return Some(None);
+    };
+    let path = root.join("goals.yaml");
+    if std::fs::symlink_metadata(&path).is_err() {
+        return Some(None);
+    }
+    let goals = vault
+        .store()
+        .read_text(&path, None, false)
+        .ok()
+        .flatten()
+        .and_then(|text| careerbrew_vault::json_yaml::yaml_read(&text).ok());
+    if goals.is_some_and(|goals| crate::steps::rust28c::goals_queue_reads(&goals)) {
+        return Some(None);
+    }
+    if crate::steps::rust28c::stray_mark(&vault.store(), root, "goals.yaml") {
+        return None;
+    }
+    Some(Some(crate::steps::rust16::fail(
+        "cannot read goals.yaml; fix it with `careerbrew data edit goals.yaml` or restore it from a good backup",
+        "US-94",
+    )))
+}
+
 /// `mode.job_search_active`: a job-search or interview goal ahead or
 /// undated, or `jobs search-start` set. None refuses a date Python may read
 /// another way.
@@ -335,10 +364,9 @@ fn job_search(root: &Path, today: &str) -> Option<bool> {
     let search =
         careerbrew_workday::read_json(root, "jobs/search.json", Value::Object(Map::new())).ok()?;
     match search.get("started") {
-        Some(Value::String(day)) if !day.is_empty() => {
-            // `date.fromisoformat` takes more forms than `YYYY-MM-DD`.
-            let parsed = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
-            return (parsed.to_string() == *day).then_some(true);
+        // A text that is no date counts as no start, as in `search.settings`.
+        Some(Value::String(day)) if crate::steps::rust16::iso_date(day).is_some() => {
+            return Some(true);
         }
         _ => {}
     }
@@ -351,7 +379,8 @@ fn job_search(root: &Path, today: &str) -> Option<bool> {
             .filter(|goal| truthy(goal))
             .into_iter()
             .collect::<Vec<_>>(),
-        Some(_) => return None,
+        // An empty text or mapping has no goals; `goals_stop` took the rest.
+        Some(_) => Vec::new(),
     };
     for goal in queue {
         if !matches!(text_of(goal.get("kind")), "interview" | "job-search") {
@@ -712,6 +741,9 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     let json = args.flag("json");
     let root = ctx.root.as_path();
+    if let Some(stop) = goals_stop(root)? {
+        return Some(stop);
+    }
     let plan = plan_with(
         ctx,
         Opts {

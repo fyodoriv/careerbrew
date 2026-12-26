@@ -335,6 +335,40 @@ pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
     assert_unwritten(home, args, 2, label);
 }
 
+/// Python fails on `args`. The native binary stops with `code` and a line that
+/// names `rel`. Both leave the same data files; each logs its own events.
+/// `day end` writes its handoff and work records before it fails in Python;
+/// the native stop comes before them.
+#[allow(dead_code)]
+pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str, label: &str) {
+    let ending = args == ["day", "end"];
+    let data = |mut rows: Vec<String>| {
+        rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
+        rows.retain(|row| {
+            !ending || !(row.starts_with("day/handoff-") || row.starts_with("day/work-"))
+        });
+        rows.sort();
+        rows
+    };
+    let python = observe(home, args, &Side::Python);
+    assert_ne!(python.code, Some(0), "{label}: {args:?}: Python reads it");
+    let direct = observe(home, args, &Side::Native);
+    assert_eq!(direct.code, Some(code), "{label}: {args:?}");
+    // `day log` words a damaged note file as its own check did before.
+    let log_of_notes = args == ["day", "log"] && rel == "work/evidence.jsonl";
+    assert!(
+        direct.stdout.contains(&format!("cannot read {rel};"))
+            || log_of_notes && direct.stdout.contains("cannot read the evidence log;"),
+        "{label}: {args:?}: {}",
+        direct.stdout
+    );
+    assert_eq!(
+        data(direct.files),
+        data(python.files),
+        "{label}: {args:?} wrote"
+    );
+}
+
 #[allow(dead_code)]
 fn assert_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
     fn folders(root: &Path, dir: &Path, out: &mut Vec<String>) {

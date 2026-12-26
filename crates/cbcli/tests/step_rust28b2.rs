@@ -1478,6 +1478,52 @@ fn work_collect_keeps_a_command_row_with_personal_zero() {
     assert_same_tty(&h, &["work", "collect"], "terminal, personal is 0");
 }
 
+/// #2189: a plugin command row with a date alone, or a time with no zone, is
+/// stored with project notes on. The run must not stop after the command ran.
+#[test]
+fn work_collect_keeps_a_command_row_with_a_time_and_no_zone() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-no-zone",
+        &[
+            COLLECT,
+            PLAIN,
+            NOTES_PROJECT,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/cat rows.jsonl\n",
+            ),
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"title\": \"Synthetic day item\", \"repo\": \"synth/repo\", \"at\": \"2026-11-19\"}\n{\"id\": \"b\", \"title\": \"Synthetic naive item\", \"repo\": \"synth/repo\", \"at\": \"2026-11-19T10:00:00\"}\n",
+            ),
+        ],
+    );
+    no_python(&mut h);
+    let got = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    let rows: Vec<(String, String)> = stored
+        .lines()
+        .map(|line| {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            let text = |key: &str| row[key].as_str().unwrap().to_owned();
+            (text("id"), text("at"))
+        })
+        .collect();
+    let want = [
+        ("synth:a", "2026-11-19"),
+        ("synth:b", "2026-11-19T10:00:00"),
+    ];
+    assert_eq!(rows, want.map(|(id, at)| (id.to_owned(), at.to_owned())));
+    let notes = std::fs::read_to_string(h.data.join("notes/synth.md")).unwrap();
+    for title in ["Synthetic day item", "Synthetic naive item"] {
+        assert!(notes.contains(title), "{notes}");
+    }
+}
+
 /// #2162: plugin commands run last. A source listed after a command that
 /// hands over does so before the command ran.
 #[test]

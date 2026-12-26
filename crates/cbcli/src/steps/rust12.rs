@@ -272,6 +272,140 @@ fn deck_shape(path: &Path) -> Option<()> {
     Some(())
 }
 
+/// What Python expects in a saved file.
+#[derive(Clone, Copy)]
+pub(super) enum Kind {
+    /// A YAML mapping, or an empty value.
+    Mapping,
+    /// A JSON object, or an empty value.
+    Object,
+    /// A JSON object that is not empty: Python stops on an empty one another way.
+    Manifest,
+    /// One JSON object on each line.
+    Lines,
+}
+
+/// The event class and the problem of a file that Python surely stops on. Ok(None): nothing wrong that this reader can prove.
+/// Err: it cannot tell, so the command is handed over.
+type Damage = Result<Option<(&'static str, &'static str)>, ()>;
+
+fn damage(store: &careerbrew_vault::store::Store, path: &Path, kind: Kind) -> Damage {
+    use super::rust13::{python_json, python_splits_alike, PyJson};
+    if path.is_dir() {
+        return Ok(Some(("isadirectoryerror", "is a folder, not a file")));
+    }
+    let Some(bytes) = store.read_bytes(path, false).map_err(drop)? else {
+        return Ok(None);
+    };
+    let Ok(text) = String::from_utf8(bytes) else {
+        return Ok(Some(("unicodedecodeerror", "is not UTF-8 text")));
+    };
+    let filled = |value: &serde_json::Value| match value {
+        serde_json::Value::Null | serde_json::Value::Bool(false) => false,
+        serde_json::Value::String(text) => !text.is_empty(),
+        serde_json::Value::Array(items) => !items.is_empty(),
+        _ => value.as_f64() != Some(0.0),
+    };
+    let json = |text: &str| match python_json(text) {
+        PyJson::Rejects => Ok(None),
+        PyJson::Reads => serde_json::from_str::<serde_json::Value>(text)
+            .map(Some)
+            .map_err(drop),
+        PyJson::Unknown => Err(()),
+    };
+    match kind {
+        // Another YAML reader may read what this one cannot, such as a merge key.
+        Kind::Mapping => Ok(match careerbrew_vault::json_yaml::yaml_read(&text) {
+            Ok(Canon::Map(_)) => None,
+            Ok(value) if super::rust13::truthy(&value) => {
+                // `config.get` asks `key in data` of the settings: a number
+                // or a date raises TypeError there.
+                let settings = path.ends_with("settings.yaml");
+                let asks = matches!(value, Canon::Str(_) | Canon::List(_));
+                let class = if settings && !asks {
+                    "typeerror"
+                } else {
+                    "attributeerror"
+                };
+                Some((class, "does not hold a mapping"))
+            }
+            Ok(_) => None,
+            Err(_) => return Err(()),
+        }),
+        Kind::Object | Kind::Manifest if text.trim().is_empty() => Err(()),
+        Kind::Object | Kind::Manifest => Ok(match json(&text)? {
+            None => Some(("jsondecodeerror", "is not valid JSON")),
+            Some(value) if !value.is_object() && filled(&value) => {
+                Some(("attributeerror", "does not hold a JSON object"))
+            }
+            Some(value) if matches!(kind, Kind::Manifest) && !filled(&value) => return Err(()),
+            Some(_) => None,
+        }),
+        Kind::Lines => {
+            if !python_splits_alike(&text) {
+                return Err(());
+            }
+            // Python parses every line before it reads any of them.
+            let mut other = false;
+            for line in text.lines().filter(|line| !line.trim().is_empty()) {
+                match json(line)? {
+                    None => {
+                        let problem = "has a line that is not valid JSON";
+                        return Ok(Some(("jsondecodeerror", problem)));
+                    }
+                    Some(value) => other |= !value.is_object(),
+                }
+            }
+            Ok(other.then_some(("typeerror", "has a line that is not a JSON object")))
+        }
+    }
+}
+
+/// Name the first of these files that Python stops on, on stderr with the next
+/// step, exit 1, before any write.
+pub(super) fn refuse_damaged(
+    ctx: &Ctx,
+    command: &str,
+    files: &[(&str, Kind)],
+    fix: &str,
+) -> Option<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    // Python reads every file before it uses a value, then uses the log,
+    // the model and the manifest in that order.
+    let mut found: Option<(u8, &str, &str, &str)> = None;
+    for &(file, kind) in files {
+        let Some((class, problem)) = damage(&store, &ctx.root.join(file), kind).ok()? else {
+            continue;
+        };
+        let used = match (kind, class) {
+            (Kind::Lines, "typeerror") => 1,
+            (Kind::Object, "attributeerror") => 2,
+            (Kind::Manifest, "attributeerror") => 3,
+            _ => 0,
+        };
+        if found.is_none_or(|(first, ..)| used < first) {
+            found = Some((used, file, class, problem));
+        }
+        if used == 0 {
+            break;
+        }
+    }
+    let (_, file, class, problem) = found?;
+    let line = format!("error: {file} {problem} (fix: {fix})");
+    let line = super::say_text(&line, &ctx.say_terms()?);
+    super::rust04::error_row(ctx, command, class);
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: line,
+        code: 1,
+        emit_event: false,
+    })
+}
+
 fn list(ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let base = root.join("learn");
@@ -299,8 +433,30 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    if !names.iter().all(|name| project_ok(root, name)) {
-        return None;
+    names.sort();
+    if let Some(bad) = names.iter().position(|name| !project_ok(root, name)) {
+        let name = &names[bad];
+        // The order `status` reads them in.
+        let files = [
+            ("concepts.yaml", Kind::Mapping),
+            ("model.json", Kind::Object),
+            ("log.jsonl", Kind::Lines),
+            ("manifest.json", Kind::Manifest),
+        ]
+        .map(|(file, kind)| (format!("learn/{name}/{file}"), kind));
+        let files = files.each_ref().map(|(file, kind)| (file.as_str(), *kind));
+        let fix = format!("restore it from a good backup, or move learn/{name} aside");
+        // Python prints each earlier project before it reaches this one.
+        let mut lines = String::new();
+        for name in &names[..bad] {
+            let line = careerbrew_learn::cli::learn_line(root, name).ok()?;
+            lines.push_str(&super::say_text(&line, &ctx.say_terms()?));
+        }
+        let refused = refuse_damaged(ctx, "learn.list", &files, &fix)?;
+        return Some(Outcome {
+            stdout: lines,
+            ..refused
+        });
     }
     let out = careerbrew_learn::cli::learn_list(root).ok()?;
     if out.exit != 0 {
