@@ -231,84 +231,83 @@ fn turn_off(h: &common::Home) {
     panic!("the watcher did not stop");
 }
 
-fn measure(cases: &Cases) -> String {
-    let mut table = HEADER.to_owned();
-    for kind in ["init", "plugin", "tty", "used", "seeded"] {
-        let mut h = home::snapshot(kind == "plugin");
-        match kind {
-            "used" => used::fill(&h),
-            "seeded" => seeded::fill(&mut h),
+/// The rows of one home, without the header.
+fn measure(cases: &Cases, kind: &str) -> String {
+    let mut table = String::new();
+    let mut h = home::snapshot(kind == "plugin");
+    match kind {
+        "used" => used::fill(&h),
+        "seeded" => seeded::fill(&mut h),
+        _ => {}
+    }
+    let mut cli = 0;
+    let mut usage = Vec::new();
+    let mut errors = Vec::new();
+    for (name, words) in cases {
+        writers::restore(&h);
+        let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
+        // A refusal would count as native too: these must start (#1952).
+        if matches!(name.as_str(), "open" | "notify.open" | "serve") {
+            assert_eq!(reason, "ok", "{name} must start natively in {kind}");
+        }
+        match reason {
+            "exit-2" => usage.push(name.as_str()),
+            "native-error" => errors.push(name.as_str()),
             _ => {}
         }
-        let mut cli = 0;
-        let mut usage = Vec::new();
-        let mut errors = Vec::new();
-        for (name, words) in cases {
-            writers::restore(&h);
-            let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
-            // A refusal would count as native too: these must start (#1952).
-            if matches!(name.as_str(), "open" | "notify.open" | "serve") {
-                assert_eq!(reason, "ok", "{name} must start natively in {kind}");
-            }
-            match reason {
-                "exit-2" => usage.push(name.as_str()),
-                "native-error" => errors.push(name.as_str()),
-                _ => {}
-            }
-            let needs = row(&mut table, name, kind, reason);
-            if needs == 1 {
-                println!("{kind} needs Python: {name} {words:?}");
-            }
-            cli += needs;
+        let needs = row(&mut table, name, kind, reason);
+        if needs == 1 {
+            println!("{kind} needs Python: {name} {words:?}");
         }
-        let mut web = 0;
-        for route in ROUTES {
-            let command = format!(
-                "{} {}{}",
-                route.method,
-                route.path,
-                if route.prefix { "*" } else { "" }
-            );
-            let reason = match route.owner {
-                Owner::Python(_) => "forwarded",
-                Owner::Ported(_) => "ported",
-                Owner::Native => "native-route",
-            };
-            web += row(&mut table, &command, kind, reason);
-        }
-        // day.watch in the step tests asks for status. Starting the separate
-        // loop is the operation in us-23-day-watch.sh.
-        writers::restore(&h);
-        let reason = watcher(&h, kind);
-        let reason = if kind == "plugin" && reason == "ok" {
-            // The row stays native only if a saved goal needs no Python too.
-            writers::restore(&h);
-            fs::write(
-                h.data.join("goals.yaml"),
-                "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
-            )
-            .unwrap();
-            watcher(&h, kind)
-        } else {
-            reason
-        };
-        if reason == "exit-2" {
-            usage.push("watcher");
-        }
-        println!("{kind} exit 2 ({}): {}", usage.len(), usage.join(", "));
-        println!(
-            "{kind} native errors ({}): {}",
-            errors.len(),
-            errors.join(", ")
-        );
-        let watcher = row(&mut table, "watcher", kind, reason);
-        println!(
-            "{kind}: {cli}/{} CLI + {web}/{} web + {watcher} watcher = {} need Python",
-            cases.len(),
-            ROUTES.len(),
-            cli + web + watcher
-        );
+        cli += needs;
     }
+    let mut web = 0;
+    for route in ROUTES {
+        let command = format!(
+            "{} {}{}",
+            route.method,
+            route.path,
+            if route.prefix { "*" } else { "" }
+        );
+        let reason = match route.owner {
+            Owner::Python(_) => "forwarded",
+            Owner::Ported(_) => "ported",
+            Owner::Native => "native-route",
+        };
+        web += row(&mut table, &command, kind, reason);
+    }
+    // day.watch in the step tests asks for status. Starting the separate
+    // loop is the operation in us-23-day-watch.sh.
+    writers::restore(&h);
+    let reason = watcher(&h, kind);
+    let reason = if kind == "plugin" && reason == "ok" {
+        // The row stays native only if a saved goal needs no Python too.
+        writers::restore(&h);
+        fs::write(
+            h.data.join("goals.yaml"),
+            "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
+        )
+        .unwrap();
+        watcher(&h, kind)
+    } else {
+        reason
+    };
+    if reason == "exit-2" {
+        usage.push("watcher");
+    }
+    println!("{kind} exit 2 ({}): {}", usage.len(), usage.join(", "));
+    println!(
+        "{kind} native errors ({}): {}",
+        errors.len(),
+        errors.join(", ")
+    );
+    let watcher = row(&mut table, "watcher", kind, reason);
+    println!(
+        "{kind}: {cli}/{} CLI + {web}/{} web + {watcher} watcher = {} need Python",
+        cases.len(),
+        ROUTES.len(),
+        cli + web + watcher
+    );
     table
 }
 
@@ -622,31 +621,101 @@ fn a_leftover_writer_is_stopped() {
     fs::remove_dir_all(&data).unwrap();
 }
 
-#[test]
-fn census() {
+const HOMES: [&str; 5] = ["init", "plugin", "tty", "used", "seeded"];
+
+fn writing() -> bool {
+    std::env::var("CAREERBREW_WRITE_PYTHON_NEED").as_deref() == Ok("1")
+}
+
+/// The header and the rows of one home.
+fn home_table(table: &str, kind: &str) -> String {
+    let mut out = HEADER.to_owned();
+    for line in table
+        .lines()
+        .skip(1)
+        .filter(|line| line.split(',').nth(1) == Some(kind))
+    {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+// One test for each home: nextest spreads them over the two CLI shares.
+fn census(kind: &str) {
+    if writing() {
+        return; // `census_write` measures every home.
+    }
     let start = std::time::Instant::now();
     let cases = commands();
-    let current = measure(&cases);
+    let current = format!("{HEADER}{}", measure(&cases, kind));
     println!(
-        "{} commands in five homes in {:.1}s",
+        "{} commands in the {kind} home in {:.1}s",
         cases.len(),
         start.elapsed().as_secs_f64()
     );
     check_base(&current);
-    let path = common::repo().join(TABLE);
-    if std::env::var("CAREERBREW_WRITE_PYTHON_NEED").as_deref() == Ok("1") {
-        assert!(
-            std::env::var_os("GITHUB_ACTIONS").is_none(),
-            "CI must check the committed table"
-        );
-        refresh(&path, &current).unwrap();
-    } else {
-        let expected = fs::read_to_string(path).unwrap();
-        match check(&expected, &current, Baseline::Checkout) {
-            Ok(notices) => notices.iter().for_each(|notice| println!("{notice}")),
-            Err(errors) => panic!("{errors}\nmeasured table:\n{current}"),
-        }
+    let expected = fs::read_to_string(common::repo().join(TABLE)).unwrap();
+    match check(&home_table(&expected, kind), &current, Baseline::Checkout) {
+        Ok(notices) => notices.iter().for_each(|notice| println!("{notice}")),
+        Err(errors) => panic!("{errors}\nmeasured rows:\n{current}"),
     }
+}
+
+#[test]
+fn census_init() {
+    census("init");
+}
+
+#[test]
+fn census_plugin() {
+    census("plugin");
+}
+
+#[test]
+fn census_tty() {
+    census("tty");
+}
+
+#[test]
+fn census_used() {
+    census("used");
+}
+
+#[test]
+fn census_seeded() {
+    census("seeded");
+}
+
+/// `cargo xtask python-need --write`: the whole table in one run.
+#[test]
+fn census_write() {
+    if !writing() {
+        return;
+    }
+    assert!(
+        std::env::var_os("GITHUB_ACTIONS").is_none(),
+        "CI must check the committed table"
+    );
+    let cases = commands();
+    let mut current = HEADER.to_owned();
+    for kind in HOMES {
+        current.push_str(&measure(&cases, kind));
+    }
+    check_base(&current);
+    refresh(&common::repo().join(TABLE), &current).unwrap();
+}
+
+/// A row of a home that no test measures would stay unchecked.
+#[test]
+fn the_table_lists_the_measured_homes_and_no_other() {
+    let table = fs::read_to_string(common::repo().join(TABLE)).unwrap();
+    let listed: std::collections::BTreeSet<_> = rows(&table)
+        .unwrap()
+        .keys()
+        .map(|&(_, home)| home)
+        .collect();
+    assert_eq!(listed, std::collections::BTreeSet::from(HOMES));
 }
 
 const HEADER: &str = "command,home,result,reason\n";

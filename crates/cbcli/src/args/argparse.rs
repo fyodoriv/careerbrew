@@ -509,8 +509,11 @@ impl<'a> Parser<'a> {
                     ("indie.measure", Some("--value"))
                         | ("indie.bet", Some("--success" | "--pivot"))
                 );
+                // Every income goal reaches its handler, whose refusal of a
+                // negative or non-finite number names US-112 (#2424).
+                let goal = (self.name, spec.flag) == ("indie.goal", Some("--monthly"));
                 let Some(value) =
-                    value.filter(|value| value.is_finite() && (*value >= 0.0 || signed))
+                    value.filter(|value| goal || (value.is_finite() && (*value >= 0.0 || signed)))
                 else {
                     return Err(self.own(at, "use 0 or a larger number"));
                 };

@@ -60,6 +60,24 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
     // Python's `day end` saves the sessions before it fails; native writes no
     // data file. Its refusal logs its own event.
     restore(&h);
+    stops_unwritten(&h, &["day", "end"], 2, rel);
+}
+
+#[test]
+fn day_plan_and_next_stop_on_a_numeric_calendar_owner() {
+    strict(NOW);
+    let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";
+    let h = damaged("day/calendars.yaml", text);
+    let rel = "day/calendars.yaml";
+    assert_stopped_on_a_file(&h, &["day", "plan"], 2, rel, "calendar owner");
+    // `day next` may hand over for the meeting it looks for first.
+    restore(&h);
+    assert_refused_unwritten(&h, &["day", "next"], "calendar owner");
+}
+
+/// Native refuses by name and writes no data file. Python may save some of the
+/// day before it fails, so the files are compared with the home before the run.
+fn stops_unwritten(h: &Home, args: &[&str], code: i32, rel: &str) {
     let data = || {
         let mut rows = Vec::new();
         // The refusal logs its own event under `logs/`. A lock file holds no
@@ -70,10 +88,49 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
         rows
     };
     let before = data();
-    let got = observe(&h, &["day", "end"], &Side::Native);
-    assert_eq!(got.code, Some(2), "{}", got.stdout);
-    assert!(got.stdout.contains("cannot read day/calendars.yaml;"));
-    assert_eq!(data(), before, "day end wrote");
+    let got = observe(h, args, &Side::Native);
+    assert_eq!(got.code, Some(code), "{args:?}: {}", got.stdout);
+    let said = format!("cannot read {rel};");
+    assert!(got.stdout.contains(&said), "{args:?}: {}", got.stdout);
+    assert_eq!(data(), before, "{args:?} wrote");
+}
+
+#[test]
+fn pm_grade_and_send_stop_on_an_edit_history_row_that_is_no_mapping() {
+    strict(NOW);
+    let h = damaged("day/pm-edits.jsonl", "100000000000000000000\n");
+    for args in [&["day", "pm-grade"][..], &["day", "send"]] {
+        restore(&h);
+        assert_ne!(observe(&h, args, &Side::Python).code, Some(0), "{args:?}");
+        restore(&h);
+        stops_unwritten(&h, args, 1, "day/pm-edits.jsonl");
+    }
+}
+
+#[test]
+fn day_history_stops_on_a_folder_for_the_sent_update() {
+    strict(NOW);
+    let h = damaged("day/pm-sent-2026-12-02.md", "Sample: a\n");
+    let live = h.home.parent().unwrap();
+    for root in [h.data.clone(), live.with_file_name("snap")] {
+        let at = if root == h.data {
+            root
+        } else {
+            root.join(h.data.strip_prefix(live).unwrap())
+        };
+        std::fs::remove_file(at.join("day/pm-sent-2026-12-02.md")).unwrap();
+        std::fs::create_dir(at.join("day/pm-sent-2026-12-02.md")).unwrap();
+    }
+    assert_ne!(
+        observe(&h, &["day", "history"], &Side::Python).code,
+        Some(0)
+    );
+    restore(&h);
+    let got = observe(&h, &["day", "history"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(got
+        .stdout
+        .contains("cannot read day/pm-sent-2026-12-02.md;"));
 }
 
 #[test]

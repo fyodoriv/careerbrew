@@ -113,8 +113,11 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     super::rust15::day_run(args, ctx)
                 }
             }),
-        // `indie` is personal-only: on a corporate role Python's
-        // `machine.guard` refuses, so hand over before any write (#849).
+        // `indie` is personal-only: Python's `machine.guard` answers first.
+        "indie.run" if super::rust19::corporate(ctx) == Some(true) => {
+            super::rust19::role_error(ctx, name)
+        }
+        // A role file this cannot read stays with Python, before any write (#849).
         "indie.run" if !super::rust19::personal(ctx) => None,
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx, &terms)),
         _ => None,

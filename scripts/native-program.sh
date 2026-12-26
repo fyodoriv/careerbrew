@@ -31,10 +31,13 @@ sha256() {
   if command -v shasum >/dev/null; then shasum -a 256 "$1"; else sha256sum "$1"; fi | awk '{print $1}'
 }
 
-# The role the installer was given, else what the machine says. A role nobody can read counts as corporate.
+data="${CAREERBREW_HOME:-$PWD/private}"
+case "$data" in "~/"*) data="$HOME/${data#??}" ;; esac
+
+# The role the installer was given, else what the machine says.
+# 0: personal. 1: corporate. 2: nobody can read it, so nothing is downloaded without a yes.
 personal() {
-  local data="${CAREERBREW_HOME:-$PWD/private}" shown=""
-  case "$data" in "~/"*) data="$HOME/${data#??}" ;; esac
+  local shown=""
   if [ -n "${CAREERBREW_MACHINE_ROLE:-}" ]; then
     [ "$CAREERBREW_MACHINE_ROLE" = personal ]
     return
@@ -48,7 +51,9 @@ personal() {
     # No program yet: a plain file answers, a sealed one stays unread.
     shown="$(cat "$data/machine.yaml" 2>/dev/null || true)"
   fi
-  grep -q '^role: personal' <<<"$shown"
+  if grep -q '^role: personal' <<<"$shown"; then return 0; fi
+  if grep -q '^role: corporate' <<<"$shown"; then return 1; fi
+  return 2
 }
 
 if [ "${1:-}" = --check ]; then
@@ -73,8 +78,15 @@ fi
 GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || true
 
 name="$(triple)"
-if [ -n "$name" ] && [ -n "$(tags)" ] && ! personal && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
-  echo "native program not downloaded: a corporate machine takes a released program only after you run: git -C $PWD config careerbrew.allowDownload true" >&2
+role=0
+if [ -n "$name" ] && [ -n "$(tags)" ]; then personal || role=$?; fi
+if [ "$role" != 0 ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+  allow="git -C $PWD config careerbrew.allowDownload true"
+  if [ "$role" = 1 ]; then
+    echo "native program not downloaded: a corporate machine takes a released program only after you run: $allow" >&2
+  else
+    echo "native program not downloaded: the role in $data/machine.yaml cannot be read here (a sealed file needs a program that opens it). On a personal machine run: scripts/install.sh --role personal. On a corporate machine run: $allow, then scripts/native-program.sh" >&2
+  fi
   if downloaded; then exit 1; fi
   exec bash scripts/build-native.sh
 fi
@@ -90,10 +102,20 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-built="$(cat "$program.commit" 2>/dev/null || true)"
+# A release must not replace a newer program built here. For a commit on main, newer means: the
+# release does not hold that commit. A commit that is not on main is in no release, so for it, and
+# for a build that saved no commit, the times decide: a release made after the build is newer.
+local_commit="" built_at=""
+if [ ! -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; then
+  local_commit="$(cat "$program.commit" 2>/dev/null || true)"
+  git merge-base --is-ancestor "$local_commit" origin/main 2>/dev/null || {
+    local_commit=""
+    built_at="$(date -r "$program" +%s)"
+  }
+fi
 for tag in $([ -z "$name" ] || tags); do
-  # A release without the commit of a program built here is older than that program.
-  [ -z "$built" ] || git merge-base --is-ancestor "$built" "$tag" 2>/dev/null || continue
+  [ -z "$local_commit" ] || git merge-base --is-ancestor "$local_commit" "$tag" 2>/dev/null || continue
+  [ -z "$built_at" ] || [ "$(git log -1 --format=%ct "$tag^{commit}")" -gt "$built_at" ] || continue
   if downloaded && [ "$(cat "$marker")" = "$tag" ]; then exit 0; fi
   file="careerbrew-$name.tar.gz"
   mkdir -p target/release

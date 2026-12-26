@@ -304,7 +304,7 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const SCAN_KEEP: usize = 14;
 
 /// The watcher's desktop notice.
-type Notify = fn(&str) -> Option<()>;
+type Notify = fn(&Path, &str) -> Option<()>;
 
 /// The scan one watch turn owes: today's date and the runs kept so far.
 struct Due {
@@ -530,9 +530,9 @@ fn record_scan(
         ],
     );
     if let Some(said) = scan_notice(added) {
-        let said = careerbrew_policy::outputs::redact(&said, &ctx.say_terms()?);
         // The record is written: a notice that fails is not a failed scan.
-        let _ = notify(&said);
+        // The pop-up path redacts it.
+        let _ = notify(&ctx.root, &said);
     }
     Some(())
 }
@@ -963,8 +963,15 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     let package: Value =
         serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;
     let mut found = BTreeSet::new();
-    if let Some(scripts) = package["scripts"].as_object() {
-        found.extend(scripts.keys().map(|name| format!("script:{name}")));
+    // Python stops, or reads another list, for other shapes.
+    match package.as_object()?.get("scripts") {
+        None | Some(Value::Null) => {}
+        Some(scripts) => found.extend(
+            scripts
+                .as_object()?
+                .keys()
+                .map(|name| format!("script:{name}")),
+        ),
     }
     let modes = checkout.join("modes");
     for name in mode_files(&modes)? {
@@ -998,6 +1005,51 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     Some(found.into_iter().collect())
 }
 
+/// `Path(dir).expanduser()`: `Path` drops `./` first, `~name` is that
+/// account's home, and `~` without HOME is this account's. None for an
+/// unknown account, where Python fails.
+fn checkout_dir(dir: &str, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let home = match home {
+        Some(home) => PathBuf::from(home),
+        None => careerbrew_vault::keyfile::current_user()?.1,
+    };
+    careerbrew_vault::keyfile::expand_user(&super::pathlib_str(dir), &home).ok()
+}
+
+/// `--write-lock`: the pinned feature list, replaced in one step. A write
+/// that fails changes nothing, so Python can answer it.
+fn write_lock(config: &Path, features: &[String]) -> Option<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let lock = config.join("career-ops-features.txt");
+    // As Python's `write_text`: through a link, keeping the mode.
+    let (target, mode) = match fs::canonicalize(&lock) {
+        Ok(target) => {
+            let mode = fs::metadata(&target).ok()?.permissions();
+            (target, Some(mode))
+        }
+        Err(_) if fs::symlink_metadata(&lock).is_err() => (lock, None),
+        // A link to no file: Python creates the file it names.
+        Err(_) => return None,
+    };
+    // Python stops on a lock it may not write, and a rename would replace it.
+    if mode.as_ref().is_some_and(|mode| mode.mode() & 0o200 == 0) {
+        return None;
+    }
+    let new = target.with_file_name(format!(".career-ops-features.{}", std::process::id()));
+    let text = format!(
+        "# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n{}\n",
+        features.join("\n")
+    );
+    let done = fs::write(&new, text)
+        .and_then(|()| mode.map_or(Ok(()), |mode| fs::set_permissions(&new, mode)))
+        .and_then(|()| fs::rename(&new, &target));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        return None;
+    }
+    Some(())
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
@@ -1006,11 +1058,12 @@ fn coverage(
     // As Python: an empty value is no checkout, and `~` is expanded.
     let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
     let listed: Vec<String> = match checkout {
-        // Writing the lock from a checkout still belongs to Python.
-        Some(_) if args.flag("write_lock") => return None,
         Some(dir) => {
-            let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
-            upstream_features(Path::new(&dir))?
+            let found = upstream_features(&checkout_dir(dir, std::env::var_os("HOME"))?)?;
+            if args.flag("write_lock") {
+                write_lock(config, &found)?;
+            }
+            found
         }
         None if args.flag("write_lock") => {
             return Some(out("error: --write-lock needs --checkout\n".into(), 2))
@@ -1212,6 +1265,21 @@ fn dollars(number: f64) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_checkout_path_expands_as_python_expands_it() {
+        let (name, own) = careerbrew_vault::keyfile::current_user().unwrap();
+        let named = format!("~{name}/x");
+        for (dir, home, want) in [
+            ("./~/x", Some("/h"), PathBuf::from("/h/x")),
+            ("~/x", None, own.join("x")),
+            (named.as_str(), Some("/h"), own.join("x")),
+            ("plain/x", Some("/h"), PathBuf::from("plain/x")),
+        ] {
+            let got = super::checkout_dir(dir, home.map(Into::into));
+            assert_eq!(got, Some(want), "{dir}");
+        }
+    }
+
+    #[test]
     fn the_scan_notice_says_what_python_says() {
         // What `watch._daily_scan` notified, recorded from Python by
         // `step_rust29f_changes::the_scan_notice_is_recorded`.
@@ -1260,6 +1328,73 @@ mod tests {
             !alive
         });
         assert!(gone, "the script's own child outlived the stopped run");
+    }
+
+    #[test]
+    fn the_lock_is_written_as_python_writes_it() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        // The committed lock is Python's own output, so a checkout with
+        // exactly its features must write the same bytes.
+        // Read when run: an embedded file would be a build input.
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+        let committed = std::fs::read_to_string(shipped.join("career-ops-features.txt")).unwrap();
+        let checkout = tempfile::tempdir().unwrap();
+        let modes = checkout.path().join("modes");
+        std::fs::create_dir_all(&modes).unwrap();
+        let mut scripts = serde_json::Map::new();
+        for line in committed.lines().skip(1) {
+            let file = match line.split_once(':').unwrap() {
+                ("script", name) => {
+                    scripts.insert(name.to_owned(), "node x.mjs".into());
+                    continue;
+                }
+                ("lang", name) => format!("{name}/x.md"),
+                ("mode", "onboarding") => "_onboarding.md".to_owned(),
+                (_, name) => format!("{name}.md"),
+            };
+            let file = modes.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "x\n").unwrap();
+        }
+        let package = serde_json::json!({ "scripts": scripts }).to_string();
+        std::fs::write(checkout.path().join("package.json"), package).unwrap();
+
+        let config = tempfile::tempdir().unwrap();
+        let lock = config.path().join("career-ops-features.txt");
+        let registry = crate::registry::Registry::load().unwrap();
+        let dir = checkout.path().display().to_string();
+        let words = ["--checkout".to_owned(), dir, "--write-lock".to_owned()];
+        let args = crate::args::parse(&registry, "ops.coverage", &words).unwrap();
+        let write = || coverage(&args, config.path(), &serde_json::Map::new()).is_some();
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        let chmod = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+
+        assert!(write());
+        assert_eq!(read(&lock), committed);
+
+        // A link stays a link, and the file it names keeps its mode.
+        let real = config.path().join("real.txt");
+        std::fs::rename(&lock, &real).unwrap();
+        std::fs::write(&real, "old\n").unwrap();
+        chmod(&real, 0o640);
+        symlink(&real, &lock).unwrap();
+        assert!(write());
+        assert!(std::fs::symlink_metadata(&lock).unwrap().is_symlink());
+        assert_eq!(read(&real), committed);
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+
+        // A read-only lock and a link to no file go to Python.
+        std::fs::write(&real, "old\n").unwrap();
+        chmod(&real, 0o400);
+        assert!(!write());
+        assert_eq!(read(&real), "old\n");
+        chmod(&real, 0o640);
+        std::fs::remove_file(&real).unwrap();
+        assert!(!write());
+        assert!(!real.exists());
     }
 
     #[test]
@@ -1319,7 +1454,7 @@ mod tests {
             assert_eq!(said, super::scan_notice(Some(3)).unwrap());
             return;
         };
-        fn say(text: &str) -> Option<()> {
+        fn say(_: &std::path::Path, text: &str) -> Option<()> {
             let dir = std::env::var_os("NOTICE_TEST_HOME")?;
             std::fs::write(std::path::Path::new(&dir).join("said"), text).ok()
         }
