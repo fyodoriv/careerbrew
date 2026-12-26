@@ -1,5 +1,6 @@
-//! Rows of `test_rust25_component.py` (#2088): goals, refused teach steps, watch
-//! requests, the review view and the start line of `serve`. No Python runs.
+//! Rows of `test_rust25_component.py` (#2088): goals, teach steps, watch
+//! controls, the standup, review and team views and the start line of `serve`.
+//! No Python runs.
 //! Synthetic data only.
 mod port_home;
 
@@ -314,4 +315,271 @@ fn serve_names_its_address_and_never_prints_a_pinned_token() {
         "{said}"
     );
     assert!(!said.contains("synthetic-pinned-token"), "{said}");
+}
+
+#[test]
+fn a_teach_step_rust_is_not_sure_of_is_not_answered_and_writes_nothing() {
+    let _held = env();
+    for body in [
+        json!({"step": {"kind": "approve", "approval": {"id": "nobody"}}, "result": {"decision": "approved"}}),
+        json!({"step": {"kind": "card", "card": {"id": "nobody"}}, "result": {"rating": "good"}}),
+        json!({"step": {"kind": "lesson", "pattern": "hashing"}, "result": {"explanation": 7}}),
+        json!({"step": {"kind": "mistake", "mistake": {}}, "result": {}}),
+        json!({"step": {"kind": "mistake"}, "result": "text"}),
+        json!({"step": {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": null}}, "result": {"code": ""}}),
+        json!({"step": {"kind": "goal", "started": "2026-11-20T08:00:60Z"}, "result": {}}),
+        json!({"step": {"kind": "goal", "started": "2026-11-20T08:00:00z"}, "result": {}}),
+    ] {
+        let home = Home::new(&[]);
+        let done = || ["", "teach", "tutor", "jobs"].map(|folder| files_only(&home, folder));
+        let before = done();
+        let answer = post(&home, "/api/teach/complete", &body.to_string());
+        assert_ne!(answer.map(|answer| answer.0), Some(200), "{body}");
+        assert_eq!(done(), before, "{body}");
+    }
+}
+
+fn interview_goal(company: &str) -> String {
+    format!(
+        "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: {company}\n  topics: []\n  minutes_per_day: 30\n"
+    )
+}
+
+/// The status of the teach view, None where Rust does not serve it.
+fn teach(home: &Home) -> Option<u16> {
+    home.get(NOW, "/api/teach").map(|answer| answer.0)
+}
+
+#[test]
+fn a_goal_with_no_company_name_gets_no_teach_answer() {
+    let _held = env();
+    let named = Home::new(&[("goals.yaml", &interview_goal("gitlab"))]);
+    assert_eq!(teach(&named), Some(200));
+    for company in ["'  '", "7"] {
+        let home = Home::new(&[("goals.yaml", &interview_goal(company))]);
+        assert_ne!(teach(&home), Some(200), "{company}");
+    }
+}
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let target = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_tree(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn broken_step_data_gets_no_teach_answer() {
+    let _held = env();
+    let knowledge = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge");
+    for (name, text) in [
+        ("interview/steps.yaml", "steps: [unclosed\n"),
+        (
+            "interview/steps.yaml",
+            "steps:\n  recruiter-screen: not a map\n",
+        ),
+        (
+            "companies/gitlab.yaml",
+            "id: gitlab\nname: GitLab\nloop:\n- not a map\n",
+        ),
+    ] {
+        let home = Home::new(&[("goals.yaml", &interview_goal("gitlab"))]);
+        let repo = home.base.join("repo");
+        copy_tree(&knowledge, &repo.join("knowledge"));
+        std::env::set_var("CAREERBREW_NATIVE_REPO", &repo);
+        let before = teach(&home);
+        std::fs::write(repo.join("knowledge").join(name), text).unwrap();
+        let after = teach(&home);
+        std::env::remove_var("CAREERBREW_NATIVE_REPO");
+        assert_eq!(before, Some(200), "{name}");
+        assert_ne!(after, Some(200), "{name}: {text}");
+    }
+}
+
+#[test]
+fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
+    let _held = env();
+    for (control, running, from, to) in [
+        ("on", true, "paused", "on"),
+        ("off", true, "on", "off"),
+        ("off", false, "on", "off"),
+        ("pause", true, "on", "paused"),
+        ("pause", false, "on", "paused"),
+        ("resume", true, "paused", "on"),
+        ("reload", true, "paused", "paused"),
+        ("reload", false, "paused", "paused"),
+    ] {
+        let case = format!("{control}, running {running}");
+        let start = json!({"state": from, "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2, "pid": 999_999_999});
+        let home = Home::new(&[("day/watch.json", &start.to_string())]);
+        // A held watcher lock and no loop file: it runs, and gets no signal.
+        let lock = running.then(|| {
+            let file = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+            file.lock().unwrap();
+            file
+        });
+        let answer = post(&home, &format!("/api/watch/{control}"), "{}").expect("native");
+        drop(lock);
+        let watcher = json!({"watcher": {"state": to, "reloads": 3, "running": running}});
+        assert_eq!(answer, (200, watcher), "{case}");
+        let mut stored: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+        let paused_at = stored.as_object_mut().unwrap().remove("paused_at");
+        assert_eq!(paused_at.is_some(), control == "pause", "{case}");
+        let mut want = start.clone();
+        want["state"] = json!(to);
+        assert_eq!(stored, want, "{case}");
+    }
+}
+
+/// A home with the recorded standup rows, and `extra` written over them.
+fn standup(extra: &[(&str, &str)]) -> Home {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/web/rust25-cases.json"
+    ))
+    .unwrap();
+    let mut all = cases["cases"].as_array().unwrap().iter();
+    let case = all.find(|case| case["id"] == "standup-rows").unwrap();
+    let home = Home::new(&[]);
+    for file in case["setup"]["files"].as_array().unwrap() {
+        home.write(
+            file["path"].as_str().unwrap(),
+            file["text"].as_str().unwrap(),
+        );
+    }
+    for (name, text) in extra {
+        home.write(name, text);
+    }
+    home
+}
+
+fn commit(id: &str, title: &str, at: &str) -> String {
+    json!({"id": id, "kind": "commit", "title": title, "at": at, "url": "", "repo": "acme/search"})
+        .to_string()
+        + "\n"
+}
+
+#[test]
+fn the_standup_view_dates_the_update_locally_and_counts_the_window_end() {
+    let _held = env();
+    for (now, zone, updated) in [
+        ("2026-11-20T10:00:00.123456+00:00", "UTC", "updated 02:00"),
+        ("2026-11-20T10:00:00.000000+00:00", "UTC", "updated 02:00"),
+        // 02:30 UTC is 21:30 on the day before in New York.
+        (
+            "2026-11-20T02:30:00+00:00",
+            "America/New_York",
+            "updated 21:00",
+        ),
+    ] {
+        let zone = format!("timezone: {zone}\n");
+        let actions = commit("at-the-end", "SRCH-12 rank results", now);
+        let home = standup(&[("settings.yaml", &zone), ("work/evidence.jsonl", &actions)]);
+        let saved = home.read("work/standup.json");
+        let saved = saved.replace("2026-11-20T09:30:00+00:00", "2026-11-20T02:00:00+00:00");
+        home.write("work/standup.json", &saved);
+        let (status, body) = home.get(now, "/api/standup").expect("native");
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["updated"], updated, "{body}");
+        assert!(body.to_string().contains("SRCH-12 rank results"), "{body}");
+    }
+}
+
+/// New York leaves daylight time on the start day here, so its 10:00 standup
+/// is 15:00 UTC, not 14:00.
+#[test]
+fn the_standup_window_starts_at_the_new_local_time_on_a_clock_change_day() {
+    let _held = env();
+    let actions = commit("in", "SRCH-12 after standup", "2026-11-01T15:30:00+00:00")
+        + &commit("out", "SRCH-12 before standup", "2026-11-01T14:30:00+00:00");
+    let settings = "timezone: America/New_York\nstandup_days: [6]\n";
+    let home = standup(&[
+        ("settings.yaml", settings),
+        ("work/evidence.jsonl", &actions),
+    ]);
+    let work = || files_only(&home, "work");
+    let before = work();
+    let answer = home.get("2026-11-02T18:00:00+00:00", "/api/standup");
+    let (status, body) = answer.expect("native");
+    let text = body.to_string();
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains("SRCH-12 after standup"), "{text}");
+    assert!(!text.contains("SRCH-12 before standup"), "{text}");
+    assert_eq!(work(), before);
+}
+
+#[test]
+fn the_standup_view_with_a_company_plugin_shows_its_private_term() {
+    let _held = env();
+    let home = standup(&[]);
+    let plugin = home.base.join("demo-plugin");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n",
+    )
+    .unwrap();
+    std::fs::write(plugin.join("terms.txt"), "billing\n").unwrap();
+    home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
+    let (status, body) = home.get(NOW, "/api/standup").expect("native");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.to_string().contains("Billing cleanup"), "{body}");
+}
+
+#[test]
+fn the_team_and_plugin_values_reach_the_views() {
+    let _held = env();
+    let asks: String = [(1, "alpha task question"), (2, "beta question")]
+        .iter()
+        .map(|(n, title)| {
+            json!({"id": format!("slack:{n}"), "source": "slack", "kind": "dm", "at": "2026-11-19T09:00:00+00:00", "title": title, "actor": "sam", "to_me": true, "triage": "act", "personal": false}).to_string() + "\n"
+        })
+        .collect();
+    let home = Home::new(&[
+        ("settings.yaml", "selected_team: team-a\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": false}}}"#,
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', feed_ask_overdue_hours: 2}\n",
+        ),
+        (
+            "plugins/demo/teams.yaml",
+            "team-a: {project_priority: ['beta', 'alpha']}\n",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  status: open\n  title: alpha task\n- id: t002\n  status: open\n  title: beta fix\n",
+        ),
+        ("work/feed/events.jsonl", &asks),
+    ]);
+    let view = |path: &str| {
+        let (status, body) = home.get(NOW, path).expect("native");
+        assert_eq!(status, 200, "{path}: {body}");
+        body
+    };
+    let config = view("/api/config");
+    let setting = |key: &str| {
+        let mut rows = config["settings"].as_array().unwrap().iter();
+        let row = rows.find(|row| row["key"] == key);
+        row.map(|row| (row["value"].clone(), row["source"].clone()))
+    };
+    assert_eq!(
+        setting("work_start"),
+        Some((json!("08:00"), json!("plugin")))
+    );
+    let priority = Some((json!(["beta", "alpha"]), json!("team")));
+    assert_eq!(setting("project_priority"), priority);
+    assert_eq!(view("/api/feed/asks")["overdue_hours"], 2);
+    let ranked = view("/api/priority");
+    let projects = ranked["projects"].as_array().unwrap().iter();
+    let names: Vec<&Value> = projects.map(|project| &project["name"]).collect();
+    assert_eq!(names, ["beta", "alpha"], "{ranked}");
 }
