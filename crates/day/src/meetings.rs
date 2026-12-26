@@ -97,7 +97,12 @@ type Read = std::result::Result<String, &'static str>;
 /// `Path(file).read_text`. None for a failure whose name is not recorded.
 fn file_text(file: &Path) -> Option<Read> {
     let class = match std::fs::read(file) {
-        Ok(bytes) => return Some(String::from_utf8(bytes).map_err(|_| "UnicodeDecodeError")),
+        Ok(bytes) => {
+            return Some(match String::from_utf8(bytes) {
+                Ok(text) => Ok(calendar::universal_newlines(&text)),
+                Err(_) => Err("UnicodeDecodeError"),
+            })
+        }
         Err(error) => match error.kind() {
             std::io::ErrorKind::NotFound => "FileNotFoundError",
             std::io::ErrorKind::IsADirectory => "IsADirectoryError",
@@ -129,7 +134,12 @@ fn calendar_text(text: String) -> Option<Read> {
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         })
     };
-    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
+    if text.starts_with('\u{feff}')
+        || !begins("BEGIN:")
+        || !begins("END:")
+        || calendar::bare_line(&lines)
+        || cut(&text)
+    {
         return Some(Err("ValueError"));
     }
     match shape(&text) {
@@ -691,7 +701,15 @@ mod tests {
             assert_eq!(calendar_text(text.clone()), Some(Ok(text)));
         }
         let only_cr = plain.replace("\r\n", "\r");
-        assert_eq!(calendar_text(only_cr), Some(Err("ValueError")));
+        assert_eq!(calendar_text(only_cr.clone()), Some(Err("ValueError")));
+        assert_eq!(
+            calendar::universal_newlines(&only_cr),
+            plain.replace('\r', "")
+        );
+        let bare = plain.replace("BEGIN:VEVENT\r\n", "BEGIN:VEVENT\r\nsync\r\n");
+        assert_eq!(calendar::python_lines(&bare), plain);
+        let outside = plain.replace("BEGIN:VEVENT", "sync\r\nBEGIN:VEVENT");
+        assert_eq!(calendar_text(outside), Some(Err("ValueError")));
     }
 
     #[test]

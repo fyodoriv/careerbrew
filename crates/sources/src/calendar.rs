@@ -65,9 +65,16 @@ fn property_text(event: &Component, name: &str) -> Option<String> {
     prop(event, name).map(|property| property.val.as_str().replace(LONE_CR, "\r"))
 }
 
+/// Python's text mode, which reads every calendar file: CR LF and a lone CR
+/// each end a line.
+pub fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 /// The lines as `icalendar` reads them, joined with CR LF. A line ends at LF
-/// or CR LF only. A fold joins also across blank lines. A space or a parameter
-/// before the `:` of a `BEGIN` or `END` changes nothing.
+/// or CR LF only, and a blank one counts for nothing, so a fold joins across
+/// it. A space or a parameter before the `:` of a `BEGIN` or `END` changes
+/// nothing. A line with no `:` in an event is left out.
 pub fn python_lines(source: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
     for raw in source.split_inclusive('\n') {
@@ -75,22 +82,49 @@ pub fn python_lines(source: &str) -> String {
             .strip_suffix('\n')
             .map_or(raw, |line| line.strip_suffix('\r').unwrap_or(line))
             .replace('\r', "\u{fdd0}");
+        if line.is_empty() {
+            continue;
+        }
         match line.strip_prefix([' ', '\t']) {
             Some(rest) if !lines.is_empty() => {
-                while lines.len() > 1 && lines.last().is_some_and(String::is_empty) {
-                    lines.pop();
-                }
                 lines.last_mut().expect("a line to join").push_str(rest);
             }
             _ => lines.push(line),
         }
     }
     let mut out = String::with_capacity(source.len() + 2);
+    let mut open = Vec::new();
     for line in lines {
-        out.push_str(&component_line(&line).unwrap_or(line));
+        let line = component_line(&line).unwrap_or(line);
+        if !line.contains(':') && open.last().is_some_and(|name| name == "VEVENT") {
+            continue;
+        }
+        track(&mut open, &line);
+        out.push_str(&line);
         out.push_str("\r\n");
     }
     out
+}
+
+/// The components open after `line`.
+fn track(open: &mut Vec<String>, line: &str) {
+    if let Some((word, name)) = line.split_once(':') {
+        if word.eq_ignore_ascii_case("BEGIN") {
+            open.push(name.to_ascii_uppercase());
+        } else if word.eq_ignore_ascii_case("END") {
+            open.pop();
+        }
+    }
+}
+
+/// A line with no `:` outside the parts of a calendar, which `icalendar`
+/// refuses. `lines` come from `python_lines`.
+pub fn bare_line(lines: &str) -> bool {
+    let mut open = Vec::new();
+    lines.lines().any(|line| {
+        track(&mut open, line);
+        !line.contains(':') && open.last().is_none_or(|name| name == "VCALENDAR")
+    })
 }
 
 /// `BEGIN:NAME` or `END:NAME` for a line that opens or closes a component.
@@ -482,11 +516,11 @@ pub fn ics_text(
 ) -> Result<String> {
     let path = text(field(cfg, "path"));
     if !path.is_empty() {
-        return Ok(std::fs::read_to_string(path)?);
+        return Ok(universal_newlines(&std::fs::read_to_string(path)?));
     }
     let url = resolve(&text(field(cfg, "url")))?;
     if let Some(path) = url.strip_prefix("file://") {
-        return Ok(std::fs::read_to_string(path)?);
+        return Ok(universal_newlines(&std::fs::read_to_string(path)?));
     }
     let url = url.replacen("webcal://", "https://", 1);
     let bytes = crate::http::get_bytes(fixture_root, &url, allowed)?;

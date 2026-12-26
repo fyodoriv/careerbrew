@@ -15052,8 +15052,10 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
 Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
-A lone CR stays in its value, a fold may cross blank lines, and a `BEGIN` or `END` line may hold a space or a parameter before its colon.
-All three are read natively.
+In a calendar file a lone CR ends a line, as in Python; in a subscribed calendar it stays in its value.
+A fold may cross blank lines, and a `BEGIN` or `END` line may hold a space or a parameter before its colon.
+A line with no colon is left out of an event and refuses the file elsewhere.
+All of these are read natively.
 A `me` value of `0.0` is read natively, as an empty one.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
 

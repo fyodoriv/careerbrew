@@ -368,8 +368,10 @@ fn owner_stops(file: &Canon) -> bool {
             (Some(rest), Ok(home)) => Path::new(&home).join(rest),
             _ => path.into(),
         };
-        std::fs::read_to_string(path)
-            .is_ok_and(|text| careerbrew_sources::calendar::is_calendar(&text))
+        std::fs::read_to_string(path).is_ok_and(|text| {
+            use careerbrew_sources::calendar::{is_calendar, universal_newlines};
+            is_calendar(&universal_newlines(&text))
+        })
     };
     matches!(get(file, "calendars"), Some(Canon::List(rows)) if rows.iter().any(|row| {
         text(row, "kind").as_deref() == Some("ics")
