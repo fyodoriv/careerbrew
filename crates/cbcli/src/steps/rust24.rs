@@ -1207,7 +1207,7 @@ impl Api {
     fn new(address: &str, auth: String) -> Option<Self> {
         let transport = careerbrew_sources::transport::Transport::from_env();
         let parsed = careerbrew_sources::http::parse_url(address).ok()?;
-        if parsed.scheme != "https" || transport.proxied(&parsed.host) {
+        if !sendable(&transport, &parsed.scheme, address) {
             return None;
         }
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
@@ -1221,12 +1221,79 @@ impl Api {
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
         self.transport
             .within(std::time::Duration::from_secs(30))
-            .get_json(
+            .get_json_as_urllib(
                 url,
                 &[("Authorization", self.auth.clone())],
                 self.allowed.as_deref(),
             )
             .map_err(|error| read_error(kind, &error))
+    }
+}
+
+/// False for an address only Python can send to: a proxy this client cannot
+/// use, a user name in the address, or a text `urllib` sends another way.
+fn sendable(
+    transport: &careerbrew_sources::transport::Transport,
+    scheme: &str,
+    address: &str,
+) -> bool {
+    let authority = address.split('/').nth(2).unwrap_or("");
+    let query = address.split_once('?').map_or("", |(_, query)| query);
+    address.is_ascii()
+        && !authority.contains(['@', '?', '#'])
+        && query
+            .bytes()
+            // What both clients send as it is.
+            .all(|b| b.is_ascii_alphanumeric() || b"._~-=&%/?+,:;!$()*@".contains(&b))
+        && !transport.urllib_refuses(scheme, &authority.to_ascii_lowercase())
+}
+
+/// `connectors.http_get` of a saved web page, ready to send.
+pub(super) struct PageTarget {
+    transport: careerbrew_sources::transport::Transport,
+    allowed: Option<Vec<String>>,
+    url: String,
+}
+
+/// Everything a page read decides before its request. None when only Python
+/// can read it.
+pub(super) fn page_target(reference: &str) -> Option<Result<PageTarget, String>> {
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    let parsed = careerbrew_sources::http::parse_url(reference).ok()?;
+    if !sendable(&transport, &parsed.scheme, reference) {
+        return None;
+    }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    if let Err(error) = careerbrew_sources::http::check_host(reference, allowed.as_deref()) {
+        return Some(Err(read_error("url", &error)));
+    }
+    Some(Ok(PageTarget {
+        transport,
+        allowed,
+        url: reference.to_owned(),
+    }))
+}
+
+impl PageTarget {
+    /// The page as text: its tags cut out, as `research._read` cuts them.
+    pub(super) fn send(&self) -> Result<String, String> {
+        let bytes = self
+            .transport
+            .within(std::time::Duration::from_secs(30))
+            .get_as_urllib(
+                &self.url,
+                &[(
+                    "User-Agent",
+                    "careerbrew/0.2 (personal job search)".to_owned(),
+                )],
+                self.allowed.as_deref(),
+            )
+            .map_err(|error| read_error("url", &error))?;
+        static TAG: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+        let tag = TAG.get_or_init(|| regex::Regex::new("<[^>]+>").expect("fixed tag pattern"));
+        Ok(tag
+            .replace_all(&String::from_utf8_lossy(&bytes), "\n")
+            .into_owned())
     }
 }
 
@@ -1277,7 +1344,7 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains(['?', '#']) {
+    if api.contains('#') {
         return None;
     }
     let api = api.trim_end_matches('/');
@@ -1341,7 +1408,7 @@ pub(super) fn github_item_target(
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains(['?', '#']) {
+    if api.contains('#') {
         return None;
     }
     let api = api.trim_end_matches('/');
@@ -1529,7 +1596,7 @@ pub(super) fn network_target(
     };
     let base = if kind == "tracker" {
         let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
-        if base.contains(['?', '#']) {
+        if base.contains('#') {
             return None;
         }
         base.to_owned()
@@ -5067,20 +5134,27 @@ fn proven_item(row: &Canon) -> bool {
         }
 }
 
-/// Python also splits lines at these, and reads `\r\n` as `\n` outside the
-/// data root, so its line digests and rewrites would differ.
+fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Python also splits lines at these, so its line digests and rewrites would
+/// differ. Inside the data root `\r` is one too: the file is read as it is.
 fn plain_line_breaks(text: &str) -> bool {
     !text.contains([
         '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
     ])
 }
 
-/// Preflight the stored inputs and locks before handing sync to the memory engine.
-fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.business_visibility()?;
-    if show && !super::unowned::utf8_stdout() {
-        return None;
-    }
+/// What [`sync_ready`] found.
+pub(super) struct SyncReady {
+    enabled: bool,
+    has_work: bool,
+}
+
+/// Every stored input the memory engine reads, proven before it runs. None
+/// for one only Python reads.
+pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -5130,6 +5204,11 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             };
             let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
             let file = ctx.root.join(expanded);
+            // Not written yet: the synchronizer skips it.
+            if absent(&file) {
+                has_memory = true;
+                continue;
+            }
             if !file.is_file() {
                 return None;
             }
@@ -5143,7 +5222,8 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 }
                 store.read_text_nofollow(&file, false).ok()?
             } else {
-                std::fs::read_to_string(&file).ok()?
+                // Python reads it in text mode, as the engine does.
+                universal_newlines(&std::fs::read_to_string(&file).ok()?)
             };
             if !plain_line_breaks(&text) {
                 return blame("unusual line breaks");
@@ -5168,7 +5248,8 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if has_sources || has_memory || has_personal {
+    let has_work = has_sources || has_memory || has_personal;
+    if has_work {
         super::rust28absorb::normalized_already(&every)?;
         for name in [
             ".projects.yaml.lock",
@@ -5179,6 +5260,19 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
         }
+    }
+    Some(SyncReady { enabled, has_work })
+}
+
+/// Preflight the stored inputs and locks before handing sync to the memory engine.
+fn project_sync(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
+    let SyncReady { enabled, has_work } = sync_ready(ctx, show)?;
+    let work = ctx.root.join("work");
+    if has_work {
         super::rust16::pin_clock(&ctx.root)?;
         let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
         return match result {
@@ -5213,6 +5307,31 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
+/// The `work.memory.in` event of one import, when it read a file.
+pub(super) fn emit_memory_in(ctx: &Ctx, input: &serde_json::Value) {
+    let count = |key: &str| input[key].as_u64().unwrap_or(0);
+    let (files, unreadable) = (count("files"), count("errors"));
+    if files == 0 && unreadable == 0 {
+        return;
+    }
+    emit_json(
+        ctx,
+        "work.memory.in",
+        &[
+            (
+                "status",
+                quoted(if unreadable == 0 { "ok" } else { "error" }),
+            ),
+            ("files", files.to_string()),
+            ("sources", count("sources").to_string()),
+            ("proposed", count("proposed").to_string()),
+            ("links", count("links").to_string()),
+            ("count", count("status").to_string()),
+            ("errors", unreadable.to_string()),
+        ],
+    );
+}
+
 fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
     let input = &result["in"];
     let output = &result["out"];
@@ -5231,24 +5350,7 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
         counts(output, "removed"),
         counts(output, "errors"),
     );
-    if files != 0 || unreadable != 0 {
-        emit_json(
-            ctx,
-            "work.memory.in",
-            &[
-                (
-                    "status",
-                    quoted(if unreadable == 0 { "ok" } else { "error" }),
-                ),
-                ("files", files.to_string()),
-                ("sources", sources.to_string()),
-                ("proposed", proposed.to_string()),
-                ("links", links.to_string()),
-                ("count", status.to_string()),
-                ("errors", unreadable.to_string()),
-            ],
-        );
-    }
+    emit_memory_in(ctx, input);
     if removed != 0 {
         emit_json(
             ctx,

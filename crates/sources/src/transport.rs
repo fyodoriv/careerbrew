@@ -177,6 +177,51 @@ impl Transport {
         }
     }
 
+    /// GET as `urllib` does: its proxy rule, plain HTTP included. For an
+    /// address the user configured or saved, which Python reads this way.
+    pub fn get_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let (code, reason, body) = request(
+                    url, headers, None, *deadline, allowed, None, false, true, page_proxy, false,
+                )?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
+    /// `get_json` as `urllib` reads it (see `get_as_urllib`).
+    pub fn get_json_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        if let Self::Recorded(root) = self {
+            return http::get_json(root, url, allowed);
+        }
+        let mut all = vec![("Accept", "application/json".to_owned())];
+        all.extend(headers.iter().cloned());
+        Ok(serde_json::from_slice(
+            &self.get_as_urllib(url, &all, allowed)?,
+        )?)
+    }
+
+    /// True when `urllib`'s proxy for this address is one this client cannot
+    /// use. A command checks this before it sends a token.
+    pub fn urllib_refuses(&self, scheme: &str, authority: &str) -> bool {
+        matches!(self, Self::Network { .. }) && urllib_proxy(scheme, authority).is_err()
+    }
+
     /// Public link reads pin validated addresses and cannot use a proxy to
     /// resolve the remote host. Check this before starting a live cycle.
     pub fn public_page_requires_handoff(&self) -> bool {
