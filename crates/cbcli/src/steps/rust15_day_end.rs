@@ -423,7 +423,14 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         if let Some(rel) = crate::steps::rust28c::blocked_day_lock(root, &day)? {
             let why =
                 format!("cannot open {rel}; make it a file you can read and write, or delete it");
-            return Some(crate::steps::rust16::fail(&why, "US-59"));
+            // Python logs the error class, and `say` redacts the name.
+            let class = match std::fs::metadata(root.join(&rel)) {
+                Ok(found) if found.is_dir() => "isadirectoryerror",
+                _ => "permissionerror",
+            };
+            let mut stop = crate::steps::rust14::cli_error(ctx, "day.end", class, "");
+            stop.stdout = super::say_text(&format!("error: {why} (breaks US-59)"), &terms);
+            return Some(stop);
         }
         // `day log` words this refusal itself; the end hands it to Python.
         let log = root.join(format!("day/log-{day}.md"));
