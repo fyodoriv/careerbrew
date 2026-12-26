@@ -277,10 +277,11 @@ if [ -f Cargo.toml ]; then
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
-          # The replay job of the same gate runs the suites with recorded answers (docs/ci.md).
+          # The replay job of the same gate runs the suites with recorded answers. A suite with a
+          # live comparison stays here too, because only a share has Python (docs/ci.md).
           local recorded suite replayed=''
-          recorded="$(scripts/native-suites.sh recorded)" || return 1
-          [ -n "$recorded" ] || { echo 'check.sh: the list of suites that the replay job runs is empty' >&2; return 1; }
+          recorded="$(scripts/native-suites.sh replay-only)" || return 1
+          [ -n "$recorded" ] || { echo 'check.sh: the list of suites that only the replay job runs is empty' >&2; return 1; }
           for suite in $recorded; do replayed+="${replayed:+ | }binary(=$suite)"; done
           cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed)" || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli

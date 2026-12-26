@@ -1608,7 +1608,13 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     assert!(!repo.join("ran").exists());
     with_suites(
         &repo,
-        &[("step_a", "mod oracle;\n"), ("step_b", "  mod oracle ;\n")],
+        &[
+            ("step_a", "mod oracle;\n"),
+            ("step_b", "  mod oracle ;\n"),
+            // A live comparison, also split over lines, keeps a suite in the shares.
+            ("step_live", "mod oracle;\nif common::repo().join(\".venv/bin/python\").is_file() {}\n"),
+            ("step_split", "mod oracle;\nif common::repo()\n    .join(\".venv/bin/python\")\n    .is_file() {}\n"),
+        ],
     );
     assert!(share(&repo).success());
     assert_eq!(
@@ -1619,6 +1625,71 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     let replay = fs::read_to_string(root().join("scripts/step-oracle.sh")).unwrap();
     assert!(replay.contains("step_suites() {\n    scripts/native-suites.sh recorded \"$1\"\n}"));
     assert!(!replay.contains("mod[[:space:]]+oracle"));
+}
+
+#[test]
+fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
+    let list = |mode: &str| {
+        let done = Command::new("bash")
+            .args(["scripts/native-suites.sh", mode])
+            .current_dir(root())
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{mode}");
+        let names = String::from_utf8(done.stdout).unwrap();
+        names.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let (recorded, skipped) = (list("recorded"), list("replay-only"));
+    let mut guarded = 0;
+    for name in &recorded {
+        let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
+        let code: String = fs::read_to_string(path).unwrap().split_whitespace().collect();
+        let live = code.contains(r#"join(".venv/bin/python").is_file()"#);
+        guarded += usize::from(live);
+        assert_eq!(skipped.contains(name), !live, "{name}");
+    }
+    assert!(guarded > 0, "the guard text changed: update both rules");
+}
+
+#[test]
+fn the_replay_stops_a_suite_at_its_time_limit() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    with_suites(repo, &[("step_hang", "mod oracle;\n")]);
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+    fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
+    write(
+        &repo.join("crates/cbcli/tests/common/oracle/step_hang.json"),
+        "{}\n",
+    );
+    executable(&repo.join("hang"), "#!/bin/sh\nexec /bin/sleep 120\n");
+    executable(
+        &repo.join("cargo"),
+        &format!(
+            "#!/bin/sh\necho '{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"step_hang\"}},\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}'\n",
+            repo.join("hang").display()
+        ),
+    );
+    let done = Command::new("bash")
+        .args(["scripts/step-oracle.sh", "replay"])
+        .current_dir(repo)
+        .env_remove("CI")
+        .env("REPLAY_SUITE_SECONDS", "2")
+        .env(
+            "PATH",
+            format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+        )
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(!done.status.success(), "{error}");
+    assert!(
+        error.contains("step_hang: stopped at the time limit of 2 s"),
+        "{error}"
+    );
 }
 
 #[test]

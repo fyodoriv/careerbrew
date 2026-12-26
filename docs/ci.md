@@ -469,8 +469,10 @@ Its two halves do not need each other, so they run at the same time.
 `NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
 [`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
 nextest puts each test in one share by its name.
-The shares skip the suites with recorded answers (`scripts/native-suites.sh recorded`): `native-cli-replay` runs them in the same gate, so the three jobs add up to the whole run.
-The gate therefore no longer runs those suites with Python installed; the replay, which runs them without Python, is the only run.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, so the three jobs add up to the whole run.
+A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
+The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
+The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`).
 An empty list fails the share.
 To compare, add the counts of the two `Summary [` lines.
 The two shares use one Rust cache key.

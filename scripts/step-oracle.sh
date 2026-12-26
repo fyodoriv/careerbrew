@@ -275,13 +275,20 @@ replay|hosted)
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
     for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
+    # A hanging test must not wait for the job limit. Without `timeout` (a plain Mac) no limit holds.
+    seconds=${REPLAY_SUITE_SECONDS:-900}
+    limit=()
+    ! command -v timeout >/dev/null || limit=(timeout -k 30 "$seconds")
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json-render-diagnostics |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! without_live_cli "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
+        status=0
+        without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output" || status=$?
+        if (( status != 0 )); then
+            (( status != 124 && status != 137 )) || echo "$suite: stopped at the time limit of $seconds s" >&2
             failed+=("$suite")
         elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2
