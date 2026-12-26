@@ -503,6 +503,7 @@ fn the_run_without_python_counts_and_restores_the_venv() {
         fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o755)).unwrap();
     };
     program(".venv/bin/python", "#!/bin/sh\n");
+    program(".venv/bin/python3.12", "#!/bin/sh\n");
     program("system/python3", "#!/bin/sh\necho real\n");
     program("target/release/careerbrew-native", "#!/bin/sh\nexit 64\n");
     fs::write(
@@ -521,6 +522,7 @@ fn the_run_without_python_counts_and_restores_the_venv() {
             "source \"$(dirname \"$0\")/lib.sh\"\ncb work standup || true".to_owned(),
         ),
         ("us-05-venv", ".venv/bin/python || true".to_owned()),
+        ("us-06-version", ".venv/bin/python3.12 || true".to_owned()),
     ] {
         fs::write(
             root.join(format!("tests/e2e/{name}.sh")),
@@ -548,10 +550,16 @@ fn the_run_without_python_counts_and_restores_the_venv() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{text}");
     assert!(
-        text.contains("e2e: 1 of 5 story file(s) pass without Python"),
+        text.contains("e2e: 1 of 6 story file(s) pass without Python"),
         "{text}"
     );
-    for name in ["us-02-path", "us-03-absolute", "us-04-listed", "us-05-venv"] {
+    for name in [
+        "us-02-path",
+        "us-03-absolute",
+        "us-04-listed",
+        "us-05-venv",
+        "us-06-version",
+    ] {
         assert!(
             text.contains(&format!("---- tests/e2e/{name}.sh used Python: left out")),
             "{name}: {text}"

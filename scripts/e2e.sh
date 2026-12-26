@@ -166,6 +166,9 @@ if [ "$no_python" = 1 ]; then
     mv .venv "$E2E_LOGS/venv"
     mkdir -p .venv/bin
     for name in python python3 careerbrew; do cp "$stand_in" ".venv/bin/$name"; done
+    for program in "$E2E_LOGS"/venv/bin/python[0-9]*; do # also python3.12
+      [ ! -L "$program" ] && [ ! -e "$program" ] || cp "$stand_in" ".venv/bin/${program##*/}"
+    done
   fi
 fi
 
