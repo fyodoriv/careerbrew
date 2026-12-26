@@ -207,3 +207,63 @@ fn a_second_run_reads_the_team_and_machine_records_first() {
         compare(&h, ONCE, &format!("{id}-once"));
     }
 }
+
+const CHANGES: &[&str] = &["changes"];
+const PROMOTION: (&str, &str) = (
+    "settings.yaml",
+    "ladder: synthetic-ladder\ntarget_level: two\n",
+);
+const SYNTHETIC_LADDER: (&str, &str) = (
+    "ladders/synthetic.yaml",
+    "id: synthetic-ladder\nname: Synthetic ladder\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n",
+);
+
+/// The refresh of this start replans a promotion, and `changes` or `prep` is
+/// a link to a folder outside the data folder (#1835).
+#[test]
+fn a_start_that_replans_in_a_home_with_a_linked_folder() {
+    strict(NOW);
+    for (id, folder) in [
+        ("day-records-linked-changes", "changes"),
+        ("day-records-linked-prep", "prep"),
+    ] {
+        let mut h = after(id, &[PLAIN, TASKS], &[&["init"], CHANGES]);
+        with_env(&mut h, "CAREERBREW_LLM", "off");
+        std::fs::write(h.data.join(PROMOTION.0), PROMOTION.1).unwrap();
+        late(&h, SYNTHETIC_LADDER);
+        let link = h.data.join(folder);
+        let kept = h.data.join(format!("../kept-{folder}"));
+        if link.is_dir() {
+            std::fs::rename(&link, &kept).unwrap();
+        } else {
+            std::fs::create_dir_all(&kept).unwrap();
+        }
+        let target = format!("../kept-{folder}");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        keep(&h);
+        let end = || {
+            let mut names: Vec<String> = std::fs::read_dir(&kept)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            let linked = std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target));
+            serde_json::json!({"kept": names, "linked": linked})
+        };
+        let start = oracle::start(&h, START);
+        let want = oracle::answer(
+            &format!("day-records/{id}-start"),
+            serde_json::json!([start]),
+            || {
+                let expected = run(&h, START, &Side::Python, false);
+                serde_json::json!({"python": oracle::result(&expected), "end": end()})
+            },
+        );
+        let direct = run(&h, START, &Side::Native, false);
+        // Recorded before the port: the hand-over is accepted once.
+        if direct.code != Some(64) {
+            assert_eq!(oracle::result(&direct), want["python"], "{id}");
+            assert_eq!(end(), want["end"], "{id}");
+        }
+    }
+}
