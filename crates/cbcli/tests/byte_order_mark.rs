@@ -1,8 +1,12 @@
-//! A file that starts with a byte-order mark, read by live Python and Rust
-//! (#2089). One command per reader: YAML, JSON and JSON lines.
+//! A file that starts with a byte-order mark, read by Rust and compared with
+//! the recorded Python answers (#2089). One command per reader: YAML, JSON and JSON lines.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
-use common::{compare_live, observe, prepare_setup, strict, Home, Setup, Side};
+use common::{observe, strict, Home, Setup, Side};
+use oracle::{compare_live, prepare_setup};
+use serde_json::json;
 use std::{fs, path::PathBuf};
 
 const NOW: &str = "2026-12-03T10:00:00";
@@ -60,11 +64,16 @@ fn a_file_python_cannot_read_is_not_read_by_rust() {
     ];
     for (rel, bytes, args) in rows {
         let (h, path) = home(rel, &bytes);
-        for side in [Side::Python, Side::Native] {
-            let got = observe(&h, args, &side);
-            assert_ne!(got.code, Some(0), "{rel}: {got:?}");
+        let inputs = json!([oracle::start(&h, args), args]);
+        let python = oracle::answer(&format!("stops/{rel}"), inputs, || {
+            let got = observe(&h, args, &Side::Python);
             assert_eq!(fs::read(&path).unwrap(), bytes, "{rel}");
-        }
+            oracle::result(&got)
+        });
+        assert_ne!(python["code"], 0, "{rel}: {python}");
+        let got = observe(&h, args, &Side::Native);
+        assert_ne!(got.code, Some(0), "{rel}: {got:?}");
+        assert_eq!(fs::read(&path).unwrap(), bytes, "{rel}");
     }
 }
 
@@ -91,9 +100,18 @@ fn cards_publish_keeps_a_file_with_two_marks() {
     let bytes = marked(&format!("\u{feff}{}", card()));
     let (h, path) = home("cards-in.yaml", &bytes);
     let input = path.display().to_string();
-    for side in [Side::Python, Side::Native, Side::Console] {
-        let got = observe(&h, &["cards", "publish", &input], &side);
-        assert_ne!(got.code, Some(0), "{got:?}");
-        assert_eq!(fs::read(&path).unwrap(), bytes, "{got:?}");
-    }
+    let args = ["cards", "publish", input.as_str()];
+    let inputs = json!([oracle::start(&h, &args), oracle::portable_args(&h, &args)]);
+    let kept = oracle::answer("two-marks", inputs, || {
+        let codes = [Side::Python, Side::Console].map(|side| {
+            let got = observe(&h, &args, &side);
+            assert_eq!(fs::read(&path).unwrap(), bytes, "{got:?}");
+            got.code
+        });
+        json!(codes)
+    });
+    assert!(!kept.as_array().unwrap().contains(&json!(0)), "{kept}");
+    let got = observe(&h, &args, &Side::Native);
+    assert_ne!(got.code, Some(0), "{got:?}");
+    assert_eq!(fs::read(&path).unwrap(), bytes, "{got:?}");
 }

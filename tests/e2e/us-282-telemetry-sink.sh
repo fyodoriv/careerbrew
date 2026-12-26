@@ -9,7 +9,7 @@ printf 'role: corporate\n' | data_write machine.yaml
 
 native="$ROOT/target/release/careerbrew-native"
 if [ ! -x "$native" ]; then
-  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli)
+  native_build
 fi
 native_run() { HOME="$CAREERBREW_CLIENT_HOME" "$native" "$@"; }
 run() { native_run telemetry "$@"; }

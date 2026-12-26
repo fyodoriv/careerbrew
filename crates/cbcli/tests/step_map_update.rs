@@ -151,3 +151,56 @@ while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do /bin/sleep 0.05; tries=$((
     let lock = std::fs::metadata(h.data.join(".update.lock")).unwrap();
     assert_eq!(lock.permissions().mode() & 0o777, 0o600);
 }
+
+/// A step declaration that no longer reads must not stop the refresh of the
+/// source that can correct it. Such a success is not saved.
+#[test]
+fn a_stale_step_declaration_does_not_stop_the_refresh() {
+    strict(NOW);
+    let h = home("map-update-stale", "behind", MARK);
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    std::fs::write(
+        snap.join("data/settings.yaml"),
+        "timezone: Etc/UTC\nwork_steps:\n- {step: /a, timeout: 0}\n",
+    )
+    .unwrap();
+    assert_same(&h, UPDATE, true, "stale step declaration");
+}
+
+/// The plan after an update reads the refreshed plugin's steps, not the old
+/// ones.
+#[test]
+fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
+    strict(NOW);
+    let h = home("map-update-plan", "current", MARK);
+    let snap = h.home.parent().unwrap().with_file_name("snap").join("data");
+    let source = h._dir.path().join("source");
+    let installed = snap.join("plugins/sample");
+    for (folder, version, step) in [(&source, 2, "/new-step"), (&installed, 1, "/old-step")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(
+            folder.join("careerbrew-plugin.yaml"),
+            format!("name: sample\nversion: '{version}'\nwork_steps: [{step}]\n"),
+        )
+        .unwrap();
+    }
+    let entry = serde_json::json!({
+        "name": "sample", "version": "1", "origin": "plugin:sample",
+        "source": "local-folder", "local_path": source,
+        "exec_allowed": false, "extends": null, "commands": [],
+        "installed_at": "2026-11-18T09:00:00+00:00",
+        "first_installed_at": "2026-11-18T09:00:00+00:00",
+    });
+    let lock = serde_json::json!({"plugins": {"sample": entry}});
+    std::fs::write(snap.join("plugins.lock.json"), lock.to_string()).unwrap();
+    restore(&h);
+    let out = observe_current(&h, UPDATE, &Side::Native);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let plan = observe_current(&h, &["day", "run", "--json"], &Side::Native);
+    assert_eq!(plan.code, Some(0), "{}", plan.stdout);
+    assert!(
+        plan.stdout.contains("/new-step") && !plan.stdout.contains("/old-step"),
+        "{}",
+        plan.stdout
+    );
+}

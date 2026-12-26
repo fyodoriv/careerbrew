@@ -1,7 +1,10 @@
 //! A first `day end` without Python against what the pinned Python prints,
 //! writes and logs for the same synthetic home (#1401). Record
 //! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
+//! The other Python answers are in `common/oracle/day_end.json`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -263,9 +266,48 @@ fn a_first_day_end_handles_an_empty_loop_store() {
             "events": events(&root),
         })
     };
-    let python = observe(true);
+    let inputs = json!([case["files"], case["args"], case["now"]]);
+    let python = oracle::answer("empty-loop-store", inputs, || observe(true));
     assert_eq!(python["code"], 0);
     assert_eq!(observe(false), python);
+}
+
+/// Python stamps an event with the real clock, never with the pinned day.
+const ANY_TIME: &str = "2000-01-01T00:00:00Z";
+
+/// The data folder as text that does not depend on the machine or the run.
+/// The event log keeps the fields this suite compares, at one fixed time.
+fn saved(root: &Path, base: &Path) -> Value {
+    let mut out = Map::new();
+    for (path, bytes) in folder(root) {
+        let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+        let mut text = masked(&String::from_utf8(bytes).unwrap(), base)
+            .replace(common::repo().to_str().unwrap(), "<repo>");
+        if name == "logs/events.jsonl" {
+            text = text
+                .lines()
+                .map(|line| {
+                    let mut row: Map<String, Value> = serde_json::from_str(line).unwrap();
+                    row.retain(|key, _| FIELDS.contains(&key.as_str()));
+                    row.insert("ts".to_owned(), json!(ANY_TIME));
+                    format!("{}\n", Value::Object(row))
+                })
+                .collect();
+        }
+        out.insert(name.to_owned(), json!(text));
+    }
+    Value::Object(out)
+}
+
+fn restored(files: &Value, root: &Path, base: &Path) {
+    for (name, text) in files.as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = str_of(text)
+            .replace("<base>", base.to_str().unwrap())
+            .replace("<repo>", common::repo().to_str().unwrap());
+        std::fs::write(path, text).unwrap();
+    }
 }
 
 /// `day plan` saves `day/plan-<date>.json`; the day's first end stays native.
@@ -281,7 +323,7 @@ fn a_first_day_end_after_day_plan_matches_python() {
             .find(|case| case["name"] == name)
             .unwrap();
         let day = &str_of(&case["now"])[..10];
-        let observe = |python| {
+        let start = || {
             let temp = tempfile::tempdir().unwrap();
             let base = temp.path().canonicalize().unwrap();
             let root = home_of(case, &base);
@@ -289,15 +331,33 @@ fn a_first_day_end_after_day_plan_matches_python() {
                 std::fs::create_dir_all(root.join("work")).unwrap();
                 std::fs::write(root.join("work/tasks.yaml"), tasks).unwrap();
             }
+            (temp, base, root)
+        };
+        let inputs = json!([case["files"], case["args"], case["now"], tasks]);
+        let key = format!("after-plan-{name}-{}", tasks.is_some());
+        // Native `day plan` refuses this home, so replay starts from the files
+        // that Python's `day plan` left.
+        let planned = oracle::answer(&format!("{key}-files"), inputs.clone(), || {
+            let (_temp, base, root) = start();
             let native = native(&root, &base, case);
-            let planned = in_python(&native, ["day".as_ref(), "plan".as_ref()])
+            let out = in_python(&native, ["day".as_ref(), "plan".as_ref()])
                 .output()
                 .unwrap();
-            assert!(planned.status.success(), "{planned:?}");
+            assert!(out.status.success(), "{out:?}");
             assert!(root.join(format!("day/plan-{day}.json")).is_file());
+            saved(&root, &base)
+        });
+        let observe = |python| {
+            let (_temp, base, root) = start();
+            let native = native(&root, &base, case);
             let mut command = if python {
+                let out = in_python(&native, ["day".as_ref(), "plan".as_ref()])
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "{out:?}");
                 in_python(&native, native.get_args())
             } else {
+                restored(&planned, &root, &base);
                 native
             };
             let output = command.output().unwrap();
@@ -308,7 +368,7 @@ fn a_first_day_end_after_day_plan_matches_python() {
                 "events": events(&root),
             })
         };
-        let python = observe(true);
+        let python = oracle::answer(&key, inputs, || observe(true));
         assert_eq!(python["code"], 0, "{name}");
         assert_eq!(observe(false), python, "{name}");
     }

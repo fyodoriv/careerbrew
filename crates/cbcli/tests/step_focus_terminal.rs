@@ -127,7 +127,7 @@ fn same(id: &'static str, files: &'static [(&'static str, &'static str)]) {
 
 /// A home whose calendar holds one event from `start` to `end` (UTC).
 fn meeting(id: &'static str, start: &str, end: &str) {
-    let home = home(id, &[PLAIN, SETTINGS, ONE, CALENDARS]);
+    let mut home = home(id, &[PLAIN, SETTINGS, ONE, CALENDARS]);
     let ics = format!(
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\n\
          DTSTART:{start}\r\nDTEND:{end}\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -137,6 +137,7 @@ fn meeting(id: &'static str, start: &str, end: &str) {
     for dir in [home.home.clone(), snap.join("home")] {
         std::fs::write(dir.join("work.ics"), &ics).unwrap();
     }
+    home.oracle_inputs.push(snap.join("home/work.ics"));
     assert_same_tty(&home, FOCUS, id);
 }
 

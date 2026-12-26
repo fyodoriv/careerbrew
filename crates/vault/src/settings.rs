@@ -11,6 +11,16 @@ pub fn settings_path(root: &Path) -> PathBuf {
     root.join("settings.yaml")
 }
 
+/// Read the raw settings without creating a lock or key before a rewrite.
+/// Missing settings are empty. An I/O or decoding failure leaves the caller's
+/// existing handover path in charge.
+pub fn rewrite_preflight(root: &Path, store: &Store) -> Option<Result<(), String>> {
+    let text = store
+        .read_text(&settings_path(root), Some(""), false)
+        .ok()??;
+    Some(crate::json_yaml::settings_rewrite_format(&text))
+}
+
 fn empty_map() -> Canon {
     Canon::Map(Vec::new())
 }

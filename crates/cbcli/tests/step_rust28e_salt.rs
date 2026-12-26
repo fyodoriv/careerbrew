@@ -36,7 +36,7 @@ fn new_salt(home: &Home, out: &Observed) -> serde_json::Value {
     let report = std::fs::read_to_string(home.data.join("out/field.json")).unwrap();
     let value: serde_json::Value = serde_json::from_str(&report).unwrap();
     let label = value["machine"].as_str().unwrap();
-    assert!(label.starts_with("m-") && label.len() == 12);
+    assert_field_machine_label(label, &salt);
     let raw = std::fs::read(&path).unwrap();
     serde_json::json!({
         "code": out.code,

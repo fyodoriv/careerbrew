@@ -1,0 +1,403 @@
+{
+  "cases": {
+    "sends_accept_pasted_text_and_report_an_absent_connector#0": {
+      "args": [
+        "day",
+        "send",
+        "--text",
+        "Shipped the synthetic café menu."
+      ],
+      "label": "rust29g text and connector",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "b22e08f204f8310c1cfda8070c3aa99962481d8e69d65e23747f9734801695b2"
+    },
+    "sends_accept_pasted_text_and_report_an_absent_connector#1": {
+      "args": [
+        "day",
+        "send",
+        "--text",
+        "Synthetic\u000bline"
+      ],
+      "label": "rust29g text and connector",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "b04d79439eb575e188ce26e04750e3e060e881db1242c93c6c2c6b39d87bd270"
+    },
+    "sends_accept_pasted_text_and_report_an_absent_connector#2": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "rust29g text and connector",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "error: Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)\n"
+      },
+      "served": true,
+      "start": "76c76b08ae011e08276c5a91ef48a97957d6b1e6e4c7b927bf61414708c2cf61"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t003\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: impact\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "f6249b805def353ae5d9427486f2330270b6870c5d26c529752c31d46621356c"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#1": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "0d6bedd21df93657585cb0db504b631c9fb92bc56c9cc4f26af8af9b22274e26"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#2": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": [\n        \"delivery\",\n        \"design\"\n      ]\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "747eb6f3182660af269c73066a7faf698a3dd6b4a902bc2a726c28161d78f047"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#3": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--record"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
+      },
+      "served": true,
+      "start": "ff285079a73c227ab310325990c841756c768ef55d5fd0df6c562c97c663eea6"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#4": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json",
+        "--record"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": [\n        \"delivery\",\n        \"design\"\n      ]\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "96321f3482886eae077bc69066cf8266612af71c5d0bf0bb065943b3dc857319"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#5": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "8b2373f3a1ccd66f0a53dc6bf7c954613b28f537ff7199dae513649d8455813e"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#6": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "slack"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "4a6ffb8bee7ef169b840ce38e8d65d844de3e80ec06ab262580ddd5773f71b19"
+    },
+    "the_saved_evidence_stays_available_after_recording_a_grade#7": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "rust29g-recorded",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/inbox.json 1952 94f3ec8c87543372",
+          "day/log-2026-12-02.md 478 be27f73c06d4a832",
+          "day/loops.json 13 1b8e2cb70b0a0e48",
+          "day/plan-2026-12-02.json 989 117bd80efc2ae07a",
+          "day/pm-shown-2026-12-02.json 236 49801c33bc5d6320",
+          "settings.yaml 83 b4b31959cc93a506",
+          "telemetry.json 33 f20bf0086855dd1e",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 289 760391eed7b58e4c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 35 62c1b07be4f1d3e4",
+          "work/tasks.yaml 481 2ce0e20f3ecee0d4"
+        ],
+        "stdout": "mailto:pm%40example.com?subject=Daily%20update%202026-12-02&body=Other%3A%20next%3A%20ship%20the%20synthetic%20billing%20export%2C%20write%20a%20design%20doc%20for%20the%20synthetic%20cache%2C%20and%201%20more.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "1d0bedc791dcf5c1c9272d3d3d468e17ec379b98c6b1ec85e1f7a9d4f74ffcb5"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -1,0 +1,636 @@
+{
+  "cases": {
+    "a_damaged_bundle_is_named#0": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-no-title import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 62 08073118024475e1",
+          "imports/notion/manifest.json 105 b6fca5f5faf4804b",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs.json row 2 lacks title (rerun the notion-import skill)\n"
+      },
+      "served": true,
+      "start": "10edefb54fc6b065fbbef7504535e4c451987721942a2ccce695ab0b08a1c58f"
+    },
+    "a_damaged_bundle_is_named#1": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-no-title check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 62 08073118024475e1",
+          "imports/notion/manifest.json 105 b6fca5f5faf4804b",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs.json row 2 lacks title (rerun the notion-import skill)\n"
+      },
+      "served": true,
+      "start": "c0750b1a6915d7bd924684f587439b7d57f1e13a92658bdcfaba4d5f024380af"
+    },
+    "a_damaged_bundle_is_named#10": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-missing-file import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 105 3213d0fdc8a6ec96",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: past_job.json is missing but the manifest counts 4 rows\n"
+      },
+      "served": true,
+      "start": "b52e1a163c281bad9ab0b0b51e8ba4a836769e18725ee93b121e7ac863ffb832"
+    },
+    "a_damaged_bundle_is_named#11": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-missing-file check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 105 3213d0fdc8a6ec96",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: past_job.json is missing but the manifest counts 4 rows\n"
+      },
+      "served": true,
+      "start": "4872d9e2bd07a7121eebb7ae26ba4f7c429f715249efaf8aa5f41aca9c0378d2"
+    },
+    "a_damaged_bundle_is_named#12": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-not-a-list import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 12 c497e00c2eaa848f",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs.json must be a list\n"
+      },
+      "served": true,
+      "start": "d434c96038427c3533ce89b7711ac00cc6124c334d4efeb1ac3af71ab790d9e4"
+    },
+    "a_damaged_bundle_is_named#13": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-not-a-list check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 12 c497e00c2eaa848f",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs.json must be a list\n"
+      },
+      "served": true,
+      "start": "04821bdda8c332b8908928375a7b4f2a579303dab48cb92ee4d40a48a7e1f166"
+    },
+    "a_damaged_bundle_is_named#2": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-row-not-a-map import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 12 8f880240d5973970",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs.json row 1 lacks id, title (rerun the notion-import skill)\n"
+      },
+      "served": true,
+      "start": "5e58ba88047b49996fcbbfcd9ecdeb0c5d10a3975e59beb3f7b23b1e909eb4a7"
+    },
+    "a_damaged_bundle_is_named#3": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-row-not-a-map check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 12 8f880240d5973970",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs.json row 1 lacks id, title (rerun the notion-import skill)\n"
+      },
+      "served": true,
+      "start": "2846dc4a22311538e6b5c697db4a10e7b6606956086d7f1d01bde2f29b1132e0"
+    },
+    "a_damaged_bundle_is_named#4": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-no-counts import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 14 02ca7cb8c6cdd3cb",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: manifest counts must list every kind (missing: pages, jobs, flashcards, plan, skills, stories, past_job); write 0 for a kind with no rows\n"
+      },
+      "served": true,
+      "start": "d56ecd68176f30ac0ff26437912b98aa237e981bba3ef42bd0403de145d6158c"
+    },
+    "a_damaged_bundle_is_named#5": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-no-counts check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 14 02ca7cb8c6cdd3cb",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: manifest counts must list every kind (missing: pages, jobs, flashcards, plan, skills, stories, past_job); write 0 for a kind with no rows\n"
+      },
+      "served": true,
+      "start": "3e771f1838eaf63c35d00d659bfde045d61a9526cf212a874526f6d869192068"
+    },
+    "a_damaged_bundle_is_named#6": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-manifest-list import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 2 09612b07b5ecb5a5",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: no manifest.json in notion/ (the notion-import skill writes it)\n"
+      },
+      "served": true,
+      "start": "b1bcf8068188e7048113357c4af262763ffaae5ddd6da22df9aa80013dc50575"
+    },
+    "a_damaged_bundle_is_named#7": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-manifest-list check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 2 09612b07b5ecb5a5",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: no manifest.json in notion/ (the notion-import skill writes it)\n"
+      },
+      "served": true,
+      "start": "77f4c8f284fcce05468db5287eb984987978dffb0bc393b037d8187f71c9ee18"
+    },
+    "a_damaged_bundle_is_named#8": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-wrong-count import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 106 5f35467ff71de7e3",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs: manifest says 99, file has 1 (the fetch is incomplete; rerun the notion-import skill)\n"
+      },
+      "served": true,
+      "start": "dadd831364e6345aeadb95d27128210af4b9a03c196c00eda54c99567056f168"
+    },
+    "a_damaged_bundle_is_named#9": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-wrong-count check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"import.notion\";error\": \"importerror_\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 106 5f35467ff71de7e3",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "error: jobs: manifest says 99, file has 1 (the fetch is incomplete; rerun the notion-import skill)\n"
+      },
+      "served": true,
+      "start": "60c6c051a29bfca7ed908879209217901ed74e6cf96baac6df7ab2c5c8e56b1a"
+    },
+    "a_job_with_a_date_python_rejects_is_imported_blank#0": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-year-only import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 98 a33809fbc5212652",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 393 b36c97df49c8d417",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "prep/stories.yaml 175 5bc32733aefebccc",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "4b2b2b8ccf04697012f594b12bbff7cb6a344c96df43ca9c3ea664074557db2a"
+    },
+    "a_job_with_a_date_python_rejects_is_imported_blank#1": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-year-only check",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 98 a33809fbc5212652",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "notion import: 0/7 items present (pages 0/1, jobs 0/1, flashcards 0/1, plan 0/1, skills 0/2, stories 0/1, past_job 0/0); blank cards skipped: 1\n"
+      },
+      "served": true,
+      "start": "0264533bb5db41b717ff25b4323f065f6b173594931f195e511e51dfde81e795"
+    },
+    "a_job_with_a_date_python_rejects_is_imported_blank#2": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-slash-date import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 104 09b19306105e52c0",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 399 6446471c6ceca31d",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "prep/stories.yaml 175 5bc32733aefebccc",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "2c7a8695a7181cba07324c66716fa3370243e445fa72c7d910691f43a38d36ab"
+    },
+    "a_job_with_a_date_python_rejects_is_imported_blank#3": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-slash-date check",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 104 09b19306105e52c0",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "notion import: 0/7 items present (pages 0/1, jobs 0/1, flashcards 0/1, plan 0/1, skills 0/2, stories 0/1, past_job 0/0); blank cards skipped: 1\n"
+      },
+      "served": true,
+      "start": "f123c783f1fd12ad782ccc09b8c2afe70b78ff87af8e27ba395e1f9805a97978"
+    },
+    "a_job_with_a_date_python_rejects_is_imported_blank#4": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-month-13 import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 104 458c1009625c04a1",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 399 9a3e441a20c9c290",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "prep/stories.yaml 175 5bc32733aefebccc",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "4c6a2468b3dcc2d1b631b86d5ea99c761b0e901c4c04ab7cfb63743fa0f0a175"
+    },
+    "a_job_with_a_date_python_rejects_is_imported_blank#5": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-month-13 check",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 104 458c1009625c04a1",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "notion import: 0/7 items present (pages 0/1, jobs 0/1, flashcards 0/1, plan 0/1, skills 0/2, stories 0/1, past_job 0/0); blank cards skipped: 1\n"
+      },
+      "served": true,
+      "start": "48c7bfb85559a0f0f1140b00e652d319883e99d9e91dfbcce37f0f4f784d0ebf"
+    },
+    "a_job_with_no_valid_date_is_imported#0": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "notion-bad-date import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 101 1101101c2b2da57b",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 396 045f7968b752126e",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "prep/stories.yaml 175 5bc32733aefebccc",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "cb6f5375dc832d2d39eb5185a66ede01d53065ad1a92363c6bfd08e169621117"
+    },
+    "a_job_with_no_valid_date_is_imported#1": {
+      "args": [
+        "import",
+        "notion",
+        "--check"
+      ],
+      "label": "notion-bad-date check",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 101 1101101c2b2da57b",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1"
+        ],
+        "stdout": "notion import: 0/7 items present (pages 0/1, jobs 0/1, flashcards 0/1, plan 0/1, skills 0/2, stories 0/1, past_job 0/0); blank cards skipped: 1\n"
+      },
+      "served": true,
+      "start": "b1621524fb2643b0bdb1143956793f81a55a347afbc9c91206d2405650a966e0"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

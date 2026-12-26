@@ -41,6 +41,7 @@
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; `day inbox` redacts inside, because it writes the inbox
 //! after it builds its lines. Python renders a grant to read business text.
+use super::rust28b2_collect::py_space;
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::handover::blame;
@@ -828,7 +829,7 @@ pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
 
 /// `cli.main` on a caught error: one `cli.error` row, `error: <message>`,
 /// exit 2, and no `cli.run` row. `class` is the lowercase class name.
-fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
+pub(super) fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
     emit(
         ctx,
         "cli.error",
@@ -1719,9 +1720,19 @@ fn prepare_research(
     let mut keyed = Vec::new();
     let mut ids = std::collections::BTreeSet::new();
     for row in rows {
-        let key = (cstr(&row, "at")?.to_owned(), cstr(&row, "id")?.to_owned());
-        if !ids.insert(key.1.clone()) {
+        let at = cstr(&row, "at")?.to_owned();
+        let Some(id) = cstr(&row, "id") else {
+            // An ID that is not text is read by Python: not a missing one.
+            let absent = matches!(&row, Canon::Map(pairs)
+                if !pairs.iter().any(|(key, _)| matches!(key, Canon::Str(k) if k == "id")));
+            if absent {
+                return blame("rows have missing IDs or duplicate IDs");
+            }
             return None;
+        };
+        let key = (at, id.to_owned());
+        if !ids.insert(key.1.clone()) {
+            return blame("rows have missing IDs or duplicate IDs");
         }
         keyed.push((key, row));
     }
@@ -2034,6 +2045,12 @@ fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     if name.is_empty() || name == "-" {
         return None;
     }
+    if crate::events::expand_user(name, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(name) {
+            return None;
+        }
+        return blame("names another user's home directory");
+    }
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }
 
@@ -2327,12 +2344,20 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
                 .iter()
                 .any(|p| p.name == plugin))
     {
-        return None;
+        // Python records a failed source before it refuses the plugin.
+        if !source.is_empty() {
+            return None;
+        }
+        let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
+        return cli_error(ctx, "work.feed", "feederror", &message);
     }
-    let raw = serde_json::from_str::<Value>(text)
-        .ok()
-        .and_then(|value| feed::raw_events(&value, source).ok().flatten())
-        .is_some();
+    let raw = match serde_json::from_str::<Value>(text) {
+        Ok(value) => match feed::raw_events(&value, source) {
+            Ok(events) => events.is_some(),
+            Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
+        },
+        Err(_) => false,
+    };
     // JSONL imports still require rows whose fields Rust and Python
     // interpret the same way.
     for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
@@ -2402,7 +2427,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python.
-const INBOX_ABSENT: [&str; 2] = ["work/feed-rules.yaml", "day/signal-resets.json"];
+const INBOX_ABSENT: [&str; 1] = ["work/feed-rules.yaml"];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
@@ -2874,27 +2899,75 @@ fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(Stri
     let email = cstr(config, "email").unwrap_or_default();
     let token = transport::secret(cstr(config, "token")?).ok()?;
     let headers = [("Authorization", connectors::jira_auth(email, &token))];
-    let answer = match transport.get_json(&url, &headers, allowed.as_deref()) {
+    let (answer, body) = match transport.get_json_text(&url, &headers, allowed.as_deref()) {
         Ok(answer) => answer,
         Err(_) => return Some(Vec::new()),
     };
+    let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
     let issues = match answer.get("issues") {
         Some(issues) => issues.as_array()?.as_slice(),
         None => &[],
     };
     let mut candidates = Vec::new();
-    for issue in issues {
+    for (at, issue) in issues.iter().enumerate() {
         let key = issue["key"].as_str()?;
         if !tracked.contains(key) {
-            let summary = match issue["fields"].get("summary") {
-                None => "",
-                // Python writes a null summary as `None` in the title.
-                Some(summary) => summary.as_str()?,
+            // Python's text holds `str(summary or "")`; its title holds
+            // `str(summary)`, so a null summary reads `None` there.
+            let summary = issue["fields"].get("summary");
+            let title = match summary {
+                Some(summary) => ordered
+                    .as_ref()
+                    .and_then(|answer| saved_summary(answer, at))
+                    .and_then(careerbrew_day::py_str_ordered)
+                    .or_else(|| careerbrew_day::py_str(summary))?,
+                None => String::new(),
             };
-            candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
+            let said = if careerbrew_day::truthy(summary) {
+                title.clone()
+            } else {
+                String::new()
+            };
+            candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
         }
     }
     Some(candidates)
+}
+
+/// `row` with each truthy value of `keys` replaced by Python's `str()` of
+/// it, taken while the object keys still have their saved order.
+fn printed(row: &Canon, keys: &[&str]) -> Canon {
+    let Canon::Map(pairs) = row else {
+        return row.clone();
+    };
+    let pairs = pairs.iter().map(|(key, value)| {
+        let wanted = matches!(key, Canon::Str(name) if keys.contains(&name.as_str()));
+        let printed = (wanted && careerbrew_day::inbox::truthy(value))
+            .then(|| careerbrew_day::py_str_ordered(value))
+            .flatten();
+        (
+            key.clone(),
+            printed.map_or_else(|| value.clone(), Canon::Str),
+        )
+    });
+    Canon::Map(pairs.collect())
+}
+
+/// `issues[at].fields.summary` of an answer read with its key order.
+fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
+    fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+        let Canon::Map(pairs) = value else {
+            return None;
+        };
+        let pair = pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == name));
+        pair.map(|(_, value)| value)
+    }
+    let Canon::List(issues) = get(answer, "issues")? else {
+        return None;
+    };
+    get(get(issues.get(at)?, "fields")?, "summary")
 }
 
 /// Refresh the promotion goal and ungrouped agent proposals.
@@ -2942,6 +3015,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     readable_work(&store, root)?;
     let goals = watch::wants_goal(&store, ctx, &today)?;
     let (before, stored) = inbox_items(&store, &path)?;
+    // Saved signal resets that Rust cannot count with hand over here, before
+    // any request: Python reads more shapes than Rust does.
+    let resets = inbox::signal_resets(&store, root).ok()?;
+    if resets.is_some() {
+        careerbrew_day::signals::inbox_counts(&stored, resets.as_ref(), at.to_utc()).ok()?;
+    }
     let mut when = day;
     for _ in 0..90 {
         when = when.succ_opt()?;
@@ -2999,12 +3078,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let tid = cstr(&task, "id")?;
         let title = cstr(&task, "title")?;
         let why = cstr(&task, "why")?;
-        if cstr(&task, "source")? != "agent"
-            || !tid
-                .strip_prefix('t')
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            || !ids.insert(tid.to_owned())
-        {
+        // A saved ID of any form is listed, as Python does; the view for an
+        // agent without a business grant shows only `t` and digits.
+        if cstr(&task, "source")? != "agent" || !ids.insert(tid.to_owned()) {
+            return None;
+        }
+        // The list cannot print an ID with a line break. With a Jira source,
+        // say so before Jira is asked, so Python asks it only once.
+        if show && jira.is_some() && tid.contains(['\n', '\r']) {
             return None;
         }
         let (id, item) = inbox::agent_task_item(tid, title, why).ok()?;
@@ -3015,17 +3096,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let reviewed_at = finished.len();
     fresh.splice(0..0, finished);
     use careerbrew_setup::value::from_canon;
-    let feed = store
+    let saved = store
         .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
+        .ok()?;
+    let feed = saved.iter().map(from_canon).collect::<Vec<_>>();
     if feed.iter().any(|r| {
         r["id"].as_str().is_none()
-            || ["ask_mark", "marked"]
-                .iter()
-                .any(|key| r.get(*key).is_some())
             || r.get("agent_analysis").is_some_and(|review| {
                 !(review["needs_user"].is_boolean()
                     && review["summary"].is_string()
@@ -3037,7 +3113,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
     let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
     fresh.splice(reviewed_at..reviewed_at, reviewed);
-    fresh.extend(inbox::candidates::feed_rules(&feed, &notices).ok()?);
+    // A rule names its place as Python prints it.
+    let places = saved
+        .iter()
+        .map(|row| from_canon(&printed(row, &["channel", "from", "source"])))
+        .collect::<Vec<_>>();
+    fresh.extend(inbox::candidates::feed_rules(&places, &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
@@ -3051,12 +3132,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
     }
-    let evidence = store
+    let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
+        .ok()?;
+    let evidence = noted.iter().map(from_canon).collect::<Vec<_>>();
     // `config.get("inbox_expire_done")`, on by default. Python takes any
     // truthy value, so only a plain true or false is read here.
     let settings = super::rust18::read_map_yaml(&root.join("settings.yaml"))?;
@@ -3114,7 +3193,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     // `inbox.candidates` asks these after the goal.
     if !results.is_empty() {
-        let notes = inbox::candidates::note_text(&evidence).ok()?;
+        let notes = noted
+            .iter()
+            .map(|row| from_canon(&printed(row, &["impact"])))
+            .collect::<Vec<_>>();
+        let notes = inbox::candidates::note_text(&notes).ok()?;
         let answered =
             |title: &str, link: &str| recorded.answers(&serde_json::json!({"url": link}), title);
         let asked =
@@ -3141,7 +3224,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let merge = |items| {
         merge_inbox(
             items,
-            &fresh,
+            (&fresh, resets.as_ref()),
             &proposed,
             signals.as_ref(),
             &created,
@@ -3274,7 +3357,7 @@ fn merge_fresh(
 
 fn merge_inbox(
     stored: Vec<Canon>,
-    fresh: &[(String, Pairs)],
+    (fresh, resets): (&[(String, Pairs)], Option<&Canon>),
     proposed: &[(String, Canon)],
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
@@ -3287,7 +3370,7 @@ fn merge_inbox(
         usize,
     ),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, None, created, utc, question_limit)?;
+    let mut items = merge_fresh(stored, fresh, resets, created, utc, question_limit)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
@@ -3531,48 +3614,95 @@ fn inbox_lines(
 
 // ---------- wave 9: work task (an agent's proposal) ----------
 
-/// A `--link` value as `priorities.parse_link` reads it: (label, url, web).
-/// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads
-/// it. None for a bracketed (IPv6) host, whose checks this does not repeat.
-fn is_web(url: &str) -> Option<bool> {
-    let Some((scheme, rest)) = url.trim().split_once(':') else {
-        return Some(false);
+/// The characters whose NFKC form holds `/`, `?`, `#`, `@` or `:`, which
+/// `urlsplit` refuses in an address (`_checknetloc`).
+const HIDES_A_SEPARATOR: &[char] = &[
+    '\u{2047}', '\u{2048}', '\u{2049}', '\u{2100}', '\u{2101}', '\u{2105}', '\u{2106}', '\u{2a74}',
+    '\u{fe13}', '\u{fe16}', '\u{fe55}', '\u{fe56}', '\u{fe5f}', '\u{fe6b}', '\u{ff03}', '\u{ff0f}',
+    '\u{ff1a}', '\u{ff1f}', '\u{ff20}',
+];
+
+/// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads it.
+fn is_web(url: &str) -> bool {
+    // `strip`, then `urlsplit` drops leading controls and every tab or newline.
+    let url: String = url
+        .trim_matches(py_space)
+        .trim_start_matches(|c| c <= ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
+        .collect();
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return false;
     };
     let known = ["http", "https"]
         .iter()
         .any(|known| scheme.eq_ignore_ascii_case(known));
     let Some(rest) = rest.strip_prefix("//").filter(|_| known) else {
-        return Some(false);
+        return false;
     };
     let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if netloc.contains(['[', ']']) {
-        return None;
+    let (open, close) = (netloc.contains('['), netloc.contains(']'));
+    if open != close || netloc.contains(HIDES_A_SEPARATOR) {
+        return false;
     }
     let host = netloc.rsplit('@').next().unwrap_or("");
-    Some(!host.split(':').next().unwrap_or("").is_empty())
+    let bracketed = host.split_once('[');
+    let name = match bracketed {
+        Some((_, inner)) => inner.split(']').next().unwrap_or(""),
+        None => host.split(':').next().unwrap_or(""),
+    };
+    // `_check_bracketed_netloc`: it also runs for brackets before the `@`.
+    if open {
+        if let Some((before, inner)) = bracketed {
+            let after = inner.split_once(']').map_or("", |(_, after)| after);
+            if !before.is_empty() || !(after.is_empty() || after.starts_with(':')) {
+                return false;
+            }
+        }
+        if !bracket_host(name) {
+            return false;
+        }
+    }
+    !name.is_empty()
+}
+
+/// `_check_bracketed_host`: an IPv6 address, or an `IPvFuture` one.
+fn bracket_host(name: &str) -> bool {
+    if let Some(future) = name.strip_prefix(['v', 'V']) {
+        return future.split_once('.').is_some_and(|(hex, rest)| {
+            !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) && !rest.is_empty()
+        });
+    }
+    let (address, zone) = match name.split_once('%') {
+        Some((address, zone)) => (address, Some(zone)),
+        None => (name, None),
+    };
+    zone.is_none_or(|zone| !zone.is_empty() && !zone.contains('%'))
+        && address.parse::<std::net::Ipv6Addr>().is_ok()
 }
 
 /// `priorities.parse_link`: the label, the url, and whether the web app shows
-/// the url as a link. None for a value this module does not read the way
-/// Python does: not printable ASCII, or a bracketed host.
-fn task_link(value: &str) -> Option<(String, String, bool)> {
-    if !printable(value) {
-        return None;
-    }
-    let value = one_line(value);
-    let (label, url) = if is_web(&value)? {
+/// the url as a link.
+fn task_link(value: &str) -> (String, String, bool) {
+    // `" ".join(value.split())`.
+    let value = value
+        .split(py_space)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let (label, url) = if is_web(&value) {
         ("", value.as_str())
     } else {
         match value.split_once('=') {
-            Some((label, rest)) if !label.trim().is_empty() && is_web(rest)? => {
+            Some((label, rest)) if !label.trim().is_empty() && is_web(rest) => {
                 (label.trim(), rest.trim())
             }
             _ => ("", value.as_str()),
         }
     };
     let url: String = url.chars().take(300).collect();
-    let web = is_web(&url)?;
-    Some((label.chars().take(80).collect(), url, web))
+    let web = is_web(&url);
+    (label.chars().take(80).collect(), url, web)
 }
 
 /// A `YYYY-MM-DD` that `date.fromisoformat` reads.
@@ -3701,7 +3831,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut links = Vec::new();
     let mut stdout = String::new();
     for value in given {
-        let (label, url, web) = task_link(value)?;
+        let (label, url, web) = task_link(value);
         if !web {
             stdout.push_str(&format!(
                 "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",
@@ -4209,11 +4339,14 @@ mod cycle {
             .text("require")
             .unwrap_or("")
             .split(',')
-            .map(str::trim)
+            .map(careerbrew_policy::text::strip)
             .filter(|s| !s.is_empty())
             .map(feed::source_name)
-            .collect::<Result<Vec<_>>>()
-            .ok()?;
+            .collect::<Result<Vec<_>>>();
+        let require = match require {
+            Ok(require) => require,
+            Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
+        };
         if declaration.required.is_empty() && require.is_empty() {
             return cli_error(ctx, "work.feed", "feederror", super::NO_REQUIRED);
         }

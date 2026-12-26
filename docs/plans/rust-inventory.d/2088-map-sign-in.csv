@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_map_device_sign_in.rs,keep-native,rust-00,Native proofs for the Outlook device sign-in (#2088)
+crates/cbcli/tests/step_map_live_listen.rs,keep-native,rust-00,Native proofs for proactive listening in one live cycle (#2088)

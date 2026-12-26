@@ -202,6 +202,10 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
 
+    // Settings that cannot be read hand over before the lock makes a file.
+    token::settings(&vault)?;
+    // A token age Rust cannot print as Python does is also read first.
+    let days = token::token_days_text(&vault)?;
     let day = vault.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = OpenOptions::new()
@@ -211,12 +215,6 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     // Wait for another holder, as Python's lock does.
     lock.lock().ok()?;
-    let settings = token::settings(&vault)?;
-    let days = match get(&settings, "web_token_max_days") {
-        None => token::DEFAULT_TOKEN_DAYS,
-        Some(Canon::Int(days)) => i64::try_from(days).ok()?.max(1),
-        Some(_) => return None,
-    };
     let created = token::local_now(&vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
@@ -2708,6 +2706,84 @@ fn ladder_ok(data: &Canon) -> Option<()> {
     Some(())
 }
 
+/// The `LadderError` of `promo.validate_ladder(data)`; None when it raises
+/// none, or for a form not checked here.
+fn ladder_error(data: &Canon) -> Option<String> {
+    let whole = || Some("a ladder needs id, levels, and competencies".to_owned());
+    if !matches!(data, Canon::Map(_)) {
+        return whole();
+    }
+    if ["id", "levels", "competencies"]
+        .iter()
+        .any(|key| get(data, key).is_none_or(falsy))
+    {
+        return whole();
+    }
+    let (Some(Canon::List(levels)), Some(Canon::List(comps))) =
+        (get(data, "levels"), get(data, "competencies"))
+    else {
+        return None;
+    };
+    for c in comps {
+        if !plain_map(c) {
+            return None;
+        }
+        // `c.get('id', '?')`.
+        let id = match get(c, "id") {
+            None => "?".to_owned(),
+            Some(Canon::Str(id)) => id.clone(),
+            Some(Canon::Int(id)) => id.to_string(),
+            Some(_) => return None,
+        };
+        for key in ["id", "name", "weight", "signals", "expect"] {
+            if !has(c, key) {
+                return Some(format!("competency {id} lacks `{key}`"));
+            }
+        }
+        let expect = get(c, "expect").filter(|expect| plain_map(expect))?;
+        let mut missing = Vec::new();
+        for level in levels {
+            let Canon::Str(level) = level else {
+                return None;
+            };
+            if !has(expect, level) {
+                missing.push(level.clone());
+            }
+        }
+        if !missing.is_empty() {
+            let missing = careerbrew_career::py::list_repr(&missing);
+            return Some(format!(
+                "competency {id} has no expectation for levels {missing}"
+            ));
+        }
+        for key in ["descriptions", "examples"] {
+            if get(c, key).is_some_and(|value| !matches!(value, Canon::Map(_))) {
+                return Some(format!(
+                    "competency {id}: `{key}` must map a level to its text"
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// The error of the first plugin or user ladder that Python refuses, when
+/// every ladder before it is one this command reads. `promo.ladders()` reads
+/// them all before any write.
+fn refused_ladder(files: &Files, plugins: &[Installed]) -> Option<String> {
+    let user = listed(&files.root.join("ladders"), true)?;
+    let plugged = plugin_resources(plugins, "ladders")?;
+    let found = plugged.into_iter().map(|(_, path)| path).chain(user);
+    for path in found {
+        let data = read_yaml_or_empty(files, &path)?;
+        if let Some(message) = ladder_error(&data) {
+            return Some(message);
+        }
+        ladder_ok(&data)?;
+    }
+    None
+}
+
 /// `changes._h(obj)`.
 fn input_hash(value: &Canon) -> Option<String> {
     let typed = careerbrew_purevec::hash::typed(&value.to_json()).ok()?;
@@ -2995,10 +3071,13 @@ fn document_ladder(
         .ok_or(None)?;
     for comp in comps {
         let comp = comp.as_object_mut().ok_or(None)?;
-        for key in ["id", "name"] {
-            if !comp.get(key).is_some_and(Value::is_string) {
-                return Err(None);
-            }
+        // A whole number is an id to Python too.
+        if !comp
+            .get("id")
+            .is_some_and(|id| id.is_string() || id.is_i64())
+            || !comp.get("name").is_some_and(Value::is_string)
+        {
+            return Err(None);
         }
         match comp.get("weight") {
             Some(Value::Bool(on)) => {
@@ -3175,6 +3254,16 @@ fn prepare_replan(
         }
     }
     let assessment = assessed(ctx, files, ladder, level, record, &words)?;
+    // Python cannot sort a number against a text.
+    let mixed = promo::gaps(&assessment)
+        .windows(2)
+        .any(|w| w[0].priority == w[1].priority && w[0].number.is_some() != w[1].number.is_some());
+    if mixed {
+        return Some(LadderPivot::stop(format!(
+            "{} gives a number id and a text id to competencies of equal priority, so write every id the same way and run `careerbrew changes` again",
+            record.file
+        )));
+    }
     // Everything the model call needs, checked while the run can still hand
     // over. In a plugin home, a business route to another machine without a
     // grant goes to Python, which refuses it.
@@ -4272,12 +4361,7 @@ fn apply_pivots(
 ) -> Option<Outcome> {
     let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
     if let Some(stop) = &prepared.stop {
-        return Some(Outcome {
-            stdout: String::new(),
-            stderr: super::say_text(&format!("error: {stop}"), terms),
-            code: 2,
-            emit_event: false,
-        });
+        return Some(stopped(stop, terms));
     }
     match prepared.write(ctx, files.vault, snapshot) {
         Ok(()) => {}
@@ -4580,9 +4664,23 @@ fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     text(value, key).filter(|name| name.is_ascii())
 }
 
+/// A run that stops before its first write, with one sentence.
+fn stopped(stop: &str, terms: &[String]) -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: super::say_text(&format!("error: {stop}"), terms),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
-    let ladders = ladder_hashes(files, &plugins)?;
+    let Some(ladders) = ladder_hashes(files, &plugins) else {
+        let message = refused_ladder(files, &plugins)?;
+        let error = super::rust13::cli_error(ctx, "changes", "laddererror", &message)?;
+        return super::said(error, terms, super::Said::One);
+    };
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
     let targets = if args.flag("fetch") {
