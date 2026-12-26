@@ -1512,9 +1512,14 @@ pub(super) fn blocked_day_lock(root: &Path, day: &str) -> Option<Option<String>>
         "work/.sessions.json.lock".to_owned(),
         "day/.loops.json.lock".to_owned(),
     ] {
+        // Python opens the loop lock with `a+`, so it must be readable too.
         let path = root.join(&rel);
         if std::fs::symlink_metadata(&path).is_ok()
-            && std::fs::OpenOptions::new().append(true).open(&path).is_err()
+            && std::fs::OpenOptions::new()
+                .read(rel.ends_with(".loops.json.lock"))
+                .append(true)
+                .open(&path)
+                .is_err()
         {
             return std::fs::metadata(&path).is_ok().then_some(Some(rel));
         }
@@ -1532,7 +1537,8 @@ pub(super) enum SavedPlan {
     Rebuilt,
 }
 
-/// A map whose schedule rows, if any, each name a task.
+/// A map that `next_step` can read: each schedule row is a map whose task
+/// Python can put in a set.
 fn usable_plan(saved: &Canon) -> bool {
     let field = |map: &Canon, name: &str| match map {
         Canon::Map(pairs) => pairs
@@ -1544,10 +1550,15 @@ fn usable_plan(saved: &Canon) -> bool {
     matches!(saved, Canon::Map(_))
         && match field(saved, "schedule") {
             None => true,
+            // Python walks an empty text or map as no rows.
+            Some(Canon::Str(rows)) => rows.is_empty(),
             Some(Canon::Map(rows)) => rows.is_empty(),
-            Some(Canon::List(rows)) => rows
-                .iter()
-                .all(|row| matches!(field(row, "task"), Some(Canon::Str(_)))),
+            Some(Canon::List(rows)) => rows.iter().all(|row| {
+                !matches!(
+                    field(row, "task"),
+                    None | Some(Canon::List(_) | Canon::Map(_))
+                )
+            }),
             _ => false,
         }
 }
@@ -1687,6 +1698,7 @@ fn home(
         let items: &[Canon] = match value {
             Canon::List(items) => items,
             Canon::Map(rows) if rows.is_empty() => &[],
+            Canon::Str(rows) if rows.is_empty() => &[],
             _ => return None,
         };
         for item in items {
@@ -1699,8 +1711,11 @@ fn home(
                     .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
                     .map(|(_, v)| v)
             };
-            let Some(Canon::Str(task)) = get("task") else {
-                return None;
+            let task = match get("task") {
+                Some(Canon::Str(task)) => task,
+                // No task has such an id, so `next_step` passes over the row.
+                Some(other) if !matches!(other, Canon::List(_) | Canon::Map(_)) => continue,
+                _ => return None,
             };
             reasons.push(match get("reason") {
                 Some(Canon::Str(reason)) => Some(reason.clone()),
