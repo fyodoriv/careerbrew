@@ -5,7 +5,7 @@ use careerbrew_web::http::{Request, Response};
 use careerbrew_web::server::{Outcome, State};
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -305,32 +305,43 @@ fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
     }
 }
 
+fn socket_request(
+    state: &State,
+    listener: &TcpListener,
+    method: &str,
+    path: &str,
+    length: &str,
+    body: &str,
+) -> String {
+    let address = listener.local_addr().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let (stream, _) = listener.accept().unwrap();
+            careerbrew_web::server::serve_one(state, stream);
+        });
+        let timeout = Duration::from_secs(5);
+        let mut client = TcpStream::connect_timeout(&address, timeout).unwrap();
+        client.set_read_timeout(Some(timeout)).unwrap();
+        write!(client, "{method} {path} HTTP/1.0\r\nHost: {address}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}").unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut reply = String::new();
+        client.read_to_string(&mut reply).unwrap();
+        reply
+    })
+}
+
 #[test]
 fn malformed_task_requests_reply_400_without_writing() {
     let (_env, _home, ctx) = home();
     let listener = careerbrew_web::server::bind(0).unwrap();
-    let address = listener.local_addr().unwrap();
     let state = State::new(
         ctx.clone(),
-        address.port(),
+        listener.local_addr().unwrap().port(),
         Some(TOKEN.into()),
         PathBuf::new(),
     );
     let post = |path: &str, length: &str, body: &str| {
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let (stream, _) = listener.accept().unwrap();
-                careerbrew_web::server::serve_one(&state, stream);
-            });
-            let timeout = Duration::from_secs(5);
-            let mut client = TcpStream::connect_timeout(&address, timeout).unwrap();
-            client.set_read_timeout(Some(timeout)).unwrap();
-            write!(client, "POST {path} HTTP/1.0\r\nHost: {address}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}").unwrap();
-            client.shutdown(std::net::Shutdown::Write).unwrap();
-            let mut reply = String::new();
-            client.read_to_string(&mut reply).unwrap();
-            reply
-        })
+        socket_request(&state, &listener, "POST", path, length, body)
     };
     let title = concat!("\u{feff}", r#"{"title":"Synthetic task","hours":1}"#);
     let add = "/api/tasks";
@@ -392,7 +403,31 @@ fn malformed_task_requests_reply_400_without_writing() {
 #[test]
 fn bad_task_dates_and_week_counts_answer_natively() {
     let (_env, _home, ctx) = home();
-    let state = server(&ctx);
+    let listener = careerbrew_web::server::bind(0).unwrap();
+    let state = State::new(
+        ctx.clone(),
+        listener.local_addr().unwrap().port(),
+        Some(TOKEN.into()),
+        PathBuf::new(),
+    );
+    let ask = |method: &str, path: &str, body: &str, status: &str| {
+        let reply = socket_request(
+            &state,
+            &listener,
+            method,
+            path,
+            &body.len().to_string(),
+            body,
+        );
+        assert!(reply.starts_with(status), "{path}: {reply}");
+        let (_, body) = reply.split_once("\r\n\r\n").unwrap();
+        serde_json::from_str::<Value>(body).unwrap()
+    };
+    let long_path = format!("/api/week?days={}", "z".repeat(220));
+    let long_error = format!(
+        "bad request: invalid literal for int() with base 10: '{}",
+        "z".repeat(199)
+    );
     for (method, path, body, want) in [
         (
             "POST",
@@ -406,12 +441,22 @@ fn bad_task_dates_and_week_counts_answer_natively() {
             "",
             "bad request: invalid literal for int() with base 10: 'abc'",
         ),
+        ("GET", long_path.as_str(), "", long_error.as_str()),
     ] {
-        let reply = request(&state, method, path, body.as_bytes(), true);
-        assert_eq!(reply.status, 400, "{path}");
-        assert_eq!(json(&reply)["error"], want, "{path}");
+        let reply = ask(method, path, body, "HTTP/1.0 400 ");
+        assert_eq!(reply["error"], want, "{path}");
         assert!(!ctx.root.join("work/tasks.yaml").exists(), "{path}");
     }
+    let reply = ask(
+        "POST",
+        "/api/tasks",
+        r#"{"title":"Synthetic","due":"20261021  "}"#,
+        "HTTP/1.0 200 ",
+    );
+    assert_eq!(reply["task"]["due"], "20261021  ");
+    let saved = std::fs::read_to_string(ctx.root.join("work/tasks.yaml")).unwrap();
+    let tasks = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    assert_eq!(tasks["tasks"][0]["due"], "20261021  ");
 }
 
 #[test]

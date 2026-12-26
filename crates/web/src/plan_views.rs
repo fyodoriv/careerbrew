@@ -298,7 +298,7 @@ pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
         if !value.is_ascii() {
             return None;
         }
-        let shown = careerbrew_career::py::repr(&value);
+        let shown = careerbrew_career::py::take(&careerbrew_career::py::repr(&value), 200);
         let error = format!("bad request: invalid literal for int() with base 10: {shown}");
         return Some(Err(error.chars().take(300).collect()));
     }

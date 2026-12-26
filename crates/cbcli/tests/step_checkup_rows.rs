@@ -78,3 +78,38 @@ fn a_plugin_step_runs_only_with_allow_exec() {
     let (_, out, err) = home.run(NOW, &["checkup", "--offline"]);
     assert!(out.contains("pass  acme: vpn"), "{out}{err}");
 }
+
+#[test]
+fn a_rebuilt_web_app_clears_the_fix_message() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let home = Home::new(&[SETTINGS]);
+    let repo = home.base.join("clone");
+    let web = repo.join("web");
+    std::fs::create_dir_all(web.join("src")).unwrap();
+    std::fs::create_dir(web.join("dist")).unwrap();
+    git(&repo, &["init", "-q"]);
+    let stamp = |path: &str, seconds| {
+        std::fs::File::create(web.join(path))
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    };
+    for path in ["index.html", "package.json", "package-lock.json"] {
+        stamp(path, 20);
+    }
+    let env = [("CAREERBREW_NATIVE_REPO", repo.to_str().unwrap())];
+    let web_row = || {
+        let (code, out, err) = home.run_with(NOW, &env, &["checkup", "--offline"]);
+        out.lines()
+            .find(|line| line.contains("web app built (web/dist)"))
+            .unwrap_or_else(|| panic!("checkup exit {code}: {out}{err}"))
+            .to_owned()
+    };
+    stamp("dist/index.html", 10);
+    assert_eq!(
+        web_row(),
+        "FAIL  web app built (web/dist)  -> cd web && npm ci && npm run build"
+    );
+    stamp("dist/index.html", 20);
+    assert_eq!(web_row(), "pass  web app built (web/dist)");
+}

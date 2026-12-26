@@ -559,8 +559,14 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
     };
     let due = match body.get("due") {
         None | Some(Value::Null) => Canon::Null,
-        Some(Value::String(s)) if s.is_empty() || iso_date(s) => text(s),
-        Some(Value::String(s)) if crate::day_views::due_is_no_date(s) => {
+        Some(Value::String(s))
+            if s.is_empty()
+                || iso_date(s)
+                || careerbrew_day::planner::has_valid_compact_date_prefix(s) =>
+        {
+            text(s)
+        }
+        Some(Value::String(s)) if crate::day_views::iso_day(s).is_none() => {
             return Some(bad_request(&format!(
                 "due must be a date like 2026-10-21, not {}",
                 careerbrew_career::py::repr(s)

@@ -4253,8 +4253,12 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.stdout.insert_str(0, &stdout);
         Some(out)
     };
-    if let Some(due) = due.filter(|d| !d.is_empty() && !plain_date(d)) {
-        if !careerbrew_web::day_views::due_is_no_date(due) {
+    if let Some(due) = due.filter(|d| {
+        !d.is_empty()
+            && !plain_date(d)
+            && !careerbrew_day::planner::has_valid_compact_date_prefix(d)
+    }) {
+        if careerbrew_day::planner::iso_date(due).is_some() {
             return blame("due date uses a compact or week form");
         }
         return reject(&format!(

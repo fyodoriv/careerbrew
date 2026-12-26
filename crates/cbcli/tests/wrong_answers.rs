@@ -55,6 +55,23 @@ fn bad_hours_and_dates_are_refused_and_nothing_is_written() {
     );
     let kept = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
     assert_eq!(kept, tasks);
+
+    let padded = native(
+        temp.path(),
+        &[
+            "work",
+            "task",
+            "Synthetic",
+            "--due",
+            "20261021  ",
+            "--why",
+            "Synthetic proof",
+        ],
+    );
+    assert_eq!(padded.status.code(), Some(0), "{}", said(&padded));
+    let saved = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
+    let tasks = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    assert_eq!(tasks["tasks"][1]["due"], "20261021  ");
 }
 
 #[test]
