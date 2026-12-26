@@ -407,6 +407,9 @@ fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
     // An archive that does not match the old copy keeps the copy.
     vault.store().write_text(&archive, "wrong").unwrap();
     fs::write(&legacy, &original).unwrap();
-    run(&remove, "could not finish removing");
+    run(
+        &remove,
+        "archive verification failed; existing archive preserved",
+    );
     assert_eq!(fs::read(&legacy).unwrap(), original);
 }
