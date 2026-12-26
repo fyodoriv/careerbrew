@@ -1167,7 +1167,13 @@ pub(super) fn serve_refresh(
     if !Path::new(source).is_dir() {
         return ctx.python_error("plugin.refresh", "pluginerror", &moved_source(name));
     }
-    let installed = read_installed(&ctx.root, store)?;
+    let Some(installed) = read_installed(&ctx.root, store) else {
+        // A command that left the installed copy cannot prove the old copy.
+        if !owned.is_empty() && plugins::check_legacy_commands(name).is_err() {
+            return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);
+        }
+        return None;
+    };
     if let Some(message) = source_refusal(store, Path::new(source), None, &installed.plugins) {
         return ctx.python_error("plugin.refresh", "pluginerror", &message);
     }
