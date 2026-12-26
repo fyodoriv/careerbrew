@@ -39,10 +39,8 @@ esac"#;
 /// calls are logged under the old script name. `map_native_build` proves that
 /// the daily refresh runs the new script.
 fn log(name: &str) -> String {
-    let python = update_checkout::PYTHON_SIDE;
     format!(
-        r#"{python}
-call="$*"; case "$call" in scripts/native-program.sh*) call="scripts/build-native.sh${{call#scripts/native-program.sh}}" ;; esac
+        r#"call="$*"; case "$call" in scripts/native-program.sh*) call="scripts/build-native.sh${{call#scripts/native-program.sh}}" ;; esac
 echo "{name} $call" >> "$CAREERBREW_HOME/calls"; [ . -ef "$FAKE_TOP" ] || echo wrong-folder >> "$CAREERBREW_HOME/calls""#
     )
 }
@@ -59,7 +57,7 @@ fn home(id: &'static str, mode: &str, launcher: &str) -> Home {
     fake_tools(
         &mut h,
         &[
-            ("git", &format!("{}\n{GIT}", update_checkout::PYTHON_SIDE)),
+            ("git", GIT),
             ("uv", &uv),
             ("bash", &bash),
             ("agentbrew", &agentbrew),

@@ -10,6 +10,9 @@ use std::path::Path;
 /// leaves out `pyproject.toml`, and names that folder as careerbrew's own
 /// checkout.
 pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
+    // While answers are recorded, the recorded console script names its own
+    // tree for the native child. This launcher restores the folder set below.
+    super::common::native_checkout(h);
     let top = h._dir.path().join("checkout");
     std::fs::create_dir_all(&top).unwrap();
     let top = top.canonicalize().unwrap();
@@ -43,15 +46,9 @@ pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
     with_env(h, "BUILD_ROOT", &shown);
     with_env(h, "FAKE_TOP", &shown);
     // The recorded Python works in the tree it was imported from, not in this
-    // folder: see `PYTHON_SIDE`.
-    with_env(
-        h,
-        "PYTHON_TOP",
-        &super::common::repo().display().to_string(),
-    );
+    // folder. `observe` gives its fake tools that tree, and the recorded
+    // inputs do not include the name.
+    let python_top = super::common::repo().display().to_string();
+    with_env(h, "PYTHON_TOP", &python_top);
+    h.unrecorded.push("PYTHON_TOP");
 }
-
-/// The first line of a fake tool that reads `FAKE_TOP`: the Python side of a
-/// recording (`CAREERBREW_NATIVE=off`) gets its own checkout.
-pub const PYTHON_SIDE: &str =
-    r#"[ "${CAREERBREW_NATIVE:-}" != off ] || FAKE_TOP="${PYTHON_TOP:-$FAKE_TOP}""#;

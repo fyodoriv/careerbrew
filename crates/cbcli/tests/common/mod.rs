@@ -751,6 +751,10 @@ pub fn observe_configured(
             let mut cmd = python(home, args);
             if matches!(side, Side::Python) {
                 cmd.env("CAREERBREW_NATIVE", "off");
+                // Each side expects its own checkout (`update_checkout`).
+                if let Some((_, top)) = home.env.iter().find(|(key, _)| key == "PYTHON_TOP") {
+                    cmd.env("FAKE_TOP", top);
+                }
             } else {
                 cmd.env("CAREERBREW_NATIVE_BIN", &home.console_bin);
             }
