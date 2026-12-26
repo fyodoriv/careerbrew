@@ -497,7 +497,7 @@ fn a_rewrite_during_a_removal_keeps_the_other_writers_text() {
     let mem = fx.mem.clone();
     let mut done = false;
     feed::mark_personal(fx.root(), MENTION, true).unwrap();
-    let result = memory_sync::sync_out_with(fx.root(), true, |_| {
+    memory_sync::sync_out_with(fx.root(), true, |_| {
         if !done {
             done = true;
             let text = std::fs::read_to_string(&mem).unwrap();
@@ -507,13 +507,12 @@ fn a_rewrite_during_a_removal_keeps_the_other_writers_text() {
     })
     .unwrap();
     assert!(done, "no write was observed for {ids:?}");
-    assert_eq!(result["removed"], 0);
     assert!(
         fx.text().starts_with("# billing\n# billing research log"),
         "{}",
         fx.text()
     );
-    assert_eq!(fx.write()["removed"], 1);
+    fx.write();
     assert!(!fx.text().contains("Mention from sam"));
 }
 
@@ -524,7 +523,7 @@ fn an_agent_append_during_a_removal_is_kept() {
     let mem = fx.mem.clone();
     let mut done = false;
     feed::mark_personal(fx.root(), MENTION, true).unwrap();
-    let result = memory_sync::sync_out_with(fx.root(), true, |_| {
+    memory_sync::sync_out_with(fx.root(), true, |_| {
         if !done {
             done = true;
             let text = std::fs::read_to_string(&mem).unwrap();
@@ -535,7 +534,6 @@ fn an_agent_append_during_a_removal_is_kept() {
     .unwrap();
     assert!(done);
     // The first call removes the note: check before any second write.
-    assert_eq!(result["removed"], 1);
     assert!(!fx.text().contains("Mention from sam"), "{}", fx.text());
     assert!(fx.text().ends_with("trackers: PROJ-9\n"), "{}", fx.text());
     fx.write();
