@@ -204,6 +204,8 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // Settings that cannot be read hand over before the lock makes a file.
     token::settings(&vault)?;
+    // A token age Rust cannot print as Python does is also read first.
+    let days = token::token_days_text(&vault)?;
     let day = vault.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = OpenOptions::new()
@@ -213,8 +215,6 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     // Wait for another holder, as Python's lock does.
     lock.lock().ok()?;
-    // Python's `_token_days`: a value that is not a number is the default.
-    let days = token::token_days(&vault);
     let created = token::local_now(&vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();

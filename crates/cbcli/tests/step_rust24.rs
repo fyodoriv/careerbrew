@@ -6067,8 +6067,8 @@ fn ctrl_c_ends_a_session_as_python_does() {
     }
 }
 
-/// #2268: Python reads an empty-like live state as empty and prints a digit
-/// text count as it is.
+/// #2268: Python reads an empty-like live state as empty, and prints `str()`
+/// of the count only for a running feed. State and events are compared too.
 #[test]
 fn work_live_stop_reads_odd_states_as_python_does() {
     strict(NOW);
@@ -6078,6 +6078,27 @@ fn work_live_stop_reads_odd_states_as_python_does() {
         (
             "rust24-live-stop-text-count",
             "{\"cycles\": \"3\", \"running\": true}",
+        ),
+        ("rust24-live-stop-idle-word", "{\"cycles\": \"x\"}"),
+        (
+            "rust24-live-stop-running-word",
+            "{\"cycles\": \"x\", \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-fraction",
+            "{\"cycles\": 3.5, \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-none",
+            "{\"cycles\": null, \"running\": 1}",
+        ),
+        (
+            "rust24-live-stop-nested",
+            "{\"cycles\": [1, \"a\", {\"b\": true}], \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-huge",
+            "{\"cycles\": 100000000000000000000, \"running\": true}",
         ),
     ] {
         let h = prepare_setup(&Setup {
@@ -6090,8 +6111,45 @@ fn work_live_stop_reads_odd_states_as_python_does() {
             std::fs::create_dir_all(root.join("work/live")).unwrap();
             std::fs::write(root.join("work/live/state.json"), state).unwrap();
         }
-        let python = observe(&h, &["work", "live", "stop"], &Side::Python);
-        let native = observe(&h, &["work", "live", "stop"], &Side::Native);
+        same(&h, &["work", "live", "stop"], id);
+    }
+}
+
+/// A home whose saved settings are `settings`.
+fn token_days_home(id: &'static str, settings: &str) -> Home {
+    let h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.data.clone(), snap.join("data")] {
+        std::fs::write(root.join("settings.yaml"), settings).unwrap();
+    }
+    h
+}
+
+/// #2268: the token age prints as Python's `max(1, int(value))`, or as the
+/// default. The new token is random, so only the printed answer is compared.
+#[test]
+fn web_rotate_token_reads_the_token_age_as_python_does() {
+    strict(NOW);
+    let args = ["web", "rotate-token", "--yes"];
+    for (id, value) in [
+        ("rust24-token-days-text", "'45'"),
+        ("rust24-token-days-word", "soon"),
+        ("rust24-token-days-null", "null"),
+        ("rust24-token-days-true", "true"),
+        ("rust24-token-days-float", "3.0"),
+        ("rust24-token-days-negative", "-5"),
+        ("rust24-token-days-grouped", "' +1_000 '"),
+        ("rust24-token-days-huge", "100000000000000000000"),
+        ("rust24-token-days-huge-text", "'100000000000000000000'"),
+        ("rust24-token-days-huge-float", "1.0e+30"),
+    ] {
+        let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
+        let python = observe(&h, &args, &Side::Python);
+        let native = observe(&h, &args, &Side::Native);
         assert_eq!(
             (native.code, &native.stdout),
             (python.code, &python.stdout),
@@ -6101,32 +6159,21 @@ fn work_live_stop_reads_odd_states_as_python_does() {
     }
 }
 
-/// #2268: a token age that is not a number is the default, as in Python. The
-/// new token is random, so only the printed answer is compared.
+/// Digits outside ASCII and infinity hand over before anything is written.
 #[test]
-fn web_rotate_token_reads_the_token_age_as_python_does() {
+fn web_rotate_token_hands_over_a_token_age_it_cannot_print() {
     strict(NOW);
-    for (id, settings) in [
-        ("rust24-token-days-text", "web_token_max_days: '45'\n"),
-        ("rust24-token-days-word", "web_token_max_days: soon\n"),
+    for (id, value) in [
+        ("rust24-token-days-wide", "'４５'"),
+        ("rust24-token-days-inf", ".inf"),
     ] {
-        let h = prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files: &[PLAIN],
-        });
-        let snap = h.home.parent().unwrap().with_file_name("snap");
-        for root in [h.data.clone(), snap.join("data")] {
-            std::fs::write(root.join("settings.yaml"), settings).unwrap();
-        }
-        let args = ["web", "rotate-token", "--yes"];
-        let python = observe(&h, &args, &Side::Python);
-        let native = observe(&h, &args, &Side::Native);
-        assert_eq!(
-            (native.code, &native.stdout),
-            (python.code, &python.stdout),
-            "{id}"
+        let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
+        let native = observe(&h, &["web", "rotate-token", "--yes"], &Side::Native);
+        assert_eq!(native.code, Some(64), "{id}");
+        assert!(
+            !native.files.iter().any(|file| file.starts_with("day/")),
+            "{id}: {:?}",
+            native.files
         );
-        assert_eq!(native.code, Some(0), "{id}");
     }
 }

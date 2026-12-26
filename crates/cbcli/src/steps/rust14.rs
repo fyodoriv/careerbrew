@@ -318,32 +318,22 @@ fn live_stop(ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !matches!(state, Canon::Map(_)) && super::rust13::truthy(&state) {
         return blame("live worker record cannot be read");
     }
-    // The count is printed as Python prints it: an int or a digit text.
-    if get(&state, "cycles").is_some() && count_text(get(&state, "cycles")).is_none() {
-        return blame("live worker record cannot be read");
-    }
-    let result = careerbrew_live::live::stop(root).ok()?;
-    let canon = careerbrew_setup::value::to_canon(&result);
-    let cycles = count_text(get(&canon, "cycles"))?;
-    let was_running = matches!(get(&canon, "was_running"), Some(Canon::Bool(true)));
-    let line = if was_running {
+    // Python prints `str(cycles)` only for a running feed. Read it before
+    // the write.
+    let running = get(&state, "running").is_some_and(super::rust13::truthy);
+    let line = if running {
+        let cycles = match get(&state, "cycles") {
+            Some(value) => super::rust05::py_str(value)?,
+            None => "0".to_owned(),
+        };
         format!(
             "live feed stopped after {cycles} cycle(s); cursors kept, so the next start continues\n"
         )
     } else {
         "the live feed was not running\n".to_owned()
     };
+    careerbrew_live::live::stop(root).ok()?;
     Some(written(ctx, "work.live", started, line))
-}
-
-/// A stored cycle count as Python's f-string prints it.
-fn count_text(value: Option<&Canon>) -> Option<String> {
-    match value {
-        Some(Canon::Str(text)) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => {
-            Some(text.clone())
-        }
-        value => int(value).map(|number| number.to_string()),
-    }
 }
 
 // ---------- notify list ----------

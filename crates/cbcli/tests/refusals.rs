@@ -348,11 +348,6 @@ const CASES: &[Case] = &[
         "live worker record cannot be read",
     ),
     (
-        &[("data/work/live/state.json", "{\"cycles\": \"x\"}")],
-        &["work", "live", "stop"],
-        "live worker record cannot be read",
-    ),
-    (
         &[
             ("data/work/feed/events.jsonl", "{\"at\":\"2026-01-05T10:00\"}\n"),
             ("research.json", "[{}]"),

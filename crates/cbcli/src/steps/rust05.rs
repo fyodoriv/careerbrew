@@ -418,7 +418,7 @@ fn simple_repr(text: &str) -> Option<String> {
 }
 
 /// Python's `str()` of a saved setting, including nested collections.
-fn py_str(value: &Canon) -> Option<String> {
+pub(super) fn py_str(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".into(),
         Canon::Bool(b) => (if *b { "True" } else { "False" }).into(),
