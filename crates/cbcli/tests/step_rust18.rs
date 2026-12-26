@@ -1651,7 +1651,8 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let note = dir.path().join("note.json");
     std::fs::write(&note, "{\"not\": \"a list\"}\n").unwrap();
     // Stands for Python: it shows the arguments and what it can still read.
-    let python = dir.path().join("python");
+    // The replay guard rejects a program named `python`, hence this name.
+    let python = dir.path().join("stand-in");
     std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
     std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
     for path in ["/dev/stdin", "/dev/fd/0"] {
