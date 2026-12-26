@@ -7311,6 +7311,11 @@ A disposable executable records the arguments and process ID in a separate
 home per case. The tests still exercise both Python module entry points
 while the console owns rollback. The default launcher stays unchanged.
 
+For #2247, the console routing suite keeps the native registry, refusal
+and web launch contracts. It uses shell stubs for process replacement and
+checkup argv, and synthetic rows for the local hand-over report. The Python
+entry point, rollback and import checks retire with the dispatcher.
+
 #### Action registry controls in Rust (#302, 2026-12-19)
 
 - **Hypothesis**: Rust can check the compiled catalog against the live
@@ -11815,9 +11820,10 @@ reference covers refused values too, so new native support is checked
 on its first run.
 
 To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
-This reads the emitter and locked dependencies from the commit named
-in the script. Keep that revision and `PIN` in the Rust test in sync.
-Review the changed records and replay before committing them.
+The Rust suite exports the input, then the script runs the pinned emitter
+with its locked dependencies. The suite checks the input again and verifies
+the new answers before the script copies them into the repo.
+Keep the script's revision and `PIN` in the Rust test in sync.
 
 ### Pin and coverage checks (#303)
 
