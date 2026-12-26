@@ -180,7 +180,23 @@ fn asked(home: &Home, machine: &[u8], method: &str, path: &str) -> (Value, Optio
         json!({"status": status, "body": body, "events": rows(home)})
     });
     prepare();
+    // A failed API request may append the content-free web.api event.
+    // Include all other files and directories in the comparison.
+    let broken = BROKEN.contains(&machine);
+    let log = home.data.join("logs/events.jsonl");
+    let saved_data = || {
+        let mut tree = common::data_tree(&home.data);
+        tree.retain(|(path, _)| path != &log);
+        tree
+    };
+    if broken {
+        std::fs::create_dir_all(home.data.join("logs")).unwrap();
+    }
+    let before = broken.then(saved_data);
     let got = native(&front(home), method, path);
+    if let Some(before) = before {
+        assert_eq!(saved_data(), before, "{method} {path}");
+    }
     saved["native_events"] = json!(rows(home));
     (saved, got)
 }

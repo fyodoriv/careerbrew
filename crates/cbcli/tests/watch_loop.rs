@@ -3,6 +3,7 @@
 //! and the only "Python" is a script that counts its starts.
 #[path = "common/collector.rs"]
 mod collector;
+mod common;
 
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_workexec::watch::day_watcher_running;
@@ -1329,6 +1330,7 @@ fn a_damaged_day_retries_in_the_same_watcher() {
     home.write(file, damaged);
     let mut watcher = start_logged(&home, &log);
     until("the first refusal", || said(&log, message) >= 1);
+    let before = common::data_tree(&home.data());
     let status = home.run(&["day", "watch", "status"]);
     assert_eq!(status.status.code(), Some(1));
     assert_eq!(status.stderr, format!("{message}\n").as_bytes());
@@ -1337,7 +1339,7 @@ fn a_damaged_day_retries_in_the_same_watcher() {
     until("the second refusal", || said(&log, message) >= 2);
     assert_eq!(home.state(), state);
     assert_eq!(home.cycles(), 0);
-    assert_eq!(fs::read_to_string(home.data().join(file)).unwrap(), damaged);
+    assert_eq!(common::data_tree(&home.data()), before);
     home.write(file, "tasks:\n- id: t001\n  title: Example\n  due: 20261208\n  status: open\n  estimate_h: 1.0\n");
     watcher.signal("-USR1");
     until("the repaired home runs", || home.cycles() > 0);

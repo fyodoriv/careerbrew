@@ -2398,7 +2398,6 @@ fn changes_rejects_invalid_text_fields() {
     strict(NOW);
     let home = one_competency("id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close: {2027: x, 9: y}\n");
     for (from, to, key, line) in [
-        ("id: craft", "id: 1.5", "id", 5),
         ("one", "x/../one", "id", 1),
         ("[one]", "[x/../one]", "levels", 3),
     ] {
@@ -2414,32 +2413,62 @@ fn changes_rejects_invalid_text_fields() {
             text.replacen(from, to, 1)
         };
         std::fs::write(path, text).unwrap();
-        if line != 5 {
-            let settings = if key == "levels" {
-                "ladder: one\ntarget_level: x/../one"
-            } else {
-                "ladder: x/../one\ntarget_level: one"
-            };
-            std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
-        }
-        common::assert_damage(&home,&["changes"],&format!("error: ladders/one.yaml, line {line}: invalid ladder field {key} (fix: restore it from a backup). Nothing was changed."));
+        let settings = if key == "levels" {
+            "ladder: one\ntarget_level: x/../one"
+        } else {
+            "ladder: x/../one\ntarget_level: one"
+        };
+        std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        common::assert_damage(
+            &home,
+            &["changes"],
+            &format!("error: ladders/one.yaml, line {line}: invalid ladder field {key} (fix: restore it from a backup). Nothing was changed."),
+        );
     }
 
+    common::restore(&home);
+    common::assert_damage(&home, &["changes"], "error: ladders/one.yaml, line 10: invalid ladder field how_to_close (fix: restore it from a backup). Nothing was changed.");
+}
+
+#[test]
+fn changes_preserves_imported_competency_ids_and_guidance() {
     strict(NOW);
-    for field in [
-        "how_to_close: {2027: x, 9: y}",
-        "how_to_close: 2026-01-01 10:00:00",
-        "descriptions: {one: 2026-01-01 10:00:00}",
-        "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
-        "examples: {one: {looks_like: 2026-01-01}}",
+    let mut home = common::prepare_setup(&Setup {
+        id: "imported-guidance",
+        cli: &[],
+        files: &[
+            PLAIN,
+            STALE,
+            ("settings.yaml", "ladder: one\ntarget_level: one\n"),
+        ],
+    });
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let src = home._dir.path().join("source.yaml");
+    for (id, field) in [
+        ("1.5", "how_to_close: practice"),
+        ("craft", "how_to_close: 2026-01-01"),
+        ("craft", "how_to_close: 2026-01-01 10:00:00"),
+        ("craft", "descriptions: {one: 2026-01-01 10:00:00}"),
+        (
+            "craft",
+            "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
+        ),
+        ("craft", "examples: {one: {looks_like: 2026-01-01}}"),
     ] {
-        let ladder = format!(
-            "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n"
-        );
-        let home = one_competency(Box::leak(ladder.into_boxed_str()));
         common::restore(&home);
-        let key = field.split_once(':').unwrap().0;
-        common::assert_damage(&home, &["changes"], &format!("error: ladders/one.yaml, line 10: invalid ladder field {key} (fix: restore it from a backup). Nothing was changed."));
+        std::fs::write(&src, format!("id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: {id}\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n")).unwrap();
+        let imported = observe_current(
+            &home,
+            &["ladder", "import", src.to_str().unwrap()],
+            &Side::Native,
+        );
+        assert_eq!(imported.code, Some(0), "{field}");
+        assert!(home.data.join("ladders/one.yaml").is_file());
+        let before = common::data_tree(&home.data);
+        let changes = observe_current(&home, &["changes"], &Side::Native);
+        assert_eq!(changes.code, Some(64), "{field}");
+        assert!(changes.stdout.is_empty());
+        assert_eq!(common::data_tree(&home.data), before, "{field}");
     }
 }
 

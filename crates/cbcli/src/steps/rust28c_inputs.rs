@@ -129,11 +129,9 @@ pub(super) fn damage(
                     continue;
                 };
                 let invalid = match value {
-                    Canon::Int(n) => n.to_string().trim_start_matches('-').len() > 15,
-                    Canon::Float(n) => n.abs() >= 1e15 || !n.is_finite(),
-                    Canon::Str(text) => {
-                        careerbrew_career::py::float(text).is_some_and(|n| n.abs() >= 1e15)
-                    }
+                    // work task writes unrestricted integer scores. Planner
+                    // limits on finite numbers are not evidence of damage.
+                    Canon::Float(n) => !n.is_finite(),
                     Canon::List(_) | Canon::Map(_) if field == "impact" => {
                         !careerbrew_day::planner::printable_impact(value)
                     }

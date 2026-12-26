@@ -284,7 +284,11 @@ fn damaged_records_of_the_focus_family_are_refused() {
             let file = home.data.join(rel);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(&file, bytes).unwrap();
-            assert_damage(&home,args,&format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+            assert_damage(
+                &home,
+                args,
+                &format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."),
+            );
             std::fs::remove_file(file).unwrap();
             assert_eq!(
                 observe_current(&home, &["day", "pm-grade"], &Side::Native).code,
@@ -354,8 +358,11 @@ fn shapes_python_reads_are_served() {
             _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
         for args in forms {
-            if id.starts_with("note-"){check_damage(&home,args,rel,"at","line 1");}
-            else {assert!(assert_same(&home, args, true, id));}
+            if id.starts_with("note-") {
+                check_damage(&home, args, rel, "at", "line 1");
+            } else {
+                assert!(assert_same(&home, args, true, id));
+            }
         }
     }
 }

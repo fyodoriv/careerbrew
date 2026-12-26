@@ -3350,11 +3350,9 @@ fn ladder_damage(files: &Files, record: &Ladder, ladder: &str, level: &str) -> O
             let Some(value) = get(comp, key) else {
                 continue;
             };
-            if !finite(value)
-                || dated(value)
-                || !sorted_alike(value)
-                || (key == "id" && matches!(value, Canon::Float(_)))
-            {
+            // The importer preserves decimal ids and dates. document_ladder
+            // hands those forms over before the replan writes anything.
+            if !finite(value) || !sorted_alike(value) {
                 return Some(bad(&["competencies", &index.to_string(), key], key));
             }
         }

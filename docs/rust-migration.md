@@ -14440,11 +14440,9 @@ A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and th
 An unquoted timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
 A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
 A bool `urgency` counts as 1 or 0, and a list or a mapping counts as 3; a bool, a list or a mapping `estimate_h` counts as 1 hour (#2171).
-Focus, grading and sending stop before writing in the following cases.
-
-- an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
-- a text `impact` or `urgency` with a value of 1e15 or more either way;
-- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
+The `work task` command can save integer scores of 1e15 or more. Focus, grading and sending accept these within the native integer range.
+An impact outside that range, a decimal impact or a text score with magnitude at least 1e15 can still go to Python before a write.
+Only a nonfinite number or an impact collection with an unprintable timestamp or colliding keys gets a score repair message.
 
 ### A promotion replan with linked outputs (#1995)
 
@@ -14452,6 +14450,7 @@ The watcher logs a damaged planning record once per turn. `day watch status` che
 A damaged day record stops focus, grading or sending before calendar access or a write. The PM commands check the day log and the work steps before they prepare a message. Restore the named file from a backup and retry.
 
 Before writing, `changes` checks for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
+The ladder importer preserves decimal competency IDs and dates in guidance. A replan with either form goes to Python before writing.
 Restore a damaged input from a backup and retry `careerbrew changes`.
 
 `changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.

@@ -130,7 +130,11 @@ fn a_file_with_no_list_of_rules_reads_as_python_reads_it() {
 fn a_rules_file_that_is_not_yaml_stops_before_writes() {
     let h = home("rules-not-yaml", "rules: [");
     restore(&h);
-    assert_damage(&h,&["day","inbox"],"error: work/feed-rules.yaml, line 1: invalid rules YAML (fix: restore it from a backup). Nothing was changed.");
+    assert_damage(
+        &h,
+        &["day", "inbox"],
+        "error: work/feed-rules.yaml, line 1: invalid rules YAML (fix: restore it from a backup). Nothing was changed.",
+    );
     std::fs::write(h.data.join(RULES), "rules: []").unwrap();
     assert_eq!(
         observe_current(&h, &["day", "inbox"], &Side::Native).code,
@@ -182,9 +186,9 @@ fn a_rules_file_in_rare_yaml_reads_as_python_reads_it() {
     }
 }
 
-/// A rare file whose value JSON cannot hold stays with Python.
+/// Keep the recorded case name. Metadata must not hide the channel rule.
 #[test]
-fn rare_metadata_does_not_change_rules() {
+fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
     for (id, text) in [
         (
             "rules-rare-date",
@@ -203,16 +207,16 @@ fn rare_metadata_does_not_change_rules() {
             "rules:\n\t- {when: {channel: release-bot}, triage: fyi}\n",
         ),
     ] {
-        let h=home(id,text);
-        restore(&h);
-        if id=="rules-tab-indent" {
-            assert_damage(&h,&["day","inbox"],"error: work/feed-rules.yaml, line 2: invalid rules YAML (fix: restore it from a backup). Nothing was changed.");
-        } else {
-            let seen=observe_current(&h,&["day","inbox"],&Side::Native);
-            assert_eq!(seen.code,Some(0),"{id}");
+        if id == "rules-tab-indent" {
+            let h = home(id, text);
             restore(&h);
-            std::fs::write(h.data.join(RULES),"rules: [{when: {channel: release-bot}, triage: fyi}]").unwrap();
-            assert_eq!(seen.stdout,observe_current(&h,&["day","inbox"],&Side::Native).stdout);
+            assert_damage(
+                &h,
+                &["day", "inbox"],
+                "error: work/feed-rules.yaml, line 2: invalid rules YAML (fix: restore it from a backup). Nothing was changed.",
+            );
+        } else {
+            assert_eq!(proposed(id, text), [BOTH[1]], "{id}");
         }
     }
 }
