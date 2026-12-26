@@ -4164,3 +4164,36 @@ fn day_inbox_asks_jira_once() {
         );
     }
 }
+
+#[test]
+fn day_inbox_skips_a_denied_jira_connector() {
+    strict(NOW);
+    let (port, asked) = counting_jira(
+        r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+    );
+    let connector = format!(
+        "connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n"
+    );
+    let files = [
+        PLAIN,
+        (
+            "work/connectors.yaml",
+            Box::leak(connector.into_boxed_str()),
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\npolicy:\n  allowed_connectors: [github]\n",
+        ),
+    ];
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-denied-jira",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let got = observe(&home, &["day", "inbox"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert!(!saved.contains("new-task"), "{saved}");
+}
