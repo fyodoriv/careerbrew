@@ -95,7 +95,9 @@ fn a_refused_teach_step_is_400_and_writes_nothing() {
         ),
     ] {
         let home = Home::new(files_in);
-        let done = || ["", "teach", "tutor", "jobs"].map(|folder| files_only(&home, folder));
+        let done = || {
+            ["", "teach", "tutor", "tutor/decks", "jobs"].map(|folder| files_only(&home, folder))
+        };
         let before = done();
         let body = json!({"step": step, "result": result}).to_string();
         let answer = post(&home, "/api/teach/complete", &body).expect("native");
@@ -331,7 +333,9 @@ fn a_teach_step_rust_is_not_sure_of_is_not_answered_and_writes_nothing() {
         json!({"step": {"kind": "goal", "started": "2026-11-20T08:00:00z"}, "result": {}}),
     ] {
         let home = Home::new(&[]);
-        let done = || ["", "teach", "tutor", "jobs"].map(|folder| files_only(&home, folder));
+        let done = || {
+            ["", "teach", "tutor", "tutor/decks", "jobs"].map(|folder| files_only(&home, folder))
+        };
         let before = done();
         let answer = post(&home, "/api/teach/complete", &body.to_string());
         assert_ne!(answer.map(|answer| answer.0), Some(200), "{body}");
@@ -439,12 +443,16 @@ fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
 
 /// A home with the recorded standup rows, and `extra` written over them.
 fn standup(extra: &[(&str, &str)]) -> Home {
+    standup_case("standup-rows", extra)
+}
+
+fn standup_case(id: &str, extra: &[(&str, &str)]) -> Home {
     let cases: Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/web/rust25-cases.json"
     ))
     .unwrap();
     let mut all = cases["cases"].as_array().unwrap().iter();
-    let case = all.find(|case| case["id"] == "standup-rows").unwrap();
+    let case = all.find(|case| case["id"] == id).unwrap();
     let home = Home::new(&[]);
     for file in case["setup"]["files"].as_array().unwrap() {
         home.write(
@@ -632,10 +640,40 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
     }
 }
 
-/// The status of each GET from one `serve` process: some views run the CLI
-/// beside the server, which an in-process front does not have.
-fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
-    let token = "synthetic-served-token";
+const TOKEN: &str = "synthetic-served-token";
+
+/// One `serve` process on a free port, stopped on drop. Some views run the
+/// CLI beside the server, which an in-process front does not have.
+struct Served(std::process::Child, u16);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Served {
+    /// The whole answer to one request with `token`.
+    fn ask(&self, method: &str, path: &str, token: &str, body: &str) -> String {
+        let port = self.1;
+        let length = if body.is_empty() {
+            String::new()
+        } else {
+            format!("Content-Length: {}\r\n", body.len())
+        };
+        let request = format!(
+            "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\n{length}\r\n{body}"
+        );
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        String::from_utf8_lossy(&answer).into_owned()
+    }
+}
+
+fn serve(home: &Home) -> Served {
     let mut child = Command::new(BIN)
         .args(["serve", "--port", "0"])
         .env_clear()
@@ -645,7 +683,7 @@ fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
         .env("CAREERBREW_HOME", &home.data)
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_NOW", NOW)
-        .env("CAREERBREW_SERVE_TOKEN", token)
+        .env("CAREERBREW_SERVE_TOKEN", TOKEN)
         .env("CAREERBREW_MODEL_SERVERS", "")
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("DO_NOT_TRACK", "1")
@@ -653,32 +691,24 @@ fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
-    out.read_line(&mut line).unwrap();
-    let port = line.split_once("http://127.0.0.1:").and_then(|(_, rest)| {
-        let port = rest.split('/').next()?;
-        port.parse::<u16>().ok()
-    });
-    let answers = paths
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let port = line
+        .split_once("http://127.0.0.1:")
+        .and_then(|(_, rest)| rest.split('/').next()?.parse().ok())
+        .unwrap_or_else(|| panic!("no port in {line:?}"));
+    Served(child, port)
+}
+
+/// The answer to each GET from one `serve` process.
+fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
+    let server = serve(home);
+    paths
         .iter()
-        .map(|path| {
-            let answer = port.and_then(|port| {
-                let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
-                let request = format!(
-                    "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\n\r\n"
-                );
-                stream.write_all(request.as_bytes()).ok()?;
-                let mut answer = Vec::new();
-                stream.read_to_end(&mut answer).ok()?;
-                Some(String::from_utf8_lossy(&answer).into_owned())
-            });
-            ((*path).to_owned(), answer.unwrap_or_default())
-        })
-        .collect();
-    let _ = child.kill();
-    let _ = child.wait();
-    answers
+        .map(|path| ((*path).to_owned(), server.ask("GET", path, TOKEN, "")))
+        .collect()
 }
 
 #[test]
@@ -764,5 +794,149 @@ fn a_web_event_carries_the_project_version_whatever_the_environment_says() {
             careerbrew_vault::events::project_version(),
             "{row}"
         );
+    }
+}
+
+/// The status and the `X-Careerbrew-Cache` header of one request.
+fn cached(server: &Served, path: &str, token: &str, body: &str) -> (u16, Option<String>) {
+    let method = if body.is_empty() { "GET" } else { "POST" };
+    let answer = server.ask(method, path, token, body);
+    let head = answer.split("\r\n\r\n").next().unwrap_or_default();
+    let status = head.split(' ').nth(1).and_then(|code| code.parse().ok());
+    let cache = head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        name.eq_ignore_ascii_case("x-careerbrew-cache")
+            .then(|| value.to_owned())
+    });
+    (status.unwrap_or_default(), cache)
+}
+
+#[test]
+fn the_serve_cache_warms_and_checks_its_inputs_and_the_token() {
+    let home = Home::new(&[]);
+    let server = serve(&home);
+    let ask = |path: &str, body: &str| cached(&server, path, TOKEN, body);
+    let wrong = |path: &str, body: &str| cached(&server, path, "wrong-token", body);
+    let kept = |status: u16, cache: &str| (status, Some(cache.to_owned()));
+    // Only the warmer asks the plain view before this.
+    let marker = home.data.join("work/feed");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !marker.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(marker.exists(), "the warmer did not visit the open asks");
+    // A concurrent GET waits for the warmer's first build.
+    assert_eq!(ask("/api/feed/asks", ""), kept(200, "hit"));
+    let view = "/api/feed/asks?limit=5";
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(wrong(view, ""), (401, None));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "miss"));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "hit"));
+    let unknown = r#"{"key":"no_such_setting","value":"1"}"#;
+    assert_eq!(wrong("/api/config", unknown), (401, None));
+    let timing = r#"{"saves":"pm_update","step":"copy","seconds":2}"#;
+    assert_eq!(ask("/api/timing", timing), (200, None));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    assert_eq!(ask("/api/config", unknown), (400, None));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "miss"));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "hit"));
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    home.write("synthetic-cache-input.txt", "changed");
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    let off = r#"{"key":"web_cache_seconds","value":"0"}"#;
+    assert_eq!(ask("/api/config", off), (200, None));
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+}
+
+/// The body bytes of one POST or GET, as the front sends them.
+fn sent(home: &Home, now: &str, method: &str, target: &str, body: &str) -> (u16, String) {
+    let request = Request {
+        method: method.into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+            ("Content-Length".into(), body.len().to_string()),
+        ],
+        http09: false,
+    };
+    match home.front(now).handle(&request, body.as_bytes()) {
+        Outcome::Answer(response) => (
+            response.status,
+            String::from_utf8_lossy(&response.body).into_owned(),
+        ),
+        Outcome::Forward(_) => panic!("{target} is not served"),
+    }
+}
+
+#[test]
+fn a_good_review_of_a_learned_card_gets_an_interval_python_gives() {
+    let _held = env();
+    // What py-fsrs gave for this card and clock, over 5000 draws.
+    let python: Vec<String> = [
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26",
+        "2026-12-27",
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-01",
+        "2027-01-02",
+    ]
+    .map(|day| format!("{day}T10:00:00+00:00"))
+    .into();
+    let home = Home::new(&[
+        (
+            "tutor/decks/mine.yaml",
+            "cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n",
+        ),
+        (
+            "tutor/card-state.json",
+            r#"{"c1": {"card_id": 1, "state": 2, "step": null, "stability": 12.0, "difficulty": 5.0, "due": "2026-11-20T09:00:00+00:00", "last_review": "2026-11-08T09:00:00+00:00"}}"#,
+        ),
+    ]);
+    let now = "2026-11-20T10:00:00+00:00";
+    let (status, body) = sent(
+        &home,
+        now,
+        "POST",
+        "/api/cards/c1/review",
+        r#"{"rating":"good"}"#,
+    );
+    assert_eq!(status, 200, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    let due = body["review"]["due"].as_str().unwrap().to_owned();
+    assert!(python.contains(&due), "{due}");
+}
+
+/// Python redacts neither the drill routes nor the standup, so a planted term
+/// changes no byte. The pinned web replay holds the bytes themselves.
+#[test]
+fn a_planted_term_changes_no_byte_of_the_drill_and_standup_answers() {
+    let _held = env();
+    let terms = [("sensitive-terms.txt", "sorted\npointers\nsearch\n")];
+    let typed = r#"{"item": "arrays-two-pointers-1", "text": "I assume the array is sorted. Two pointers beat brute force."}"#;
+    for (method, target, body) in [
+        ("GET", "/api/drill", ""),
+        ("POST", "/api/drill/voice", typed),
+    ] {
+        let plain = sent(&Home::new(&[]), NOW, method, target, body);
+        let planted = sent(&Home::new(&terms), NOW, method, target, body);
+        assert_eq!(planted.0, 200, "{target}: {}", planted.1);
+        assert_eq!(planted, plain, "{target}");
+        assert!(planted.1.contains("sorted"), "{target}");
+    }
+    for case in ["standup-notes", "standup-proofs"] {
+        let plain = sent(&standup_case(case, &[]), NOW, "GET", "/api/standup", "");
+        let planted = sent(&standup_case(case, &terms), NOW, "GET", "/api/standup", "");
+        assert_eq!(planted.0, 200, "{case}: {}", planted.1);
+        assert_eq!(planted, plain, "{case}");
+        assert!(planted.1.contains("Faster search"), "{case}");
     }
 }
