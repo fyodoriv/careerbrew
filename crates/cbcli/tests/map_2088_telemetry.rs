@@ -320,36 +320,47 @@ fn the_write_key_never_appears_in_output_logs_or_saved_state() {
     }
 }
 
-const START: &[&str] = &["start", "--no-watch", "--no-web"];
+const START: &[&str] = &["start", "--no-watch", "--no-web", "--no-refresh"];
+// A start takes a local time with no offset.
+const START_NOW: &str = "2026-11-30T09:00:00";
 const ON: &[&str] = &["telemetry", "on"];
 const SEND: &[&str] = &["telemetry", "send"];
 const PREVIEW: &[&str] = &["telemetry", "send", "--dry-run", "--json"];
 const QUESTION: &str = "share anonymous usage counts?";
 
+/// The checkout this test was built from: a start reads its step files.
+fn checkout() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    root.canonicalize().unwrap().to_str().unwrap().to_owned()
+}
+
 /// The switches off, a made-up key, and a collector that records requests.
 fn sending(home: &Home, more: &[(&str, &str)], args: &[&str], server: &Fixture) -> Ran {
-    let (url, key) = (address(server), write_key());
+    let (url, key, repo) = (address(server), write_key(), checkout());
     let mut envs = vec![
         ("DO_NOT_TRACK", "0"),
         ("CAREERBREW_EVENTS", "on"),
         ("CAREERBREW_TELEMETRY_URL", url.as_str()),
         ("CAREERBREW_POSTHOG_KEY", key.as_str()),
+        ("CAREERBREW_NATIVE_REPO", repo.as_str()),
     ];
     envs.extend_from_slice(more);
-    home.run_with(NOW, &envs, args)
+    let now = if args == START { START_NOW } else { NOW };
+    home.run_with(now, &envs, args)
 }
 
 /// What a person at a terminal sees from a start when `typed` is waiting.
 fn asked(home: &Home, more: &[(&str, &str)], typed: &str) -> String {
-    let key = write_key();
+    let (key, repo) = (write_key(), checkout());
     // A closed port: the send after a yes reaches nothing.
     let mut envs = vec![
         ("DO_NOT_TRACK", "0"),
         ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
         ("CAREERBREW_POSTHOG_KEY", key.as_str()),
+        ("CAREERBREW_NATIVE_REPO", repo.as_str()),
     ];
     envs.extend_from_slice(more);
-    let (code, screen) = home.tty_typed(NOW, &envs, START, typed);
+    let (code, screen) = home.tty_typed(START_NOW, &envs, START, typed);
     assert_eq!(code, 0, "{screen}");
     screen
 }
