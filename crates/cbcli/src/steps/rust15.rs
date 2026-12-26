@@ -2061,7 +2061,10 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         if root.join(&rel).exists() {
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
-            if !day_file_shape_ok(&data, opts) {
+            // Python reads an older file that is not a map as empty (#2110).
+            // Only `day update` and `day question add` rely on that.
+            let empty_day = opts.linked_day && n > 1 && !data.is_object();
+            if !empty_day && !day_file_shape_ok(&data, opts) {
                 return None;
             }
         }
@@ -2544,6 +2547,8 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         let rel = format!("day/work-{day}.json");
         match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
             Ok(Canon::Map(_)) => {}
+            // Python reads an older record that is not a map as empty (#2110).
+            Ok(_) if offset > 1 => {}
             Err(
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,

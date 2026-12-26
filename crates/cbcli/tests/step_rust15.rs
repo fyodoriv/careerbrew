@@ -1496,6 +1496,31 @@ fn day_writers_refuse_damaged_records_and_lock_paths_before_writing() {
     }
 }
 
+/// Python reads a day file from days ago that is not a map as empty (#2110).
+#[test]
+fn day_writers_read_an_old_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-old-damaged",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/work-2026-11-17.json", "[1]")],
+    });
+    for argv in [
+        &["day", "update", "/careerbrew", "--status", "done"][..],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "What next?",
+            "--recheck",
+            "https://example.com",
+        ][..],
+    ] {
+        assert_same(&home, argv, true, "an old day file that is not a map");
+    }
+}
+
 /// Negative control: two statuses leave different day files and lines, so
 /// the comparison would see a wrong write.
 #[test]

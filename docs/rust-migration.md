@@ -14170,6 +14170,8 @@ Where native differs from Python:
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
 
+`day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
+
 ## A watcher turn learns the sent updates (#1835)
 
 A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.
