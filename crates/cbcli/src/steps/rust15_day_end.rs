@@ -295,7 +295,7 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let rel = format!("day/{name}");
     let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
-    let data = data.as_object()?;
+    let data = data.as_object().cloned().unwrap_or_default();
     if only_if_missing && careerbrew_day::truthy(data.get(key)) {
         return Some(false);
     }
@@ -308,7 +308,7 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let mut document = Map::new();
     document.insert("rows".into(), json!([]));
     document.insert("handled".into(), json!({}));
-    document.extend(data.clone());
+    document.extend(data);
     document.insert("day".into(), json!(day));
     document.insert(key.into(), Value::Object(merged));
     careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;

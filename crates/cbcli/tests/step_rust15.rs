@@ -3625,6 +3625,111 @@ fn the_day_log_and_end_rebuild_an_unusable_plan() {
     }
 }
 
+/// The focus page lists no questions, so an inbox that the log cannot list
+/// does not stop it.
+#[test]
+fn work_focus_serves_an_unread_inbox() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "focus-unread-inbox",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+    });
+    plant(
+        &home,
+        "day/inbox.json",
+        r#"{"items": [{"id": "q1", "status": "open", "type": "question"}]}"#,
+    );
+    assert_same(&home, &["work", "focus"], true, "unread inbox");
+}
+
+/// A day command reads these hand-written shapes as Python does.
+#[test]
+fn the_day_commands_serve_hand_written_shapes() {
+    strict(NOW);
+    let inbox = "day/inbox.json";
+    let row = |rest: &str| format!(r#"{{"items": [{{"id": "q1", {rest}}}]}}"#);
+    let goal = |row: &str| format!("queue:\n- {row}\n");
+    let mut cases = vec![
+        (
+            inbox,
+            row(r#""status": 1, "type": "question", "text": "x""#),
+            "log",
+        ),
+        (
+            inbox,
+            row(r#""status": "open", "type": "question", "text": 7"#),
+            "log",
+        ),
+        (inbox, row(r#""status": "open", "type": "proposal""#), "log"),
+        (
+            inbox,
+            row(r#""status": "open", "type": "note", "text": "x""#),
+            "end",
+        ),
+        ("day/work-2026-11-20.json", "[]".to_owned(), "end"),
+    ];
+    for row in [
+        "{}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: '30'}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: 30.5}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: 0}",
+        "{id: 1, kind: custom, title: 7, company: 7}",
+        "{kind: custom}",
+    ] {
+        cases.push(("goals.yaml", goal(row), "next"));
+        cases.push(("goals.yaml", goal(row), "plan"));
+    }
+    for (rel, text, command) in cases {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-shapes",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, &text);
+        assert_same(&home, &["day", command], true, &text);
+    }
+}
+
+/// The goal day prints the title, and the block sizes multiply the minutes.
+/// What native cannot do as Python does stays with Python, before any write.
+#[test]
+fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
+    strict(NOW);
+    let prepared = |fields: &str| {
+        let home = prepare_setup(&Setup {
+            id: "goal-day",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        let row = format!("queue:\n- {{id: g1, kind: custom, {fields}}}\n");
+        plant(&home, "goals.yaml", &row);
+        home
+    };
+    for fields in [
+        "title: Learn, date: '2026-11-20'",
+        "title: 7, date: '2026-11-20'",
+    ] {
+        for command in ["next", "plan", "log"] {
+            assert_same(&prepared(fields), &["day", command], true, fields);
+        }
+    }
+    for fields in [
+        "date: '2026-11-20'",
+        "title: true, date: '2026-11-20'",
+        "title: null, date: '2026-11-22'",
+        "title: Learn, minutes_per_day: 1.0e+19",
+        "title: Learn, minutes_per_day: '2000000'",
+        "title: Learn, minutes_per_day: .nan",
+        "title: Learn, minutes_per_day: .inf",
+    ] {
+        for command in ["next", "plan", "log", "end"] {
+            let got = observe(&prepared(fields), &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(64), "{fields}: {command}");
+        }
+    }
+}
+
 /// An inbox that the log cannot list hands over before a calendar is fetched.
 #[test]
 fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
@@ -3982,7 +4087,19 @@ fn the_work_day_serves_a_good_pm_update_promise() {
 
 #[test]
 fn the_work_day_refuses_a_damaged_day_file() {
-    refused_with("used-day-file", "day/work-2026-11-19.json", &["[1]", "{"]);
+    refused_with("used-day-file", "day/work-2026-11-19.json", &["{"]);
+}
+
+/// Python reads a day file that is no map as an empty record.
+#[test]
+fn the_work_day_reads_a_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "list-day-file",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/work-2026-11-19.json", "[1]")],
+    });
+    assert_same(&home, &["day", "check"], true, "list day file");
 }
 
 /// A folder where the job search settings belong. It holds nothing, so the
