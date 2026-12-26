@@ -1,0 +1,249 @@
+//! Native command deployment, with the external Agentbrew process replaced
+//! by a script that records calls and never touches an agent's real home.
+mod port_home;
+
+use port_home::Home;
+use std::fs;
+use std::os::unix::fs::{symlink, PermissionsExt};
+
+const NOW: &str = "2026-10-20T09:00:00+00:00";
+
+#[test]
+fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal() {
+    let home = Home::new(&[]);
+    let bin = home.base.join("bin");
+    let source = home.base.join("source");
+    let commands = home.base.join("legacy");
+    fs::create_dir(&bin).unwrap();
+    fs::create_dir(&commands).unwrap();
+    fs::create_dir_all(source.join("commands")).unwrap();
+    let script = bin.join("agentbrew");
+    fs::write(&script, "#!/bin/sh\ntest \"$*\" = 'sync --only commands' && test -f Agentfile.yaml || exit 2\necho sync >> \"$HOME/calls\"\nif [ -f \"$HOME/refuse\" ]; then echo SYNTH-PRIVATE-DEPLOYER-PAYLOAD; exit 1; fi\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let manifest = source.join("careerbrew-plugin.yaml");
+    fs::write(
+        &manifest,
+        "name: map-commands\nversion: '1'\nprovides: {commands: commands/selected.md}\n",
+    )
+    .unwrap();
+    for name in ["selected", "unselected"] {
+        fs::write(
+            source.join(format!("commands/{name}.md")),
+            "# Synthetic command\n",
+        )
+        .unwrap();
+    }
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let env = [
+        ("PATH", path.as_str()),
+        ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+    ];
+    let run = |args, expected| {
+        let (code, out, err) = home.run_with(NOW, &env, args);
+        assert_eq!(code, expected, "{args:?}: {out}{err}");
+        assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-DEPLOYER-PAYLOAD"));
+        out
+    };
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let legacy = commands.join("selected.md");
+    fs::write(&legacy, "owner edit").unwrap();
+    let refused = run(&add, 2);
+    assert!(refused.contains("does not own"), "{refused}");
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "owner edit");
+    assert!(!home.data.join("plugins/map-commands").exists());
+    fs::remove_file(&legacy).unwrap();
+
+    run(&add, 0);
+    let fragment = || home.read("agentbrew/Agentfile.yaml");
+    let installed = home.data.join("plugins/map-commands");
+    assert!(fragment().contains(installed.join("commands/selected.md").to_str().unwrap()));
+    assert!(!fragment().contains("unselected"));
+    assert!(!legacy.exists());
+    fs::write(
+        &manifest,
+        "name: map-commands\nversion: '1'\nprovides: {commands: commands/new.md}\n",
+    )
+    .unwrap();
+    fs::remove_file(source.join("commands/selected.md")).unwrap();
+    fs::write(source.join("commands/new.md"), "# New synthetic command\n").unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert!(fragment().contains("commands/new.md"));
+    assert!(!fragment().contains("commands/selected.md"));
+    assert!(!installed.join("commands/selected.md").exists());
+    assert!(installed.join("commands/new.md").is_file());
+
+    fs::write(home.base.join("refuse"), "").unwrap();
+    let refused = run(&["plugin", "remove", "map-commands"], 2);
+    assert!(refused.contains("could not finish removing"), "{refused}");
+    fs::remove_file(home.base.join("refuse")).unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert_eq!(fragment(), "commands: []\n");
+    assert!(!installed.exists());
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls")).unwrap(),
+        "sync\nsync\nsync\nsync\n"
+    );
+
+    run(&add, 0);
+    assert!(fragment().contains("commands/new.md"));
+    run(&["plugin", "remove", "map-commands"], 0);
+    assert_eq!(fragment(), "commands: []\n");
+    assert!(!installed.exists());
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        6
+    );
+}
+
+#[test]
+fn empty_refresh_saves_before_sync_and_never_queries_client_readiness() {
+    for (deployer, message) in [
+        (Some("exit 0"), "refreshed 0 plugin(s): none installed"),
+        (None, "command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh"),
+        (Some("echo synthetic-deployer-payload; exit 7"), "common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh"),
+        (Some("exec /bin/sleep 150"), "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew"),
+    ] {
+        let home = Home::new(&[]);
+        let client = home.base.join(".claude/commands");
+        fs::create_dir_all(&client).unwrap();
+        let owned = client.join("owner.md");
+        fs::write(&owned, "synthetic owner command").unwrap();
+        home.write("agentbrew/Agentfile.yaml", "commands: [/synthetic/stale.md]\n");
+        if let Some(body) = deployer {
+            let tool = home.base.join("agentbrew");
+            fs::write(&tool, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/calls\"\n[ \"$*\" = 'sync --only commands' ] || exit 99\n[ \"$(/bin/cat Agentfile.yaml)\" = 'commands: []' ] || exit 98\n{body}\n")).unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let (code, out, err) = home.run_with(NOW, &[("PATH", home.base.to_str().unwrap())], &["plugin", "refresh"]);
+        let success = deployer == Some("exit 0");
+        assert_eq!(code, if success { 0 } else { 2 }, "{message}: {out}{err}");
+        let wanted = if success { format!("{message}\n") } else { format!("error: {message}\n") };
+        assert_eq!(out, wanted);
+        assert!(err.is_empty(), "{err}");
+        assert_eq!(home.read("agentbrew/Agentfile.yaml"), "commands: []\n");
+        assert_eq!(fs::read_to_string(owned).unwrap(), "synthetic owner command");
+        let calls = fs::read_to_string(home.base.join("calls")).ok();
+        assert_eq!(calls.as_deref(), deployer.map(|_| "sync --only commands\n"));
+    }
+}
+
+#[test]
+fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
+    for pattern in ["commands/*.md", "../*.md", "/etc/*", "commands/../../x"] {
+        let home = Home::new(&[]);
+        let tool = home.base.join("agentbrew");
+        fs::write(&tool, "#!/bin/sh\n: > \"$HOME/deployer-called\"\n").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.base.display());
+        let source = home.base.join("source");
+        fs::create_dir_all(source.join("commands")).unwrap();
+        fs::write(source.join("shared.md"), "# Synthetic shared command\n").unwrap();
+        if pattern.starts_with("commands/*") {
+            symlink("../shared.md", source.join("commands/alias.md")).unwrap();
+        }
+        fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: map-commands\nversion: '1'\nprovides: {{commands: '{pattern}'}}\n"),
+        )
+        .unwrap();
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("PATH", &path)],
+            &["plugin", "add", source.to_str().unwrap()],
+        );
+        assert_eq!(code, 2, "{pattern}: {out}{err}");
+        let reason = if pattern == "commands/*.md" {
+            "plugin contains a symlink"
+        } else {
+            "escapes the plugin folder"
+        };
+        assert!(out.contains(reason), "{pattern}: {out}{err}");
+        assert!(!home.base.join("deployer-called").exists());
+        assert!(!home.data.join("agentbrew/Agentfile.yaml").exists());
+        assert!(!home.data.join("plugins/.staging").exists());
+        assert!(!home.data.join("plugins/map-commands").exists());
+    }
+}
+
+#[test]
+fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
+    use serde_json::json;
+
+    for failure in [
+        "ready",
+        "kept",
+        "missing-target",
+        "missing-source",
+        "invalid-report",
+        "boolean-version",
+        "numeric-path",
+        "relative-path",
+    ] {
+        let home = Home::new(&[]);
+        let source = home.base.join("source");
+        for dir in [
+            &source,
+            &home.base.join(".claude"),
+            &home.base.join(".codex"),
+        ] {
+            fs::create_dir(dir).unwrap();
+        }
+        fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            "name: map-ready\nversion: '1'\nprovides: {commands: sample-ready.md}\n",
+        )
+        .unwrap();
+        fs::write(source.join("sample-ready.md"), "# Synthetic command\n").unwrap();
+        let tool = home.base.join("agentbrew");
+        fs::write(&tool,
+            "#!/bin/sh\n[ \"$*\" != 'sync --only commands' ] || exit 0\n[ \"$*\" = 'commands list --json' ] || exit 2\necho queried > \"$HOME/queried\"\ncat \"$HOME/report\"\n",
+        ).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        let installed = home.data.join("plugins/map-ready/sample-ready.md");
+        let mut report = json!({
+            "version":1,"commands":[{"filename":"sample-ready.md","sourcePath":installed,
+                "targets":[
+                    {"agent":"claude-code","ready":true,"status":"ready","path":"/synthetic/claude"},
+                    {"agent":"codex","ready":true,"status":"ready","path":"/synthetic/codex"}
+                ]
+            }],
+        });
+        let targets = &mut report["commands"][0]["targets"];
+        match failure {
+            "kept" => {
+                targets[1]["ready"] = json!(false);
+                targets[1]["status"] = json!("kept");
+            }
+            "missing-target" => {
+                targets.as_array_mut().unwrap().pop();
+            }
+            "missing-source" => report["commands"] = json!([]),
+            "boolean-version" => report["version"] = json!(true),
+            "numeric-path" => targets[1]["path"] = json!(123),
+            "relative-path" => targets[1]["path"] = json!("relative/target"),
+            _ => {}
+        }
+        let answer = if failure == "invalid-report" {
+            "SYNTH-DEPLOYER-RESPONSE".to_owned()
+        } else {
+            report.to_string()
+        };
+        fs::write(home.base.join("report"), answer).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.base.display());
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("PATH", &path)],
+            &["plugin", "add", source.to_str().unwrap()],
+        );
+        assert_eq!(
+            code,
+            if failure == "ready" { 0 } else { 2 },
+            "{failure}: {out}{err}"
+        );
+        assert!(home.base.join("queried").is_file(), "{failure}: {out}{err}");
+        assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
+    }
+}
