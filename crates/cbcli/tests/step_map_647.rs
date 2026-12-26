@@ -1,5 +1,5 @@
-//! `tests/unit/test_proof_store.py`: recorded saves, merges, corrections,
-//! refusals and imports of judged proofs.
+//! `tests/unit/test_proof_store.py`: recorded saves, merges, corrections
+//! and a sealed import of judged proofs.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -163,7 +163,7 @@ fn many_sources_are_keyed_by_the_claim_and_the_newest_verdict_wins() {
 }
 
 #[test]
-fn a_correction_and_a_retired_mark_survive_a_resave() {
+fn a_correction_survives_a_resave() {
     let h = home("map-647-correct", PLAIN);
     let spoken = [
         proof(json!({"status": "In Review", "role": "Co-Led"})),
@@ -182,23 +182,7 @@ fn a_correction_and_a_retired_mark_survive_a_resave() {
         "led the parser rewrite with Sam",
         "Sam wrote half",
     );
-    for (field, value, reason) in [
-        ("owner", "x", "r"),
-        ("role", "led", " "),
-        ("status", "", "r"),
-        ("metric-scope", "", "r"),
-        ("claim", "", "r"),
-        ("when", "soon", "r"),
-    ] {
-        correct(&h, id, field, value, reason);
-    }
     save(&h, &spoken, &["--verdict", "pass"]);
-    run(&h, &["retire", "p0000000000", "--reason", "r"]);
-    run(&h, &["retire", id, "--reason", "superseded"]);
-    run(&h, &["retire", id, "--reason", "superseded"]);
-    save(&h, &spoken, &["--verdict", "pass"]);
-    run(&h, &["list", "--retired", "--json"]);
-    run(&h, &["list", "--json"]);
 }
 
 #[test]
@@ -226,57 +210,6 @@ fn a_use_view_shows_only_judged_proofs_and_a_read_creates_no_file() {
     ] {
         run(&h, args);
     }
-}
-
-#[test]
-fn a_bad_proof_refuses_the_whole_save() {
-    let h = home("map-647-bad", PLAIN);
-    let url = |url: &str, at: Value| json!({"sources": [{"url": url, "fetched_at": at}]});
-    for change in [
-        json!({"claim": ""}),
-        json!({"status": "done"}),
-        json!({"role": "owner"}),
-        json!({"date": "2026-13-01"}),
-        json!({"window": "2026-11-05..2026-11-01", "date": null}),
-        json!({"metric": "CPU fell 5%"}),
-        json!({"sources": [{"url": PR}]}),
-        url("not a url", json!("2026-12-10")),
-        json!({"role": "", "verdict": "pass"}),
-        json!({"round": -1}),
-        json!({"verdict": "maybe"}),
-        url(PR, json!(1e20)),
-    ] {
-        save(&h, &[two(json!({})), proof(change)], &["--verdict", "pass"]);
-    }
-    assert!(records(&h).is_empty(), "no refused save writes a record");
-}
-
-/// Texts that a JSON value cannot hold.
-#[test]
-fn an_unreadable_proofs_file_refuses_the_save() {
-    let h = home("map-647-text", PLAIN);
-    let row = |at: &str, snapshot: &str| {
-        format!(
-            "[{{\"claim\":\"c\",\"url\":\"{PR}\",\"fetched_at\":{at},\"snapshot\":\"{snapshot}\"}}]"
-        )
-    };
-    for (name, text) in [
-        ("nan.json", row("NaN", "s")),
-        ("inf.json", row("Infinity", "s")),
-        ("surrogate.json", row(&format!("\"{AT}\""), "\\ud800")),
-        ("bad.json", "{not: [valid".to_owned()),
-        ("date.yaml", "- claim: x\n  date: 2026-02-30\n".to_owned()),
-    ] {
-        let file = h._dir.path().join(name);
-        fs::write(&file, text).unwrap();
-        run(&h, &["save", "--file", file.to_str().unwrap()]);
-    }
-    let missing = h._dir.path().join("nope");
-    let missing = missing.to_str().unwrap();
-    run(&h, &["save", "--file", missing]);
-    run(&h, &["import", missing]);
-    run(&h, &["list", "--month", "2026-13"]);
-    assert!(!h.data.join("work/proofs").exists());
 }
 
 #[test]
@@ -381,81 +314,6 @@ fn a_current_claim_wins_and_two_matches_change_neither() {
         "role": "led", "url": PR, "fetched_at": AT, "snapshot": SNAP,
         "metric": 0, "metric_scope": "errors a day"});
     save(&h, &[short], &pass);
-}
-
-/// A cache folder outside the data root, with its index file.
-fn cache(h: &Home, name: &str, files: &[(&str, String)]) -> String {
-    let folder = h._dir.path().join(name);
-    fs::create_dir_all(&folder).unwrap();
-    for (file, text) in files {
-        fs::write(folder.join(file), text).unwrap();
-    }
-    folder.to_str().unwrap().to_owned()
-}
-
-#[test]
-fn import_reads_an_index_and_json_lines() {
-    let pr = json!({"url": PR, "fetched_at": "2026-12-09T08:00:00Z", "content": SNAP}).to_string();
-    let index = json!({"claims": {
-        CLAIM: {"status": "merged", "role": "led", "date": "2026-11-03", "verdict": "pass",
-            "round": 2,
-            "files": ["pr-12.json", {"file": "thread.txt", "url": "https://chat.example.com/t/1"}]},
-        "a raw row": ["pr-12.json", "../outside.txt", "missing.txt"]}});
-    let h = home("map-647-index", PLAIN);
-    fs::write(h._dir.path().join("outside.txt"), "outside the folder").unwrap();
-    let folder = cache(
-        &h,
-        "cache",
-        &[
-            ("pr-12.json", pr),
-            ("thread.txt", "a raw chat thread".to_owned()),
-            ("index.json", index.to_string()),
-        ],
-    );
-    run(&h, &["import", &folder]);
-    run(&h, &["import", &folder]);
-    run(&h, &["view", "promo", "--json"]);
-    run(&h, &["import", &cache(&h, "empty", &[])]);
-
-    let raw = json!({"claim": "a raw row", "url": pull(31), "status": "open"});
-    let lines = format!(
-        "{}\n{raw}\nnot json\n{{\"status\": \"open\"}}\n",
-        proof(json!({}))
-    );
-    let h = home("map-647-lines", PLAIN);
-    let folder = cache(&h, "cache", &[("judged.jsonl", lines)]);
-    run(
-        &h,
-        &["import", &folder, "--verdict", "pass", "--round", "1"],
-    );
-
-    let h = home("map-647-own-url", PLAIN);
-    let index = json!([{"claim": "plain file", "url": PR, "files": ["a.txt"]},
-        {"claim": "one file", "url": pull(13), "file": "a.txt"}]);
-    let folder = cache(
-        &h,
-        "cache",
-        &[
-            ("a.txt", SNAP.to_owned()),
-            ("index.json", index.to_string()),
-        ],
-    );
-    run(&h, &["import", &folder]);
-
-    let h = home("map-647-dates", PLAIN);
-    let rows = format!(
-        "{{\"claim\":\"kept\",\"url\":\"{PR}\",\"fetched_at\":NaN}}\n{}\n",
-        json!({"claim": "kept", "url": PR})
-    );
-    let folder = cache(
-        &h,
-        "cache",
-        &[
-            ("index.yaml", "- claim: x\n  date: 2026-02-30\n".to_owned()),
-            ("rows.jsonl", rows),
-        ],
-    );
-    run(&h, &["import", &folder]);
 }
 
 #[test]

@@ -823,3 +823,4 @@ work.feed.add,"The work project file is not readable YAML, so the sent messages 
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 work.project.set,"The new parent makes a loop, so choose a parent that is not below this project.",crates/cbcli/src/steps/rust24.rs::project_set,rare,refuse,
+work.proofs.save;work.proofs.import;work.proofs.correct,"A proof input is bad: a bad field, a correction with a blank reason, or a proofs file that holds NaN.",crates/cbcli/src/steps/rust19intake.rs::run;crates/cbcli/src/steps/rust19proofs.rs::run,state,port,#2417
