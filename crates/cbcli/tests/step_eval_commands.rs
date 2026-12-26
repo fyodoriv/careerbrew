@@ -132,7 +132,7 @@ fn a_note_on_stdin_and_a_dotted_folder_answer_as_python() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     native_checkout(&mut home);
-    for folder in ["./docs", "./docs/"] {
+    for folder in ["./docs", "./docs/", "././docs"] {
         let args = [
             "plugin",
             "new",

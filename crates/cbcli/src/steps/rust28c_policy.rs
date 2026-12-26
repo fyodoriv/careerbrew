@@ -1268,13 +1268,16 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None => Some(format!("{}/careerbrew-plugins/careerbrew-{name}", home?)),
         })
         .filter(|dir| std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some()))
-        // Python spells `./x/` as `x`: only `.` itself keeps its dot.
+        // Python spells `././x/` as `x`: only `.` itself keeps its dot.
         .map(|dir| {
-            let short = dir
+            let mut short = dir.as_str();
+            while let Some(rest) = short
                 .strip_prefix("./")
                 .filter(|rest| !rest.starts_with('/'))
-                .unwrap_or(&dir)
-                .trim_end_matches('/');
+            {
+                short = rest;
+            }
+            let short = short.trim_end_matches('/');
             if short.is_empty() {
                 dir
             } else {
