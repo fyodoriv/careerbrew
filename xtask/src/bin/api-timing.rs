@@ -572,9 +572,15 @@ mod tests {
     use super::*;
     use regex::Regex;
 
-    #[test]
-    fn server_registry_and_warm_order_agree() {
-        let source = include_str!("../../../src/careerbrew/server.py");
+    /// The lists match the Python server's while its file exists (#304).
+    fn assert_server_lists() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        if careerbrew_xtask::project::python_retired(root) {
+            return;
+        }
+        let source = std::fs::read_to_string(root.join("src/careerbrew/server.py")).unwrap();
         let names = source
             .lines()
             .find(|s| s.starts_with("FOCUS_BLOCKS = "))
@@ -592,6 +598,11 @@ mod tests {
         ] {
             assert!(source.lines().any(|s| s == line));
         }
+    }
+
+    #[test]
+    fn server_registry_and_warm_order_agree() {
+        assert_server_lists();
         let paths = endpoints();
         let warm = warm_views();
         assert_eq!(paths.len(), 28);

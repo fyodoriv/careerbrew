@@ -210,6 +210,9 @@ impl Gate {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "auto".into());
             self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
+        }
+        // These two read no Python, so they stay when pyproject.toml goes (#2462).
+        if Path::new("Cargo.toml").is_file() && Path::new("scripts/native.sh").is_file() {
             self.cmd("registry", "cargo", &["xtask", "gen-registry", "--check"])?;
             self.cmd(
                 "public-cards",

@@ -2,6 +2,7 @@
 //! Their home is `[workspace.metadata.careerbrew]` in the root `Cargo.toml`, and the version
 //! of the vault crate, which the native program reports. Until #304 a tree may hold only
 //! `pyproject.toml`, so its `[project]` table is the fallback.
+use std::{fs, path::Path};
 use toml::{Table, Value};
 
 pub const ROOT: &str = "Cargo.toml";
@@ -27,4 +28,13 @@ pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
         native.insert("version".into(), version);
     }
     native
+}
+
+/// True once #304 removed the Python package: the Cargo manifests name the project and
+/// there is no `pyproject.toml`. Checks that only compare with Python retire then. A tree
+/// without the Cargo names (a test fixture, a damaged checkout) is still checked.
+pub fn python_retired(root: &Path) -> bool {
+    !root.join(PYTHON).exists()
+        && fs::read_to_string(root.join(ROOT))
+            .is_ok_and(|text| text.contains("\n[workspace.metadata.careerbrew]\n"))
 }

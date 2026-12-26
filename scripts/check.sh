@@ -208,11 +208,15 @@ if [ -f pyproject.toml ]; then
   if [[ -z "$steps_filter" || "$only" == *" types "* ]] && uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
   # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
+fi
+# These two read no Python, so they stay when pyproject.toml goes (#2462).
+if [ -f Cargo.toml ] && [ -f scripts/native.sh ]; then
   # The committed action registry and route table agree with each other (rust-03). It reads no Python: the
   # live parser comparison is a Rust test (xtask/tests/gen_registry.rs). It never caches.
   registry_checks() {
     cargo xtask gen-registry --check || return 1
-    # Catch stale day-run session instructions in the checks job (#882).
+    # Catch stale day-run session instructions in the checks job (#882). The test
+    # itself stops once #304 removed the Python file it compares with.
     cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
   }
   step registry registry_checks
