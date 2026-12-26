@@ -247,7 +247,8 @@ fn an_update_from_a_python_install_switches_to_the_program() {
         return;
     }
     let machine = machine();
-    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    let python = ["scripts/install-launcher.sh", "--python"];
+    ok(machine.command("bash").args(python));
     assert!(std::fs::read_to_string(machine.launcher())
         .unwrap()
         .contains("\nmode=python\n"));

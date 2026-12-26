@@ -204,6 +204,19 @@ fn census_rows(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+const LAUNCHER: &str = "scripts/install-launcher.sh";
+
+/// The launcher must not default to the native program while an input still
+/// needs Python (#2245).
+fn default_switch(script: &str, port: usize) -> Result<(), String> {
+    if port > 0 && script.lines().any(|line| line == "default=native") {
+        return Err(format!(
+            "{LAUNCHER} defaults to native while {port} port rows are open; port them first"
+        ));
+    }
+    Ok(())
+}
+
 fn check(refusals: bool) -> Result<(), String> {
     let rows = read(File::open(LEDGER).map_err(|error| error.to_string())?)?;
     if refusals {
@@ -239,6 +252,9 @@ fn check(refusals: bool) -> Result<(), String> {
         "handover-ledger: {} refuse rows whose sentence does not reach the person",
         unreached.len()
     );
+    let script =
+        std::fs::read_to_string(LAUNCHER).map_err(|error| format!("{LAUNCHER}: {error}"))?;
+    default_switch(&script, port)?;
     match unreached.first() {
         None => Ok(()),
         Some(row) => Err(format!(
@@ -259,6 +275,18 @@ pub(crate) fn command(refusals: bool) -> ExitCode {
             }
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod switch_tests {
+    #[test]
+    fn a_native_default_needs_a_ledger_with_no_port_row() {
+        let native = "set -eu\ndefault=native\n";
+        assert!(super::default_switch(native, 0).is_ok());
+        let error = super::default_switch(native, 2).unwrap_err();
+        assert!(error.contains("2 port rows"), "{error}");
+        assert!(super::default_switch("default=python\n", 2).is_ok());
     }
 }
 
