@@ -438,6 +438,42 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
         "repo/rust-toolchain.toml",
         &std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap(),
     );
+    home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
+    // Even a runner with system Cargo must exercise the real launcher's exit 127.
+    std::fs::create_dir(home.path("tools")).unwrap();
+    for tool in ["/bin/bash", "/usr/bin/dirname", "/bin/mkdir", "/bin/cat"] {
+        std::os::unix::fs::symlink(
+            tool,
+            home.path("tools")
+                .join(Path::new(tool).file_name().unwrap()),
+        )
+        .unwrap();
+    }
+    let without_cargo = |out: &str| {
+        let mut command = Command::new("/bin/bash");
+        home.env(&mut command);
+        command
+            .current_dir(home.path("repo"))
+            .env("PATH", home.path("tools"))
+            .args([
+                "scripts/report-html.sh",
+                "private-title-canary",
+                "run.log",
+                out,
+            ])
+            .output()
+            .unwrap()
+    };
+    let missing = without_cargo("missing/copy.html");
+    assert!(missing.status.success(), "{missing:?}");
+    assert!(said(&missing).starts_with("page: missing/copy.html\n"));
+    let page = home.read("repo/missing/copy.html");
+    assert!(page.contains("Cargo") && page.contains("scripts/native-program.sh"));
+    assert!(!page.contains("private-title-canary") && !page.contains("checkup: healthy"));
+    let blocked = without_cargo("missing");
+    assert!(!blocked.status.success());
+    assert!(!said(&blocked).contains("page:"));
+
     home.write("repo/target/release/careerbrew-native.release", "v0.0.1\n");
     home.write("repo/alternate.release", "v0.0.2\n");
     std::os::unix::fs::symlink(BIN, home.path("repo/alternate")).unwrap();
@@ -455,7 +491,6 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
         let mode = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(home.path(name), mode).unwrap();
     }
-    home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
     let render = |code: &str, alternate: bool| {
         let mut command = Command::new("/bin/bash");
         home.env(&mut command);

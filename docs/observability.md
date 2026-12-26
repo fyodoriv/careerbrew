@@ -405,7 +405,7 @@ The shell checkup reads telemetry through `__telemetry-brief` even when a projec
 It uses the release program for the page setting and HTML, with `scripts/native.sh` as the native fallback for an absent or older program.
 A failed HTML write is final. Only exit 64 permits another renderer attempt.
 The launcher skips the release that returned 64. With no pinned Rust, set `CAREERBREW_NATIVE_BIN` to a compatible installed build or update with `scripts/native-program.sh`.
-The report scripts do not install updates. If the native launcher also exits 64, the requested HTML file contains recovery steps without any log or title text.
+The report scripts do not install updates. If the launcher declines (64) or cannot start the renderer because the program and Cargo are missing (127), the shell writes recovery steps without any log or title text.
 This plain page does not enter the report history. A write error still makes the checkup print the sections as text.
 The shell cases in `map_2531_run_pages.rs` cover page output, P0 lookup failures, wrap-up actions, text mode and telemetry privacy.
 
@@ -413,8 +413,7 @@ For a shareable repository checkup, the native renderer shortens the home folder
 For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.
 The indexed HTML, latest page and checkup copy use the same bytes.
 A standalone log remains personal.
-Only exit 64, before the renderer writes anything, sends the page request to the older Python renderer.
-That fallback does not have the native path filter. Keep its output local.
+Only exit 64, before the renderer writes anything, permits a retry through the native launcher.
 
 - **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.

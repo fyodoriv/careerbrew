@@ -23,16 +23,20 @@ if [ -x "$native" ]; then
 fi
 code=0
 bash "$root/scripts/native.sh" __report-html html "$@" || code=$?
-[ "$code" = 64 ] || exit "$code"
+case "$code" in
+  64) reason="No compatible renderer could produce the full report. The installed program may be too old or the home folder may be unknown." ;;
+  127) reason="The native renderer could not start. A compatible program or Cargo is missing." ;;
+  *) exit "$code" ;;
+esac
 [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || exit 2
 
-# Both renderers declined before writing. Never copy unredacted input into this page.
+# Only the fixed reason goes into this page. Never copy the title or log.
 mkdir -p -- "$(dirname -- "$3")"
-cat >"$3" <<'HTML'
+cat >"$3" <<HTML
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Checkup report unavailable</title>
 <h1>Checkup report unavailable</h1>
-<p>No compatible renderer could produce the full report. The installed program may be too old or the home folder may be unknown.</p>
+<p>$reason</p>
 <p>Check HOME and CAREERBREW_HOME, run <code>scripts/native-program.sh</code> to update the program, then repeat the checkup.</p>
 </html>
 HTML
