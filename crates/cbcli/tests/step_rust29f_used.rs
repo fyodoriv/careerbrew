@@ -919,34 +919,25 @@ fn a_start_reads_a_repository_through_a_users_home_like_python() {
 #[test]
 fn a_start_on_a_corporate_machine_is_like_python() {
     strict(NOW);
-    const CORPORATE: &[&[&str]] = &[&["init"], &["machine", "set", "corporate"]];
+    const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
     const INTERVIEW: (&str, &str) = (
         "goals.yaml",
         "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
     );
     for (id, files) in [
-        ("rust29f-corporate", &[PLAIN][..]),
+        ("rust29f-corporate", &[PLAIN, CORPORATE][..]),
         (
             "rust29f-corporate-used",
-            &[PLAIN, USED_TASKS, USED_GOALS][..],
+            &[PLAIN, CORPORATE, USED_TASKS, USED_GOALS][..],
+        ),
+        (
+            "rust29f-corporate-interview",
+            &[PLAIN, CORPORATE, USED_TASKS, INTERVIEW][..],
         ),
     ] {
-        let h = used(id, CORPORATE, files);
+        let h = used(id, &[&["init"]], files);
         same(&h, ARGS, false, id);
     }
-    // `machine set` refuses a home with a job goal, so this one comes later.
-    let h = used(
-        "rust29f-corporate-interview",
-        CORPORATE,
-        &[PLAIN, USED_TASKS],
-    );
-    std::fs::write(h.data.join(INTERVIEW.0), INTERVIEW.1).unwrap();
-    // Each run restores the home, so the snapshot takes the goal.
-    let live = h.home.parent().unwrap();
-    let snap = live.with_file_name("snap");
-    std::fs::remove_dir_all(&snap).unwrap();
-    copy_tree(live, &snap);
-    same(&h, ARGS, false, "rust29f-corporate-interview");
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.

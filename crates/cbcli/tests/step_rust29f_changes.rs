@@ -380,8 +380,8 @@ fn a_work_turn_on_a_corporate_machine_is_like_python() {
     ] {
         let h = started(Setup {
             id,
-            cli: &[&["init"], &["machine", "set", "corporate"], ARGS],
-            files: &[PLAIN],
+            cli: &[ARGS],
+            files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
         });
         for (rel, text) in [("work/tasks.yaml", TASKS), ("goals.yaml", goals)] {
             let path = h.data.join(rel);
