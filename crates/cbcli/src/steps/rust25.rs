@@ -2666,7 +2666,7 @@ fn peer_experiment(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
 
 /// `paths.REPO_ROOT / "knowledge"` of the checkout this binary was built from.
 fn knowledge() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge")
+    careerbrew_vault::checkout::program().join("knowledge")
 }
 
 /// `paths.extra_knowledge()`.

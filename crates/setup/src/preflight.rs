@@ -599,7 +599,7 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
     // A first release build takes minutes (`self_update.repair_detail`).
     let limit = if argv
         .last()
-        .is_some_and(|arg| arg == "scripts/build-native.sh")
+        .is_some_and(|arg| arg == "scripts/build-native.sh" || arg == "scripts/native-program.sh")
     {
         1800
     } else {
