@@ -605,7 +605,7 @@ fn refuses_open(h: &Home, project: &str, id: &str) {
 
 #[test]
 fn a_damaged_session_record_stops_the_open() {
-    let damage: [fn(&mut Value); 8] = [
+    let damage: [fn(&mut Value); 9] = [
         |s| {
             let mut row = s["sessions"][0].clone();
             row["id"] = json!("other");
@@ -623,6 +623,7 @@ fn a_damaged_session_record_stops_the_open() {
         |s| s["sessions"][0]["day"] = json!("2026-10-27T09:00:00"),
         |s| s["sessions"][0]["day"] = json!("20261027"),
         |s| s["sessions"][0]["day"] = json!("2026-10-7"),
+        |s| s["sessions"][0]["day"] = json!("0000-10-07"),
     ];
     for change in damage {
         let h = home();

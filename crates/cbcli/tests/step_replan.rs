@@ -157,19 +157,18 @@ fn changes_full_replan_matches_python() {
     }
 }
 
-/// A saved file with a shape the app does not write goes to Python before
-/// any write, as in `day plan`.
+/// The replan does not read the `data` of an expired item, so its shape does
+/// not stop the command.
 #[test]
-fn changes_replan_with_an_odd_saved_file_goes_to_python() {
+fn changes_replan_with_an_odd_expired_item_matches_python() {
     strict(NOW);
     let mut home = ladder_home(&[PLAIN, LADDER, TASKS]);
     offline(&mut home);
     let day = home._dir.path().join("snap/data/day");
     std::fs::create_dir_all(&day).unwrap();
-    // The planner skips an expired item, so only the shape check sees its `data`.
     let inbox = r#"{"items": [{"status": "expired", "type": "x", "data": 1}]}"#;
     std::fs::write(day.join("inbox.json"), inbox).unwrap();
-    assert_refused_unwritten(&home, &["changes"], "an odd inbox");
+    assert_same(&home, &["changes"], true, "an odd expired item");
 }
 
 /// The documents `work promo` saved do not stop the replan.

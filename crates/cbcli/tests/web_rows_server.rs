@@ -1,0 +1,156 @@
+//! Rows of `tests/unit/test_server.py`, proven on a running native server
+//! with no Python (#2088). Synthetic data only.
+
+mod common;
+
+#[path = "common/web.rs"]
+mod web;
+
+use common::Home;
+use serde_json::{json, Value};
+use web::{ask, home, serve, serve_with, token, Reply, Server, TOKEN};
+
+/// A local time with no offset, as the Python tests pin it.
+const AT: &str = "2026-10-19T09:00";
+
+fn started(extra: &str) -> (Home, Server) {
+    let home = home(extra);
+    let server = serve(&home, AT);
+    (home, server)
+}
+
+fn get(server: &Server, path: &str) -> Reply {
+    ask(server, "GET", path, &[token(TOKEN)], "")
+}
+
+fn post(server: &Server, path: &str, body: &Value) -> Reply {
+    ask(server, "POST", path, &[token(TOKEN)], &body.to_string())
+}
+
+fn put(home: &Home, name: &str, text: &str) {
+    let path = home.data.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn a_view_needs_the_token_and_this_machines_host() {
+    let (_home, server) = started("");
+    assert_eq!(get(&server, "/api/overview").status, 200);
+    let wrong = ask(&server, "GET", "/api/overview", &[token("wrong")], "");
+    assert_eq!(wrong.status, 401, "{}", wrong.body);
+    let rebound = [token(TOKEN), "Host: evil.example.com".to_owned()];
+    let reply = ask(&server, "GET", "/api/overview", &rebound, "");
+    assert_eq!(reply.status, 403, "{}", reply.body);
+}
+
+#[test]
+fn the_week_view_plans_ahead_without_writing_a_plan() {
+    let (home, server) = started("");
+    let reply = get(&server, "/api/week?days=5");
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(reply.json()["days"].as_array().unwrap().len(), 5);
+    let plans = std::fs::read_dir(home.data.join("day"))
+        .unwrap()
+        .filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            name.to_string_lossy().starts_with("plan-")
+        })
+        .count();
+    assert_eq!(plans, 0);
+}
+
+#[test]
+fn a_task_is_added_and_finished_and_bad_requests_say_so() {
+    let (_home, server) = started("");
+    let added = post(
+        &server,
+        "/api/tasks",
+        &json!({"title": "plan the migration", "hours": 2, "competencies": ["design"]}),
+    );
+    assert_eq!(added.status, 200, "{}", added.body);
+    assert_eq!(added.json()["task"]["id"], "t001");
+    let done = post(&server, "/api/tasks/t001/done", &json!({"hours": 3}));
+    assert_eq!(done.json()["task"]["status"], "done", "{}", done.body);
+    assert_eq!(post(&server, "/api/watch/nope", &json!({})).status, 404);
+    let untitled = post(&server, "/api/tasks", &json!({"hours": 1}));
+    assert_eq!(untitled.status, 400, "{}", untitled.body);
+}
+
+#[test]
+fn a_corporate_machine_blocks_the_job_cards_and_library_views() {
+    let home = home("");
+    put(&home, "machine.yaml", "role: corporate\n");
+    let server = serve(&home, AT);
+    for path in [
+        "/api/jobs",
+        "/api/jobs/profession",
+        "/api/interviews",
+        "/api/cards",
+        "/api/library",
+    ] {
+        let reply = get(&server, path);
+        assert_eq!(reply.status, 403, "{path}: {}", reply.body);
+    }
+    let check = json!({"action": "check", "from": "a", "to": "b"});
+    let reply = post(&server, "/api/jobs/profession", &check);
+    assert_eq!(reply.status, 403, "{}", reply.body);
+    assert_eq!(get(&server, "/api/work").status, 200);
+}
+
+#[test]
+fn an_api_answer_and_a_page_are_never_cached_or_framed() {
+    let (_home, server) = started("");
+    for path in ["/api/overview", "/"] {
+        let reply = get(&server, path);
+        assert_eq!(reply.header("Cache-Control"), Some("no-store"), "{path}");
+        let policy = reply.header("Content-Security-Policy").unwrap_or_default();
+        assert!(
+            policy.contains("frame-ancestors 'none'"),
+            "{path}: {policy}"
+        );
+    }
+}
+
+#[test]
+fn a_company_page_lists_its_sources_by_title_in_every_server() {
+    // The order of the answer's text: a parsed object may re-sort its keys.
+    // The sourced loops are files of the real checkout.
+    let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let listed = || {
+        let home = home("");
+        let dist = home.home.join("checkout/web/dist");
+        let server = serve_with(
+            &home,
+            AT,
+            &[
+                ("CAREERBREW_NATIVE_REPO", repo),
+                ("CAREERBREW_WEB_DIST", dist.to_str().unwrap()),
+            ],
+        );
+        let reply = get(&server, "/api/interviews/Datadog");
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        let at = reply.body.find("\"source_list\"").unwrap();
+        let text = reply.body[at..].to_owned();
+        let sources = reply.json()["source_list"].as_object().unwrap().clone();
+        let mut placed: Vec<(usize, String)> = sources
+            .iter()
+            .map(|(id, source)| {
+                let place = text.find(&format!("\"{id}\"")).unwrap();
+                (place, source["title"].as_str().unwrap().to_lowercase())
+            })
+            .collect();
+        placed.sort();
+        placed
+            .into_iter()
+            .map(|(_, title)| title)
+            .collect::<Vec<_>>()
+    };
+    let titles = listed();
+    assert!(titles.len() > 1, "{titles:?}");
+    assert_eq!(listed(), titles);
+    assert_eq!(listed(), titles);
+    let mut sorted = titles.clone();
+    sorted.sort();
+    assert_eq!(titles, sorted);
+}

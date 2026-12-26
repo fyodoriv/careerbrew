@@ -24,6 +24,7 @@ use careerbrew_policy::approvals;
 use careerbrew_policy::vectors::Out;
 use careerbrew_policy::Rules;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::pyyaml_read::NoValue;
 use careerbrew_vault::receipts::{ReceiptError, Receipts, Runtime};
 use careerbrew_vault::settings::rewrite_preflight;
 use careerbrew_vault::store::Store;
@@ -486,8 +487,8 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 /// stops with this sentence, which names the plugin and the fix (#2128). It
 /// is checked before the redaction terms, which such a plugin makes
 /// unreadable. The sentence may quote the manifest, so it goes to stderr,
-/// where Python's traceback puts it; stdout stays empty. None also when this
-/// reader cannot read a team file: Python may read it.
+/// where Python's traceback puts it; stdout stays empty. A team file in a form
+/// the YAML reader refuses is not called broken: PyYAML may read it.
 pub(super) fn broken_plugin(
     ctx: &Ctx,
     command: &str,
@@ -505,8 +506,10 @@ pub(super) fn broken_plugin(
             continue;
         };
         if let Ok(text) = std::fs::read_to_string(plugin.root.join(team)) {
-            // Whatever this reader refuses, PyYAML may read (#2381).
-            careerbrew_vault::json_yaml::yaml_read_merged(&text).ok()?;
+            // A text PyYAML raises on stays an invalid manifest, as there.
+            if let Err(NoValue::Refused(_)) = careerbrew_vault::pyyaml_read::read(&text) {
+                return crate::handover::blame("team settings file uses a YAML form");
+            }
         }
     }
     super::rust04::error_row(ctx, command, "pluginerror");

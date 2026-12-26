@@ -361,7 +361,12 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done.or_else(|| unreadable_answer(terms, kind, out));
     };
     // Check policy before resolving a reference. A denied backend never runs.
-    let backend = backend_of(reference)?;
+    let Some(backend) = backend_of(reference) else {
+        out.push_str(&super::say_text(LITERAL_SECRET, terms));
+        args.accept(&["no_verify"]); // Nothing to verify.
+        super::rust04::error_row(ctx, "connect", "secreterror");
+        return failed(out);
+    };
     if let Some(refused) = backend_refused(&policy, backend)? {
         out.push_str(&super::say_text(&refused, terms));
         args.accept(&["no_verify"]); // Nothing to verify.
@@ -563,7 +568,10 @@ fn ready_to_ask(args: &Parsed, policy: &serde_json::Value, reference: Option<&st
         return None;
     }
     connectors_file()?;
-    backend_refused(policy, reference.map_or(Some("keychain"), backend_of)?)?;
+    // A literal value is refused after the questions, as Python does it.
+    if let Some(backend) = reference.map_or(Some("keychain"), backend_of) {
+        backend_refused(policy, backend)?;
+    }
     if !args.flag("no_verify") {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
@@ -592,6 +600,9 @@ fn ask(out: &mut String, prompt: &str) -> Option<String> {
         Ok(_) => Some(line),
     }
 }
+
+/// `secrets.backend_of` for a reference that is a value.
+const LITERAL_SECRET: &str = "error: a secret must be a reference (keychain:<service>, op://vault/item/field, or env:NAME), never a literal value";
 
 /// What a new connection says for a plain HTTP address (ledger row `connect`).
 const HTTPS_ONLY: &str = "connect needs an https:// address, so nothing was saved (fix: run connect again with the https:// address, at the prompt or as --base-url or --api).";
@@ -1257,7 +1268,8 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None => Some(format!("{}/careerbrew-plugins/careerbrew-{name}", home?)),
         })
         .filter(|dir| {
-            Path::new(dir).is_absolute()
+            // Python spells `./x` as `x`: only `.` itself keeps its dot.
+            (dir == "." || !dir.starts_with("./"))
                 && std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
         });
     let message = match slug(company) {
