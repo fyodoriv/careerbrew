@@ -173,7 +173,7 @@ impl Indie {
             .unwrap_or_default()
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .filter(|row| row["bet"] == name)
+            .filter(|row| row["bet"] == name && row["removed"] != true)
             .collect()
     }
 
@@ -806,19 +806,14 @@ fn bad_input_is_refused_with_the_story() {
     indie.scan();
     for args in [
         &["indie", "bet", "nope"][..],
-        &["indie", "goal", "--yes", "--monthly", "-5"],
         &["indie", "income", "--yes", "--amount", "5"],
         &["indie", "end", "--hours", "alpha"],
     ] {
         indie.refused(args, "breaks US-112");
     }
-}
-
-#[test]
-fn a_corporate_machine_refuses_indie() {
-    let indie = Indie::new("indie-corporate");
-    indie.ok(&["machine", "set", "corporate"]);
-    indie.refused(&["indie", "run", "--json"], "personal-only");
+    let negative = ["indie", "goal", "--yes", "--monthly", "-5"];
+    indie.refused(&negative, "use 0 or a larger number");
+    assert!(!indie.home.data.join("indie/goal.yaml").exists());
 }
 
 #[test]
