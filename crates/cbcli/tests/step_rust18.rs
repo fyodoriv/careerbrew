@@ -1706,16 +1706,22 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     // No `mkfifo` program: the replay run does not have it on its `PATH`.
     let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
-    let writer = std::thread::spawn({
-        let fifo = fifo.clone();
-        move || std::fs::write(fifo, b"{\"not\": \"a list\"}\n").unwrap()
-    });
-    let output = run(
-        &["--extra", fifo.to_str().unwrap()],
-        std::process::Stdio::null(),
-    );
-    assert_eq!(output.stdout, replayed, "{output:?}");
-    writer.join().unwrap();
+    let named = |bytes: &'static [u8]| {
+        let writer = std::thread::spawn({
+            let fifo = fifo.clone();
+            move || std::fs::write(fifo, bytes).unwrap()
+        });
+        let output = run(
+            &["--extra", fifo.to_str().unwrap()],
+            std::process::Stdio::null(),
+        );
+        // Checked before the join: an unread pipe would leave the writer waiting.
+        assert!(output.status.success(), "{output:?}");
+        writer.join().unwrap();
+        output
+    };
+    assert_eq!(named(b"{\"not\": \"a list\"}\n").stdout, replayed);
+    named(b"[]\n");
     // Two names for one redirected file: Python takes the call before any read.
     std::fs::write(&note, "[]\n").unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
