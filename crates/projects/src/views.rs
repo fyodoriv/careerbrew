@@ -197,7 +197,8 @@ fn hostname(reference: &str) -> Option<String> {
     (port.bytes().all(|b| b.is_ascii_digit())
         && host
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)))
+            // `|` stands for a character outside host names (`checkable`).
+            .all(|b| b.is_ascii_alphanumeric() || b"._-|".contains(&b)))
     .then(|| host.to_ascii_lowercase())
 }
 
