@@ -1,0 +1,90 @@
+//! Cases of `tests/unit/test_issue_336.py` and `test_proof_pack.py` through the
+//! native command: a send off a terminal names the checks and no line, the
+//! edit history stays sealed, and the run page labels hold no row text.
+mod port_home;
+
+use careerbrew_day::pm_learn;
+use port_home::Home;
+use serde_json::{json, Value};
+use std::fs;
+
+const DAY: &str = "2026-10-30";
+const NOW: &str = "2026-10-30T12:00:00+00:00";
+const SECRET: &str = "private-canary";
+
+#[test]
+fn a_send_off_a_terminal_names_its_checks_and_no_line() {
+    let line = format!("{SECRET}: no action needed.");
+    let draft = format!("day/pm-{DAY}.md");
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n"), (&draft, &line)]);
+    let (_, out, err) = home.run(NOW, &["day", "send"]);
+    assert!(
+        out.contains("no-action") && !format!("{out}{err}").contains(SECRET),
+        "{out}{err}"
+    );
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let (code, out, err) = home.run(NOW, &["day", "send", "--text", &line]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(
+        out.contains("no-action") && !format!("{out}{err}").contains(SECRET),
+        "{out}{err}"
+    );
+}
+
+#[test]
+fn each_edit_rule_is_saved_in_the_sealed_history() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    fs::remove_file(home.data.join(".plaintext")).unwrap();
+    drop(home.front(NOW));
+    let key = home.base.join("backup.key");
+    let key = careerbrew_vault::synthetic::key_for_data(&home.data, &key, true).unwrap();
+    let shown = format!("{SECRET}: Build dashboard");
+    pm_learn::remember(&home.data, DAY, &shown, &shown).unwrap();
+    let saved = format!("{shown}. In draft");
+    pm_learn::record(&home.data, DAY, &saved, "web").unwrap();
+    let raw = fs::read(home.data.join(pm_learn::HISTORY)).unwrap();
+    assert!(!String::from_utf8_lossy(&raw).contains(SECRET));
+    let plain = careerbrew_vault::open(Some(&key), &raw).unwrap();
+    let first = String::from_utf8(plain).unwrap();
+    let row: Value = serde_json::from_str(first.lines().next().unwrap()).unwrap();
+    assert!(row["edit_rules"][0]["rule"].is_string(), "{row}");
+    for (args, expected) in [
+        (&["data", "show", pm_learn::HISTORY][..], 3),
+        (&["data", "show", pm_learn::HISTORY, "--keys"][..], 0),
+    ] {
+        let (code, out, err) = home.run(NOW, args);
+        assert_eq!(code, expected, "{out}{err}");
+        assert!(!format!("{out}{err}").contains(SECRET), "{out}{err}");
+    }
+}
+
+#[test]
+fn the_proof_pack_run_page_labels_hold_no_row_text() {
+    let rows = [("example/open-tool", 12), ("corp/billing-core", 9)]
+        .iter()
+        .map(|(repo, number)| {
+            json!({"id": format!("pr:{number}"), "kind": "pr", "repo": repo,
+                "title": "Cut p99 latency 40%", "at": "2026-09-01", "origin": "user",
+                "url": format!("https://github.com/{repo}/pull/{number}"), "tags": ["impact"]})
+            .to_string()
+                + "\n"
+        })
+        .collect::<String>();
+    let home = Home::new(&[
+        ("profile.yaml", "public_repos: [example/open-tool]\n"),
+        ("work/evidence.jsonl", &rows),
+    ]);
+    home.ok(NOW, &["work", "linkedin", "--pack"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert_eq!(page["counts"]["held_links"], 1, "{page}");
+    assert_eq!(page["counts"]["links_kept"], 1, "{page}");
+    let mut labels = page["headline"].as_str().unwrap().to_owned();
+    for list in ["done", "blockers", "next"] {
+        for item in page[list].as_array().unwrap() {
+            for field in ["label", "evidence", "why"] {
+                labels += item[field].as_str().unwrap_or_default();
+            }
+        }
+    }
+    assert!(!labels.contains("Cut p99"), "{labels}");
+}

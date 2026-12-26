@@ -550,24 +550,24 @@
         "day",
         "plan"
       ],
-      "label": "study-zone-eve",
+      "label": "study-minutes-text",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/plan-2027-03-13.json 1761 76e8eb06ec3679d0",
-          "goals.yaml 66 403e8357d77ad885",
-          "settings.yaml 76 6b4fa74ec5038697",
+          "day/plan-2026-11-30.json 1501 c04b756d020fcf0f",
+          "goals.yaml 71 a2eaffd94887a0b7",
+          "settings.yaml 17 4ad6317c02e51ed4",
           "work/tasks.yaml 168 66a5c8ad5f1e10f6"
         ],
-        "stdout": "plan for 2027-03-13: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  10:40-11:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  11:05-11:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  11:30-11:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  11:45-13:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:50-14:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  10:20-10:35  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  10:40-10:50  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  10:55-12:55  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:00-14:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
       "served": true,
-      "start": "8f0198d7c3b601bd76408bc1275f052ff594d736b8875c64b991ab6910487ad2"
+      "start": "7cf2546cb951743ae4148b4a84596d24c8f4ce415baec170cdc5e8ba25e62ad6"
     },
     "study_blocks_follow_the_gates#3": {
       "args": [
@@ -598,6 +598,80 @@
         "day",
         "next"
       ],
+      "label": "study-minutes-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 1501 c04b756d020fcf0f",
+          "goals.yaml 71 a2eaffd94887a0b7",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: your learning topics\n"
+      },
+      "served": true,
+      "start": "7b4e3dcd70f21b5525cf27fec3b2bf951622c3fecfdafb166be07c690ec36d7d"
+    },
+    "study_blocks_follow_the_gates#31": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "study-minutes-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 1501 c04b756d020fcf0f",
+          "goals.yaml 71 a2eaffd94887a0b7",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: goal:lesson\n  why: run in your terminal or open the Dashboard view\nToday: goal:lesson\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "9f979d0dff2186d033caa856713b1d71baddd1160dc5aadf52f3fbc33e831902"
+    },
+    "study_blocks_follow_the_gates#32": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "study-zone-eve",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2027-03-13.json 1761 76e8eb06ec3679d0",
+          "goals.yaml 66 403e8357d77ad885",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2027-03-13: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  10:40-11:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  11:05-11:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  11:30-11:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  11:45-13:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:50-14:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+      },
+      "served": true,
+      "start": "8f0198d7c3b601bd76408bc1275f052ff594d736b8875c64b991ab6910487ad2"
+    },
+    "study_blocks_follow_the_gates#33": {
+      "args": [
+        "day",
+        "next"
+      ],
       "label": "study-zone-eve",
       "python": {
         "code": 0,
@@ -617,7 +691,7 @@
       "served": true,
       "start": "a1a1314e5da9a9357ebaf8aff91b5134f7174e9401832dcbb5f5bd9381152851"
     },
-    "study_blocks_follow_the_gates#31": {
+    "study_blocks_follow_the_gates#34": {
       "args": [
         "work",
         "focus"
@@ -643,7 +717,7 @@
       "served": true,
       "start": "24dc11525a36bc5698c2023efd30ee6ac8672ea68ebcdf18da9cc2f19120ff18"
     },
-    "study_blocks_follow_the_gates#32": {
+    "study_blocks_follow_the_gates#35": {
       "args": [
         "day",
         "plan"
@@ -667,7 +741,7 @@
       "served": true,
       "start": "3771de5a4bfb33da43f7455345cdabf94e19ba349a2e61c3a2893ce9a9f3a704"
     },
-    "study_blocks_follow_the_gates#33": {
+    "study_blocks_follow_the_gates#36": {
       "args": [
         "day",
         "next"
@@ -691,7 +765,7 @@
       "served": true,
       "start": "93e0a40447dff154de426143fc49247b7e4f4c1ed6d8e88385e766bfff11db6f"
     },
-    "study_blocks_follow_the_gates#34": {
+    "study_blocks_follow_the_gates#37": {
       "args": [
         "work",
         "focus"
@@ -717,7 +791,7 @@
       "served": true,
       "start": "22422e21abe5881516d1663aa0ae350961f466c007c4c82cf887f3c2c8e94497"
     },
-    "study_blocks_follow_the_gates#35": {
+    "study_blocks_follow_the_gates#38": {
       "args": [
         "day",
         "plan"
@@ -740,7 +814,7 @@
       "served": true,
       "start": "bda29155349192e62cdbc7c871f09290be83451a2a967b7193e1cb0dbafb5fea"
     },
-    "study_blocks_follow_the_gates#36": {
+    "study_blocks_follow_the_gates#39": {
       "args": [
         "day",
         "next"
@@ -765,31 +839,6 @@
       "served": true,
       "start": "75f71c224415db098b51f8f3926d3d25738f4eda4ce9b4f715ec13f7dd161714"
     },
-    "study_blocks_follow_the_gates#37": {
-      "args": [
-        "work",
-        "focus"
-      ],
-      "label": "block-over-the-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/plan-2027-03-14.json 703 3f2669a30752f028",
-          "settings.yaml 96 5d7c510d336733d4",
-          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
-        ],
-        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
-      },
-      "served": true,
-      "start": "df4ccb631705ddeb91b615c7b931653f208050b5fa9d893b9c8b0e7d95003c82"
-    },
     "study_blocks_follow_the_gates#4": {
       "args": [
         "day",
@@ -813,6 +862,31 @@
       },
       "served": true,
       "start": "02c363441dba40502f33e8138220391e657c00e44833e1c06bd23c36872d04d6"
+    },
+    "study_blocks_follow_the_gates#40": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "block-over-the-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2027-03-14.json 703 3f2669a30752f028",
+          "settings.yaml 96 5d7c510d336733d4",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "df4ccb631705ddeb91b615c7b931653f208050b5fa9d893b9c8b0e7d95003c82"
     },
     "study_blocks_follow_the_gates#5": {
       "args": [
@@ -945,5 +1019,5 @@
       "start": "e07fcf42a9d21012e72fce7644cb8a9259f8888b1f269c94b8b472f3a235492b"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

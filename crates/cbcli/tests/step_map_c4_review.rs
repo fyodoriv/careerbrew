@@ -541,3 +541,33 @@ fn an_owner_step_offers_and_rechecks() {
     review.pass(true, &[ready()], &borrowed(&envs));
     assert_eq!(review.questions(), Vec::<Value>::new());
 }
+
+/// The row the visual seed pins (`xtask/src/bin/web-seed.rs`): at 120 ms the
+/// saved review lists the watcher measure as done, at 780 ms as next.
+#[test]
+fn the_saved_review_follows_the_watcher_measure() {
+    for (cpu, done) in [(120, true), (780, false)] {
+        let state = format!(r#"{{"cpu_history": [{cpu}]}}"#);
+        let home = Home::new(&[("day/watch.json", &state)]);
+        home.ok(CLOCK, &["review"]);
+        let reports: Vec<PathBuf> = fs::read_dir(home.data.join("out/reports"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                name.starts_with("review-") && name.ends_with(".json")
+            })
+            .collect();
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&reports[0]).unwrap()).unwrap();
+        let summary = saved.get("summary").unwrap_or(&saved);
+        let listed = |part: &str| {
+            summary[part]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == "watcher_cpu_ms")
+        };
+        assert_eq!((listed("done"), listed("next")), (done, !done), "{cpu} ms");
+    }
+}

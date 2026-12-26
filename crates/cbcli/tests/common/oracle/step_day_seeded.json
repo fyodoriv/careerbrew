@@ -412,6 +412,104 @@
       "served": true,
       "start": "8bb85001c6ce3b677f67329eb3e8aebdddbd74071f71334028dd1fe56dee2dae"
     },
+    "day_plan_and_next_read_a_pin_with_the_local_offset#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "2026-11-20T09:00:00+00:00 day plan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+          "out/reports/latest.html 4619 ed89d19e968a4894",
+          "out/reports/latest.json 892 69e74662ff73aef8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": false,
+      "start": "cd78d325a99f8955931183b77b5149396eabe8a855196169d4a4891eb42319ee"
+    },
+    "day_plan_and_next_read_a_pin_with_the_local_offset#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "2026-11-20T09:00:00+00:00 day next",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": false,
+      "start": "23c38621362a83e0481ec5c89337cb88344f7f909de935ae1e7ea0eec16a8dda"
+    },
+    "day_plan_and_next_read_a_pin_with_the_local_offset#2": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "2026-11-20T09:00:00Z day plan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+          "out/reports/latest.html 4619 ed89d19e968a4894",
+          "out/reports/latest.json 892 69e74662ff73aef8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": false,
+      "start": "c3af1e6936110d52de20bb14d4ed8d04352da3a021b1f8f7de432eb46d4cdf05"
+    },
+    "day_plan_and_next_read_a_pin_with_the_local_offset#3": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "2026-11-20T09:00:00Z day next",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": false,
+      "start": "d1198f38b491206c90e0f874c03692535ae38a0949db9fbedf6ba9e87b6941e3"
+    },
     "day_plan_reads_a_text_estimate_as_python_does#0": {
       "args": [
         "day",

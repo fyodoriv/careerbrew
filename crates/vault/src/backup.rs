@@ -1,11 +1,12 @@
 //! Reader for encrypted tar.gz backups written before restic.
 
+use crate::atomic::{is_tmp_name, stage_bytes, Staged};
 use crate::{json_yaml, keyfile, VaultError};
 use base64::{engine::general_purpose, Engine as _};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -27,18 +28,22 @@ pub enum BackupError {
     InvalidNames,
     DestinationLink,
     Role,
+    Interrupted,
+    /// A rename failed after the first one could have happened.
+    PartlyReplaced,
     Key(keyfile::KeyError),
 }
 
 impl BackupError {
     pub fn python_kind(&self) -> &'static str {
         match self {
-            Self::Io | Self::RestoreDestination => "OSError",
+            Self::Io | Self::RestoreDestination | Self::PartlyReplaced => "OSError",
             Self::Value => "ValueError",
             Self::Verification | Self::HashMismatch | Self::NameMismatch => "RuntimeError",
             Self::ReadArchive => "ReadError",
             Self::InvalidNames | Self::DestinationLink => "RuntimeError",
             Self::Role => "RoleError",
+            Self::Interrupted => "KeyboardInterrupt",
             Self::Key(error) => match error {
                 keyfile::KeyError::InsideDataRoot => "ValueError",
                 keyfile::KeyError::Missing(_) => "FileNotFoundError",
@@ -60,6 +65,8 @@ impl BackupError {
             Self::Role => "this backup holds job-hunt data; restore it on your personal machine, never on a corporate one".into(),
             Self::Key(error) => error.to_string(),
             Self::Value => "invalid backup key".into(),
+            Self::Interrupted => "restore interrupted; nothing was replaced; run the restore again".into(),
+            Self::PartlyReplaced => "restore failed; some files can be replaced already; fix the destination and run the restore again".into(),
             Self::ReadArchive => "backup archive cannot be read".into(),
             Self::Io | Self::RestoreDestination => "backup file operation failed".into(),
         }
@@ -403,13 +410,54 @@ pub(crate) fn restore_legacy(
     root: &Path,
     role: Role,
 ) -> Result<usize, BackupError> {
-    restore_archive(path, destination, key_path, root, role, |mode| {
+    prepare_legacy(path, destination, key_path, root, role)?.publish()
+}
+
+/// `restore_legacy` up to the point where no target has changed yet.
+pub(crate) fn prepare_legacy(
+    path: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+) -> Result<Prepared, BackupError> {
+    prepare(path, destination, key_path, root, role, |mode| {
         let mut mode = mode & 0o755;
         if mode & 0o100 == 0 {
             mode &= !0o111;
         }
         mode | 0o600
     })
+}
+
+/// New files written beside their targets and not yet in place. Dropping it
+/// removes them and the folders made for them.
+pub(crate) struct Prepared {
+    files: Vec<(Staged, PathBuf)>,
+    folders: Vec<PathBuf>,
+    /// Temp files of a restore that was killed, relative to the destination.
+    pub(crate) leftovers: Vec<PathBuf>,
+}
+
+impl Prepared {
+    /// Rename every new file over its target.
+    pub(crate) fn publish(mut self) -> Result<usize, BackupError> {
+        let count = self.files.len();
+        self.folders.clear();
+        for (staged, path) in self.files.drain(..) {
+            std::fs::rename(&staged.0, path).map_err(|_| BackupError::PartlyReplaced)?;
+        }
+        Ok(count)
+    }
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        self.files.clear();
+        for folder in self.folders.iter().rev() {
+            let _ = std::fs::remove_dir(folder);
+        }
+    }
 }
 
 fn restore_archive(
@@ -420,6 +468,17 @@ fn restore_archive(
     role: Role,
     filter_mode: impl Fn(u32) -> u32,
 ) -> Result<usize, BackupError> {
+    prepare(path, destination, key_path, root, role, filter_mode)?.publish()
+}
+
+fn prepare(
+    path: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+    filter_mode: impl Fn(u32) -> u32,
+) -> Result<Prepared, BackupError> {
     verify(path, key_path, root, None)?;
     let raw = read_archive(path, key_path, root)?;
     let all = members(&raw)?;
@@ -445,47 +504,140 @@ fn restore_archive(
         return Err(BackupError::Role);
     }
     let destination = keyfile::resolve(destination);
+    let names = selected
+        .iter()
+        .map(|member| member.name.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    // Every link and every file or folder conflict is found before a write.
     for member in &selected {
         let parts = member.name.split('/').collect::<Vec<_>>();
         for index in 1..=parts.len() {
             let path = parts[..index]
                 .iter()
                 .fold(destination.clone(), |path, part| path.join(part));
-            if std::fs::symlink_metadata(&path)
-                .ok()
-                .is_some_and(|metadata| metadata.file_type().is_symlink())
-            {
-                return Err(BackupError::DestinationLink);
+            let inner = index < parts.len();
+            if inner && names.contains(parts[..index].join("/").as_str()) {
+                return Err(BackupError::RestoreDestination);
+            }
+            match std::fs::symlink_metadata(&path) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    return Err(BackupError::DestinationLink);
+                }
+                Ok(metadata) if metadata.is_dir() != inner => {
+                    return Err(BackupError::RestoreDestination);
+                }
+                _ => {}
             }
         }
     }
     let denied = |_| BackupError::RestoreDestination;
     std::fs::create_dir_all(&destination).map_err(denied)?;
-    let count = selected.len();
+    let mut prepared = Prepared {
+        files: Vec::new(),
+        folders: Vec::new(),
+        leftovers: stopped_restores(&destination, &selected),
+    };
     for member in selected {
-        crate::snapshot_stage::check()?;
+        crate::snapshot_stage::check().map_err(|_| BackupError::Interrupted)?;
         let path = destination.join(&member.name);
         if let Some(parent) = path.parent() {
+            let mut missing = parent
+                .ancestors()
+                .take_while(|folder| !folder.exists())
+                .map(Path::to_path_buf)
+                .collect::<Vec<_>>();
+            missing.reverse();
+            prepared.folders.extend(missing);
             std::fs::create_dir_all(parent).map_err(denied)?;
         }
-        let mode = filter_mode(member.mode);
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true).mode(mode);
-        let mut file = options.open(path).map_err(denied)?;
-        file.write_all(&member.data).map_err(denied)?;
+        // A temp name of its own length: the target's name may be 255 bytes.
+        let short = path.with_file_name(RESTORE_TEMP);
+        let staged = stage_bytes(&short, &member.data, 0o600, |_| Ok(())).map_err(denied)?;
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&staged.0)
+            .map_err(denied)?;
         file.set_modified(member.modified).map_err(denied)?;
         std::fs::set_permissions(
-            destination.join(&member.name),
-            std::fs::Permissions::from_mode(mode),
+            &staged.0,
+            std::fs::Permissions::from_mode(filter_mode(member.mode)),
         )
         .map_err(denied)?;
+        prepared.files.push((staged, path));
     }
-    Ok(count)
+    Ok(prepared)
+}
+
+const RESTORE_TEMP: &str = "restore";
+
+/// The temp files a killed restore left in the folders this restore writes to.
+/// They are only named: removing a file is the person's choice.
+fn stopped_restores(destination: &Path, selected: &[&Member]) -> Vec<PathBuf> {
+    let folders = selected
+        .iter()
+        .filter_map(|member| {
+            destination
+                .join(&member.name)
+                .parent()
+                .map(Path::to_path_buf)
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    let prefix = format!(".{RESTORE_TEMP}.");
+    let mut found = folders
+        .iter()
+        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(&prefix) && is_tmp_name(&name)
+        })
+        // Relative here: the caller's spelling of the folder may differ.
+        .filter_map(|entry| {
+            entry
+                .path()
+                .strip_prefix(destination)
+                .ok()
+                .map(Path::to_path_buf)
+        })
+        .collect::<Vec<_>>();
+    found.sort();
+    found
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_interrupted_restore_says_nothing_was_replaced() {
+        let message = BackupError::Interrupted.message(Path::new("made-up.cbk"));
+        assert_eq!(
+            message,
+            "restore interrupted; nothing was replaced; run the restore again"
+        );
+    }
+
+    #[test]
+    fn a_failed_rename_says_files_can_be_replaced() {
+        let folder = std::env::temp_dir().join(format!("cbk-rename-{}", std::process::id()));
+        let target = folder.join("target");
+        std::fs::create_dir_all(target.join("inside")).unwrap();
+        let staged = stage_bytes(&folder.join("restore"), b"made up", 0o600, |_| Ok(())).unwrap();
+        let prepared = Prepared {
+            files: vec![(staged, target)],
+            folders: Vec::new(),
+            leftovers: Vec::new(),
+        };
+        let failure = prepared.publish().unwrap_err();
+        let message = failure.message(Path::new("made-up.cbk"));
+        assert!(
+            message.contains("some files can be replaced already"),
+            "{message}"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn strict_base64_rejects_trailing_data_and_padding() {

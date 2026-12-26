@@ -249,6 +249,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
+        // Reads only the preferences and the bet, not the search files.
+        "jobs.metric" if args.text("name") == Some("income-per-hour") => {
+            income_metric(args, ctx, &io, &terms)
+        }
         "jobs.metric" | "jobs.week" if inputs(&io, &public_dir()?).is_none() => practice_stop(),
         "jobs.metric" => metric(args, &io, &terms),
         "jobs.week" => week(args, ctx, &io, &terms),
@@ -731,6 +735,50 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         terms,
     );
     ok(format!("{label}\n{}\n", fmt_g(rate)?), 0)
+}
+
+/// `jobs metric income-per-hour`: yearly pay over yearly hours worked.
+fn income_metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
+    const NAME: &str = "income-per-hour";
+    let value = match careerbrew_career::center::income_per_hour(io)? {
+        Ok(value) => value,
+        Err(why) => return ctx.python_error("jobs.metric", "searcherror", &why),
+    };
+    let bet = super::rust25::income_bet(ctx)?;
+    let (success, pivot, baseline) = match bet {
+        Some(bet) => (bet.success, bet.pivot, bet.baseline),
+        None => (J::Null, J::Null, None),
+    };
+    let change = match &baseline {
+        Some((base, _)) if base.num() != 0.0 => {
+            J::Float(py_round((value - base.num()) / base.num() * 100.0, 1))
+        }
+        _ => J::Null,
+    };
+    if args.flag("json") {
+        let (base, started) = match baseline {
+            Some((base, day)) => (base, J::Str(day)),
+            None => (J::Null, J::Null),
+        };
+        let out = J::map(vec![
+            ("metric", J::str(NAME)),
+            ("value", J::Float(value)),
+            ("unit", J::str("CAD per hour")),
+            ("baseline", base),
+            ("change_pct", change),
+            ("started", started),
+            ("target", success),
+            ("pivot", pivot),
+        ]);
+        return ok(dumps(&out, None)? + "\n", 0);
+    }
+    let what = "yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better";
+    let suffix = match change {
+        J::Float(c) => format!("; {}% against the baseline", fmt_signed(c)),
+        _ => String::new(),
+    };
+    let label = super::say_text(&format!("{NAME}: {what}{suffix}"), terms);
+    ok(format!("{label}{value:.2}\n"), 0)
 }
 
 fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {

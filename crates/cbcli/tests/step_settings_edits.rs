@@ -190,7 +190,7 @@ fn settings_writers_merge_edits_made_while_the_lock_is_held() {
 #[test]
 fn ambiguous_inputs_refuse_before_the_lock() {
     strict(NOW);
-    // A lone carriage return gets a named answer: `step_odd_typed_inputs.rs`.
+    // A lone carriage return gets a named answer: the next test.
     for raw in [
         "x: &a hand\ny: *a\n",
         "x: !!str 1\n",
@@ -209,6 +209,28 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         assert_eq!(bytes(&h, "settings.yaml"), raw.as_bytes());
         assert!(!h.data.join(".settings.yaml.lock").exists());
         assert!(got.events.is_empty() && got.stdout.is_empty());
+    }
+}
+
+/// Python rewrites a lone carriage return as a line feed. Native names the
+/// line and writes nothing.
+#[test]
+fn a_lone_carriage_return_stops_native_where_python_rewrites_it() {
+    strict(NOW);
+    let h = home(false, false, "x: a\r");
+    let args = ["config", "set", "serve_port", "8800"];
+    let got = common::observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(
+        got.stdout,
+        "settings.yaml line 1 has a carriage return without a line feed, \
+         so use LF or CRLF line endings.\n"
+    );
+    assert_eq!(bytes(&h, "settings.yaml"), b"x: a\r");
+    if common::repo().join(".venv/bin/python").is_file() {
+        let python = common::observe(&h, &args, &Side::Python);
+        assert_eq!(python.code, Some(0), "{python:?}");
+        assert_eq!(bytes(&h, "settings.yaml"), b"x: a\nserve_port: 8800\n");
     }
 }
 

@@ -1,0 +1,2 @@
+crates/cbcli/tests/map_pm_checks.rs,keep-native,rust-00,Native PM check and proof pack label proofs
+crates/cbcli/tests/map_quiet_asks.rs,keep-native,rust-00,Native quiet project notification proofs

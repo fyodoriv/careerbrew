@@ -157,7 +157,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
 /// and the ladders, less the example evidence sources. `day inbox` reads more
-/// of them (`rust13::INBOX_ABSENT`). Any of them sends a rebuild to Python.
+/// of them. Any of them sends a rebuild to Python.
 /// `{day}` is today.
 const INBOX_ABSENT: [&str; 10] = [
     "day/{day}.jsonl",
@@ -523,8 +523,12 @@ pub(super) fn plan_work(
 ) -> Option<Refresh> {
     let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
-    // As `_rebuild`: a missing log, or a row the cycle adds.
-    if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
+    // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
+    // rows are not known yet, so its turn gets these checks too.
+    if cycle.added > 0
+        || cycle.evidence.connectors()
+        || absent(&ctx.root.join(format!("day/log-{day}.md")))
+    {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
@@ -1025,21 +1029,48 @@ fn usage() -> (f64, f64) {
     )
 }
 
-/// `watch.notify(text)`: `osascript` shows one pop-up (10 s at most).
-pub(super) fn pop_up(message: &str) -> Option<()> {
+/// The text of a pop-up as `watch.notify` sends it: redacted, then cut to
+/// 180 characters.
+fn popup_text(message: &str, terms: &[String], ties: bool) -> String {
+    let said = if ties {
+        careerbrew_policy::outputs::redact_union(message, terms)
+    } else {
+        careerbrew_policy::outputs::redact(message, terms)
+    };
+    said.chars().take(180).collect()
+}
+
+/// `watch.notify(text)`: `osascript` shows one pop-up (10 s at most). Every
+/// pop-up is redacted here. With a term list that cannot be read, none is shown.
+pub(super) fn pop_up(root: &Path, message: &str) -> Option<()> {
+    if !pops_up() {
+        return Some(());
+    }
+    let (terms, ties) = crate::all_terms(root)?;
+    show(&pop_up_args(&popup_text(message, &terms, ties)))
+}
+
+/// The message stays one argument: it is never part of the script.
+pub(super) fn pop_up_args(message: &str) -> Vec<String> {
+    [
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 1 of argv) with title \"careerbrew\"",
+        "-e",
+        "end run",
+        message,
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+fn show(args: &[String]) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
     let mut child = std::process::Command::new(which("osascript")?)
-        .args([
-            "-e",
-            "on run argv",
-            "-e",
-            "display notification (item 1 of argv) with title \"careerbrew\"",
-            "-e",
-            "end run",
-            message,
-        ])
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1084,7 +1115,7 @@ impl Refresh {
             Err(None) => return None,
         }
         if let Some(notice) = &self.notice {
-            pop_up(notice)?;
+            pop_up(&ctx.root, notice)?;
         }
         let at = careerbrew_career::when::iso_seconds(&crate::steps::rust18::py_now(ctx)?);
         let rows = pivots.results(&at)?;
@@ -1141,16 +1172,21 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
-                    emit_fields(
-                        root,
-                        "work.collect",
-                        &[
-                            ("errors", canon_int(self.evidence.failed())),
-                            ("new", canon_int(new)),
-                            ("status", key("ok")),
-                        ],
-                    );
+                    if self.evidence.connectors() {
+                        // The step logs its own rows.
+                        crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
+                    } else {
+                        let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
+                        emit_fields(
+                            root,
+                            "work.collect",
+                            &[
+                                ("errors", canon_int(self.evidence.failed())),
+                                ("new", canon_int(new)),
+                                ("status", key("ok")),
+                            ],
+                        );
+                    }
                     added += self
                         .evidence
                         .append(ctx, store, &self.day)
@@ -1226,10 +1262,10 @@ impl Refresh {
             if p + q > 0 && get_pair(&last, "last_inbox") != Some(&Canon::Str(wanted.clone())) {
                 update_state(store, root, vec![("last_inbox", Canon::Str(wanted))])
                     .ok_or("refresh")?;
-                pop_up(&format!(
+                let text = format!(
                     "careerbrew has {p} proposal(s) and {q} question(s) for you. Open: careerbrew"
-                ))
-                .ok_or("refresh")?;
+                );
+                pop_up(root, &text).ok_or("refresh")?;
             }
             Ok(())
         };
@@ -1383,6 +1419,17 @@ impl Refresh {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_pop_up_is_redacted_then_cut() {
+        let terms = vec!["proposal".to_owned()];
+        let said = super::popup_text("careerbrew has 1 proposal(s)", &terms, false);
+        assert_eq!(said, "careerbrew has 1 [REDACTED](s)");
+        let long = format!("{} proposal", "x".repeat(170));
+        let said = super::popup_text(&long, &terms, false);
+        assert_eq!(said, format!("{} [REDACTED", "x".repeat(170)));
+        assert_eq!(said.chars().count(), 180);
+    }
+
     use super::*;
 
     fn item(id: &str, status: &str, created_at: &str) -> Canon {

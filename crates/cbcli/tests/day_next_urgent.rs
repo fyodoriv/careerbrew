@@ -81,3 +81,40 @@ fn only_an_eligible_due_task_overtakes_the_saved_plan() {
         );
     }
 }
+
+/// `machine set` writes `machine.yaml`, so `day next` plans a home that holds it
+/// (#2251). A file that is no mapping still goes to Python, and nothing is saved.
+#[test]
+fn a_damaged_machine_file_gets_no_plan() {
+    for (machine, served) in [
+        ("role: personal\n", true),
+        ("role: [\n", false),
+        ("- personal\n", false),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let data = base.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join(".plaintext"), "").unwrap();
+        std::fs::write(data.join("machine.yaml"), machine).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(["day", "next"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &base)
+            .env("TZ", "UTC")
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+            .env("CAREERBREW_NOW", "2026-10-19T10:00:00")
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let code = if served { 0 } else { 64 };
+        assert_eq!(out.status.code(), Some(code), "{machine:?}: {out:?}");
+        assert_eq!(
+            data.join("day/plan-2026-10-19.json").exists(),
+            served,
+            "{machine:?}"
+        );
+    }
+}

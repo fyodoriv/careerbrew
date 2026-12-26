@@ -78,7 +78,7 @@ pub fn validate_ladder(data: &Value) -> Result<Value> {
 }
 
 fn base_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/ladders")
+    careerbrew_vault::checkout::program().join("knowledge/ladders")
 }
 
 fn sorted_files(dir: &std::path::Path, yaml_only: bool) -> Result<Vec<PathBuf>> {

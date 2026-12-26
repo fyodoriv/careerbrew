@@ -28,6 +28,9 @@ docs/plans/
 !docs/plans/rust-inventory.d/
 !docs/plans/unit-test-map.csv
 !docs/plans/unit-test-proofs.csv
+# The open work of the Python removal (#304): facts about files, not journal text.
+!docs/plans/2026-12-26-no-python-breaks.csv
+!docs/plans/2026-12-26-python-test-port-rows.csv
 
 # The owner's own company research (decision: only five sample companies are public). The base
 # set (knowledge/companies/, sources.yaml, the base research files) never depends on these.

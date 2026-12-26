@@ -48,6 +48,7 @@ use std::time::Duration;
 mod start;
 pub(in crate::steps) use start::evidence_source;
 pub use start::run_watcher;
+pub use start::suggestion_popup;
 pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
@@ -1042,7 +1043,7 @@ pub(super) fn checkout_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
+        Err(_) => Some(careerbrew_vault::checkout::program()),
     }
 }
 

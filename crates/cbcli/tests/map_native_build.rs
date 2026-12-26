@@ -15,7 +15,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do
@@ -35,6 +35,7 @@ build) echo build >>"$HOME/builds"
   while [ "$1" != --target ]; do shift; done; mkdir -p "$CARGO_TARGET_DIR/$2/release"
   printf "#!/bin/sh\necho built\n" >"$CARGO_TARGET_DIR/$2/release/careerbrew-native"
   chmod +x "$CARGO_TARGET_DIR/$2/release/careerbrew-native" ;; esac'
+tool uv 'exit 0'  # a machine with Python: a program that is not current goes aside
 P=target/release/careerbrew-native
 build() { bash scripts/build-native.sh "$@"; }
 old() { rc=0; build --check || rc=$?; [ "$rc" = 1 ]; }
@@ -198,6 +199,16 @@ fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
     );
 }
 
+/// Without uv no Python answers, so a failed build keeps the program (#2251).
+#[test]
+fn without_uv_a_failed_build_keeps_the_program() {
+    shell(
+        r#"
+        [ -z "$(command -v uv)" ] || rm "$HOME/tools/uv"
+        build; : >"$HOME/break-build"; pull; says 1 "the program you have stays"; [ -x $P ]; [ ! -e $P.old ]"#,
+    );
+}
+
 #[test]
 fn install_builds_the_program_with_the_pinned_rust() {
     shell(
@@ -321,7 +332,7 @@ esac"#;
             "exit 0"
         };
         let build = format!(
-            "[ \"$1\" = scripts/build-native.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\n{outcome}"
+            "[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\n{outcome}"
         );
         fake_tools(&mut h, &[("git", git), ("uv", "exit 0"), ("bash", &build)]);
         let bin = h._dir.path().join("launcher-bin");

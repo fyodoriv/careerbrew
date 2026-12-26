@@ -1,6 +1,7 @@
 //! Promise detection, stable identities, lifecycle and closure.
 
 use crate::{chars, field, now, projects, text, today, ProjectError, Result};
+use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -209,8 +210,69 @@ pub fn track_in_zone(
     pairs: &[(Value, String)],
     zone: Option<&impl chrono::TimeZone>,
 ) -> Result<Vec<String>> {
+    let add = |name: &str, title: &str, parent: &str, link: &str, kind: &str, promise| {
+        projects::add_promise(root, name, title, parent, link, kind, promise)
+    };
+    Ok(track_with(root, rows, pairs, zone, add)?.made)
+}
+
+/// The new promise projects, and how many could not be saved.
+#[derive(Default)]
+pub struct Tracked {
+    pub made: Vec<String>,
+    pub failed: usize,
+}
+
+/// The `work.promise` rows of one tracking pass, as `promises.track_safely`
+/// logs them: `ok` with the saved count, then `error` with the failed count.
+pub fn log_rows(result: std::result::Result<&Tracked, &str>) -> Vec<Vec<(&'static str, Canon)>> {
+    let row = |status: &str, count: Option<usize>, class: Option<&str>| {
+        let mut fields = vec![
+            ("action", Canon::Str("track".into())),
+            ("status", Canon::Str(status.into())),
+        ];
+        if let Some(count) = count {
+            fields.push(("count", Canon::Int(count.into())));
+        }
+        if let Some(class) = class {
+            fields.push(("error", Canon::Str(class.into())));
+            fields.push(("story", Canon::Str("us-99".into())));
+        }
+        fields
+    };
+    match result {
+        Err(class) => vec![row("error", None, Some(class))],
+        Ok(tracked) => {
+            let mut rows = Vec::new();
+            if !tracked.made.is_empty() {
+                rows.push(row("ok", Some(tracked.made.len()), None));
+            }
+            if tracked.failed > 0 {
+                rows.push(row("error", Some(tracked.failed), Some("ProjectError")));
+            }
+            rows
+        }
+    }
+}
+
+/// `track_in_zone` with the save given, so a test can make one save fail.
+/// One bad item never drops the rest.
+pub fn track_with(
+    root: &Path,
+    rows: &[Value],
+    pairs: &[(Value, String)],
+    zone: Option<&impl chrono::TimeZone>,
+    mut add: impl FnMut(&str, &str, &str, &str, &str, Value) -> Result<()>,
+) -> Result<Tracked> {
+    let mut tracked = Tracked::default();
+    // Nothing to track reads no file, so a broken one logs no error then.
+    if !pairs
+        .iter()
+        .any(|(row, original)| candidate(row) && !original.is_empty())
+    {
+        return Ok(tracked);
+    }
     let every = projects::load_for_write(root)?;
-    let mut made = Vec::new();
     for (row, original) in pairs {
         if !candidate(row) || original.is_empty() {
             continue;
@@ -239,8 +301,7 @@ pub fn track_in_zone(
             "event": text(field(row, "id")), "to": to_whom(row, rows), "due": text(field(&found, "due")),
             "made_at": text(field(row, "at")), "steps": {}
         });
-        projects::add_promise(
-            root,
+        let saved = add(
             &name,
             &text(field(&found, "what")),
             &parent(&text(field(row, "project")), &every),
@@ -251,10 +312,19 @@ pub fn track_in_zone(
                 "url"
             },
             promise,
-        )?;
-        made.push(name);
+        );
+        match saved {
+            Ok(()) => tracked.made.push(name),
+            // Another session tracking it meanwhile is a skip, not a failure.
+            Err(error) if error.class == "ProjectError" => {
+                if projects::load(root)?.get(&name).is_none() {
+                    tracked.failed += 1;
+                }
+            }
+            Err(error) => return Err(error),
+        }
     }
-    Ok(made)
+    Ok(tracked)
 }
 
 pub fn scan(root: &Path, rows: &[Value], originals: &Map<String, Value>) -> Result<Value> {

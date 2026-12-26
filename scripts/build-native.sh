@@ -2,7 +2,9 @@
 # Build the native program from this checkout, or check it.
 #
 #   scripts/build-native.sh          build the crates of scripts/rust-shipped-crates.txt
-#   scripts/build-native.sh --check  exit 0 when the program runs and was built from the source as it is now
+#   scripts/build-native.sh --check  exit 0 when the program runs and was built from the source as it is now,
+#                                    or was downloaded on a machine with no pinned Rust (#2251)
+#   scripts/build-native.sh --check-source  the first half of --check only
 #   scripts/build-native.sh --key    print the content key of that source
 #
 # Exit 0: the program is current (or there is none to build). 1: no current program. 3: the pinned Rust is missing.
@@ -36,8 +38,17 @@ current() { # current <program>: it runs, and its saved key is the key of the so
 }
 
 if [ "${1:-}" = --key ]; then key; exit; fi
-if [ "${1:-}" = --check ]; then
+# A released program (scripts/native-program.sh) has its tag next to it and no key.
+downloaded() { [ -f "$1.release" ] && "$1" --version >/dev/null 2>&1 </dev/null; }
+
+if [ "${1:-}" = --check-source ]; then
   current "${CAREERBREW_NATIVE_BIN:-$program}" && exit 0
+  exit 1
+fi
+if [ "${1:-}" = --check ]; then
+  checked="${CAREERBREW_NATIVE_BIN:-$program}"
+  current "$checked" && exit 0
+  downloaded "$checked" && ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 && exit 0
   exit 1
 fi
 [ -f Cargo.toml ] && [ -f scripts/rust-shipped-crates.txt ] || exit 0
@@ -59,7 +70,9 @@ libraries() {
     echo "the libraries of the doctor checks were not downloaded; run: cargo fetch --locked"
   fi
 }
-if current "$program"; then libraries; exit 0; fi
+# The commit a build here came from: no older release replaces it (scripts/native-program.sh).
+stamp() { git rev-parse --verify -q HEAD >"$program.commit" 2>/dev/null || rm -f "$program.commit"; }
+if current "$program"; then stamp; libraries; exit 0; fi
 
 staged=""
 log=""
@@ -73,11 +86,18 @@ unwritable() {
 }
 
 # A program that is not current goes aside before the build. A build that fails, or is stopped
-# halfway, then leaves Python answering instead of an old program.
-aside=""
+# halfway, then leaves Python answering instead of an old program. Without uv there is no Python
+# to answer, and a downloaded program may be all this machine can get: then it stays until the
+# new one is ready.
+aside="" keep=""
 if [ -e "$program" ]; then
-  mv -f "$program" "$program.old" || unwritable
-  aside="; the older program is now $program.old, so Python answers until a build succeeds"
+  if downloaded "$program" || ! command -v uv >/dev/null 2>&1; then
+    keep=1
+    aside="; the program you have stays"
+  else
+    mv -f "$program" "$program.old" || unwritable
+    aside="; the older program is now $program.old, so Python answers until a build succeeds"
+  fi
 fi
 
 mkdir -p target
@@ -114,6 +134,11 @@ done < scripts/rust-shipped-crates.txt
   echo "native program not published: the source changed during the build; run scripts/build-native.sh again"
   exit 1
 }
+# Nothing replaces a kept program unless the new one runs.
+[ -z "$keep" ] || "$out/$host/release/careerbrew-native" --version >/dev/null 2>&1 </dev/null || {
+  echo "native program build left no program that runs$aside"
+  exit 1
+}
 mkdir -p target/release && rm -f "$program.key" || unwritable
 for built in "$out/$host"/release/*; do
   [ -f "$built" ] && [ -x "$built" ] || continue
@@ -129,6 +154,7 @@ done
 }
 staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
-rm -f "$program.old"
+rm -f "$program.old" "$program.release"
+stamp
 
 libraries

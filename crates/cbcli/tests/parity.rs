@@ -11,17 +11,115 @@
 //!   says it serves), give the same stdout, exit code, data-root files and
 //!   content-free event rows as the console script with `CAREERBREW_NATIVE=off`.
 //!
-//! The Python side is the repo's own `.venv` interpreter running
-//! `python -m careerbrew`. Telemetry sends stay off (`DO_NOT_TRACK=1`): the
-//! native binary never sends (docs/decisions/0010-native-pilot-hooks.md).
+//! The Python and console sides are recorded answers of the pinned Python
+//! (#2247): only the recorder starts Python. Cases that need the running
+//! Python are in `parity_live.rs`. Telemetry sends stay off (`DO_NOT_TRACK=1`):
+//! the native binary never sends (docs/decisions/0010-native-pilot-hooks.md).
 mod common;
-#[path = "common/linked_day.rs"]
-mod linked_day;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_cli::registry::Registry;
 use careerbrew_cli::routed::{BACKUP_WRITERS, COMMANDS};
 use careerbrew_cli::steps;
 use common::*;
+use serde_json::{json, Value};
+
+/// A time for the setup steps that write one down.
+const SETUP_NOW: &str = "2026-11-19T09:00:00";
+
+/// Python's side of a comparison: recorded once, then read without Python.
+/// `probe` must not call another recorded helper.
+fn recorded(inputs: Value, probe: impl FnOnce() -> Value) -> Value {
+    oracle::answer(&oracle::next_case(), inputs, probe)
+}
+
+fn kept(seen: &Observed) -> Value {
+    json!({"code": seen.code, "stdout": seen.stdout, "files": seen.files, "events": seen.events})
+}
+
+/// `common::observe`, with Python's and the console's runs recorded.
+fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
+    let name = match side {
+        Side::Native => return common::observe(home, args, side),
+        Side::Python => "python",
+        Side::Console => "console",
+    };
+    oracle::observed(recorded(json!([oracle::start(home, args), name]), || {
+        kept(&common::observe(home, args, side))
+    }))
+}
+
+/// The home of a scenario. A plugin and a backup are added with the native
+/// code on both sides: Python's own would differ on each recording.
+fn prepare_recorded(scenario: &'static Scenario) -> Home {
+    let backup: &[&str] = &["backup", "create"];
+    let (cli, archive) = match scenario.cli.split_last() {
+        Some((last, rest)) if *last == backup => (rest, true),
+        _ => (scenario.cli, false),
+    };
+    let plugin = match cli {
+        [["plugin", "add", source]] => Some(*source),
+        _ => None,
+    };
+    let mut home = oracle::prepare_setup(&Setup {
+        id: scenario.id,
+        cli: if plugin.is_some() { &[] } else { cli },
+        files: scenario.files,
+    });
+    if scenario.odd_key_path {
+        home.key = home.key.replace("/backup.key", "//backup.key");
+    }
+    if let Some(source) = plugin {
+        // The sealed lock names the source folder, so its size follows that
+        // path. A copy in the home has one length in every checkout.
+        let copy = home.home.join("plugin-source");
+        copy_tree(&common::repo().join(source), &copy);
+        let mut add = std::process::Command::new(BIN);
+        add.args(["plugin", "add"]).arg(&copy);
+        base(&mut add, &home);
+        let done = add
+            .env("CAREERBREW_TEST_NOW", SETUP_NOW)
+            .env("CAREERBREW_NOW", SETUP_NOW)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "plugin add: {done:?}");
+        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+    }
+    if archive {
+        let written = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+            &home.data,
+            &home.home.join("backup.key"),
+            &[home.home.join("Backups/careerbrew")],
+            "20261119T090000000000Z",
+        )
+        .unwrap();
+        // The archive's bytes hold file times, so its digest differs by run.
+        let name = written[0].file_name().unwrap().to_str().unwrap();
+        let digest = name.rsplit_once('-').unwrap().1.to_owned();
+        home.aliases.push((digest, "<sha>.cbk"));
+    }
+    if plugin.is_some() || archive {
+        home.fixture += &format!("\n{:?}", scenario.cli);
+        let live = home.home.parent().unwrap();
+        let snap = live.with_file_name("snap");
+        std::fs::remove_dir_all(&snap).unwrap();
+        copy_tree(live, &snap);
+    }
+    home
+}
+
+/// A home whose files the test itself writes, so it has no setup command.
+fn prepare_own(setup: &Setup, init: impl FnOnce(&Home)) -> Home {
+    // A clock pin without an offset takes the machine's zone.
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
+    let mut home = prepare_step(setup, tempfile::tempdir().unwrap(), |home, _| init(home));
+    home.aliases
+        .push((home.home.display().to_string(), "<home>"));
+    home.aliases
+        .push((home._dir.path().display().to_string(), "<root>"));
+    home
+}
 
 #[test]
 fn editor_command_escapes_match_python_shlex() {
@@ -33,25 +131,28 @@ fn editor_command_escapes_match_python_shlex() {
         r#"editor "a\"b\\c\q""#,
         "editor\twide\u{a0}name\u{202f}with\u{2003}spaces\r\nnext",
     ];
-    let home = prepare_setup(&Setup {
-        id: "shlex-parity",
-        cli: &[],
-        files: &[],
+    let printed = recorded(json!(commands), || {
+        let home = oracle::prepare_setup(&Setup {
+            id: "shlex-parity",
+            cli: &[],
+            files: &[],
+        });
+        let mut python = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut python, &home);
+        let output = python
+            .args([
+                "-P",
+                "-s",
+                "-c",
+                "import json, shlex, sys; print(json.dumps([shlex.split(s) for s in sys.argv[1:]]))",
+            ])
+            .args(commands)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        json!(String::from_utf8(output.stdout).unwrap())
     });
-    let mut python = std::process::Command::new(repo().join(".venv/bin/python"));
-    base(&mut python, &home);
-    let output = python
-        .args([
-            "-P",
-            "-s",
-            "-c",
-            "import json, shlex, sys; print(json.dumps([shlex.split(s) for s in sys.argv[1:]]))",
-        ])
-        .args(commands)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let expected: Vec<Vec<String>> = serde_json::from_slice(&output.stdout).unwrap();
+    let expected: Vec<Vec<String>> = serde_json::from_str(printed.as_str().unwrap()).unwrap();
     assert_eq!(expected.len(), commands.len());
     for (command, argv) in commands.into_iter().zip(expected) {
         assert_eq!(
@@ -304,7 +405,7 @@ fn every_native_routed_command_matches_python_in_every_scenario() {
     );
     let mut cases = 0;
     for scenario in SCENARIOS {
-        let home = prepare(scenario);
+        let home = prepare_recorded(scenario);
         for name in &native {
             let args = argv(name);
             let want = observe(&home, &args, &Side::Python);
@@ -355,7 +456,7 @@ fn scenario(id: &str) -> &'static Scenario {
 
 #[test]
 fn corporate_ops_commands_stop_before_any_tool_runs() {
-    let mut home = prepare(scenario("corporate"));
+    let mut home = prepare_recorded(scenario("corporate"));
     native_checkout(&mut home);
     let marker = home._dir.path().join("tool-started");
     let checkout = home._dir.path().join("checkout");
@@ -375,7 +476,7 @@ fn corporate_ops_commands_stop_before_any_tool_runs() {
         &["ops", "install"],
         &["ops", "run", "scan"],
     ] {
-        let (out, _) = compare_live(&home, args, true, "jobs role guard");
+        let (out, _) = oracle::compare_live(&home, args, true, "jobs role guard");
         assert_eq!(out.code, Some(2), "{args:?}");
         assert!(out.stdout.contains("`jobs` is personal-only"));
         assert!(!marker.exists() && !checkout.exists(), "{args:?}");
@@ -445,10 +546,17 @@ print(json.dumps(actions.run(sys.argv[1], {})))
         .collect();
     Observed {
         code: out.status.code(),
-        stdout: response.to_string(),
+        stdout: portable(response.to_string(), &home.aliases),
         files,
         events,
     }
+}
+
+fn python_web_read(home: &Home, name: &str) -> Observed {
+    oracle::observed(recorded(
+        json!([oracle::start(home, &[]), "web read", name]),
+        || kept(&web_read(home, name, false, false)),
+    ))
 }
 
 #[test]
@@ -475,9 +583,9 @@ fn web_read_actions_match_python() {
         "redacted-encrypted",
     ] {
         let setup = scenario(id);
-        let home = prepare(setup);
+        let home = prepare_recorded(setup);
         for name in setup.serves {
-            let expected = web_read(&home, name, false, false);
+            let expected = python_web_read(&home, name);
             let actual = web_read(&home, name, false, true);
             assert_eq!(actual, expected, "{id} {name}");
             assert_eq!(actual.events.len(), 1, "{id} {name}");
@@ -485,11 +593,11 @@ fn web_read_actions_match_python() {
         }
     }
     // With no backup at all, the web action has a native answer.
-    let home = prepare(scenario("empty-home"));
-    let expected = web_read(&home, "backup.verify", false, false);
+    let home = prepare_recorded(scenario("empty-home"));
+    let expected = python_web_read(&home, "backup.verify");
     let actual = web_read(&home, "backup.verify", false, true);
     assert_eq!(actual, expected, "empty-home backup.verify");
-    let home = prepare(scenario("backup-made"));
+    let home = prepare_recorded(scenario("backup-made"));
     let mut before = Vec::new();
     walk(&home.data, &home.data, &mut before);
     before.sort();
@@ -543,7 +651,7 @@ fn web_owner_actions_match_python() {
         return;
     }
     strict_here("2026-12-01T10:00:00");
-    let home = prepare_setup(&Setup {
+    let home = oracle::prepare_setup(&Setup {
         id: "web-owner",
         cli: &[&["web", "rotate-token", "--yes"]],
         // The token is made at the pinned time and checked against the wall
@@ -587,9 +695,12 @@ fn web_owner_actions_match_python() {
             r#"{"values":{"script":"no-such-script","args":"--dry-run 'two words'"}}"#,
         ),
     ] {
-        let run = |native: bool| owner_action(&home, name, body, native);
-        let (expected, actual) = (run(false), run(true));
-        assert_eq!(actual, expected, "{name}");
+        // The setup's web token is random, so the home is not signed.
+        let expected = recorded(json!([home.fixture, name, body]), || {
+            json!(owner_action(&home, name, body, false))
+        });
+        let actual = owner_action(&home, name, body, true);
+        assert_eq!(json!(actual), expected, "{name}");
         assert_ne!(actual.0, "null", "{name}: handed to Python");
     }
 
@@ -668,6 +779,15 @@ print(json.dumps(actions.run(sys.argv[1], body["values"], body.get("confirm", Fa
         cmd
     };
     base(&mut cmd, home);
+    let token_row = || {
+        let mut files = Vec::new();
+        walk(&home.data, &home.data, &mut files);
+        files
+            .into_iter()
+            .find(|row| row.starts_with("day/web-token.json "))
+            .unwrap()
+    };
+    let restored = token_row();
     cmd.env("CAREERBREW_NATIVE_BIN", BIN);
     if native {
         cmd.env("CAREERBREW_TEST_OWNER_ACTION", name)
@@ -686,9 +806,20 @@ print(json.dumps(actions.run(sys.argv[1], body["values"], body.get("confirm", Fa
         serde_json::Value::Null => "null".to_owned(),
         answer => answer.to_string(),
     };
+    // No action here may rotate, rewrite or empty the stored token.
+    if native {
+        assert_eq!(token_row(), restored, "{name}");
+    }
     let mut files = Vec::new();
     walk(&home.data, &home.data, &mut files);
     files.sort();
+    // The token is random, so its row is compared by name only.
+    for row in &mut files {
+        if row.starts_with("day/web-token.json ") {
+            row.truncate("day/web-token.json".len());
+        }
+    }
+    let answer = portable(answer, &home.aliases).replace(repo().to_str().unwrap(), "<repo>");
     (answer, files)
 }
 
@@ -696,8 +827,8 @@ print(json.dumps(actions.run(sys.argv[1], body["values"], body.get("confirm", Fa
 /// Card statistics still require the personal role, including via Python.
 #[test]
 fn corporate_content_checks_keep_personal_cards_off_limits() {
-    let home = prepare(scenario("corporate"));
-    let (seen, _) = compare_live(&home, &["cards", "public-check"], true, "public cards");
+    let home = prepare_recorded(scenario("corporate"));
+    let (seen, _) = oracle::compare_live(&home, &["cards", "public-check"], true, "public cards");
     assert_eq!(seen.code, Some(0));
     assert!(seen.stdout.contains("public cards:"));
     for args in [
@@ -707,7 +838,7 @@ fn corporate_content_checks_keep_personal_cards_off_limits() {
         &["drill", "list"],
         &["drill", "next"],
     ] {
-        let (refusal, served) = compare_live(&home, args, true, "corporate role");
+        let (refusal, served) = oracle::compare_live(&home, args, true, "corporate role");
         assert!(served, "{args:?}");
         assert_eq!(refusal.code, Some(2));
         assert!(refusal.stdout.contains("personal-only"));
@@ -721,22 +852,22 @@ fn corporate_content_checks_keep_personal_cards_off_limits() {
 #[test]
 fn the_parity_comparison_detects_a_planted_difference() {
     let personal = observe(
-        &prepare(scenario("personal-labelled")),
+        &prepare_recorded(scenario("personal-labelled")),
         &["machine", "show"],
         &Side::Native,
     );
     let corporate = observe(
-        &prepare(scenario("corporate")),
+        &prepare_recorded(scenario("corporate")),
         &["machine", "show"],
         &Side::Python,
     );
     assert_ne!(personal, corporate);
     assert!(personal.stdout.starts_with("role: personal label: desk-1"));
     assert!(corporate.stdout.starts_with("role: corporate"));
-    let empty = prepare(scenario("empty-home"));
+    let empty = prepare_recorded(scenario("empty-home"));
     let extra = observe(&empty, &["machine", "show", "--json"], &Side::Native);
     assert_eq!(extra.code, Some(64));
-    let odd = prepare(scenario("odd-key-path"));
+    let odd = prepare_recorded(scenario("odd-key-path"));
     assert_eq!(
         observe(&odd, &["data", "status"], &Side::Native).code,
         Some(64)
@@ -747,12 +878,12 @@ fn the_parity_comparison_detects_a_planted_difference() {
     // The redaction homes print redacted lines on both sides, so the
     // scenarios compare real redaction. A profile that is not a map is
     // refused, not guessed.
-    let label = prepare(scenario("redacted-label"));
+    let label = prepare_recorded(scenario("redacted-label"));
     for side in [Side::Python, Side::Native] {
         let shown = observe(&label, &["machine", "show"], &side);
         assert_eq!(shown.stdout, "role: personal label: [REDACTED]\n");
     }
-    let plugin = prepare(scenario("redacted-plugin"));
+    let plugin = prepare_recorded(scenario("redacted-plugin"));
     for (args, line) in [
         (["plugin", "verify"], "ok  [REDACTED]\n"),
         (
@@ -763,7 +894,7 @@ fn the_parity_comparison_detects_a_planted_difference() {
         let shown = observe(&plugin, &args, &Side::Native);
         assert!(shown.stdout.starts_with(line), "{args:?}: {}", shown.stdout);
     }
-    let profile = prepare(scenario("odd-profile"));
+    let profile = prepare_recorded(scenario("odd-profile"));
     for args in [["machine", "show"], ["connectors", "list"]] {
         assert_eq!(observe(&profile, &args, &Side::Native).code, Some(64));
         assert_ne!(observe(&profile, &args, &Side::Python).code, Some(0));
@@ -776,20 +907,21 @@ fn repeatable_options_consume_the_same_words_as_argparse() {
     use std::collections::BTreeSet;
     use std::process::Command;
 
-    // Ask the live leaf parsers which words they assign to each destination.
-    let h = prepare_setup(&Setup {
-        id: "repeatable",
-        cli: &[],
-        files: &[],
-    });
-    let mut python = Command::new(repo().join(".venv/bin/python"));
-    base(&mut python, &h);
-    let out = python
-        .args([
-            "-P",
-            "-s",
-            "-c",
-            r#"
+    // Python's leaf parsers say which words they assign to each destination.
+    let printed = recorded(json!("repeatable options"), || {
+        let h = oracle::prepare_setup(&Setup {
+            id: "repeatable",
+            cli: &[],
+            files: &[],
+        });
+        let mut python = Command::new(repo().join(".venv/bin/python"));
+        base(&mut python, &h);
+        let out = python
+            .args([
+                "-P",
+                "-s",
+                "-c",
+                r#"
 import argparse, json
 from careerbrew import actions, cli
 for path, leaf in actions._leaves(cli.build_parser()):
@@ -809,14 +941,16 @@ for path, leaf in actions._leaves(cli.build_parser()):
         print(json.dumps([".".join(path), words, a.dest, parsed[a.dest],
                           {k: parsed[k] for k in positional}]))
 "#,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        json!(String::from_utf8(out.stdout).unwrap())
+    });
     let reg = Registry::load().unwrap();
     let mut seen = BTreeSet::new();
     let mut commands = BTreeSet::new();
@@ -827,7 +961,7 @@ for path, leaf in actions._leaves(cli.build_parser()):
         Vec<String>,
         std::collections::BTreeMap<String, String>,
     );
-    for line in String::from_utf8(out.stdout).unwrap().lines() {
+    for line in printed.as_str().unwrap().lines() {
         let (name, words, dest, expected, positional): Case = serde_json::from_str(line).unwrap();
         let parsed = args::parse(&reg, &name, &words).unwrap_or_else(|| panic!("{name} {words:?}"));
         assert_eq!(parsed.list(&dest), expected, "{name} {dest}");
@@ -842,7 +976,7 @@ for path, leaf in actions._leaves(cli.build_parser()):
 
 fn assert_usage_error(args: &[&str]) {
     // Let both write handlers run if the parser mistakenly accepts the input.
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "ambiguous-lists",
         cli: &[],
         files: &[(".plaintext", "")],
@@ -863,7 +997,7 @@ fn assert_usage_error(args: &[&str]) {
 
 #[test]
 fn separator_before_action_values_matches_python() {
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "separator",
         cli: &[],
         files: &[(".plaintext", "")],
@@ -877,13 +1011,19 @@ fn separator_before_action_values_matches_python() {
         &["work", "priority", "set", "--rank", "1", "--", "tools"],
         &["exercises", "sync", "--", "two-sum", "valid-anagram"],
     ] {
-        assert_same(&home, args, true, "positional separator");
+        oracle::assert_same(&home, args, true, "positional separator");
     }
     let args = ["actions", "--", "--json"];
     assert_refused(&home, &args, "ambiguous separator");
     // The script's own `--help` comes after the separator.
     let script = ["ops", "run", "--", "scan", "--help"];
-    assert_same(&home, &script, false, "script words after a separator");
+    // The pinned console script refuses to stream here, so Python and the
+    // binary are compared directly.
+    let want = recorded(json!([oracle::start(&home, &script)]), || {
+        kept(&common::observe(&home, &script, &Side::Python))
+    });
+    let direct = common::observe(&home, &script, &Side::Native);
+    assert_eq!(kept(&direct), want, "script words after a separator");
     // Python reads no flag after a separator, and a separator is no flag's
     // value: argparse's usage errors.
     for args in [
@@ -926,9 +1066,9 @@ fn drill_progress_matches_the_saved_report_for_returning_learners() {
             files: &[CARDS, ANSWERS, HISTORY],
         },
     ] {
-        let mut home = prepare_setup(&setup);
+        let mut home = oracle::prepare_setup(&setup);
         with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
-        let (seen, _) = compare_live(&home, &["drill", "progress"], true, setup.id);
+        let (seen, _) = oracle::compare_live(&home, &["drill", "progress"], true, setup.id);
         assert_eq!(seen.code, Some(0));
         assert!(seen.stdout.contains("over 2 attempt(s)"));
         let html = std::fs::read_to_string(home.data.join("out/progress.html")).unwrap();
@@ -943,7 +1083,7 @@ fn drill_progress_matches_the_saved_report_for_returning_learners() {
                 .starts_with(careerbrew_vault::MAGIC));
         }
     }
-    let bad = prepare_setup(&Setup {
+    let bad = oracle::prepare_setup(&Setup {
         id: "drill-progress-malformed",
         cli: &[],
         files: &[
@@ -985,7 +1125,7 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     );
     // The behavioral lesson would sort ahead of arrays on ID alone.
     const GAP: (&str, &str) = ("tutor/gap-items.yaml", "items:\n- {id: aaa-gap, topic: behavioral, round: behavioral, rubric: behavioral, prompt: Explain}\n");
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "drill-history",
         cli: &[],
         files: &[(".plaintext", ""), CARDS, ROW, GAP],
@@ -993,32 +1133,32 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
     let next = &["drill", "next"];
     let json = &["drill", "next", "--json"];
-    let (review, _) = compare_live(&home, next, true, "review at the due instant");
+    let (review, _) = oracle::compare_live(&home, next, true, "review at the due instant");
     assert!(review.stdout.starts_with("[review] beh-conflict-1 "));
     assert!(!review.stdout.contains("Lesson:"));
     let session = &["drill", "session"];
-    let (preview, _) = compare_live(&home, session, true, "session due now");
+    let (preview, _) = oracle::compare_live(&home, session, true, "session due now");
     assert!(preview.stdout.starts_with("[review] beh-conflict-1 "));
     assert!(!preview.stdout.contains("Lesson:"));
     assert!(preview.stdout.contains("session done: 0 item(s)"));
-    let (seen, _) = compare_live(&home, json, true, "review fields");
+    let (seen, _) = oracle::compare_live(&home, json, true, "review fields");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["mode"], "review");
     assert_eq!(item["id"], "beh-conflict-1");
 
     with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T08:59:59+00:00");
-    let (lesson, _) = compare_live(&home, next, true, "lesson before due");
+    let (lesson, _) = oracle::compare_live(&home, next, true, "lesson before due");
     assert!(lesson.stdout.starts_with("[learn] arrays-two-pointers-1 "));
     assert!(lesson.stdout.contains("Lesson:"));
-    let (preview, _) = compare_live(&home, session, true, "session before due");
+    let (preview, _) = oracle::compare_live(&home, session, true, "session before due");
     assert!(preview.stdout.starts_with("[learn] arrays-two-pointers-1 "));
     assert!(preview.stdout.contains("Lesson:"));
-    let (seen, _) = compare_live(&home, json, true, "lesson fields");
+    let (seen, _) = oracle::compare_live(&home, json, true, "lesson fields");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["mode"], "learn");
     assert_eq!(item["topic"], "data structures");
 
-    let mut ai = prepare_setup(&Setup {
+    let mut ai = oracle::prepare_setup(&Setup {
         id: "drill-ai-review",
         cli: &[],
         files: &[
@@ -1032,19 +1172,19 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
         ],
     });
     with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
-    let (seen, _) = compare_live(&ai, json, true, "due review before AI");
+    let (seen, _) = oracle::compare_live(&ai, json, true, "due review before AI");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["id"], "beh-conflict-1");
     assert_eq!(item["mode"], "review");
 
     with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T08:59:59+00:00");
-    let (preview, _) = compare_live(&ai, session, true, "AI session in bank order");
+    let (preview, _) = oracle::compare_live(&ai, session, true, "AI session in bank order");
     assert!(preview
         .stdout
         .starts_with("[learn] ai-sd-support-1-worked "));
 
     // Sessions use target topics only. The job strategy is for drill next.
-    let staff = prepare_setup(&Setup {
+    let staff = oracle::prepare_setup(&Setup {
         id: "staff-session",
         cli: &[],
         files: &[
@@ -1054,10 +1194,10 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
             ("tutor/gap-items.yaml", "items:\n- {id: aaa-staff, topic: staff behavioral, round: behavioral, rubric: behavioral, prompt: Explain}\n"),
         ],
     });
-    let (preview, _) = compare_live(&staff, session, true, "staff session");
+    let (preview, _) = oracle::compare_live(&staff, session, true, "staff session");
     assert!(preview.stdout.starts_with("[learn] aaa-staff "));
 
-    let mut sealed = prepare_setup(&Setup {
+    let mut sealed = oracle::prepare_setup(&Setup {
         id: "sealed-drill-history",
         cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
         files: &[CARDS, ROW],
@@ -1067,18 +1207,18 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
         assert!(bytes.starts_with(careerbrew_vault::MAGIC), "{name}");
     }
     with_env(&mut sealed, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
-    let (seen, _) = compare_live(&sealed, json, true, "sealed review");
+    let (seen, _) = oracle::compare_live(&sealed, json, true, "sealed review");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["id"], "beh-conflict-1");
     assert_eq!(item["mode"], "review");
 
     let explicit = ["drill", "next", "--item", "beh-conflict-1", "--json"];
-    let (seen, _) = compare_live(&sealed, &explicit, true, "learn a due item again");
+    let (seen, _) = oracle::compare_live(&sealed, &explicit, true, "learn a due item again");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["id"], "beh-conflict-1");
     assert_eq!(item["mode"], "learn");
 
-    let (seen, _) = compare_live(
+    let (seen, _) = oracle::compare_live(
         &ai,
         &["drill", "next", "--item", "arrays-two-pointers-1"],
         true,
@@ -1086,7 +1226,7 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     );
     assert!(seen.stdout.starts_with("[learn] arrays-two-pointers-1 "));
     assert!(seen.stdout.contains("Lesson:"));
-    let broken = prepare_setup(&Setup {
+    let broken = oracle::prepare_setup(&Setup {
         id: "missing-drill-score",
         cli: &[],
         files: &[
@@ -1097,7 +1237,7 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     });
     assert_refused_unwritten(&broken, next, "invalid attempt");
     assert_refused_unwritten(&broken, session, "invalid attempt in session");
-    compare_live(
+    oracle::compare_live(
         &broken,
         &explicit,
         true,
@@ -1107,20 +1247,20 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
 
 #[test]
 fn requesting_a_drill_skips_scheduling_and_leaves_history_alone() {
-    let home = prepare_setup(&Setup {
+    let home = oracle::prepare_setup(&Setup {
         id: "explicit-drill",
         cli: &[],
         files: &[(".plaintext", ""), ("tutor/cards.json", "unreadable")],
     });
     let args = ["drill", "next", "--item", "beh-conflict-1"];
-    let (lesson, _) = compare_live(&home, &args, true, "incomplete history");
+    let (lesson, _) = oracle::compare_live(&home, &args, true, "incomplete history");
     assert!(lesson.stdout.starts_with("[learn] beh-conflict-1 "));
     assert!(!home.data.join("jobs").exists());
     assert_eq!(
         std::fs::read(home.data.join("tutor/cards.json")).unwrap(),
         b"unreadable"
     );
-    let (missing, _) = compare_live(
+    let (missing, _) = oracle::compare_live(
         &home,
         &["drill", "next", "--item", "no-such-drill"],
         true,
@@ -1140,7 +1280,7 @@ fn requesting_a_drill_skips_scheduling_and_leaves_history_alone() {
 
 #[test]
 fn attached_options_match_python_including_writes_and_errors() {
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "attached-options",
         cli: &[],
         files: &[(".plaintext", "")],
@@ -1161,7 +1301,7 @@ fn attached_options_match_python_including_writes_and_errors() {
             "--match=docs",
         ],
     ] {
-        assert_same(&home, args, true, "attached value");
+        oracle::assert_same(&home, args, true, "attached value");
     }
     assert_usage_error(&["work", "priority", "set", "tools", "--rank=bad"]);
     assert_usage_error(&["work", "project", "list", "--status=invalid"]);
@@ -1201,9 +1341,9 @@ fn a_perfect_first_grade_matches_python_within_the_scheduler_window() {
 }
 
 #[test]
-fn weekly_drill_confirmations_also_record_through_python() {
-    let mut home = prepare_setup(&Setup {
-        id: "weekly-python",
+fn weekly_drill_confirmations_are_recorded() {
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "weekly-confirm",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
@@ -1248,7 +1388,7 @@ fn weekly_drill_confirmations_also_record_through_python() {
         assert_eq!(words[1], "--met");
         let mut args = vec!["drill", "answer"];
         args.extend(words.iter().map(String::as_str));
-        let confirmed = observe_current(&home, &args, &Side::Python);
+        let confirmed = observe_current(&home, &args, &Side::Native);
         assert_eq!(confirmed.code, Some(0), "{confirmed:?}");
         let rows = attempts();
         assert_eq!(rows.len(), before.len() + 1);
@@ -1258,7 +1398,7 @@ fn weekly_drill_confirmations_also_record_through_python() {
 
 fn compare_first_grade(met: &str, easy: bool) {
     use serde_json::Value;
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "first-drill",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
@@ -1283,7 +1423,7 @@ fn compare_first_grade(met: &str, easy: bool) {
         (cards, row("attempts.jsonl"), row("readiness.jsonl"))
     };
     let run = |side| {
-        let mut result = observe(&home, &args, &side);
+        let mut result = common::observe(&home, &args, &side);
         assert_eq!(result.code, Some(0), "{result:?}");
         assert!(result.events.iter().any(|r| r.contains("tutor.attempt")));
         let paths = result
@@ -1297,9 +1437,13 @@ fn compare_first_grade(met: &str, easy: bool) {
         }
         (result.stdout, result.events, paths, (cards, row, readiness))
     };
-    let expected = run(Side::Python);
-    assert_eq!(run(Side::Console), expected);
-    assert_eq!(run(Side::Native), expected);
+    let start = oracle::start(&home, &args);
+    let expected = recorded(json!([start, "first grade"]), || {
+        let python = run(Side::Python);
+        assert_eq!(run(Side::Console), python);
+        json!(python)
+    });
+    assert_eq!(json!(run(Side::Native)), expected);
     // A repeat grade of the saved card matches Python too. Both start from the
     // same graded home.
     let live = home.home.parent().unwrap();
@@ -1327,164 +1471,20 @@ fn compare_first_grade(met: &str, easy: bool) {
             );
             assert!(stdout.contains(&day), "{stdout}");
             stdout = stdout.replace(&day, "<day>");
-            rows = rows.map(|text| text.replace(&due, "<due>"));
+            // The first grade's date is fuzzed too, so its row is masked apart.
+            let (first, rest) = rows[0].split_once('\n').unwrap();
+            let graded: Value = serde_json::from_str(first).unwrap();
+            let first = first.replace(graded["due"].as_str().unwrap(), "<first due>");
+            rows[0] = format!("{first}\n{}", rest.replace(&due, "<due>"));
+            rows[1] = rows[1].replace(&due, "<due>");
             cards[item]["due"] = Value::from("<due>");
         }
         (stdout, result.events, cards, rows)
     };
-    let want = repeat(Side::Python);
-    assert_eq!(repeat(Side::Native), want);
-}
-
-#[test]
-fn concurrent_first_grades_keep_both_cards_and_rows() {
-    use serde_json::Value;
-    use std::fs;
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-
-    let mut home = prepare_setup(&Setup {
-        id: "grade-pair",
-        cli: &[],
-        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    let want = recorded(json!([start, "repeat grade"]), || {
+        json!(repeat(Side::Python))
     });
-    home.env
-        .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
-    let dir = home.data.join("tutor");
-    let items = ["arrays-two-pointers-1", "hashmap-counting-1"];
-    let spawn = |native: bool, item: &str| {
-        let args = ["drill", "answer", item, "--met", "clarify"];
-        let mut cmd = if native {
-            let mut cmd = Command::new(BIN);
-            base(&mut cmd, &home);
-            cmd.args(args);
-            cmd
-        } else {
-            let mut cmd = python(&home, &args);
-            cmd.env("CAREERBREW_NATIVE", "off");
-            cmd
-        };
-        cmd.stdout(Stdio::null()).spawn().unwrap()
-    };
-    let read = |name| fs::read_to_string(dir.join(name)).unwrap();
-    let rows = |name| {
-        read(name)
-            .lines()
-            .map(|row| serde_json::from_str::<Value>(row).unwrap())
-            .collect::<Vec<_>>()
-    };
-    // On hosted Linux, wait for the kernel to report that a writer has
-    // reached the lock. No assumption about process startup speed.
-    #[cfg(target_os = "linux")]
-    let waiting = |pid: u32| {
-        fs::read_to_string("/proc/locks")
-            .unwrap()
-            .lines()
-            .any(|line| {
-                let mut fields = line.split_whitespace().skip(1);
-                fields.next() == Some("->")
-                    && fields.next() == Some("FLOCK")
-                    && fields.nth(2).and_then(|value| value.parse::<u32>().ok()) == Some(pid)
-            })
-    };
-    for (writers, same_card) in [
-        ([false, false], false),
-        ([true, true], false),
-        ([false, true], false),
-        ([true, true], true),
-    ] {
-        for trial in 0..if same_card { 1 } else { 10 } {
-            restore(&home);
-            let deadline = Instant::now() + Duration::from_secs(30);
-            // Queue two first grades against the same empty schedule. For
-            // different cards, stop the first writer at the final append.
-            let pause = (trial == 0).then(|| {
-                if same_card {
-                    careerbrew_vault::lock::acquire_parent(&dir.join("cards.json")).unwrap()
-                } else {
-                    careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(
-                        &dir.join("readiness.jsonl"),
-                    ))
-                    .unwrap()
-                }
-            });
-            let mut first = spawn(writers[0], items[0]);
-            let mut second = same_card.then(|| spawn(writers[1], items[0]));
-            let mut held = true;
-            if let Some(pause) = pause {
-                loop {
-                    #[cfg(target_os = "linux")]
-                    let ready = waiting(first.id())
-                        && second.as_ref().is_none_or(|child| waiting(child.id()));
-                    #[cfg(not(target_os = "linux"))]
-                    let ready = same_card
-                        || dir
-                            .join("attempts.jsonl")
-                            .metadata()
-                            .is_ok_and(|m| m.len() > 0);
-                    if ready {
-                        break;
-                    }
-                    if Instant::now() >= deadline || first.try_wait().unwrap().is_some() {
-                        for child in std::iter::once(&mut first).chain(second.iter_mut()) {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                        }
-                        panic!("grade did not reach the expected lock");
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                if !same_card {
-                    held = rows("attempts.jsonl").len() == 1
-                        && !dir.join("readiness.jsonl").exists()
-                        && matches!(
-                            fs::File::open(&dir).unwrap().try_lock(),
-                            Err(fs::TryLockError::WouldBlock)
-                        );
-                }
-                drop(pause);
-            }
-            let mut children = [first, second.unwrap_or_else(|| spawn(writers[1], items[1]))];
-            while children
-                .iter_mut()
-                .any(|child| child.try_wait().unwrap().is_none())
-            {
-                if Instant::now() >= deadline {
-                    for child in &mut children {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                    }
-                    panic!("grade writers stalled {writers:?} trial {trial}");
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            let mut codes = children.map(|mut child| child.wait().unwrap().code().unwrap());
-            codes.sort();
-            if same_card {
-                // The second writer grades the card the first one saved.
-                assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
-                let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
-                assert_eq!(cards.as_object().unwrap().len(), 1);
-                assert!(cards[items[0]].is_object());
-                assert_eq!(rows("attempts.jsonl").len(), 2);
-                assert_eq!(rows("readiness.jsonl").len(), 2);
-                continue;
-            }
-            assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
-            assert!(held, "grade released the schedule early {writers:?}");
-            let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
-            assert_eq!(cards.as_object().unwrap().len(), 2);
-            let attempts = rows("attempts.jsonl");
-            assert_eq!(attempts.len(), 2);
-            for item in items {
-                assert!(cards[item].is_object());
-                assert!(attempts.iter().any(|row| row["item"] == item));
-            }
-            let readiness = rows("readiness.jsonl");
-            assert_eq!(readiness.len(), 2);
-            assert!(readiness.iter().all(|row| row["readiness"].is_number()));
-        }
-    }
+    assert_eq!(json!(repeat(Side::Native)), want);
 }
 
 #[test]
@@ -1556,14 +1556,13 @@ fn unsupported_first_grades_forward_without_changing_files() {
         }
     }
     for case in cases {
-        let mut home = prepare_step(
+        let mut home = prepare_own(
             &Setup {
                 id: "grade-refusal",
                 cli: &[],
                 files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
             },
-            tempfile::tempdir().unwrap(),
-            |h, _| {
+            |h| {
                 let data = &h.data;
                 let tutor = data.join("tutor");
                 match case {
@@ -1635,6 +1634,7 @@ fn unsupported_first_grades_forward_without_changing_files() {
         // The hand-over count (#1682) goes to the state folder, not to the home.
         let state = tempfile::tempdir().unwrap();
         with_env(&mut home, "XDG_STATE_HOME", state.path().to_str().unwrap());
+        home.unrecorded.push("XDG_STATE_HOME");
         let live = home.home.parent().unwrap();
         let result = observe_current(
             &home,
@@ -1648,7 +1648,8 @@ fn unsupported_first_grades_forward_without_changing_files() {
         }
         // A served grade must match Python. A new card's ID is the clock.
         let graded = |side| {
-            let mut result = observe(&home, &["drill", "answer", "arrays-two-pointers-1"], &side);
+            let args = ["drill", "answer", "arrays-two-pointers-1"];
+            let mut result = common::observe(&home, &args, &side);
             let read = |name: &str| fs::read_to_string(home.data.join("tutor").join(name));
             let mut cards: Option<serde_json::Value> = read("cards.json")
                 .ok()
@@ -1663,68 +1664,27 @@ fn unsupported_first_grades_forward_without_changing_files() {
             result.files.clear();
             (result.code, result.stdout, result.events, cards, rows)
         };
-        let want = graded(Side::Python);
-        assert_eq!(graded(Side::Native), want, "{case:?}");
-    }
-}
-
-#[test]
-fn python_day_readers_never_create_a_key_for_a_linked_log() {
-    use std::{fs, path::Path};
-    for (link_log, args) in [
-        (
-            false,
-            &["day", "results", "--date", "20261120", "--show"][..],
-        ),
-        (
-            true,
-            &["day", "results", "--date", "2026-11-20", "--show"][..],
-        ),
-        (false, &["day", "watch", "status"][..]),
-    ] {
-        let disk = tempfile::tempdir().unwrap();
-        let mut home = linked_day::linked_home(disk.path(), false, link_log);
-        let log = disk.path().join("results/2026-11-20.jsonl");
-        let original = disk.path().join("original.key");
-        let before = fs::read(&log).unwrap();
-        for side in [Side::Python, Side::Console] {
-            let seen = common::observe_tty(&home, args, &side);
-            assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
-            assert_eq!(seen.code, Some(2), "{args:?}");
-            assert!(seen.stdout.contains("restore"), "{args:?}");
-            assert!(!seen.stdout.contains("Synthetic"));
-            assert!(fs::read(&log).unwrap() == before);
-        }
-        with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
-        for side in [Side::Python, Side::Console] {
-            let seen = common::observe_tty(&home, args, &side);
-            assert_eq!(seen.code, Some(0), "{args:?}");
-            let expected = if args[1] == "watch" {
-                "today: pr=2"
-            } else {
-                "Synthetic one"
-            };
-            assert!(seen.stdout.contains(expected), "{args:?}");
-            assert!(!Path::new(&home.key).exists());
-            assert!(fs::read(&log).unwrap() == before);
-        }
+        // The case's files can be outside the data folder, so it is an input.
+        let start = oracle::start(&home, &["drill", "answer"]);
+        let want = recorded(json!([start, format!("{case:?}")]), || {
+            json!(graded(Side::Python))
+        });
+        assert_eq!(json!(graded(Side::Native)), want, "{case:?}");
     }
 }
 
 #[test]
 fn linked_settings_do_not_provision_a_key_or_block_a_dated_count() {
     use std::{fs, os::unix::fs::symlink, path::Path};
-    let disk = tempfile::tempdir().unwrap();
-    let key = disk.path().join("original.key");
-    let settings = disk.path().join("settings.yaml");
-    let mut h = prepare_step(
+    let mut h = prepare_own(
         &Setup {
             id: "linked-settings-only",
             cli: &[],
             files: &[("day/2026-11-20.jsonl", "{\"kind\":\"pr\"}\n")],
         },
-        tempfile::tempdir().unwrap(),
-        |h, _| {
+        |h| {
+            let key = h._dir.path().join("original.key");
+            let settings = h._dir.path().join("settings.yaml");
             let old = careerbrew_vault::synthetic::key_for_data(&h.data, &key, true).unwrap();
             fs::write(
                 &settings,
@@ -1734,6 +1694,7 @@ fn linked_settings_do_not_provision_a_key_or_block_a_dated_count() {
             symlink(&settings, h.data.join("settings.yaml")).unwrap();
         },
     );
+    let settings = h._dir.path().join("settings.yaml");
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T09:00:00");
     let before = fs::read(&settings).unwrap();
     for side in [Side::Native, Side::Python, Side::Console] {
@@ -1758,7 +1719,7 @@ fn key_providers_follow_linked_data_once_and_stop_on_cycles() {
     use std::{fs, os::unix::fs::symlink, path::Path};
     for layout in ["file", "folder", "duplicate", "cycle", "empty"] {
         let disk = tempfile::tempdir().unwrap();
-        let h = prepare_setup(&Setup {
+        let h = oracle::prepare_setup(&Setup {
             id: "linked-vault",
             cli: &[],
             files: &[("profile.yaml", "{}\n")],
@@ -1807,10 +1768,9 @@ fn key_providers_follow_linked_data_once_and_stop_on_cycles() {
             fs::remove_file(key).unwrap();
         }
         // Do not use observe here. Its snapshot walker expects a tree.
-        let run = python(&h, &["data", "encrypt"])
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
+        let mut encrypt = std::process::Command::new(BIN);
+        base(&mut encrypt, &h);
+        let run = encrypt.args(["data", "encrypt"]).output().unwrap();
         assert_eq!(
             run.status.code(),
             Some(if fresh { 0 } else { 2 }),
@@ -1849,7 +1809,7 @@ fn repeated_links_do_not_multiply_the_key_scan() {
 
 #[test]
 fn day_log_keeps_unread_project_notes_out_of_blockers() {
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "log-unread-memory",
         cli: &[],
         files: &[
@@ -1873,26 +1833,33 @@ fn day_log_keeps_unread_project_notes_out_of_blockers() {
             ),
         ],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
-    let (answer, _) = compare_live(&home, &["day", "log"], true, "unread memory on Friday");
+    let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "unread memory on Friday");
     assert_eq!(answer.code, Some(0));
 }
 
 #[test]
 fn day_log_lists_every_kind_of_unread_source_as_python_does() {
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "log-local-doc",
-        cli: &[
-            &["work", "project", "add", "alpha"],
-            &["work", "project", "source", "alpha", "doc", "notes/spec.md"],
+        // Written here: `work project add` saves a random id and the time.
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    sources:\n    - {kind: doc, ref: notes/spec.md}\n",
+            ),
         ],
-        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
-    let (answer, _) = compare_live(&home, &["day", "log"], true, "local doc source");
+    let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "local doc source");
     assert_eq!(answer.code, Some(0));
 
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "log-remote-sources",
         cli: &[],
         files: &[
@@ -1910,14 +1877,15 @@ fn day_log_lists_every_kind_of_unread_source_as_python_does() {
             ),
         ],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
-    let (answer, _) = compare_live(&home, &["day", "log"], true, "remote sources");
+    let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "remote sources");
     assert_eq!(answer.code, Some(0));
 }
 
 #[test]
 fn day_log_saves_stale_notes_in_the_same_order_as_python() {
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "log-checked-notes",
         cli: &[],
         files: &[
@@ -1941,15 +1909,16 @@ fn day_log_saves_stale_notes_in_the_same_order_as_python() {
             ),
         ],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
-    let (answer, _) = compare_live(&home, &["day", "log"], true, "checked notes on Friday");
+    let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "checked notes on Friday");
     assert_eq!(answer.code, Some(0));
 }
 
 #[test]
 fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
     use std::{fs, process::Command};
-    let home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "scan-checkout",
         cli: &[],
         files: &[
@@ -1957,18 +1926,17 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
             ("sensitive-terms.txt", "SyntheticCanaryTerm\n"),
         ],
     });
-    let tmp = tempfile::tempdir().unwrap();
-    let repo = tmp.path().join("sample repo");
+    let repo = home._dir.path().join("sample repo");
     let name = repo.to_str().unwrap();
     let scan = ["privacy", "scan", "--repo", name];
     let staged = ["privacy", "scan", "--repo", name, "--staged"];
-    let compare = |args: &[&str], status: i32, label: &str| {
-        let (result, _) = compare_live(&home, args, true, label);
+    let compare = |home: &Home, args: &[&str], status: i32, label: &str| {
+        let (result, _) = oracle::compare_live(home, args, true, label);
         assert_eq!(result.code, Some(status), "{label}");
         assert!(!result.stdout.contains("SyntheticCanaryTerm"));
         result.stdout
     };
-    assert!(compare(&scan, 1, "missing checkout").contains("scan-incomplete"));
+    assert!(compare(&home, &scan, 1, "missing checkout").contains("scan-incomplete"));
     fs::create_dir(&repo).unwrap();
     let git = |args: &[&str]| {
         let status = Command::new("git")
@@ -1985,20 +1953,26 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
     git(&["init", "-q", "--template="]);
     let file = repo.join("example.txt");
     fs::write(&file, "Example document.\n").unwrap();
+    oracle::sign_files(&mut home, &["sample repo/example.txt"]);
     git(&["add", "--", "example.txt"]);
     assert_eq!(
-        compare(&scan, 0, "clean"),
+        compare(&home, &scan, 0, "clean"),
         "privacy scan: 1 file(s), 0 finding(s)\n"
     );
     fs::write(&file, "Introduction\nSyntheticCanaryTerm\n").unwrap();
-    assert!(compare(&scan, 1, "working copy").contains("example.txt:2:"));
-    assert!(compare(&staged, 0, "index still clean").contains("0 finding(s)"));
+    oracle::sign_files(&mut home, &["sample repo/example.txt"]);
+    assert!(compare(&home, &scan, 1, "working copy").contains("example.txt:2:"));
+    assert!(compare(&home, &staged, 0, "index still clean").contains("0 finding(s)"));
     git(&["add", "--", "example.txt"]);
     fs::write(&file, "Example document.\n").unwrap();
-    assert!(compare(&staged, 1, "index only").contains("example.txt:2:"));
-    assert!(compare(&scan, 1, "staged finding survives working edit").contains("example.txt:2:"));
+    oracle::sign_files(&mut home, &["sample repo/example.txt"]);
+    assert!(compare(&home, &staged, 1, "index only").contains("example.txt:2:"));
+    assert!(
+        compare(&home, &scan, 1, "staged finding survives working edit").contains("example.txt:2:")
+    );
     // A test run has no controlling terminal, so the reveal stops.
     compare(
+        &home,
         &["privacy", "scan", "--repo", name, "--show"],
         2,
         "reveal needs a terminal",
@@ -2009,7 +1983,7 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
 fn privacy_scan_only_refuses_a_refresh_of_the_index_it_reads() {
     use std::{fs, os::unix::fs::PermissionsExt, process::Command};
 
-    let home = prepare_setup(&Setup {
+    let home = oracle::prepare_setup(&Setup {
         id: "scan-index-refresh",
         cli: &[],
         files: &[(".plaintext", "")],
@@ -2072,7 +2046,7 @@ exec /usr/bin/git "$@"
 fn staged_privacy_scan_reads_an_alternate_index_even_without_working_files() {
     use std::{fs, os::unix::fs::symlink, process::Command};
 
-    let home = prepare_setup(&Setup {
+    let home = oracle::prepare_setup(&Setup {
         id: "scan-alternate-index",
         cli: &[],
         files: &[

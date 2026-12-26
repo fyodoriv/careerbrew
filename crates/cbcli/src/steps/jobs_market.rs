@@ -227,7 +227,7 @@ fn load(ctx: &Ctx, show: bool) -> Result<Market, Stop> {
     if !same_repo() {
         return Err(Stop::Refuse);
     }
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/job-market.yaml");
+    let file = careerbrew_vault::checkout::program().join("knowledge/job-market.yaml");
     let saved = std::fs::read_to_string(file).map_err(|_| Stop::Refuse)?;
     let Canon::Map(public) = yaml_read(&saved).map_err(|_| Stop::Refuse)? else {
         return Err(Stop::Refuse);

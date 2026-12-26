@@ -64,6 +64,9 @@ fn quiet_hours_include_start_and_exclude_end() {
     assert!(notify::in_quiet(at("07:59"), "19:00-08:00"));
     assert!(!notify::in_quiet(at("08:00"), "19:00-08:00"));
     assert!(!notify::in_quiet(at("18:59"), "19:00-08:00"));
+    assert!(notify::in_quiet(at("12:30"), "12:00-13:00"));
+    assert!(!notify::in_quiet(at("13:00"), "12:00-13:00"));
+    assert!(!notify::in_quiet(at("03:00"), ""));
 }
 
 #[test]
@@ -260,4 +263,89 @@ fn a_draft_the_store_keeps_wrong_is_logged_by_its_cause() {
         assert_eq!(logged[0]["status"], status);
         assert_eq!(logged[0].get("line").and_then(|v| v.as_u64()), line);
     }
+}
+
+fn said(call: &serde_json::Value, flag: &str) -> String {
+    let args = call.as_array().unwrap();
+    let at = args.iter().position(|arg| arg == flag).unwrap();
+    args[at + 1].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_notification_follows_its_kind_and_its_thread() {
+    let got = workload("notify-dedup");
+    // The workload writes a whole number as {"int": "<digits>"}.
+    let int = |n: u8| json!({"int": n.to_string()});
+    // Kind sets the priority and the first project adds one. Bot and personal
+    // events are not candidates.
+    assert_eq!(
+        got["priorities"],
+        json!({"pagerduty:P1": int(5), "slack:C1:1.0": int(4), "github:pr-9": int(4),
+            "slack:C3:3.0": int(4), "slack:old": int(4)})
+    );
+    let call = &got["first_calls"][0];
+    assert!(said(call, "-subtitle").starts_with("4 new for you: 1 page"));
+    assert_eq!(said(call, "-actions"), "Open,Snooze");
+    assert!(!got["first_calls"].to_string().contains("billing"));
+    let items = |view: &str| got[view]["items"].as_array().unwrap().clone();
+    let first = items("first_view");
+    // An old event is not news, so it never becomes a notification.
+    assert_eq!(first.len(), 4, "{first:?}");
+    assert!(!got["first_view"].to_string().contains("slack:old"));
+    let dm = first.iter().find(|row| row["kind"] == "dm").unwrap();
+    assert_eq!(dm["refs"], json!(["slack:C1:1.0"]));
+    // A reply in the thread joins the notification, the owner's answer closes
+    // it, and a new ask in the thread opens it again.
+    assert_eq!(got["merged"]["new"], int(0));
+    assert_eq!(got["merged"]["open"], int(4));
+    assert_eq!(got["closed"]["open"], int(3));
+    assert_eq!(got["reopened"]["open"], int(4));
+    let last = items("reopened_view");
+    let again = last.iter().find(|row| row["id"] == dm["id"]).unwrap();
+    assert_eq!(again["status"], "new");
+    assert_eq!(again["count"], int(3));
+    assert_eq!(
+        again["refs"],
+        json!(["slack:C1:1.0", "slack:C1:2.0", "slack:C1:new"])
+    );
+}
+
+#[test]
+fn a_held_capped_or_snoozed_notification_waits_its_turn() {
+    let got = workload("notify-time");
+    for row in got["held_view"]["items"].as_array().unwrap() {
+        assert_eq!(row["popup"], "held:quiet");
+    }
+    assert_eq!(
+        said(&got["away_calls"][0], "-subtitle"),
+        "While you were away: 1 page, 1 direct message"
+    );
+    // The capped one never pops later: the next day shows only its own.
+    assert_eq!(got["cap_calls"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        said(&got["cap_calls"][1], "-subtitle"),
+        "Slack: a direct message asks you"
+    );
+    let snoozed = &got["snoozed"]["items"][0];
+    assert_eq!(snoozed["status"], "snoozed");
+    assert!(snoozed["snooze_until"]
+        .as_str()
+        .unwrap()
+        .starts_with("2026-10-21T11:00"));
+    assert_eq!(got["snooze_calls"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_late_click_on_a_dismissed_suggestion_changes_nothing() {
+    let got = workload("notify-suggestions");
+    let call = &got["first_calls"][0];
+    assert_eq!(
+        said(call, "-subtitle"),
+        "careerbrew: an agent proposes a task"
+    );
+    assert_eq!(said(call, "-actions"), "Accept,Dismiss,Snooze");
+    assert_eq!(got["late"], "");
+    let item = &got["late_view"]["items"][0];
+    assert_eq!(item["status"], "done");
+    assert_eq!(item["resolved"], "decided");
 }

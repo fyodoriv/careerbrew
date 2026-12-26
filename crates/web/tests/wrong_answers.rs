@@ -74,14 +74,18 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
         ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, None),
         ("/api/tasks/t001/done", r#"{"hours":-3}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":0}"#, Some(400)),
-        // A body that is not an object keeps Python's answer.
-        ("/api/tasks", "[]", None),
+        // A body that is not an object is refused, as in Python.
+        ("/api/tasks", "[]", Some(400)),
     ] {
         assert_eq!(send(&state, "POST", target, body), want, "{target} {body}");
     }
     assert_eq!(std::fs::read_to_string(&tasks).unwrap(), task);
     assert_eq!(send(&state, "GET", "/api/week?days=abc", ""), None);
-    // A saved due date that is not a date: the planner hands the view over.
+    // An older task's due date that is not a date does not stop the planner.
     std::fs::write(&tasks, task.replace("open}", "open, due: notadate}")).unwrap();
+    assert_eq!(send(&state, "GET", "/api/week", ""), Some(200));
+    assert_eq!(send(&state, "GET", "/api/today", ""), Some(200));
+    // A date written without dashes is a date to Python: it still forwards.
+    std::fs::write(&tasks, task.replace("open}", "open, due: '20261121'}")).unwrap();
     assert_eq!(send(&state, "GET", "/api/week", ""), None);
 }

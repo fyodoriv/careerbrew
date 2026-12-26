@@ -247,3 +247,126 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
     }
 }
+
+/// A plugin home with one command, a deployer stub and an old command folder.
+/// The data is encrypted, as on a real machine.
+fn legacy_home() -> (Home, String, std::path::PathBuf) {
+    let home = Home::new(&[]);
+    let tool = home.base.join("agentbrew");
+    fs::write(&tool, "#!/bin/sh\nif [ -f \"$HOME/refuse\" ]; then echo SYNTH-PRIVATE-PAYLOAD; exit 1; fi\n[ \"$*\" = 'sync --only commands' ]\n").unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let source = home.base.join("source");
+    fs::create_dir_all(source.join("commands")).unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: acme\nversion: '1'\nprovides: {commands: commands/}\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join("commands/acme-checkup.md"),
+        "# Synthetic checkup\n",
+    )
+    .unwrap();
+    fs::remove_file(home.data.join(".plaintext")).unwrap();
+    home.ok(NOW, &["data", "encrypt"]);
+    let legacy = home.base.join("legacy");
+    fs::create_dir(&legacy).unwrap();
+    let path = format!("{}:/usr/bin:/bin", home.base.display());
+    (home, path, legacy.join("acme-checkup.md"))
+}
+
+#[test]
+fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
+    let (home, path, _) = legacy_home();
+    fs::write(home.base.join("refuse"), "").unwrap();
+    let source = home.base.join("source");
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &add);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("could not finish installing"), "{out}{err}");
+    assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
+}
+
+#[test]
+fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
+    let (home, path, legacy) = legacy_home();
+    let env = [
+        ("PATH", path.as_str()),
+        (
+            "CAREERBREW_COMMANDS_DIR",
+            legacy.parent().unwrap().to_str().unwrap(),
+        ),
+    ];
+    let run = |args: &[&str], words: &str| {
+        let (code, out, err) = home.run_with(NOW, &env, args);
+        let want = if words.is_empty() { 0 } else { 2 };
+        assert_eq!(code, want, "{args:?}: {out}{err}");
+        assert!(out.contains(words), "{args:?}: {out}{err}");
+        assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
+    };
+    let source = home.base.join("source");
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let refresh = ["plugin", "refresh"];
+    let remove = ["plugin", "remove", "acme"];
+
+    run(&add, "");
+
+    let installed = home.data.join("plugins/acme/commands/acme-checkup.md");
+    let original = fs::read(&installed).unwrap();
+    fs::write(&legacy, "owner addition").unwrap();
+    run(&refresh, "legacy command edited");
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "owner addition");
+
+    fs::write(&legacy, &original).unwrap();
+    fs::remove_file(&installed).unwrap();
+    run(&refresh, "prior source unavailable");
+    assert_eq!(fs::read(&legacy).unwrap(), original);
+
+    // Another fault does not get the words of an edited copy.
+    let broken = |manifest: &std::path::Path, text: &str| {
+        let saved = fs::read(manifest).unwrap();
+        fs::write(manifest, text).unwrap();
+        let (code, out, err) = home.run_with(NOW, &env, &refresh);
+        assert_ne!(code, 0, "{out}{err}");
+        assert!(!out.contains("legacy command edited"), "{out}{err}");
+        fs::write(manifest, saved).unwrap();
+    };
+    broken(
+        &source.join("careerbrew-plugin.yaml"),
+        "name: BAD\nversion: '1'\nprovides: {commands: commands/}\n",
+    );
+    broken(
+        &home.data.join("plugins/acme/careerbrew-plugin.yaml"),
+        "name: [\n",
+    );
+    assert_eq!(fs::read(&legacy).unwrap(), original);
+    fs::write(&installed, &original).unwrap();
+
+    run(&refresh, "");
+    assert!(!legacy.exists());
+    let versions = fs::read_dir(home.data.join("command-archive/acme"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    assert_eq!(versions.len(), 1);
+    // The sha256 of "# Synthetic checkup\n", the old copy.
+    assert!(
+        versions[0].ends_with("46810527530562240c1737314ba215b739eb21516f6effb9e8cb8f0ebe0635de")
+    );
+    let archive = versions[0].join("acme-checkup.md");
+    let sealed = fs::read(&archive).unwrap();
+    assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    // `front` points this process at the synthetic home.
+    let _ = home.front(NOW);
+    let vault = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let text = vault.store().read_text(&archive, None, true).unwrap();
+    assert_eq!(text.unwrap().as_bytes(), original);
+    run(&refresh, "");
+    assert_eq!(fs::read(&archive).unwrap(), sealed);
+
+    // An archive that does not match the old copy keeps the copy.
+    vault.store().write_text(&archive, "wrong").unwrap();
+    fs::write(&legacy, &original).unwrap();
+    run(&remove, "could not finish removing");
+    assert_eq!(fs::read(&legacy).unwrap(), original);
+}

@@ -35,7 +35,8 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, or on a corporate role for `indie`. The watcher and refresh
+//! crash on. A corporate role gets the role refusal of `indie` from `run`
+//! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
 //! company changes, which are only noted.
 //!
@@ -90,6 +91,13 @@ const MAX_SESSION_HOURS: f64 = 12.0;
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python's `machine.guard("indie")` answers before it reads anything else.
+    if name.starts_with("indie.")
+        && ctx.root.is_absolute()
+        && super::rust19::corporate(ctx) == Some(true)
+    {
+        return super::rust19::role_error(ctx, name);
+    }
     // The domain crates panic on a pinned clock they cannot parse; that is a
     // refusal here, and every handler reads its clock before any write.
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
@@ -204,8 +212,13 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // Settings that cannot be read hand over before the lock makes a file.
     token::settings(&vault)?;
-    // A token age Rust cannot print as Python does is also read first.
-    let days = token::token_days_text(&vault)?;
+    // Python writes the token and then raises on infinity: refuse first.
+    let Some(days) = token::token_days_text(&vault) else {
+        return ok(
+            "error: The web_token_max_days setting is infinity, so the token did not change; set it to a number of days and run the command again.\n".to_owned(),
+            2,
+        );
+    };
     let day = vault.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = OpenOptions::new()
@@ -572,8 +585,8 @@ impl Files<'_> {
         std::fs::create_dir_all(self.root.join(folder)).ok()
     }
 
-    /// `machine.guard("indie")`: a corporate role (or a machine file Python
-    /// could not read the same way) refuses natively.
+    /// `machine.guard("indie")`: None hands over, on a machine file Python
+    /// could not read the same way. `run` already refused a corporate role.
     fn personal(&self) -> Option<()> {
         let info = self.yaml("machine.yaml")?;
         let role = match &info {
@@ -1295,6 +1308,59 @@ fn income_lines(ident: &str, b: &Canon) -> Option<(String, String)> {
         _ => "None".to_owned(),
     };
     Some((line("success"), line("pivot")))
+}
+
+use careerbrew_career::search::J;
+
+/// What `jobs metric income-per-hour` adds from the careerbrew bet whose
+/// measure is that metric: its two lines and its latest baseline reading.
+pub(super) struct IncomeBet {
+    pub success: J,
+    pub pivot: J,
+    /// The value and the day of the reading.
+    pub baseline: Option<(J, String)>,
+}
+
+/// Some(None) with no such bet; None where a saved record cannot be read.
+pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let files = Files {
+        root: ctx.root.clone(),
+        vault: &vault,
+    };
+    let Some(bet) = files.bet("careerbrew")? else {
+        return Some(None);
+    };
+    if income_lines("careerbrew", &bet).is_none() {
+        return Some(None);
+    }
+    let number = |value: Option<&Canon>| match value {
+        Some(Canon::Int(n)) => i64::try_from(n.clone()).ok().map(J::Int),
+        Some(Canon::Float(x)) if x.is_finite() => Some(J::Float(*x)),
+        _ => Some(J::Null),
+    };
+    let rows = files.readings()?;
+    let row = live("careerbrew", &rows)
+        .filter(|(_, row)| get(row, "baseline").is_some_and(|value| !falsy(value)))
+        .last();
+    let baseline = match row {
+        None => None,
+        Some((_, row)) => {
+            let value = number(get(row, "value"))?;
+            if matches!(value, J::Null) {
+                return None;
+            }
+            Some((value, text(row, "at")?.chars().take(10).collect()))
+        }
+    };
+    Some(Some(IncomeBet {
+        success: number(get(&bet, "success"))?,
+        pivot: number(get(&bet, "pivot"))?,
+        baseline,
+    }))
 }
 
 /// What `indie bet` prints.
@@ -2606,7 +2672,7 @@ fn peer_experiment(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
 
 /// `paths.REPO_ROOT / "knowledge"` of the checkout this binary was built from.
 fn knowledge() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge")
+    careerbrew_vault::checkout::program().join("knowledge")
 }
 
 /// `paths.extra_knowledge()`.
@@ -3014,6 +3080,30 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
+/// Python's `str` of a ladder value. None where only Python may print it: a
+/// mapping of two or more keys with one that is no text, which it sorts its own
+/// way, and an empty list or mapping or `0.0`, which its `or` passes over.
+fn printed(value: &Canon) -> Option<String> {
+    let empty = match value {
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        Canon::Float(number) => *number == 0.0,
+        _ => false,
+    };
+    (!empty && sorted_alike(value)).then(|| super::rust19levels::py_str(value))
+}
+
+fn sorted_alike(value: &Canon) -> bool {
+    match value {
+        Canon::List(items) => items.iter().all(sorted_alike),
+        Canon::Map(pairs) => {
+            (pairs.len() <= 1 || pairs.iter().all(|(key, _)| matches!(key, Canon::Str(_))))
+                && pairs.iter().all(|(_, value)| sorted_alike(value))
+        }
+        _ => true,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -3026,17 +3116,6 @@ fn document_ladder(
 ) -> std::result::Result<serde_json::Value, Option<&'static str>> {
     use careerbrew_setup::value::from_canon;
     use serde_json::{json, Value};
-    // `str(value)`.
-    // A float, a list or a mapping prints in another way here, so Python
-    // keeps it.
-    let said = |value: &Value| match value {
-        Value::String(text) => Ok(text.clone()),
-        Value::Null => Ok("None".to_owned()),
-        Value::Bool(true) => Ok("True".to_owned()),
-        Value::Bool(false) => Ok("False".to_owned()),
-        Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
-        _ => Err(None),
-    };
     let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
     // `int` and `float` stop on these.
     let no_number =
@@ -3069,7 +3148,12 @@ fn document_ladder(
         .get_mut("competencies")
         .and_then(Value::as_array_mut)
         .ok_or(None)?;
-    for comp in comps {
+    // What Python prints comes from the ladder as YAML gave it, where each key
+    // keeps its kind and order.
+    let Some(Canon::List(written)) = get(&record.data, "competencies") else {
+        return Err(None);
+    };
+    for (comp, raw) in comps.iter_mut().zip(written) {
         let comp = comp.as_object_mut().ok_or(None)?;
         // A whole number is an id to Python too.
         if !comp
@@ -3100,8 +3184,8 @@ fn document_ladder(
             }
             comp.insert("effort".into(), json!(number));
         }
-        if let Some(how) = comp.get("how_to_close") {
-            let how = said(how)?;
+        if let Some(how) = get(raw, "how_to_close") {
+            let how = printed(how).ok_or(None)?;
             comp.insert("how_to_close".into(), json!(how));
         }
         if unused {
@@ -3133,12 +3217,14 @@ fn document_ladder(
         }
         if let Some(descriptions) = comp.get_mut("descriptions") {
             let map = descriptions.as_object_mut().ok_or(Some("descriptions"))?;
+            // A level written as a number is another key to Python.
+            let raw = get(raw, "descriptions").and_then(|all| get(all, level));
             match map.get(level) {
-                Some(value) if falsy(value) => {
+                Some(value) if falsy(value) || raw.is_none() => {
                     map.remove(level);
                 }
-                Some(value) => {
-                    let text = said(value)?;
+                Some(_) => {
+                    let text = raw.and_then(printed).ok_or(None)?;
                     map.insert(level.to_owned(), json!(text));
                 }
                 None => {}
@@ -3146,7 +3232,8 @@ fn document_ladder(
         }
         if let Some(examples) = comp.get_mut("examples") {
             let map = examples.as_object_mut().ok_or(Some("examples"))?;
-            if map.get(level).is_some_and(falsy) {
+            let raw = get(raw, "examples").and_then(|all| get(all, level));
+            if raw.is_none() || map.get(level).is_some_and(falsy) {
                 map.remove(level);
             }
             if let Some(shown) = map.get_mut(level) {
@@ -3156,8 +3243,12 @@ fn document_ladder(
                     match shown.get_mut(key) {
                         None | Some(Value::String(_)) => {}
                         Some(Value::Array(list)) => {
-                            for item in list {
-                                *item = json!(said(item)?);
+                            let Some(Canon::List(written)) = raw.and_then(|raw| get(raw, key))
+                            else {
+                                return Err(None);
+                            };
+                            for (item, raw) in list.iter_mut().zip(written) {
+                                *item = json!(printed(raw).ok_or(None)?);
                             }
                         }
                         // Python walks the keys of a mapping.
@@ -3194,8 +3285,17 @@ fn prepare_replan(
             record.file
         )));
     }
+    let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
+    let unread = [
+        "work/sessions.json".to_owned(),
+        "day/inbox.json".to_owned(),
+        format!("day/handoff-{today}.json"),
+        format!("day/pm-shown-{today}.json"),
+    ];
     let related = |rel: &str| {
         also(rel)
+            // `planner.build` never opens these.
+            || unread.iter().any(|name| name == rel)
             // `work promo` writes a document and a chart page for each level.
             || (rel.starts_with("out/promo-") && (rel.ends_with(".md") || rel.ends_with(".html")))
             || rel.starts_with("research/pages/")
@@ -3281,7 +3381,6 @@ fn prepare_replan(
         plan
     } else if super::rust16::has_planner_inputs(ctx) {
         // A saved day file that Python stops on is named.
-        let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
         let command = super::rust28c::DayCommand::Plan;
         // None: Python reads the home, or may; it keeps it.
         let stopped = super::rust28c::day_input_stop(ctx, &today, command)??;
@@ -3326,7 +3425,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
     // As `day plan`: a saved file with a shape the app does not write goes to Python.
     let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
     super::rust28c::day_inputs_ok(&ctx.root, &today)?;
-    let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
+    let plan = super::rust28c::replan_task_plan(ctx, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);
     let meetings = data["meetings"].as_array()?.len();
@@ -4045,8 +4144,9 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
-/// An output of a replan: Python reads and writes through a link to a file
-/// or folder of the right kind (#2274).
+/// An output of a replan may be a link to a file or folder of the right kind
+/// (#2274). Python and the native writer treat it alike: a rewrite renames
+/// over a file link, and an append goes into its target.
 pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     match path.metadata() {
         Ok(meta) if directory => meta.is_dir(),
@@ -4127,18 +4227,20 @@ fn prepare_pivots(
     let store = files.vault.store();
     let stale = files.root.join("prep/stale.json");
     let log = files.root.join("changes/events.jsonl");
-    // Do not follow redirected output paths or replace a non-file.
-    for (path, directory) in [
+    // The run's own folders and files may be links: Python writes through
+    // them (#1995). A broken link or another kind of file stays with it.
+    if ![
         ("changes", true),
         ("prep", true),
+        ("prep/stale.json", false),
         ("changes/snapshot.json", false),
         ("changes/.events.jsonl.lock", false),
         ("changes/events.jsonl", false),
-        ("prep/stale.json", false),
-    ] {
-        if !ordinary_output(&files.root.join(path), directory) {
-            return None;
-        }
+    ]
+    .iter()
+    .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
+    {
+        return None;
     }
     if store.encryption_enabled() {
         // An encrypted append reads the previous log before rewriting it.
@@ -4530,9 +4632,12 @@ fn ready_to_fetch(
     targets: &[(String, String)],
 ) -> Option<Option<LadderPivot>> {
     let mut prepared = None;
+    for (path, directory) in [("research", true), ("research/pages", true)] {
+        if !ordinary_output(&files.root.join(path), directory) {
+            return None;
+        }
+    }
     for (path, directory) in [
-        ("research", true),
-        ("research/pages", true),
         ("changes", true),
         ("prep", true),
         ("changes/snapshot.json", false),
@@ -4540,7 +4645,7 @@ fn ready_to_fetch(
         ("changes/events.jsonl", false),
         ("prep/stale.json", false),
     ] {
-        if !ordinary_output(&files.root.join(path), directory) {
+        if !output_ok(&files.root.join(path), directory) {
             return None;
         }
     }

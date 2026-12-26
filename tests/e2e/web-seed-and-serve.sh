@@ -19,6 +19,15 @@ if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -
   echo "web seed requires a test home" >&2
   exit 2
 fi
+# A story passes the built seed in CAREERBREW_WEB_SEED_BIN: its server can have a made-up HOME, where cargo
+# must not run. Without it, build here, under the caller's HOME.
+seed="${CAREERBREW_WEB_SEED_BIN:-}"
+if [[ -z "$seed" ]]; then
+  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-xtask --bin web-seed) >&2
+  target="${CARGO_TARGET_DIR:-target}"
+  [[ $target == /* ]] || target="$ROOT/$target"
+  seed="$target/debug/web-seed"
+fi
 # Seeder/server process scope only: the parent browser keeps its HOME and cached browser binaries.
 export HOME="${CAREERBREW_CLIENT_HOME:-$(dirname "$CAREERBREW_HOME")/client-home}"
 mkdir -p "$HOME"
@@ -29,9 +38,8 @@ export XDG_STATE_HOME="$HOME/.local/state"
 [[ -n "${CAREERBREW_E2E_ALL_KNOWLEDGE:-}" ]] || export CAREERBREW_EXTRA_KNOWLEDGE=0
 export CAREERBREW_LLM=off CAREERBREW_NOTIFY=off CAREERBREW_NOW="${CAREERBREW_NOW:-2026-10-19T09:00}"
 export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAREERBREW_PAIR_KEY_FILE="${CAREERBREW_PAIR_KEY_FILE:-$CAREERBREW_HOME/../pair}" CAREERBREW_BACKUP_DIRS="${CAREERBREW_BACKUP_DIRS:-$CAREERBREW_HOME/../backups}"
-# Every seed step runs in one Python process (tests/e2e/web_seed.py): ~30 CLI processes took 14 s at load 5 and
-# about 50 s at load ~100, and every browser story pays it.
-"$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" "$FIX"
+# The data: one careerbrew command per step (xtask/src/bin/web-seed.rs).
+"$seed" "$FIX"
 # US-126: exercise the real Actions handler without starting a job-board scan.
 export CAREERBREW_CAREER_OPS_DIR="$HOME/career-ops-code"
 mkdir -p "$CAREERBREW_CAREER_OPS_DIR" "$HOME/bin"

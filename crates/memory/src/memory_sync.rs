@@ -4,6 +4,7 @@ use crate::{
     digest, error, field, read_json, read_jsonl, read_text, research, strings, text, write_json,
     write_json_if_changed, write_text, Result,
 };
+use careerbrew_policy::text::{splitlines, strip};
 use careerbrew_projects::{project_priority, projects};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Duration, FixedOffset, SecondsFormat, TimeZone};
@@ -59,28 +60,28 @@ fn key(root: &Path, memory: &str) -> String {
 /// `Path.resolve()` (not strict): the deepest part of the path that exists
 /// resolved, and the rest joined on unchanged.
 fn resolved(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut current = path;
-    loop {
-        if let Ok(found) = current.canonicalize() {
-            let mut out = found;
-            for part in rest.iter().rev() {
-                out.push(part);
-            }
-            return out;
-        }
-        match (current.parent(), current.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name.to_os_string());
-                current = parent;
-            }
-            _ => return path.to_path_buf(),
-        }
-    }
+    // A link to a missing file is followed too, as `Path.resolve()` does.
+    careerbrew_vault::store::resolve(path).unwrap_or_else(|| path.to_path_buf())
 }
 
+/// `str.splitlines(keepends=True)`: the lines of [`splitlines`], each with its end.
+fn keep_ends(text: &str) -> Vec<&str> {
+    let mut starts = splitlines(text)
+        .iter()
+        .map(|line| line.as_ptr() as usize - text.as_ptr() as usize)
+        .collect::<Vec<_>>();
+    starts.push(text.len());
+    starts.windows(2).map(|at| &text[at[0]..at[1]]).collect()
+}
+
+/// The store's own test of "inside the data folder", so a file is never
+/// written around it in plain text (#2431).
 fn inside(root: &Path, path: &Path) -> bool {
-    resolved(path).starts_with(resolved(root))
+    use careerbrew_vault::store::on_disk;
+    match (on_disk(root), on_disk(path)) {
+        (Some(root), Some(path)) => path.starts_with(root),
+        _ => true,
+    }
 }
 
 fn read(root: &Path, path: &Path) -> Result<Option<String>> {
@@ -186,7 +187,7 @@ fn files(root: &Path) -> Result<MemoryFiles> {
 }
 
 fn line_id(line: &str) -> String {
-    digest(line.trim())
+    digest(strip(line))
 }
 
 fn key_line(note: &str) -> bool {
@@ -217,7 +218,7 @@ fn seed_own(text: &str) -> BTreeSet<String> {
     .unwrap();
     let mut own = BTreeSet::new();
     let mut kind = String::new();
-    for line in text.lines() {
+    for line in splitlines(text) {
         if heading.is_match(line) {
             kind.clear();
             if let Some(found) = section.captures(line) {
@@ -254,8 +255,8 @@ fn own(rec: &Value, text: &str) -> BTreeSet<String> {
 fn wrote(rec: &mut Value, before: &str, section: &str) {
     let mut lines = own(rec, before);
     lines.extend(
-        section
-            .lines()
+        splitlines(section)
+            .into_iter()
             .filter(|line| !line.trim().is_empty())
             .map(line_id),
     );
@@ -286,7 +287,10 @@ fn parse(text: &str, tracked: &BTreeSet<String>, own: &BTreeSet<String>) -> Resu
     let channel = Regex::new(r"^#?[a-z0-9][a-z0-9._-]{0,79}$").unwrap();
     let mut out = Parsed::default();
     let mut bare = Vec::new();
-    for line in text.lines().filter(|line| !own.contains(&line_id(line))) {
+    for line in splitlines(text)
+        .into_iter()
+        .filter(|line| !own.contains(&line_id(line)))
+    {
         for found in link.find_iter(line) {
             let raw = found
                 .as_str()
@@ -532,7 +536,10 @@ fn parse_into(
     })?;
     let mut rec = rec;
     rec["hash"] = json!(digest(content));
-    let present = content.lines().map(line_id).collect::<BTreeSet<_>>();
+    let present = splitlines(content)
+        .into_iter()
+        .map(line_id)
+        .collect::<BTreeSet<_>>();
     rec["own"] = json!(own.intersection(&present).cloned().collect::<Vec<_>>());
     state["files"][key] = rec;
     Ok(total)
@@ -1190,11 +1197,9 @@ pub fn sync_out_with(
                     rec = current;
                 }
                 notes = rec.get("notes").cloned().unwrap_or(notes);
-                let present = before
-                    .as_deref()
-                    .unwrap_or_default()
-                    .lines()
-                    .map(|line| line.trim().to_owned())
+                let present = splitlines(before.as_deref().unwrap_or_default())
+                    .into_iter()
+                    .map(|line| strip(line).to_owned())
                     .collect::<BTreeSet<_>>();
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
                 let mut pending = Map::new();
@@ -1354,10 +1359,10 @@ fn forget_with(
                     rec = current;
                 }
                 observer(&path)?;
-                let lines = before.split_inclusive('\n').collect::<Vec<_>>();
+                let lines = keep_ends(&before);
                 let kept = lines
                     .iter()
-                    .filter(|line| !drop.contains(&digest(line.trim())))
+                    .filter(|line| !drop.contains(&line_id(line)))
                     .cloned()
                     .collect::<Vec<_>>();
                 if kept.len() >= lines.len() {

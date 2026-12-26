@@ -182,24 +182,37 @@ struct Source<'a> {
     status: Canon,
 }
 
+/// The characters whose NFKC form holds `/`, `?`, `#`, `@` or `:`. `urlsplit`
+/// raises on one anywhere in the netloc (`_checknetloc`).
+const HIDES_A_SEPARATOR: &str = "\u{2047}\u{2048}\u{2049}\u{2100}\u{2101}\u{2105}\u{2106}\u{2a74}\
+    \u{fe13}\u{fe16}\u{fe55}\u{fe56}\u{fe5f}\u{fe6b}\u{ff03}\u{ff0f}\u{ff1a}\u{ff1f}\u{ff20}";
+
 /// `urlsplit(ref).hostname` for a plain address; None for another spelling.
 fn hostname(reference: &str) -> Option<String> {
     let (scheme, rest) = reference.split_once("://")?;
     let mut letters = scheme.bytes();
     if !letters.next()?.is_ascii_alphabetic()
         || !letters.all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b))
-        || !reference.bytes().all(|b| (0x21..0x7f).contains(&b))
+        || reference.chars().any(char::is_control)
     {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next()?;
+    // Before the user name goes: Python checks the whole netloc.
+    if authority.chars().any(|c| HIDES_A_SEPARATOR.contains(c)) {
+        return None;
+    }
+    // `urlsplit(..).hostname` leaves a user name out.
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
     let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
     (port.bytes().all(|b| b.is_ascii_digit())
         && host
-            .bytes()
+            .chars()
             // `|` stands for a character outside host names (`checkable`).
-            .all(|b| b.is_ascii_alphanumeric() || b"._-|".contains(&b)))
-    .then(|| host.to_ascii_lowercase())
+            .all(|c| c.is_alphanumeric() || "._-|".contains(c)))
+    .then(|| host.to_lowercase())
 }
 
 impl Reading {
@@ -984,4 +997,16 @@ fn migrate_rank_link(pairs: &[(Canon, Canon)]) -> Option<Vec<(Canon, Canon)>> {
         set(&mut task, "links", Canon::List(kept));
     }
     Some(task)
+}
+
+#[cfg(test)]
+mod hostname_tests {
+    #[test]
+    fn a_character_that_hides_a_separator_stops_in_the_user_name_too() {
+        assert_eq!(
+            super::hostname("https://me@Example.net/x").as_deref(),
+            Some("example.net")
+        );
+        assert_eq!(super::hostname("https://a\u{ff0f}b@example.net/x"), None);
+    }
 }

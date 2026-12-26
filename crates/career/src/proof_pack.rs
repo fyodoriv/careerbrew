@@ -224,8 +224,22 @@ pub fn build(repo: &Path, role: &str, since: Option<&str>, public_metrics: bool)
         .collect::<Vec<_>>();
     scan.extend([role, headline.clone(), about.clone()]);
     scan.extend(bullets.iter().cloned());
+    final_check(&scan, &terms)?;
+    Ok(Pack {
+        rows,
+        skipped,
+        plugins,
+        headline,
+        about,
+        bullets,
+    })
+}
+
+/// The last gate: no page holds a sensitive term or a ticket key, whatever the
+/// scrub and the filter before it let through.
+fn final_check(scan: &[String], terms: &[String]) -> Result<()> {
     let text = scan.join("\n");
-    let mut leaks = canary::find_leaks(&text, &terms);
+    let mut leaks = canary::find_leaks(&text, terms);
     if ticket().search(&py::Re::new(r"https://\S+", false).sub(&text, "")) {
         leaks.push("ticket-key".into());
     }
@@ -239,14 +253,7 @@ pub fn build(repo: &Path, role: &str, since: Option<&str>, public_metrics: bool)
             ),
         ));
     }
-    Ok(Pack {
-        rows,
-        skipped,
-        plugins,
-        headline,
-        about,
-        bullets,
-    })
+    Ok(())
 }
 
 fn plugin_proofs(repo: &Path) -> Result<(Vec<Value>, usize)> {
@@ -389,4 +396,23 @@ fn public_link(url: &str, marked: bool, repos: &BTreeSet<String>, terms: &[Strin
     };
     (marked || repos.contains(&py::lower(&format!("{owner}/{repo}"))))
         && canary::find_leaks(url, terms).is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_final_leak_check_blocks_text_that_skipped_the_scrub() {
+        let terms = ["zephyrnightingale".to_owned()];
+        for text in ["Shipped the zephyrnightingale rollout", "Closed PROJ-77"] {
+            let scan = [text.to_owned()];
+            let error = final_check(&scan, &terms).unwrap_err();
+            assert_eq!(error.class, "PrivacyError");
+            assert!(error.message.starts_with("proof pack blocked"), "{error:?}");
+            assert!(!error.message.contains("zephyr"), "{error:?}");
+        }
+        let clean = ["Cut parser latency 40%".to_owned()];
+        assert!(final_check(&clean, &terms).is_ok());
+    }
 }

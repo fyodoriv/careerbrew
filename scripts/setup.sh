@@ -27,7 +27,7 @@ else
       npm ci 2>/dev/null || npm install
     fi
   fi
-  if [ -f pyproject.toml ]; then
+  if [ -f pyproject.toml ] && command -v uv >/dev/null; then
     uv sync
     # After the repo moves, console scripts keep absolute shebangs to the old folder; uv sync does not rewrite them.
     if [ -f .venv/bin/pytest ]; then

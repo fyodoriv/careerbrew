@@ -1,0 +1,425 @@
+//! `careerbrew learn` as `tests/unit/test_learn.py` checks it (#2088), run on
+//! the native program with a pinned clock. Synthetic data only.
+mod common;
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use common::*;
+use serde_json::{json, Value};
+
+const T0: &str = "2026-10-26T09:00:00+00:00";
+const DAY_1: &str = "2026-10-27T09:01:00+00:00";
+const DAY_2: &str = "2026-10-28T09:00:00+00:00";
+const DAY_7: &str = "2026-11-02T09:02:00+00:00";
+const DAY_30: &str = "2026-11-25T09:00:00+00:00";
+
+const QUEUE: &str = "  - {id: queue, section: core, title: The queue, cites: [\"repo:toyrepo/src/queue.py\"], questions: [{bloom: understand, prompt: Why?, answer: Because.}, {bloom: apply, prompt: Why?, answer: Because.}]}\n";
+const WORKER: &str = "  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [\"note:01-core.md\"], questions: [{bloom: understand, prompt: Why?, answer: Because.}, {bloom: analyze, prompt: Why?, answer: Because.}]}\n";
+const DEPLOY: &str = "  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n";
+
+struct Toy {
+    home: Home,
+    repo: PathBuf,
+}
+
+impl Toy {
+    /// A home with a small git repository and a runbook beside it.
+    fn bare(id: &'static str) -> Toy {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[],
+        });
+        let repo = home.home.join("toyrepo");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("README.md"), "# Toy\nA queue and a worker.\n").unwrap();
+        std::fs::write(repo.join("src/queue.py"), "class Queue: ...\n").unwrap();
+        let init = Command::new("git")
+            .args(["init", "-q"])
+            .arg(&repo)
+            .status()
+            .unwrap();
+        assert!(init.success());
+        std::fs::write(home.home.join("runbook.md"), "Deploy with make ship.\n").unwrap();
+        Toy { home, repo }
+    }
+
+    /// The project with its sources, one note and three concepts.
+    fn staged(id: &'static str) -> Toy {
+        let toy = Toy::bare(id);
+        toy.start_both();
+        let note = toy.file("core.md", "# Core\nQueue then worker.\n");
+        toy.ok(T0, &["learn", "note", "Toy", "01-core.md", "--set", &note]);
+        toy.import(&[QUEUE, WORKER, DEPLOY]);
+        toy
+    }
+
+    fn start_both(&self) {
+        let doc = format!("runbook:{}", self.home.home.join("runbook.md").display());
+        let repo = self.repo.display().to_string();
+        self.ok(
+            T0,
+            &[
+                "learn",
+                "start",
+                "Toy",
+                "--repo",
+                &repo,
+                "--doc",
+                &doc,
+                "--consume",
+            ],
+        );
+    }
+
+    fn start_repo(&self) -> String {
+        let repo = self.repo.display().to_string();
+        self.ok(T0, &["learn", "start", "Toy", "--repo", &repo])
+    }
+
+    fn file(&self, name: &str, text: &str) -> String {
+        let path = self.home.home.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.display().to_string()
+    }
+
+    fn import(&self, concepts: &[&str]) {
+        let text = format!("concepts:\n{}", concepts.concat());
+        let file = self.file("concepts.yaml", &text);
+        self.ok(T0, &["learn", "concepts", "Toy", &file]);
+    }
+
+    /// (exit code, stdout and stderr) of one command at a pinned time.
+    fn run(&self, at: &str, args: &[&str]) -> (i32, String) {
+        let mut command = Command::new(BIN);
+        command.args(args);
+        base(&mut command, &self.home);
+        command.env("CAREERBREW_NOW", at);
+        let done = command.output().unwrap();
+        let said = [done.stdout, done.stderr].concat();
+        let code = done.status.code().unwrap();
+        (code, String::from_utf8(said).unwrap())
+    }
+
+    #[track_caller]
+    fn ok(&self, at: &str, args: &[&str]) -> String {
+        let (code, said) = self.run(at, args);
+        assert_eq!(code, 0, "{args:?}: {said}");
+        said
+    }
+
+    #[track_caller]
+    fn answer(
+        &self,
+        at: &str,
+        concept: &str,
+        result: &str,
+        confidence: &str,
+        level: &str,
+        mode: &str,
+    ) -> String {
+        self.ok(
+            at,
+            &[
+                "learn",
+                "answer",
+                "Toy",
+                concept,
+                "--result",
+                result,
+                "--confidence",
+                confidence,
+                "--level",
+                level,
+                "--mode",
+                mode,
+            ],
+        )
+    }
+
+    fn json(&self, at: &str, action: &str) -> Value {
+        let said = self.ok(at, &["learn", action, "Toy", "--json"]);
+        serde_json::from_str(&said).unwrap_or_else(|error| panic!("{error}: {said}"))
+    }
+
+    fn status(&self, at: &str) -> Value {
+        self.json(at, "status")
+    }
+
+    /// (mode, concept) of the next study step.
+    fn next(&self, at: &str) -> (String, String) {
+        let step = self.json(at, "next");
+        let word = |key: &str| step[key].as_str().unwrap_or_default().to_owned();
+        (word("mode"), word("concept"))
+    }
+
+    /// Answer the queue concept twice, so that it is mastered at `at`.
+    fn master_queue(&self, at: &str) -> String {
+        self.answer(at, "queue", "correct", "high", "understand", "quiz");
+        self.answer(at, "queue", "correct", "high", "apply", "quiz")
+    }
+}
+
+fn step(mode: &str, concept: &str) -> (String, String) {
+    (mode.to_owned(), concept.to_owned())
+}
+
+/// Every file of a folder outside `.git`, as relative names in order.
+fn tree(root: &std::path::Path) -> Vec<String> {
+    let mut folders = vec![root.to_owned()];
+    let mut names = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.ends_with(".git") {
+                continue;
+            }
+            if path.is_dir() {
+                folders.push(path.clone());
+            }
+            names.push(path.strip_prefix(root).unwrap().display().to_string());
+        }
+    }
+    names.sort();
+    names
+}
+
+#[test]
+fn a_start_reads_the_repository_in_place_and_seals_the_fetched_text() {
+    let toy = Toy::bare("learn-start");
+    let before = tree(&toy.repo);
+    toy.start_both();
+    assert_eq!(
+        tree(&toy.repo),
+        before,
+        "nothing is written in the repository"
+    );
+    assert!(
+        !toy.home.home.join("runbook.md").exists(),
+        "--consume removes it"
+    );
+    let stored = toy.home.data.join("learn/toy/inputs/doc/runbook.md");
+    let sealed = std::fs::read(&stored).unwrap();
+    assert!(!sealed.windows(9).any(|part| part == b"make ship"));
+    let keys = |create| {
+        let key = std::path::Path::new(&toy.home.key);
+        careerbrew_vault::synthetic::key_for_data(&toy.home.data, key, create)
+    };
+    let store = careerbrew_vault::store::Store::new(&toy.home.data, true, &keys);
+    let read = |path: &std::path::Path| store.read_text(path, None, false).unwrap().unwrap();
+    assert_eq!(read(&stored), "Deploy with make ship.\n");
+    let manifest = read(&toy.home.data.join("learn/toy/manifest.json"));
+    for source in ["repo:toyrepo", "doc:runbook"] {
+        assert!(manifest.contains(source), "{manifest}");
+    }
+    assert_eq!(toy.status(T0)["sources"], 2);
+}
+
+#[test]
+fn a_second_start_names_the_changed_sources_and_keeps_them_stale() {
+    let toy = Toy::bare("learn-fresh");
+    toy.start_repo();
+    assert!(toy.start_repo().contains("changed: none; unchanged: 1"));
+    assert_eq!(toy.status(T0)["stale"], json!([]));
+    std::fs::write(toy.repo.join("README.md"), "# Toy\nNow with retries.\n").unwrap();
+    assert!(toy
+        .start_repo()
+        .contains("changed: repo:toyrepo; unchanged: 0"));
+    toy.start_repo();
+    assert_eq!(toy.status(T0)["stale"], json!(["repo:toyrepo"]));
+    // An import of the concepts teaches from the new text.
+    let cited = QUEUE.replace("src/queue.py", "README.md");
+    toy.import(&[&cited]);
+    assert_eq!(toy.status(T0)["stale"], json!([]));
+}
+
+#[test]
+fn the_concept_check_names_each_fault_and_blocks_the_import() {
+    let toy = Toy::staged("learn-check");
+    let bad = "concepts:\n  - {id: a, section: s, title: A, prereqs: [b], cites: [\"repo:toyrepo/missing.py\"], questions: [{bloom: remember, prompt: Why?, answer: Because.}]}\n  - {id: b, section: s, title: B, prereqs: [a], cites: [\"note:01-core.md\"], questions: [{bloom: apply, prompt: Why?, answer: Because., options: [x, y, z], misconceptions: [one]}]}\n";
+    let file = toy.file("bad.yaml", bad);
+    let saved = toy.home.data.join("learn/toy/concepts.yaml");
+    let before = std::fs::read(&saved).unwrap();
+    for args in [
+        &["learn", "concepts", "Toy", &file, "--check"][..],
+        &["learn", "concepts", "Toy", &file],
+    ] {
+        let (code, said) = toy.run(T0, args);
+        assert_ne!(code, 0, "{said}");
+        for fault in [
+            "citation repo:toyrepo/missing.py",
+            "cycle",
+            "pure recall",
+            "misconception",
+        ] {
+            assert!(said.contains(fault), "{args:?} {fault}: {said}");
+        }
+    }
+    assert_eq!(std::fs::read(&saved).unwrap(), before);
+    let good = format!("concepts:\n{QUEUE}{WORKER}{DEPLOY}");
+    let good = toy.file("good.yaml", &good);
+    toy.ok(T0, &["learn", "concepts", "Toy", &good, "--check"]);
+}
+
+#[test]
+fn a_cite_that_leaves_the_repository_is_refused() {
+    let toy = Toy::staged("learn-outside");
+    toy.file("outside.md", "x");
+    let outside = QUEUE.replace("src/queue.py", "../outside.md");
+    let file = toy.file("out.yaml", &format!("concepts:\n{outside}"));
+    let (code, said) = toy.run(T0, &["learn", "concepts", "Toy", &file, "--check"]);
+    assert_ne!(code, 0, "{said}");
+    assert!(
+        said.contains("citation repo:toyrepo/../outside.md"),
+        "{said}"
+    );
+}
+
+#[test]
+fn every_taught_concept_gets_a_spaced_review() {
+    let toy = Toy::staged("learn-taught");
+    toy.answer(T0, "queue", "correct", "high", "understand", "teach");
+    toy.answer(T0, "worker", "partial", "medium", "understand", "teach");
+    toy.answer(T0, "deploy", "wrong", "low", "apply", "pretest");
+    let status = toy.status(T0);
+    assert_eq!(status["taught"], 2);
+    assert_eq!(status["scheduled_share"].as_f64(), Some(1.0));
+}
+
+#[test]
+fn mastery_needs_two_sure_correct_answers_one_at_apply() {
+    let toy = Toy::staged("learn-mastery");
+    for (confidence, level, mode) in [
+        ("high", "apply", "pretest"),
+        ("low", "apply", "quiz"),
+        ("high", "understand", "quiz"),
+    ] {
+        let said = toy.answer(T0, "queue", "correct", confidence, level, mode);
+        assert!(!said.contains("mastered"), "{mode} {confidence}: {said}");
+    }
+    let said = toy.answer(T0, "queue", "correct", "medium", "apply", "quiz");
+    assert!(said.contains("mastered"), "{said}");
+    assert_eq!(toy.status(T0)["sections"]["core"]["mastered"], 1);
+}
+
+#[test]
+fn a_mastered_concept_is_retested_after_one_and_seven_days() {
+    let toy = Toy::staged("learn-retests");
+    toy.master_queue(T0);
+    assert_eq!(toy.status("2026-10-26T10:00:00+00:00")["due_retests"], 0);
+    assert_eq!(toy.next(DAY_1), step("retest", "queue"));
+    toy.answer(DAY_1, "queue", "correct", "high", "apply", "retest");
+    assert_eq!(toy.status(DAY_7)["due_retests"], 1);
+    toy.answer(DAY_7, "queue", "wrong", "high", "apply", "retest");
+    let status = toy.status(DAY_7);
+    assert_eq!(status["retest_retained_7d"].as_f64(), Some(0.0));
+    assert!(status["brier"].is_number(), "{status}");
+}
+
+#[test]
+fn a_missed_retest_takes_mastery_away_until_it_is_earned_again() {
+    let toy = Toy::staged("learn-missed");
+    toy.master_queue(T0);
+    let said = toy.answer(DAY_1, "queue", "wrong", "high", "apply", "retest");
+    assert!(!said.contains("mastered"), "{said}");
+    assert_eq!(toy.status(DAY_1)["sections"]["core"]["mastered"], 0);
+    assert_eq!(toy.status("2026-11-03T09:00:00+00:00")["due_retests"], 0);
+    assert!(toy.master_queue(DAY_1).contains("mastered"));
+    assert_eq!(
+        toy.next(DAY_2.replace("09:00", "09:02").as_str()),
+        step("retest", "queue")
+    );
+}
+
+#[test]
+fn each_section_starts_with_a_pretest_and_prerequisites_come_first() {
+    let toy = Toy::staged("learn-order");
+    assert_eq!(toy.next(T0), step("pretest", "queue"));
+    toy.answer(T0, "queue", "dontknow", "low", "understand", "pretest");
+    assert_eq!(toy.next(T0), step("pretest", "deploy"));
+    toy.answer(T0, "deploy", "wrong", "low", "apply", "pretest");
+    let (mode, concept) = toy.next(T0);
+    assert_eq!(mode, "teach");
+    assert_ne!(concept, "worker", "the worker waits for the queue");
+}
+
+#[test]
+fn the_learn_deck_and_the_interview_deck_stay_apart() {
+    let toy = Toy::staged("learn-decks");
+    toy.answer(T0, "queue", "correct", "high", "understand", "quiz");
+    // A learn answer keeps no review state in the interview deck.
+    assert!(!toy.home.data.join("tutor/card-state.json").exists());
+    toy.ok(T0, &["cards", "add", "Two sum?", "A hash map."]);
+    // A month later each deck offers its own cards only.
+    assert_eq!(toy.status(DAY_30)["due_reviews"], 1);
+    assert_eq!(toy.next(DAY_30), step("review", "queue"));
+    let interview = toy.ok(DAY_30, &["cards", "next", "--json"]);
+    assert!(interview.contains("Two sum?"), "{interview}");
+    for concept in ["queue", "worker", "deploy"] {
+        let id = format!("\"id\": \"{concept}\"");
+        assert!(!interview.contains(&id), "{interview}");
+    }
+}
+
+#[test]
+fn a_removed_concept_does_not_break_the_next_step_or_the_status() {
+    let toy = Toy::staged("learn-removed");
+    toy.master_queue(T0);
+    toy.import(&[DEPLOY]);
+    assert_eq!(toy.next(DAY_2).1, "deploy");
+    let status = toy.status(DAY_2);
+    assert_eq!(status["due_retests"], 0);
+    assert_eq!(status["concepts"], 1);
+}
+
+#[test]
+fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
+    let toy = Toy::staged("learn-leech");
+    let mut leech = false;
+    for round in 0..12 {
+        // One correct answer, a month, then a miss at the review.
+        let first = chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap();
+        let day = first + chrono::Duration::days(31 * round);
+        let later = day + chrono::Duration::days(30);
+        let [day, later] = [day, later].map(|date| format!("{date}T09:00:00+00:00"));
+        toy.answer(&day, "queue", "correct", "high", "apply", "quiz");
+        let said = toy.answer(&later, "queue", "wrong", "high", "apply", "review");
+        leech |= said.contains("leech");
+    }
+    assert!(leech);
+    assert_eq!(toy.status("2027-12-01T09:00:00+00:00")["answers"], 24);
+}
+
+#[test]
+fn a_corporate_machine_runs_learn() {
+    let toy = Toy::staged("learn-corporate");
+    std::fs::write(toy.home.data.join("machine.yaml"), "role: corporate\n").unwrap();
+    assert_eq!(toy.status(T0)["concepts"], 3);
+}
+
+/// The rule that replaced BKT never calls an unknown concept mastered: a
+/// person who does not know it is right only by a guess, with low confidence.
+/// Every such history of up to six answers is tried.
+#[test]
+fn guesses_and_misses_never_reach_mastery() {
+    let levels = ["remember", "understand", "apply", "analyze"];
+    let kinds = [("correct", "low"), ("wrong", "medium"), ("wrong", "high")];
+    let mut histories: Vec<Vec<Value>> = vec![vec![]];
+    for answer in 0..6 {
+        let level = levels[(answer + 1).min(3)];
+        histories = histories
+            .iter()
+            .flat_map(|rows| {
+                kinds.map(|(result, confidence)| {
+                    let mut longer = rows.clone();
+                    longer.push(json!({"mode": "quiz", "result": result, "confidence": confidence, "level": level}));
+                    longer
+                })
+            })
+            .collect();
+        for rows in &histories {
+            assert!(!careerbrew_learn::project::mastered(rows), "{rows:?}");
+        }
+    }
+}

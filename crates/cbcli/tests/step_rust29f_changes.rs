@@ -512,6 +512,58 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     same_turn(&h, "daily settings");
 }
 
+/// A plugin command's evidence row may have no `title`, no `at`, or
+/// neither; a turn keeps such a home native.
+#[test]
+fn a_work_turn_with_bare_evidence_rows_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-bare-rows",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/evidence.jsonl", BARE_ROWS),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "bare evidence rows");
+}
+
+const BARE_ROWS: &str = r#"{"id": "p:no-title", "at": "2026-11-30T08:00:00Z", "kind": "external", "origin": "plugin:p", "tags": ["ownership"]}
+{"id": "p:no-time", "title": "Sample", "origin": "plugin:p"}
+{"id": "p:id-only"}
+"#;
+
+/// A `/work` step as a mapping, the two `jobs_*` lists and an unanswered
+/// telemetry question leave a turn writing what Python writes.
+#[test]
+fn a_work_turn_with_list_settings_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-lists",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + LISTS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "list settings");
+}
+
+const LISTS: &str = "jobs_weakest_first:\n- coding\njobs_last_funnel:\n- 4\n- 2\n- 1\n- 0\nwork_steps:\n- sample-step\n- name: other-step\n  run: 'true'\ntelemetry_consent: unset\n";
+
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
@@ -1766,4 +1818,463 @@ fn a_note_saved_after_the_plan_reaches_the_day_log() {
     assert!(turn.wait().unwrap().success());
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("A sample late note"), "{text}");
+}
+
+/// A feed rule names a place of any type as Python prints it, and a false
+/// one reads as empty.
+#[test]
+fn a_turn_names_odd_feed_places_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-feed-places",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let places = [
+        r#""channel": true"#,
+        r#""channel": ["a", 1.5, null]"#,
+        r#""channel": {"b": true, "a": 1}"#,
+        r#""from": 7"#,
+        r#""channel": false, "from": "Sample""#,
+        r#""source": true, "channel": "Room""#,
+    ];
+    let mut events = String::new();
+    for (place, extra) in places.iter().enumerate() {
+        for row in 0..3 {
+            events.push_str(&format!(
+                "{{\"id\": \"p{place}-{row}\", \"at\": \"2026-11-29T09:00:00+00:00\", \"ask_mark\": \"not-ask\", {extra}}}\n"
+            ));
+        }
+    }
+    std::fs::create_dir_all(h.data.join("work/feed")).unwrap();
+    std::fs::write(h.data.join("work/feed/events.jsonl"), events).unwrap();
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    // With no log for today the turn rebuilds it and the inbox.
+    std::fs::remove_file(h.data.join("day/log-2026-11-30.md")).unwrap();
+    // Each run restores the home, so save what was planted.
+    keep(&h);
+    same_turn(&h, "feed places");
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    for rule in [
+        "Treat True messages from #Room as fyi",
+        "messages from #True as fyi",
+        "messages from #['a', 1.5, None] as fyi",
+        "messages from #{'b': True, 'a': 1} as fyi",
+        "messages from 7 as fyi",
+        "messages from Sample as fyi",
+    ] {
+        assert!(inbox.contains(rule), "{rule}: {inbox}");
+    }
+}
+
+/// A project with one source that was never read. It is planted, because
+/// `work project add` saves a random id that two recordings cannot share.
+const PROJECT: &str = "projects:\n  demo:\n    title: Demo project\n    stale_after_days: 7\n    sources:\n    - kind: doc\n      ref: notes/demo.md\n      checked_at: null\n    tasks: []\n";
+
+/// With `run_pages` off a start writes no page and prints each step, the
+/// getting started line, the inbox and the stale sources as text.
+#[test]
+fn a_start_with_run_pages_off_prints_like_python() {
+    strict(NOW);
+    let typical = started(Setup {
+        id: "rust29f-text-start",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    same(&typical, ARGS, false, "text start");
+    let fresh = started(Setup {
+        id: "rust29f-text-start-fresh",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    std::fs::remove_file(fresh.data.join("profile.yaml")).unwrap();
+    // Each run restores the home, so save the removal.
+    keep(&fresh);
+    same(&fresh, ARGS, false, "text start with no profile");
+    let said = run(&fresh, ARGS, &Side::Native, false).stdout;
+    assert!(said.contains("data root: "), "{said}");
+    let used = started(Setup {
+        id: "rust29f-text-start-used",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    let tasks = used.data.join("work/tasks.yaml");
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(tasks, TASKS).unwrap();
+    std::fs::write(used.data.join("work/projects.yaml"), PROJECT).unwrap();
+    keep(&used);
+    same(&used, ARGS, false, "text start in daily use");
+    let said = run(&used, ARGS, &Side::Native, false).stdout;
+    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+}
+
+/// A sensitive term (here the employer's name) that occurs in a line is
+/// redacted, as Python's `say` does it.
+#[test]
+fn a_text_start_redacts_each_line_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-text-start-term",
+        cli: &[
+            &["init"],
+            &["config", "set", "run_pages", "false"],
+            &[
+                "data",
+                "set",
+                "profile.yaml",
+                "--employer",
+                "change a default",
+            ],
+        ],
+        files: &[PLAIN],
+    });
+    same(&h, ARGS, false, "text start with a sensitive term");
+    let said = run(&h, ARGS, &Side::Native, false).stdout;
+    assert!(said.contains("[REDACTED]: careerbrew config set"), "{said}");
+    assert!(!said.contains("change a default"), "{said}");
+}
+
+/// A start in daily use with no pinned clock: the read before the writes
+/// leaves no pin that the research step refuses.
+#[test]
+fn a_start_in_daily_use_with_no_clock_pin_finishes() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-unpinned-start",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    cmd.args(ARGS);
+    base(&mut cmd, &h);
+    let done = cmd.env_remove("CAREERBREW_NOW").output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(0), "{said}");
+}
+
+/// A home with no tasks, goals, projects or results still keeps the marked
+/// events of its feed: the turn saves them as Python does.
+#[test]
+fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
+    strict(NOW);
+    let event = |at: &str, marked: bool| {
+        format!("{{\"at\": \"{at}\", \"evidence\": {marked}, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"tags\": [\"ownership\"], \"title\": \"Resolved a sample incident\", \"url\": \"https://example.invalid/e1\"}}\n")
+    };
+    for (id, events, saved, today) in [
+        (
+            "rust29f-nowork-marked",
+            event("2026-11-30T08:20:00Z", true),
+            true,
+            true,
+        ),
+        (
+            "rust29f-nowork-older",
+            event("2026-11-20T08:20:00Z", true),
+            true,
+            false,
+        ),
+        (
+            "rust29f-nowork-unmarked",
+            event("2026-11-30T08:20:00Z", false),
+            false,
+            false,
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        assert!(!h.data.join("work/tasks.yaml").exists(), "{id}");
+        plant(&h, &[("work/feed/events.jsonl", events.as_str())]);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+        let title = "Resolved a sample incident";
+        assert_eq!(read("work/evidence.jsonl").contains(title), saved, "{id}");
+        assert_eq!(read("day/2026-11-30.jsonl").contains(title), today, "{id}");
+    }
+}
+
+/// A home with no work whose only kept record is the evidence file takes the
+/// work turn too, and today's row joins today's results.
+#[test]
+fn a_turn_with_no_work_reads_kept_evidence_alone_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-evidence",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+    plant(&h, &[("work/evidence.jsonl", KEPT_ALONE)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "kept evidence alone");
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.contains("Resolved a sample incident"), "{rows}");
+}
+
+const KEPT_ALONE: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e1", "kind": "review", "origin": "user", "source": "github", "tags": ["ownership"], "title": "Resolved a sample incident", "url": "https://example.invalid/e1"}
+"#;
+
+/// A home with no work that has today's log but no saved plan: the turn
+/// builds the plan, also where the watcher already announced today's.
+#[test]
+fn a_turn_beside_a_log_with_no_plan_matches_python() {
+    strict(NOW);
+    for (id, said) in [("rust29f-no-plan", false), ("rust29f-no-plan-said", true)] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if said {
+                state.insert("last_plan_day".into(), "2026-11-30".into());
+            }
+        });
+        let plan = h.data.join("day/plan-2026-11-30.json");
+        std::fs::remove_file(&plan).unwrap();
+        assert!(h.data.join("day/log-2026-11-30.md").is_file(), "{id}");
+        age_cursors(&h);
+        same_turn(&h, id);
+        // The next step keeps a plan too, so both homes end with one.
+        assert!(plan.is_file(), "{id}");
+    }
+}
+
+const CONNECTOR: &str = "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n";
+const FOUND: &str = "{\"items\": [{\"id\": 7, \"title\": \"Sample connector change\", \"state\": \"closed\", \"draft\": false, \"created_at\": \"2026-11-30T08:00:00Z\", \"html_url\": \"https://example.invalid/pr/7\", \"pull_request\": {\"merged_at\": \"2026-11-30T08:30:00Z\"}}]}";
+/// The value of the planted secret: no file or event of a turn may hold it.
+const CANARY: &str = concat!("cb-canary", "-7q");
+
+/// A work home with one `github` connector, saved for `restore`.
+fn connected(id: &'static str, connectors: &str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CB_SYNTH_ITEM", CANARY);
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/connectors.yaml", connectors),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    h
+}
+
+/// Recorded replies: every GitHub search answers `answer`.
+fn replies(h: &mut Home, answer: &str) {
+    let folder = h.home.join("replies");
+    std::fs::create_dir_all(folder.join("api.github.com")).unwrap();
+    std::fs::write(folder.join("api.github.com/search_issues.json"), answer).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap());
+}
+
+/// The turn's answer matches Python's, `row` is in the events, the pull
+/// request is saved only for a good reply, and the secret is nowhere.
+fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
+    keep(h);
+    same_turn(h, label);
+    let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+    let events = read("logs/events.jsonl");
+    let saved = read("work/evidence.jsonl");
+    assert!(events.contains(row), "{label}: {events}");
+    assert_eq!(
+        saved.contains("Sample connector change"),
+        found,
+        "{label}: {saved}"
+    );
+    assert!(
+        !events.contains(CANARY) && !saved.contains(CANARY),
+        "{label}"
+    );
+}
+
+/// A configured connector runs in the watcher turn: beside a saved log or
+/// none, with a good reply, an expired sign-in, a reply that is no JSON, and
+/// inside the refresh window of the other sources.
+#[test]
+fn a_work_turn_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    for (id, answer, row, log, aged) in [
+        ("rust29f-connector", FOUND, "connector.run", true, true),
+        (
+            "rust29f-connector-new-day",
+            FOUND,
+            "connector.run",
+            false,
+            true,
+        ),
+        (
+            "rust29f-connector-window",
+            FOUND,
+            "connector.run",
+            true,
+            false,
+        ),
+        (
+            "rust29f-connector-expired",
+            "{\"__status\": 401}",
+            "work.collect.error",
+            true,
+            true,
+        ),
+        (
+            "rust29f-connector-bad-reply",
+            "not a reply",
+            "work.collect.error",
+            true,
+            true,
+        ),
+    ] {
+        let mut h = connected(id, CONNECTOR);
+        replies(&mut h, answer);
+        if !log {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        if aged {
+            age_cursors(&h);
+        }
+        connector_turn(&h, id, row, answer == FOUND);
+    }
+}
+
+/// A loopback server: it answers each request with `body`, or never.
+fn serve(port: u16, body: Option<&'static str>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).unwrap_or(0);
+            // No token, no answer: a turn that sends none fails its test.
+            let head = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            if !head.contains(&format!("authorization: bearer {CANARY}")) {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            let Some(body) = body else {
+                held.push(stream);
+                continue;
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+}
+
+/// The same turn with real requests: a good reply, and one past the time
+/// limit. The ports are fixed, as the address is part of the recorded home.
+#[test]
+fn a_work_turn_reads_a_live_connector_like_python() {
+    strict(NOW);
+    for (id, port, body, row) in [
+        (
+            "rust29f-connector-live",
+            47_613,
+            Some(FOUND),
+            "connector.run",
+        ),
+        ("rust29f-connector-slow", 47_614, None, "work.collect.error"),
+        (
+            "rust29f-connector-mark",
+            47_615,
+            Some(concat!("\u{feff}", r#"{"items": []}"#)),
+            "connector.run",
+        ),
+    ] {
+        serve(port, body);
+        let h = connected(id, &format!("{CONNECTOR}  api: http://127.0.0.1:{port}\n"));
+        age_cursors(&h);
+        connector_turn(&h, id, row, body == Some(FOUND));
+    }
+}
+
+/// A start with a refresh reads the connector too.
+#[test]
+fn a_start_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-start";
+    let mut h = connected(id, CONNECTOR);
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    keep(&h);
+    same(&h, ARGS, false, id);
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("Sample connector change"), "{saved}");
+}
+
+const HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-27.json",
+    "{\"day\": \"2026-11-27\", \"items\": [{\"id\": \"h-1\", \"section\": \"waiting\", \"text\": \"Synthetic review\"}, {\"id\": \"h-2\", \"section\": \"gotchas\", \"text\": \"Synthetic gotcha\"}]}",
+);
+const OVERDUE_TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  due: '2026-11-27'\n  estimate_h: 2\n  source: user\n- id: t2\n  title: Synthetic follow-up\n  status: open\n  source: user\n",
+);
+const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
+const CHECKLIST_TERM: (&str, &str) = ("profile.yaml", "sensitive: [checklist]\n");
+const NO_PAGES: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
+
+/// A profile term that only the printed step lines hold is redacted.
+#[test]
+fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-pages-off-terms",
+            &[PLAIN, OVERDUE_TASKS, HANDOFF, LINE_TERMS][..],
+        ),
+        // A home with no work takes the other native path.
+        ("rust29f-pages-off-checklist", &[PLAIN, CHECKLIST_TERM][..]),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: NO_PAGES,
+            files,
+        });
+        same(&h, ARGS, false, id);
+    }
+}
+
+/// Two `github` connectors of your own run in one turn.
+#[test]
+fn a_work_turn_runs_two_connectors_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-two";
+    let mut h = connected(
+        id,
+        &format!("{CONNECTOR}- kind: github\n  user: other\n  token: env:CB_SYNTH_ITEM\n"),
+    );
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    connector_turn(&h, id, "connector.run", true);
 }

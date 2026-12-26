@@ -55,7 +55,7 @@ def failure_detail(code: int | str, output: bytes) -> str:
 def repair_detail(argv: list[str], cwd: Path) -> tuple[bool, str]:
     """Run one repair; return (ok, detail). The detail is empty when it passed."""
     env = None
-    limit = 1800 if argv[-1] == "scripts/build-native.sh" else 300  # a first release build takes minutes
+    limit = 1800 if argv[-1] in ("scripts/build-native.sh", "scripts/native-program.sh") else 300  # a first release build takes minutes
     if argv[1:] == ["sync"] and Path(argv[0]).name == "agentbrew":
         # Agentbrew's LaunchAgent checks expect a shell outside the active venv.
         env = os.environ.copy()
@@ -170,7 +170,7 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
         ("launcher", ["bash", "scripts/install-launcher.sh"]),
         ("plugins", ["uv", "run", "careerbrew", "plugin", "refresh"]),
     ]
-    for name, script in (("web pages", "scripts/build-web.sh"), ("native program", "scripts/build-native.sh")):
+    for name, script in (("web pages", "scripts/build-web.sh"), ("native program", "scripts/native-program.sh" if (root / "scripts/native-program.sh").is_file() else "scripts/build-native.sh")):
         if (root / script).is_file():
             commands.insert(1, (name, ["bash", script]))
     agentbrew = shutil.which("agentbrew")

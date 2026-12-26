@@ -2,6 +2,27 @@
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
+use std::{path::Path, process::Command};
+
+fn git(repo: &Path, home: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .current_dir(repo)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", home)
+        .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
+        .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
+        .args([
+            "-c",
+            "user.name=Synthetic",
+            "-c",
+            "user.email=synthetic@example.com",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
+}
 
 #[test]
 fn saved_bets_with_missing_checkouts_match_python() {
@@ -77,7 +98,172 @@ fn saved_bets_with_missing_checkouts_match_python() {
         assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), text);
     }
     active_checkout_matches_python(&state, &request, &root);
+    three_checkouts_keep_their_facts_and_refresh_once_each();
     saved_inputs_match_python(&request);
+}
+
+/// The answer fields are covered by the recorded fixtures below. This case
+/// counts subprocess calls and compares competing sources across three repos.
+fn three_checkouts_keep_their_facts_and_refresh_once_each() {
+    use serde_json::{json, Value};
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("data");
+    let tools = temp.path().join("bin");
+    fs::create_dir_all(root.join("indie")).unwrap();
+    fs::create_dir(&tools).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    fs::write(
+        tools.join("reply.json"),
+        include_str!("../../../tests/fixtures/indie/gh-graphql.json"),
+    )
+    .unwrap();
+    let gh = tools.join("gh");
+    fs::write(&gh, "#!/bin/sh\nset -eu\ntest \"$1\" = api && test \"$2\" = graphql\nprintf 'call\\n' >> \"${0%/*}/calls\"\ncat \"${0%/*}/reply.json\"\n").unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut bets = json!({"bets": {}});
+    for name in ["alpha", "beta", "gamma"] {
+        let path = temp.path().join(name);
+        fs::create_dir(&path).unwrap();
+        git(&path, temp.path(), &["init", "--initial-branch=main"]);
+        git(
+            &path,
+            temp.path(),
+            &["commit", "--allow-empty", "-m", "feat: sample"],
+        );
+        bets["bets"][name] =
+            json!({"path":path,"origin":format!("https://github.com/synthetic-owner/{name}.git")});
+    }
+    fs::write(temp.path().join("alpha/TASKS.md"), "- [ ] one\n- [ ] two\n").unwrap();
+    fs::write(
+        temp.path().join("beta/Agentfile.yaml"),
+        "task_backend: github-issues\n",
+    )
+    .unwrap();
+    fs::write(
+        temp.path().join("gamma/.tasksmd.json"),
+        r#"{"backend":"jira"}"#,
+    )
+    .unwrap();
+    fs::write(root.join("indie/bets.yaml"), bets.to_string()).unwrap();
+    fs::write(root.join("indie/facts.jsonl"), "{\"bet\":\"alpha\",\"field\":\"users\",\"source\":\"typed\",\"at\":\"2026-11-18T10:00:00+00:00\",\"value\":100}\n").unwrap();
+    let old_path = std::env::var_os("PATH").unwrap();
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths(
+            std::iter::once(tools.clone()).chain(std::env::split_paths(&old_path)),
+        )
+        .unwrap(),
+    );
+    std::env::set_var("HOME", temp.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", temp.path().join("key"));
+    let context = Context::from_env().unwrap();
+    let board = |refresh| {
+        let answer = careerbrew_web::work_rest::indie_dashboard(&context, refresh)
+            .expect("native Indie board")
+            .unwrap();
+        serde_json::from_str::<Value>(&careerbrew_web::json::dumps(&answer.body)).unwrap()
+    };
+    let calls = || fs::read_to_string(tools.join("calls")).unwrap();
+    let first = board(false);
+    let project = |board: &Value, id: &str| {
+        board["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(calls(), "call\n".repeat(3));
+    assert!(board(false)["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["cached"] == true));
+    assert_eq!(calls(), "call\n".repeat(3));
+    board(true);
+    assert_eq!(calls(), "call\n".repeat(6));
+    for row in first["projects"].as_array().unwrap() {
+        let fields = concat!(
+            "users mrr revenue open_source license ci rust stars open_prs ",
+            "outside_authors release tasks bet goal last_commit outcomes agent_hours"
+        );
+        for key in fields.split_whitespace() {
+            let cell = &row[key];
+            let field = if cell["value"].is_null() {
+                "why"
+            } else {
+                "source"
+            };
+            assert!(
+                cell[field].as_str().is_some_and(|text| !text.is_empty()),
+                "{key}: {cell}"
+            );
+        }
+        assert!(row["next"]["do"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty()));
+        assert!(matches!(
+            row["attention"]["level"].as_str(),
+            Some("now" | "soon" | "ok")
+        ));
+    }
+    let alpha = project(&first, "alpha");
+    for (field, expected) in [
+        ("open_source", json!(true)),
+        ("license", json!("MIT")),
+        ("ci", json!("free (public repo)")),
+        ("rust", json!(true)),
+        ("stars", json!(7)),
+        ("open_prs", json!(2)),
+        ("outside_authors", json!(2)),
+        ("release", json!("v0.3.0")),
+    ] {
+        assert_eq!(alpha[field]["value"], expected, "{field}");
+    }
+    assert_eq!(alpha["ci"]["status"], "red");
+    assert_eq!(alpha["ci"]["branch"], "main");
+    assert_eq!(alpha["rust"]["share_pct"].as_f64(), Some(25.0));
+    assert_eq!(alpha["attention"]["level"], "now");
+    assert!(alpha["attention"]["reasons"]
+        .to_string()
+        .contains("CI is red"));
+    assert_eq!(alpha["tasks"]["value"], "tasks-md");
+    assert_eq!(alpha["tasks"]["open"]["value"], 2);
+    let backend = |answer, name, value, source| {
+        let row = project(answer, name);
+        assert_eq!(row["tasks"]["value"], value);
+        assert_eq!(row["tasks"]["source"], source);
+    };
+    backend(&first, "beta", "github-issues", "Agentfile.yaml");
+    backend(&first, "gamma", "jira", ".tasksmd.json");
+    assert_eq!(alpha["users"]["source"], "typed");
+    assert_eq!(alpha["users"]["value"].as_f64(), Some(100.0));
+    bets["bets"]["alpha"]["users_command"] = json!("/usr/bin/printf 4321");
+    bets["bets"]["alpha"]["mrr_stripe"] = json!("env:SYNTHETIC_STRIPE_KEY");
+    let http = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/http");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &http);
+    std::env::set_var("SYNTHETIC_STRIPE_KEY", "rk_test_synthetic");
+    fs::write(root.join("indie/bets.yaml"), bets.to_string()).unwrap();
+    fs::write(
+        temp.path().join("gamma/Agentfile.yaml"),
+        "task_backend: tasks-md\n",
+    )
+    .unwrap();
+    let changed = board(false);
+    let alpha = project(&changed, "alpha");
+    for (field, number, source) in [("users", 4321.0, "command"), ("mrr", 40.0, "stripe")] {
+        assert_eq!(alpha[field]["value"].as_f64(), Some(number), "{field}");
+        assert_eq!(alpha[field]["source"], source, "{field}");
+    }
+    backend(&changed, "gamma", "tasks-md", "Agentfile.yaml");
+    std::env::set_var("PATH", old_path);
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("SYNTHETIC_STRIPE_KEY");
 }
 
 /// Cent sums, an ISO week deadline and a checkout under a relative
@@ -85,7 +271,7 @@ fn saved_bets_with_missing_checkouts_match_python() {
 /// folder, so it runs last in the only test of this file.
 fn saved_inputs_match_python(request: &Request) {
     use serde_json::Value;
-    use std::{fs, process::Command};
+    use std::fs;
 
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/web_indie_saved_inputs.json")).unwrap();
@@ -120,23 +306,7 @@ fn saved_inputs_match_python(request: &Request) {
         &["add", "TASKS.md"],
         &["commit", "-m", "feat: add a synthetic feature"],
     ] {
-        let output = Command::new("git")
-            .current_dir(&repo)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap())
-            .env("HOME", &root)
-            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
-            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
-            .args([
-                "-c",
-                "user.name=Synthetic",
-                "-c",
-                "user.email=synthetic@example.com",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
+        git(&repo, &root, args);
     }
     std::env::set_current_dir(home.path()).unwrap();
 
@@ -177,29 +347,11 @@ fn saved_inputs_match_python(request: &Request) {
 
 fn active_checkout_matches_python(state: &State, request: &Request, root: &std::path::Path) {
     use serde_json::{json, Value};
-    use std::{fs, process::Command};
+    use std::fs;
 
     let repo = root.parent().unwrap().join("repo");
     fs::create_dir_all(repo.join(".github/workflows")).unwrap();
-    let git = |args: &[&str]| {
-        let output = Command::new("git")
-            .current_dir(&repo)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap())
-            .env("HOME", root)
-            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
-            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
-            .args([
-                "-c",
-                "user.name=Synthetic",
-                "-c",
-                "user.email=synthetic@example.com",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
-    };
+    let git = |args: &[&str]| git(&repo, root, args);
     git(&["init", "--initial-branch=main"]);
     for (name, text) in [
         ("Cargo.toml", "[workspace]\n"),

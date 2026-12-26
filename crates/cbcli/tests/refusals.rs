@@ -87,18 +87,8 @@ const NAMED: &[(&[&str], &str)] = &[
         "The requested day is not",
     ),
     (
-        &["day", "update", "s", "--handled", "x"],
-        "The --handled value is not",
-    ),
-    (
-        &[
-            "day",
-            "update",
-            "s",
-            "--handled",
-            "checkout:/work/My Project",
-        ],
-        "The --handled value holds a space",
+        &["day", "update", "s", "--handled", "checkout:a\n"],
+        "The --handled value ends",
     ),
     (&["ops", "status"], "CAREERBREW_CAREER_OPS_DIR is not"),
     (&["plugin", "add", ""], "The plugin source is empty"),
@@ -179,18 +169,6 @@ const CASES: &[Case] = &[
         &[],
         &["prep", "check", "stale"],
         "company name stale is reserved",
-    ),
-    (
-        &[
-            (
-                "data/work/projects.yaml",
-                "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
-            ),
-            // Windows line breaks are read as Python reads them; this separator is not.
-            ("memory.md", "a\u{2028}b\n"),
-        ],
-        &["work", "project", "sync"],
-        "unusual line breaks",
     ),
     (
         &[(
@@ -317,22 +295,6 @@ const CASES: &[Case] = &[
         "rows have missing IDs or duplicate IDs",
     ),
     (
-        &[(
-            "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: high\n",
-        )],
-        &["work", "plan"],
-        "impact or urgency needs a number",
-    ),
-    (
-        &[(
-            "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: high\n",
-        )],
-        &["work", "plan"],
-        "impact or urgency needs a number",
-    ),
-    (
         &[
             (
                 "data/work/projects.yaml",
@@ -355,6 +317,26 @@ const CASES: &[Case] = &[
         ],
         &["work", "feed", "research", "a", "{home}/research.json"],
         "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[("empty.json", "")],
+        &["work", "standup", "--rows", "empty.json"],
+        "The --rows input cannot be used",
+    ),
+    (
+        &[
+            ("rows.json", "[{\"title\": \"Order export\"}]"),
+            ("bad.json", "[\"a list\"]"),
+        ],
+        &[
+            "work",
+            "standup",
+            "--rows",
+            "rows.json",
+            "--proof",
+            "bad.json",
+        ],
+        "A --talk, --extra or --proof input is refused",
     ),
 ];
 

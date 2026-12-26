@@ -211,8 +211,9 @@ fn study_blocks_follow_the_gates() {
             ),
         ],
     );
-    refuse(
-        "study-wrong-type",
+    // Python takes the minutes from a text too.
+    serve(
+        "study-minutes-text",
         &[
             PLAIN,
             SETTINGS,

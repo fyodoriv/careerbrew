@@ -1,35 +1,108 @@
-//! Inputs that issue #1835 moved to Rust, compared with the running Python
-//! CLI. The recorded step suites cannot start Python, so these live here.
+//! Inputs that issue #1835 moved to Rust, compared with Python's recorded
+//! answers (#2247). Only the recorder starts Python.
 #[path = "common/collector.rs"]
 mod collector;
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use collector::collector;
 use common::*;
+use serde_json::{json, Value};
 use std::process::Command;
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 
+/// Python's side of a comparison: recorded once, then read without Python.
+/// `extra` names the inputs that the home's signature does not hold.
+fn recorded(h: &Home, extra: Value, python: impl FnOnce() -> Value) -> Value {
+    let key = oracle::next_case();
+    oracle::answer(&key, json!([oracle::start(h, &[]), extra]), python)
+}
+
+/// The exit code, output, files and events of `args` match Python's.
+fn same_as_python(h: &Home, args: &[&str]) {
+    let want = recorded(h, json!(oracle::portable_args(h, args)), || {
+        oracle::result(&observe(h, args, &Side::Python))
+    });
+    let native = observe(h, args, &Side::Native);
+    assert_eq!(oracle::result(&native), want, "{} {args:?}", h.fixture);
+}
+
+/// Runs `cmd` on a new terminal and types `answer` at the `[y/n] ` question.
+/// `waiting` runs while the question waits.
+fn answer_on_terminal(mut cmd: Command, answer: &str, waiting: impl Fn()) -> (Option<i32>, String) {
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::process::CommandExt as _;
+
+    let (mut master, slave) = terminal_pair();
+    cmd.stdin(slave.try_clone().unwrap())
+        .stdout(slave.try_clone().unwrap())
+        .stderr(slave);
+    // SAFETY: only async-signal-safe libc calls on the child's stdin, to give
+    // it the synthetic terminal.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().unwrap();
+    drop(cmd);
+    let (mut out, mut sent, mut chunk) = (Vec::new(), false, [0_u8; 4096]);
+    loop {
+        let mut ready = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one initialized descriptor entry for an open file.
+        if unsafe { libc::poll(&mut ready, 1, 120_000) } <= 0 {
+            let _ = child.kill();
+            panic!(
+                "the terminal stayed silent: {}",
+                String::from_utf8_lossy(&out)
+            );
+        }
+        let read = match master.read(&mut chunk) {
+            // Linux reports EIO after the last slave handle closes.
+            Ok(0) | Err(_) => break,
+            Ok(read) => read,
+        };
+        out.extend_from_slice(&chunk[..read]);
+        if !sent && out.windows(6).any(|part| part == b"[y/n] ") {
+            waiting();
+            master.write_all(format!("{answer}\n").as_bytes()).unwrap();
+            sent = true;
+        }
+    }
+    let status = child.wait().unwrap();
+    let text = String::from_utf8_lossy(&out).replace("\r\n", "\n");
+    (status.code(), text)
+}
+
+/// Python's `careerbrew` from the checkout, for the recorder.
+fn python_cli() -> Command {
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    cmd.args(["-m", "careerbrew"]);
+    cmd
+}
+
 /// What the recorded checkup suites set up: a throwaway index, the CPU
 /// probe and its row, and no Python for the native side.
 fn checkup_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
-    let mut h = prepare_setup(&Setup {
+    let mut h = oracle::prepare_setup(&Setup {
         id,
         cli: &[],
         files,
     });
-    synthetic_index(&mut h);
-    fake_tools(&mut h, &[("sysctl", "echo 0"), ("true", "exit 0")]);
-    let cpu = match std::env::consts::ARCH {
-        "aarch64" if cfg!(target_os = "macos") => "arm64",
-        arch => arch,
-    };
-    h.aliases.push((
-        format!("venv architecture {cpu} on {cpu} hardware"),
-        "venv architecture on matching hardware",
-    ));
+    oracle::checkup_fixture(&mut h);
+    fake_tools(&mut h, &[("true", "exit 0")]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -49,7 +122,7 @@ fn checkup_online_with_a_git_source_matches_python() {
             ),
         ],
     );
-    assert_same(&h, &["checkup"], true, "checkup git source");
+    oracle::assert_same(&h, &["checkup"], true, "checkup git source");
 }
 
 /// The same with a source from an installed plugin.
@@ -81,7 +154,7 @@ fn checkup_online_with_a_plugin_source_matches_python() {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    assert_same(&h, &["checkup"], true, "checkup plugin source");
+    oracle::assert_same(&h, &["checkup"], true, "checkup plugin source");
 }
 
 /// A collect can move the coverage to a `.5` percent (issue #2122): one of
@@ -106,19 +179,25 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
     // Every side reads git history from the synthetic index's repository
     // (`GIT_DIR`), so the commit to collect goes there.
     let repo = h._dir.path().join("scan");
-    let done = Command::new("git")
-        .arg("--git-dir")
-        .arg(repo.join(".git"))
-        .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
-        .args(["commit", "--quiet", "--no-verify", "--allow-empty"])
-        .args(["-m", "feat: synthetic change"])
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
-        .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
-        .status()
-        .unwrap();
-    assert!(done.success(), "git commit");
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .arg("--git-dir")
+            .arg(repo.join(".git"))
+            .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "git {args:?}: {done:?}");
+        String::from_utf8(done.stdout).unwrap().trim().to_owned()
+    };
+    // The empty tree and no parent: the commit id is the same in every checkout.
+    let tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    let sha = git(&["commit-tree", tree, "-m", "feat: synthetic change"]);
+    git(&["update-ref", "HEAD", &sha]);
     std::fs::create_dir_all(h.data.join("work")).unwrap();
     std::fs::write(
         h.data.join("work/sources.yaml"),
@@ -132,13 +211,23 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    let mut python = observe(&h, &["checkup"], &Side::Python);
-    let mut native = observe(&h, &["checkup"], &Side::Native);
     // The git cache records when each side saved it.
-    for side in [&mut python, &mut native] {
-        side.files.retain(|file| !file.starts_with("cache/"));
+    let run = |side: &Side| {
+        let mut seen = observe(&h, &["checkup"], side);
+        seen.files.retain(|file| !file.starts_with("cache/"));
+        seen
+    };
+    // The commit is outside the data folder, so it is named as an input.
+    let commit = json!(sha);
+    let want = recorded(&h, commit, || oracle::result(&run(&Side::Python)));
+    let native = run(&Side::Native);
+    // A built web app changes its own row only.
+    if common::repo().join("web/dist/index.html").is_file() {
+        oracle::checkup_report(&want, &native, "checkup rounding tie");
+        observe(&h, &["checkup"], &Side::Native);
+    } else {
+        assert_eq!(oracle::result(&native), want, "checkup rounding tie");
     }
-    assert_eq!(native, python, "checkup rounding tie");
     // 12.5% was collected, not the 0% from before the collect.
     let saved = std::fs::read_to_string(h.data.join("checkup.json")).unwrap();
     assert!(saved.contains("0.125"), "{saved}");
@@ -154,7 +243,7 @@ fn machine_ready_scans_the_index_like_python() {
         ("handover-ready-shot", true),
         ("handover-ready-scan", false),
     ] {
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files: &[PLAIN, ZONE],
@@ -179,8 +268,9 @@ fn machine_ready_scans_the_index_like_python() {
             let junk = h._dir.path().join("junk-index");
             std::fs::write(&junk, "not an index").unwrap();
             with_env(&mut h, "GIT_INDEX_FILE", junk.to_str().unwrap());
+            oracle::sign_files(&mut h, &["junk-index"]);
         }
-        assert_same(&h, &["machine", "ready"], true, "machine.ready");
+        oracle::assert_same(&h, &["machine", "ready"], true, "machine.ready");
     }
 }
 
@@ -229,24 +319,26 @@ fn telemetry_record_install_without_a_switch_matches_python() {
     ] {
         let files: &'static [(&'static str, &'static str)] =
             Box::leak(Box::new([PLAIN, ("settings.yaml", settings)]));
-        let mut home = prepare_setup(&Setup {
+        let mut home = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
         with_env(&mut home, "DO_NOT_TRACK", "0");
-        let want = observe(&home, &args(started), &Side::Python);
-        let native = observe(&home, &args(started), &Side::Native);
-        assert_eq!(native.code, want.code, "{id}: exit");
-        assert_eq!(native.stdout, want.stdout, "{id}: stdout");
-        assert_eq!(names(&native.files), names(&want.files), "{id}: files");
-        assert_eq!(
-            digitless(&native.events),
-            digitless(&want.events),
-            "{id}: events"
-        );
+        let seen = |side: &Side| {
+            let out = observe(&home, &args(started), side);
+            json!({
+                "code": out.code,
+                "stdout": out.stdout,
+                "files": names(&out.files),
+                "events": digitless(&out.events),
+            })
+        };
+        // The start time differs on every run, so it is no part of the input.
+        let want = recorded(&home, json!("started a minute ago"), || seen(&Side::Python));
+        assert_eq!(seen(&Side::Native), want, "{id}");
         // A time long past is the same error on both sides.
-        assert_same(&home, &args("1"), true, "record-install old");
+        oracle::assert_same(&home, &args("1"), true, "record-install old");
     }
 }
 
@@ -255,7 +347,7 @@ fn telemetry_record_install_without_a_switch_matches_python() {
 #[test]
 fn checkup_names_a_blocked_setup_and_writes_nothing() {
     strict(NOW);
-    let sealed = prepare_setup(&Setup {
+    let sealed = oracle::prepare_setup(&Setup {
         id: "handover-checkup-no-key",
         cli: &[&["init"]],
         files: &[ZONE],
@@ -298,99 +390,12 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
     }
 }
 
-/// A parse error reads as argparse words it, at any terminal width.
-#[test]
-fn parser_errors_match_python_at_other_widths() {
-    let h = prepare_setup(&Setup {
-        id: "handover-parser",
-        cli: &[],
-        files: &[PLAIN],
-    });
-    let reg = careerbrew_cli::registry::Registry::load().unwrap();
-    let mut cases: Vec<Vec<String>> = Vec::new();
-    for row in &reg.rows {
-        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
-        let words: Vec<String> = name.split('.').map(str::to_owned).collect();
-        cases.push(words.clone());
-        for arg in row.get("args").and_then(|a| a.as_array()).unwrap() {
-            let kind = arg.get("kind").and_then(|k| k.as_str());
-            let flag = arg.get("flag").and_then(|k| k.as_str());
-            if let Some(flag) = flag {
-                if kind == Some("int") || kind == Some("choice") {
-                    let mut case = words.clone();
-                    case.extend([flag.to_owned(), "zz".to_owned()]);
-                    cases.push(case);
-                }
-            }
-        }
-    }
-    // A switch with a value, a prefix of two flags, a wrong positional.
-    cases.push(["checkup", "--offline=yes"].map(str::to_owned).to_vec());
-    cases.push(["indie", "review", "--json=1"].map(str::to_owned).to_vec());
-    cases.push(["start", "--no-w"].map(str::to_owned).to_vec());
-    // Every command whose one positional lists choices.
-    for row in &reg.rows {
-        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
-        let args = row.get("args").and_then(|a| a.as_array()).unwrap();
-        let positional: Vec<_> = args.iter().filter(|a| a.get("flag").is_none()).collect();
-        if positional.len() == 1 && positional[0].get("choices").is_some() {
-            let mut case: Vec<String> = name.split('.').map(str::to_owned).collect();
-            case.push("zz".to_owned());
-            cases.push(case);
-        }
-    }
-    // A flag with no value after it.
-    cases.push(["indie", "review", "--weeks"].map(str::to_owned).to_vec());
-    cases.push(
-        ["indie", "review", "--weeks", "--json"]
-            .map(str::to_owned)
-            .to_vec(),
-    );
-    // A number outside a list of numbers.
-    cases.push(
-        ["indie", "review", "--weeks", "30"]
-            .map(str::to_owned)
-            .to_vec(),
-    );
-    let mut served = 0;
-    let mut wrong = Vec::new();
-    for (at, case) in cases.iter().enumerate() {
-        let columns = ["120", "50"][at % 2];
-        let mut native = std::process::Command::new(BIN);
-        native.args(case);
-        base(&mut native, &h);
-        let native = native.env("COLUMNS", columns).output().unwrap();
-        // Only a parse error is compared: a command that runs is another test.
-        let said = String::from_utf8_lossy(&native.stderr).into_owned();
-        if native.status.code() != Some(2) || !said.starts_with("usage: ") {
-            continue;
-        }
-        let args: Vec<&str> = case.iter().map(String::as_str).collect();
-        let want = python(&h, &args)
-            .env("COLUMNS", columns)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        let want = String::from_utf8_lossy(&want.stderr).into_owned();
-        served += 1;
-        if said != want {
-            wrong.push(format!("{case:?} at {columns}:\n{said}---\n{want}"));
-        }
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} of {served}:\n{}",
-        wrong.len(),
-        wrong.join("\n")
-    );
-    assert!(served > 30, "only {served} errors served");
-}
-
 /// A saved page under a data folder with a space: the browser gets the same
 /// escaped address from both sides.
 #[test]
 fn open_report_with_a_space_in_the_path_matches_python() {
-    let h = prepare_setup(&Setup {
+    strict(NOW);
+    let h = oracle::prepare_setup(&Setup {
         id: "handover-open-space",
         cli: &[],
         files: &[PLAIN],
@@ -443,42 +448,43 @@ fn open_report_with_a_space_in_the_path_matches_python() {
     // Python's own checkout has a built web app, so it opens that instead:
     // the address to compare is its `Path.as_uri` of the page.
     let page = pages.join(format!("{id}.html"));
-    let theirs = Command::new(repo().join(".venv/bin/python"))
-        .args([
-            "-c",
-            "import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())",
-        ])
-        .arg(&page)
-        .output()
-        .unwrap();
+    let shown = common::portable(page.display().to_string(), &h.aliases);
+    let theirs = recorded(&h, json!(shown), || {
+        let done = Command::new(repo().join(".venv/bin/python"))
+            .args([
+                "-c",
+                "import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())",
+            ])
+            .arg(&page)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&done.stdout).into_owned();
+        json!(common::portable(said, &h.aliases))
+    });
     assert_eq!(mine.0, Some(0), "{mine:?}");
-    assert_eq!(mine.2, String::from_utf8_lossy(&theirs.stdout));
+    assert_eq!(json!(common::portable(mine.2.clone(), &h.aliases)), theirs);
     assert!(mine.2.contains("Career%20Reports"), "{mine:?}");
 }
-
-/// Runs a command on a new terminal and types `argv[1]` at the question.
-const ANSWER_PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[2], sys.argv[2:])\nout = b''\nsent = False\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if not sent and b'[y/n] ' in out:\n        os.write(fd, (sys.argv[1] + '\\n').encode())\n        sent = True\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 /// The one-time telemetry question of a bare start reads, asks and saves as
 /// Python does; a second start after a no is served too.
 #[test]
 fn start_asks_the_telemetry_question_as_python_does() {
     let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
+    strict(NOW);
     for answer in ["n", ""] {
-        let h = prepare_setup(&Setup {
+        let h = oracle::prepare_setup(&Setup {
             id: "handover-start-question",
             cli: &[],
             files: &[PLAIN],
         });
-        let venv = repo().join(".venv/bin/python");
         let run = |native: bool| {
-            let mut cmd = Command::new(&venv);
-            cmd.arg("-c").arg(ANSWER_PTY).arg(answer);
-            if native {
-                cmd.arg(BIN).args(args);
+            let mut cmd = if native {
+                Command::new(BIN)
             } else {
-                cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
-            }
+                python_cli()
+            };
+            cmd.args(args);
             base(&mut cmd, &h);
             cmd.env_remove("DO_NOT_TRACK")
                 .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
@@ -488,9 +494,9 @@ fn start_asks_the_telemetry_question_as_python_does() {
             } else {
                 cmd.env("CAREERBREW_NATIVE", "off");
             }
-            let out = cmd.output().unwrap();
-            let text = String::from_utf8_lossy(&out.stdout).into_owned();
-            assert_eq!(out.status.code(), Some(0), "{answer:?}: {text}");
+            restore(&h);
+            let (code, text) = answer_on_terminal(cmd, answer, || ());
+            assert_eq!(code, Some(0), "{answer:?}: {text}");
             let asked = text.find("careerbrew: share").map(|from| {
                 let tail = &text[from..];
                 let end = tail.find("\nchange a default").or(tail.find("\npage: "));
@@ -498,33 +504,36 @@ fn start_asks_the_telemetry_question_as_python_does() {
             });
             let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
             let settings = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
-            (asked, state, settings)
+            json!([asked, Some(state), Some(settings)]
+                .map(|part| { part.map(|text| common::portable(text, &h.aliases)) }))
         };
-        restore(&h);
-        let theirs = run(false);
-        restore(&h);
+        let theirs = recorded(&h, json!(["answer", answer]), || run(false));
         let mine = run(true);
-        assert!(mine.0.is_some(), "{answer:?}: no question");
+        assert!(!mine[0].is_null(), "{answer:?}: no question");
         assert_eq!(mine, theirs, "{answer:?}");
         if answer == "n" {
             // Served again with the saved no, and no second question.
-            let again = run(true);
-            assert_eq!(again.0, None);
+            let mut again = Command::new(BIN);
+            again.args(args);
+            base(&mut again, &h);
+            again
+                .env_remove("DO_NOT_TRACK")
+                .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
+                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
+                .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            let (code, text) = answer_on_terminal(again, answer, || ());
+            assert_eq!(code, Some(0), "{text}");
+            assert!(!text.contains("careerbrew: share"), "{text}");
         }
     }
 }
 
-/// A save that fails at the question names the file to check, in both
-/// programs. The file is damaged, or replaced by a folder, while the question
+/// A save that fails at the question names the file to check. The pinned
+/// Python predates these lines, so its half is live in `argparse_parity`. The file is damaged, or replaced by a folder, while the question
 /// waits.
 #[test]
 fn a_failed_save_at_the_telemetry_question_names_the_file() {
     let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
-    // `ANSWER_PTY`, which damages `argv[2]` before it types the answer.
-    let damage = "        p, k = sys.argv[2], sys.argv[3]\n        if k == 'folder':\n            os.path.exists(p) and os.remove(p)\n            os.mkdir(p)\n        else:\n            open(p, 'w').write('{')\n        os.write(fd,";
-    let script = ANSWER_PTY
-        .replace("sys.argv[2], sys.argv[2:]", "sys.argv[4], sys.argv[4:]")
-        .replace("        os.write(fd,", damage);
     let mut wrong = Vec::new();
     let answer_lost = "error: could not save the answer; check telemetry.json, then retry";
     let time_lost =
@@ -541,56 +550,44 @@ fn a_failed_save_at_the_telemetry_question_names_the_file() {
         ("y", "settings.yaml", "folder", settings_lost),
         ("n", "settings.yaml", "folder", settings_lost),
     ];
+    strict(NOW);
     for (answer, file, kind, expected) in cases {
-        let h = prepare_setup(&Setup {
+        let h = oracle::prepare_setup(&Setup {
             id: "handover-start-question-failed",
             cli: &[],
             files: &[PLAIN],
         });
-        let venv = repo().join(".venv/bin/python");
-        for native in [false, true] {
+        // The error line, the exit code and whether a yes was saved.
+        let run = || {
             restore(&h);
-            let mut cmd = Command::new(&venv);
-            cmd.arg("-c")
-                .arg(&script)
-                .arg(answer)
-                .arg(h.data.join(file))
-                .arg(kind);
-            if native {
-                cmd.arg(BIN).args(args);
-            } else {
-                cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
-            }
+            let mut cmd = Command::new(BIN);
+            cmd.args(args);
             base(&mut cmd, &h);
             cmd.env_remove("DO_NOT_TRACK")
                 .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
-                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
-            if native {
-                cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-            } else {
-                cmd.env("CAREERBREW_NATIVE", "off");
-            }
-            let out = cmd.output().unwrap();
-            let text = String::from_utf8_lossy(&out.stdout);
-            let case = format!("native {native}, {answer}, {file} {kind}");
-            assert!(text.contains("careerbrew: share"), "{case}: {text}");
+                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
+                .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            let target = h.data.join(file);
+            let (code, text) = answer_on_terminal(cmd, answer, || {
+                if kind == "folder" {
+                    let _ = std::fs::remove_file(&target);
+                    std::fs::create_dir(&target).unwrap();
+                } else {
+                    std::fs::write(&target, "{").unwrap();
+                }
+            });
+            assert!(text.contains("careerbrew: share"), "{file} {kind}: {text}");
             // The question may share its line with the error.
             let said = text
                 .lines()
-                .find_map(|line| line.find("error: ").map(|at| &line[at..]));
-            if said != Some(expected) {
-                wrong.push(format!("{case}: said {said:?}"));
-            }
-            // Python's `start` reads the settings again after the question
-            // and stops there.
-            let stops = !native && file == "settings.yaml";
-            if !stops && out.status.code() != Some(0) {
-                wrong.push(format!("{case}: exit {:?}", out.status.code()));
-            }
+                .find_map(|line| line.find("error: ").map(|at| line[at..].to_owned()));
             let settings = std::fs::read_to_string(h.data.join("settings.yaml"));
-            if settings.is_ok_and(|text| text.contains("telemetry_consent: 'yes'")) {
-                wrong.push(format!("{case}: saved a yes"));
-            }
+            let yes = settings.is_ok_and(|text| text.contains("telemetry_consent: 'yes'"));
+            json!([said, code, yes])
+        };
+        let mine = run();
+        if mine != json!([expected, 0, false]) {
+            wrong.push(format!("{answer}, {file} {kind}: {mine}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -613,7 +610,7 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
         ),
         ("start-yes-plain", "{\"last_attempt_day\": \"2026-11-30\"}"),
     ] {
-        let h = prepare_setup(&Setup {
+        let h = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files: &[],
@@ -624,16 +621,14 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
         for (name, body) in [PLAIN, yes, ("telemetry.json", state)] {
             std::fs::write(data.join(name), body).unwrap();
         }
-        let venv = repo().join(".venv/bin/python");
         let run = |native: bool| {
             restore(&h);
-            let mut cmd = Command::new(&venv);
-            cmd.arg("-c").arg(ANSWER_PTY).arg("");
-            if native {
-                cmd.arg(BIN).args(args);
+            let mut cmd = if native {
+                Command::new(BIN)
             } else {
-                cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
-            }
+                python_cli()
+            };
+            cmd.args(args);
             base(&mut cmd, &h);
             cmd.env_remove("DO_NOT_TRACK")
                 .env("CAREERBREW_POSTHOG_KEY", "phc_canary");
@@ -642,9 +637,8 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
             } else {
                 cmd.env("CAREERBREW_NATIVE", "off");
             }
-            let out = cmd.output().unwrap();
-            let text = String::from_utf8_lossy(&out.stdout).into_owned();
-            assert_eq!(out.status.code(), Some(0), "{id} {native}: {text}");
+            let (code, text) = answer_on_terminal(cmd, "", || ());
+            assert_eq!(code, Some(0), "{id} {native}: {text}");
             assert!(!text.contains("careerbrew: share"), "{id}: {text}");
             let saved = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
             let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
@@ -657,7 +651,8 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
             }
             saved
         };
-        assert_eq!(run(true), run(false), "{id}");
+        let theirs = recorded(&h, json!("enter"), || json!(run(false)));
+        assert_eq!(json!(run(true)), theirs, "{id}");
     }
 }
 
@@ -665,6 +660,7 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
 /// baseline, the answer and the saved snapshot match Python's.
 #[test]
 fn changes_fetch_with_no_page_to_download_matches_python() {
+    strict(NOW);
     for strategy in [
         None,
         Some("{\"tiers\": {\"reach\": [{\"company\": \"Canary Co\"}]}}"),
@@ -680,21 +676,22 @@ fn changes_fetch_with_no_page_to_download_matches_python() {
                 ),
             ],
         };
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id: "handover-changes-fetch",
             cli: &[],
             files,
         });
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-        assert_same(&h, &["changes", "--fetch"], true, "fetch, nothing to read");
+        oracle::assert_same(&h, &["changes", "--fetch"], true, "fetch, nothing to read");
     }
 }
 
 /// A cycle on a home with the owner's own profile: the same answer and the
-/// same day log as Python's. CPU time and memory differ by run.
+/// same day log as Python's.
 #[test]
 fn watch_once_with_an_own_profile_matches_python() {
-    let mut h = prepare_setup(&Setup {
+    strict(NOW);
+    let mut h = oracle::prepare_setup(&Setup {
         id: "handover-watch-profile",
         cli: &[&["init"]],
         files: &[
@@ -717,23 +714,23 @@ fn watch_once_with_an_own_profile_matches_python() {
             .filter(|name| name.starts_with("log-"))
             .map(|name| {
                 let text = std::fs::read_to_string(h.data.join("day").join(&name)).unwrap();
-                // Times and resource figures differ by run.
-                (name, text.replace(|c: char| c.is_ascii_digit(), "#"))
+                (name, common::portable(text, &h.aliases))
             })
             .collect();
         logs.sort();
-        (out.code, answer, logs)
+        json!([out.code, answer, logs])
     };
-    let theirs = run(&Side::Python);
+    let theirs = recorded(&h, json!("day watch once"), || run(&Side::Python));
     let mine = run(&Side::Native);
-    assert_eq!(mine.0, Some(0), "{}", mine.1);
+    assert_eq!(mine[0], 0, "{}", mine[1]);
     assert_eq!(mine, theirs);
 }
 
 /// An unknown option or a spare word: the top parser's usage and message.
 #[test]
 fn unrecognized_arguments_match_python() {
-    let h = prepare_setup(&Setup {
+    strict(NOW);
+    let h = oracle::prepare_setup(&Setup {
         id: "handover-unknown",
         cli: &[],
         files: &[PLAIN],
@@ -756,13 +753,16 @@ fn unrecognized_arguments_match_python() {
                 .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
                 .env("COLUMNS", columns);
             let native = native.output().unwrap();
-            let mut want = python(&h, args);
-            want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
-            let want = want.output().unwrap();
-            assert_eq!(native.status.code(), want.status.code(), "{args:?}");
+            let want = recorded(&h, json!([args, columns]), || {
+                let mut want = python(&h, args);
+                want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
+                let want = want.output().unwrap();
+                json!([want.status.code(), String::from_utf8_lossy(&want.stderr)])
+            });
+            let said = String::from_utf8_lossy(&native.stderr);
             assert_eq!(
-                String::from_utf8_lossy(&native.stderr),
-                String::from_utf8_lossy(&want.stderr),
+                json!([native.status.code(), said]),
+                want,
                 "{args:?} at {columns}"
             );
         }
@@ -773,67 +773,14 @@ fn unrecognized_arguments_match_python() {
 /// server or browser.
 #[test]
 fn notify_open_of_an_unknown_id_matches_python() {
-    let mut h = prepare_setup(&Setup {
+    strict(NOW);
+    let mut h = oracle::prepare_setup(&Setup {
         id: "handover-notify-unknown",
         cli: &[],
         files: &[PLAIN, ZONE],
     });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-    assert_same(&h, &["notify", "open", "n-canary"], true, "unknown id");
-}
-
-/// A word that names no command of its group, at every group.
-#[test]
-fn unknown_commands_match_python() {
-    let h = prepare_setup(&Setup {
-        id: "handover-unknown-command",
-        cli: &[],
-        files: &[PLAIN],
-    });
-    let reg = careerbrew_cli::registry::Registry::load().unwrap();
-    let mut groups: Vec<String> = Vec::new();
-    for row in &reg.rows {
-        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
-        let words: Vec<&str> = name.split('.').collect();
-        for taken in 1..=words.len() {
-            let path = words[..taken].join(" ");
-            let group = reg
-                .help(&path)
-                .is_some_and(|page| page.split("\n\n").next().unwrap().contains("} ..."));
-            if group && !groups.contains(&path) {
-                groups.push(path);
-            }
-        }
-    }
-    let mut wrong = Vec::new();
-    for (at, group) in groups.iter().enumerate() {
-        let columns = ["80", "120", "50"][at % 3];
-        let mut args: Vec<&str> = group.split_whitespace().collect();
-        args.push("zz");
-        let mut native = Command::new(BIN);
-        native.args(&args);
-        base(&mut native, &h);
-        native
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-            .env("COLUMNS", columns);
-        let native = native.output().unwrap();
-        let mut want = python(&h, &args);
-        want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
-        let want = want.output().unwrap();
-        let said = String::from_utf8_lossy(&native.stderr).into_owned();
-        let want_said = String::from_utf8_lossy(&want.stderr).into_owned();
-        if said != want_said || native.status.code() != want.status.code() {
-            wrong.push(format!("{args:?}:\n{said}---\n{want_said}"));
-        }
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} of {}:\n{}",
-        wrong.len(),
-        groups.len(),
-        wrong.join("\n")
-    );
-    assert!(groups.len() > 30, "only {} groups", groups.len());
+    oracle::assert_same(&h, &["notify", "open", "n-canary"], true, "unknown id");
 }
 
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -876,7 +823,7 @@ fn a_corporate_machine_needs_its_collector_listed_by_name() {
         ),
     ];
     for (id, files, url) in cases {
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files,
@@ -885,9 +832,7 @@ fn a_corporate_machine_needs_its_collector_listed_by_name() {
         with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
         with_env(&mut h, "CAREERBREW_TELEMETRY_URL", url);
         for args in [&["telemetry", "on"], &["telemetry", "send"]] {
-            let theirs = observe(&h, args, &Side::Python);
-            let mine = observe(&h, args, &Side::Native);
-            assert_eq!(mine, theirs, "{id} {args:?}");
+            same_as_python(&h, args);
         }
     }
 }
@@ -912,7 +857,7 @@ fn checkup_on_a_new_home_without_a_key_is_not_blocked() {
 fn telemetry_send_stops_when_consent_is_withdrawn() {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     strict(NOW);
-    let h = prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "handover-send-withdrawn",
         cli: &[],
         files: &[
@@ -986,7 +931,7 @@ fn telemetry_send_stops_when_consent_is_withdrawn() {
 #[test]
 fn a_native_command_makes_the_daily_send() {
     strict(NOW);
-    let h = prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "handover-daily-send",
         cli: &[&["init"]],
         // No `settings.yaml` here: `init` must write the example one, or
@@ -1053,7 +998,7 @@ fn a_native_command_makes_the_daily_send() {
     ];
     for (home, events, args, want) in cases {
         let case = format!("{home:?} events {events} {args:?}");
-        let sides = [false, true].map(|native| {
+        let run = |native: bool| {
             prepare(home);
             // With events off the command logs no row, so one must wait.
             if events == "off" {
@@ -1072,7 +1017,12 @@ fn a_native_command_makes_the_daily_send() {
             }
             let (_, again) = call(native, args, events);
             assert!(again.is_empty(), "{native} {case}: one try a day");
-            let sent: Vec<_> = bodies.iter().map(|body| stable(body)).collect();
+            let root = if native {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+            } else {
+                common::repo()
+            };
+            let sent: Vec<_> = bodies.iter().map(|body| stable(body, &root)).collect();
             // `start` writes the same `telemetry.json` keys in both programs.
             let mut keys = Vec::new();
             if args == start_args {
@@ -1081,12 +1031,10 @@ fn a_native_command_makes_the_daily_send() {
                 keys = state.as_object().unwrap().keys().cloned().collect();
                 keys.sort();
             }
-            (out.status.code(), sent, keys)
-        });
-        assert_eq!(
-            sides[1], sides[0],
-            "{case}: (exit code, bodies, state keys)"
-        );
+            json!([out.status.code(), sent, keys])
+        };
+        let theirs = recorded(&h, json!([case, PENDING]), || run(false));
+        assert_eq!(run(true), theirs, "{case}: (exit code, bodies, state keys)");
     }
 }
 
@@ -1102,16 +1050,45 @@ enum Saved {
 
 /// A request body without what differs between two runs: the install id, the
 /// times and the durations.
-fn stable(body: &str) -> serde_json::Value {
+/// `root` is the checkout the sender was built from: its version file says
+/// which release it must send.
+fn stable(body: &str, root: &std::path::Path) -> serde_json::Value {
     let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
     for event in body["batch"].as_array_mut().unwrap() {
         let event = event.as_object_mut().unwrap();
         event.remove("distinct_id");
         event.remove("timestamp");
-        event["properties"]
-            .as_object_mut()
+        let properties = event["properties"].as_object_mut().unwrap();
+        properties.remove("duration_ms");
+        // The release and the machine differ between the recording and a
+        // later run, so the right value becomes one word. Any other stays.
+        let project = std::fs::read_to_string(root.join("pyproject.toml")).unwrap();
+        let version = project
+            .lines()
+            .find_map(|line| line.strip_prefix("version = "))
             .unwrap()
-            .remove("duration_ms");
+            .trim_matches('"')
+            .to_owned();
+        let os = match std::env::consts::OS {
+            "macos" => "darwin",
+            other => other,
+        };
+        let arch = match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            "x86_64" => "x64",
+            other => other,
+        };
+        for (name, own) in [
+            ("app_version", version.as_str()),
+            ("os", os),
+            ("arch", arch),
+        ] {
+            if let Some(value) = properties.get_mut(name) {
+                if value.as_str() == Some(own) {
+                    *value = json!("<machine>");
+                }
+            }
+        }
     }
     body
 }
@@ -1164,7 +1141,7 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         ),
     ];
     for (id, files, writes) in cases {
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files,
@@ -1172,7 +1149,7 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         with_env(&mut h, "DO_NOT_TRACK", "0");
         with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
         with_env(&mut h, "CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
-        for native in [false, true] {
+        let run = |native: bool| {
             restore(&h);
             let mut cmd = if native {
                 let mut cmd = Command::new(std::env::current_exe().unwrap());
@@ -1192,12 +1169,11 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
             let out = cmd.output().unwrap();
             assert!(out.status.success(), "{id} {native}: {out:?}");
             let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
-            assert_eq!(
-                state.contains("last_attempt_day"),
-                writes,
-                "{id} {native}: {state}"
-            );
-        }
+            json!(state.contains("last_attempt_day"))
+        };
+        let theirs = recorded(&h, json!("maybe_send"), || run(false));
+        assert_eq!(theirs, writes, "{id}: python");
+        assert_eq!(run(true), writes, "{id}: native");
     }
 }
 
@@ -1215,10 +1191,12 @@ fn day_inbox_over_a_hundred_open_items_matches_python() {
         ));
     }
     let tasks: &'static str = Box::leak(tasks.into_boxed_str());
-    let h = prepare_setup(&Setup {
+    let mut h = oracle::prepare_setup(&Setup {
         id: "handover-inbox-over-100",
         cli: &[],
         files: Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", tasks)])),
     });
-    assert_same(&h, &["day", "inbox"], true, "day.inbox over 100");
+    // The console script must run the built binary from this checkout.
+    native_checkout(&mut h);
+    oracle::assert_same(&h, &["day", "inbox"], true, "day.inbox over 100");
 }

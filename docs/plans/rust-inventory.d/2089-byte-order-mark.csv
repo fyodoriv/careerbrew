@@ -1,1 +1,1 @@
-crates/cbcli/tests/byte_order_mark.rs,keep-native,rust-00,A byte-order mark read by live Python and Rust
+crates/cbcli/tests/byte_order_mark.rs,keep-native,rust-00,A byte-order mark read by Rust and held to recorded Python answers (#2247)

@@ -1,0 +1,10 @@
+id: orbit-test
+name: Orbit Test
+aliases: [OT]
+complete: true
+loop:
+  - step: online-assessment
+  - step: coding-onsite
+  - step: coding-onsite
+  - step: behavioral
+  - step: hiring-manager

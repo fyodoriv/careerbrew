@@ -4,6 +4,7 @@ mod oracle;
 use common::*;
 use oracle::{assert_same, compare_live, prepare_setup};
 use std::fs;
+use std::path::Path;
 
 const CLAIM: &str = r#"{"claim":"Built a test suite!", "project":"Sample","date":"2026-11-19","status":"merged","role":"led","verdict":"pass","round":2}"#;
 const LINK: &str = r#"{"claim":"Published a demo","url":"https://EXAMPLE.com/demo/#demo","fetched_at":"2026-11-20T08:45:01Z"}"#;
@@ -157,6 +158,214 @@ fn proof_import_counts_what_it_skips() {
         args.push("--json");
         assert_same(&h, &args, true, "work.proofs.import");
     }
+}
+
+/// Claims are saved in the order of the index, and a file or a line that
+/// Python cannot read is skipped or refused as Python does it.
+#[test]
+fn proof_files_are_read_as_python_reads_them() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-unreadable",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    const ROW: &str =
+        "{\"claim\":\"kept\",\"url\":\"https://example.com/a\",\"fetched_at\":\"2026-11-10\"}\n";
+    const FULL: &str = r#"{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","sources":[{"url":"https://example.com/a","fetched_at":"2026-11-10"}]}"#;
+    let write = |name: &str, bytes: &[u8]| {
+        let path = h._dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, bytes).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000))
+            .unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    for (folder, index, text) in [
+        (
+            "order",
+            "index.json",
+            &br#"{"zeta":{"url":"https://example.com/1"},"Alpha":{"url":"https://example.com/2"},"mid":{"url":"https://example.com/3"},"zeta":{"url":"https://example.com/4"}}"#[..],
+        ),
+        (
+            "number",
+            "index.yaml",
+            b"2: {url: \"https://example.com/5\"}\nnine: {url: \"https://example.com/6\"}\n",
+        ),
+        (
+            "date",
+            "index.yaml",
+            b"- claim: x\n  date: 2026-02-30\n",
+        ),
+        ("broken", "index.json", b"{not: [valid"),
+        ("bytes", "index.json", b"\xff\xfe"),
+        // A date is no claim as a key, and no file list as a value.
+        (
+            "datekey",
+            "index.yaml",
+            b"2026-11-03: {url: \"https://example.com/7\"}\n",
+        ),
+        (
+            "datevalue",
+            "index.yaml",
+            b"x: 2026-11-03\ny: {url: \"https://example.com/8\"}\n",
+        ),
+    ] {
+        write(&format!("{folder}/{index}"), text);
+        let rows = format!(
+            "{}{{\"claim\":\"late\",\"url\":\"https://example.com/b\",\"fetched_at\":NaN}}\n{{\"claim\":\n",
+            ROW.replace("kept", folder).replace("/a", folder)
+        );
+        let path = write(&format!("{folder}/rows.jsonl"), rows.as_bytes());
+        let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
+        assert_same(&h, &["work", "proofs", "import", dir], true, folder);
+    }
+    let surrogate = FULL
+        .replace("kept", "other")
+        .replace(r#""2026-11-10""#, r#""2026-11-10","snapshot":"\ud800""#);
+    for (name, bytes) in [
+        ("syntax.json", b"{not: [valid".to_vec()),
+        ("date.yaml", b"- claim: x\n  date: 2026-02-30\n".to_vec()),
+        ("bytes.json", b"[{\"claim\":\"\xff\"}]".to_vec()),
+        (
+            "dateclaim.yaml",
+            b"- claim: 2026-11-01\n  date: 2026-11-03\n".to_vec(),
+        ),
+        (
+            "surrogate.json",
+            format!("[{FULL},{surrogate}]").into_bytes(),
+        ),
+    ] {
+        let file = write(name, &bytes);
+        let args = [
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            &file,
+            "--verdict",
+            "pass",
+        ];
+        assert_same(&h, &args, true, name);
+    }
+    // Python reads these, so native must not refuse, skip or change them.
+    const FLOW: &str = "- claim: x\n  co_owners: [a,\n]\n";
+    let save = |name: &str, bytes: &[u8]| {
+        let file = write(name, bytes);
+        let args = [
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            &file,
+            "--verdict",
+            "pass",
+        ];
+        assert_same(&h, &args, false, name);
+    };
+    save("flow.yaml", FLOW.as_bytes());
+    const WHOLE: &str = "- claim: x\n  status: merged\n  role: led\n";
+    let timed = format!("{WHOLE}  date: 2026-11-03 10:00:00\n");
+    save("timed.yaml", timed.as_bytes());
+    let measured = format!("{WHOLE}  date: 2026-11-03\n  metric: 2026-11-01\n  metric_scope: x\n");
+    save("metric.yaml", measured.as_bytes());
+    // An address native does not take, which Python does.
+    let local = FULL.replace("https://example.com/a", "http://localhost:8080/a");
+    save("local.json", format!("[{local}]").as_bytes());
+    let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
+    save("note.json", format!("[{noted}]").as_bytes());
+    let unused = FULL.replace(
+        r#""2026-11-10""#,
+        r#""2026-11-10","snapshot":"ok","body":"\ud800""#,
+    );
+    save("unused.json", format!("[{unused}]").as_bytes());
+    let huge = "{\"claim\":\"big\",\"url\":\"https://example.com/c\",\"fetched_at\":\"2026-11-10\",\"n\":1e400}\n";
+    for (folder, name, text) in [
+        ("flow", "index.yaml", FLOW.to_owned()),
+        ("huge", "rows.jsonl", format!("{huge}{ROW}")),
+    ] {
+        let path = write(&format!("{folder}/{name}"), text.as_bytes());
+        let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
+        assert_same(&h, &["work", "proofs", "import", dir], false, folder);
+    }
+}
+
+/// With a kept copy of a piped proof list, native may hand it to Python. The
+/// launcher side is in `tests/unit/test_rust25_component.py`: the recorder runs
+/// an older launcher.
+#[test]
+fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-stdin",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let args = ["work", "proofs", "save", "--file", "-", "--verdict", "pass"];
+    let piped = |mut command: Command, text: &str| {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(text.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let native = |kept: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command.args(args);
+        base(&mut command, &h);
+        if kept {
+            command.env("CAREERBREW_NATIVE_STDIN_BUFFERED", "1");
+        }
+        command
+    };
+    // Python reads a lone surrogate in a note, so native must not answer.
+    let noted =
+        r#"[{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","note":"\ud800"}]"#;
+    assert_eq!(piped(native(true), noted).status.code(), Some(64));
+    assert_eq!(piped(native(false), noted).status.code(), Some(2));
+    // The same for a proof that only Python can build.
+    let local = r#"[{"claim":"x","status":"merged","role":"led","date":"2026-11-03","url":"http://localhost:8080/a","fetched_at":"2026-11-03"}]"#;
+    assert_eq!(piped(native(true), local).status.code(), Some(64));
+    assert!(!h.data.join("work/proofs/records.jsonl").exists());
+    let dated = "- claim: 2026-11-01\n  date: 2026-11-03\n";
+    let refused = piped(native(true), dated);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stdout).contains("a proof needs a claim"));
+}
+
+/// `NaN` is no JSON number to Python's YAML reader, so it is a bad fetch time.
+#[test]
+fn a_proofs_file_with_nan_is_refused() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-nan",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let file = h._dir.path().join("save.json");
+    let args = ["work", "proofs", "save", "--file", file.to_str().unwrap()];
+    for number in ["NaN", "Infinity", "-Infinity"] {
+        let bad = format!(
+            r#"{{"claim":"c","url":"https://example.com/a","fetched_at":{number},"snapshot":"s"}}"#
+        );
+        fs::write(&file, format!("[{CLAIM},{bad}]")).unwrap();
+        assert_same(&h, &args, true, number);
+    }
+    assert!(!h.data.join("work/proofs").exists(), "no file changed");
 }
 
 /// A refused correction, retirement or month says why and saves nothing.

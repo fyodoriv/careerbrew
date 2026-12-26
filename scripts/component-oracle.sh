@@ -87,6 +87,7 @@ if [[ $mode != record ]]; then
     jq -e --args '.steps | keys == $ARGS.positional' "${phases[@]/#/rust-}" < "$verify" >/dev/null
     zones=(UTC Asia/Tokyo)
     if [[ $mode == replay-verify && -n ${TZ:-} ]]; then zones=("$TZ"); fi
+    red=()
     for zone in "${zones[@]}"; do
         echo "Verification replay TZ=$zone"
         total=0
@@ -94,12 +95,18 @@ if [[ $mode != record ]]; then
             candidate=$(jq -er --arg k "rust$n" '.[$k].bin' "$spec")
             run=(env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=$zone" "$bins/careerbrew-xtask"
                  replay --step "rust-$n" --candidate "$bins/$candidate")
-            "${run[@]}" --out "$scratch/${zone##*/}-$n.json"
+            # Run every step before the script fails, and say what differed.
+            "${run[@]}" --out "$scratch/${zone##*/}-$n.json" || {
+                red+=("$zone:rust-$n")
+                jq -c '.cases[]? | select(.passed | not) | del(.extra_write_paths[20:]?, .missing_write_paths[20:]?)' "$scratch/${zone##*/}-$n.json" 2>/dev/null || true
+                continue
+            }
             count=$(jq -er 'select(.passed and .oracle_revision) | .case_count' "$scratch/${zone##*/}-$n.json")
             total=$((total + count))
         done
-        [[ $total == 68 ]] || { echo "expected 68 verification cases, got $total" >&2; exit 1; }
+        [[ ${#red[@]} != 0 || $total == 68 ]] || { echo "expected 68 verification cases, got $total" >&2; exit 1; }
     done
+    [[ ${#red[@]} == 0 ]] || { echo "replay failed: ${red[*]}" >&2; exit 1; }
     phase_controls
     if [[ $mode == replay-verify ]]; then exit 0; fi
 fi

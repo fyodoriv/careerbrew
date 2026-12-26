@@ -1,0 +1,127 @@
+name: release-program
+
+# Adds the ready program to a release: two builds on the free runners with read access only, then
+# one job that uploads each archive with its SHA-256 (#2251). `release-on-need.yml` starts it after it
+# published a release. `scripts/native-program.sh` downloads the result on a machine without Rust.
+# A newer release cancels an unfinished older build, so one run holds at most 2 of the macOS slots
+# (docs/ci.md). A release without files is fine: installs take the release before it.
+# Start it again by hand: gh workflow run release-program.yml --ref main -f tag=vX.Y.Z
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to build, such as v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-program-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Never send usage data from a runner: an empty key means nothing is sent.
+  CAREERBREW_POSTHOG_KEY: ""
+  DO_NOT_TRACK: "1"
+
+jobs:
+  program:
+    name: ready program (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          # The free runners the repository already uses.
+          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { runner: macos-15, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Build the program with the pinned toolchain
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
+          cargo build --release --locked -p careerbrew-cli --target "${{ matrix.target }}"
+
+      - name: Package with the licence list and the checksum
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/program"
+          mkdir -p "$out/files"
+          for built in "target/$TARGET/release"/*; do
+            if [ -f "$built" ] && [ -x "$built" ]; then cp "$built" "$out/files/"; fi
+          done
+          cargo metadata --format-version 1 --locked --filter-platform "$TARGET" |
+            jq -r '.packages[] | select(.source != null) | [.name, .version, (.license // "see its files"), .manifest_path] | @tsv' |
+            sort > "$out/crates.tsv"
+          { cat LICENSE
+            echo
+            echo "The program is built with these crates. Their licence files follow each name."
+            while IFS="$(printf '\t')" read -r name version licence manifest; do
+              printf '\n==== %s %s (%s) ====\n' "$name" "$version" "$licence"
+              found=0
+              for text in "${manifest%/*}"/LICEN[CS]E* "${manifest%/*}"/COPYING* "${manifest%/*}"/NOTICE* "${manifest%/*}"/UNLICENSE*; do
+                [ -f "$text" ] || continue
+                found=1
+                cat "$text"
+              done
+              [ "$found" = 1 ] || echo "The package ships no licence file."
+            done < "$out/crates.tsv"
+          } > "$out/files/LICENCES.txt"
+          file="careerbrew-$TARGET.tar.gz"
+          tar -czf "$out/$file" -C "$out/files" .
+          (cd "$out" && shasum -a 256 "$file" > "$file.sha256")
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/program/careerbrew-${{ matrix.target }}.tar.gz
+            ${{ runner.temp }}/program/careerbrew-${{ matrix.target }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  upload:
+    name: add the ready programs
+    needs: program
+    # One failed build still leaves the other program on the release.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: program-*
+          path: ${{ runner.temp }}/program
+          merge-multiple: true
+
+      - name: Add the programs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          # An archive and its checksum always come from one build. A complete pair stays; a second
+          # run adds a failed platform, and replaces both files of a half-uploaded one.
+          for archive in "$RUNNER_TEMP"/program/careerbrew-*.tar.gz; do
+            name="${archive##*/}"
+            if grep -qxF "$name" <<<"$have" && grep -qxF "$name.sha256" <<<"$have"; then continue; fi
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"
+          done

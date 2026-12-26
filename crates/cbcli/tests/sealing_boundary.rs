@@ -299,6 +299,13 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
         careerbrew_vault::seal(key.trim(), b"ref: refs/heads/main\n").unwrap(),
     )
     .unwrap();
+    // The starting home is an input too. Sign it while the key can open it.
+    let signed = oracle::snapshot(
+        &home.root,
+        &home.key,
+        |text| text.replace(home.base.to_str().unwrap(), "<base>"),
+        |_, text| text,
+    );
     std::fs::remove_file(&home.key).unwrap();
     let before = std::fs::read(&head).unwrap();
     let repo = common::repo();
@@ -337,7 +344,7 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
         assert_eq!(after, files);
         serde_json::json!([text(out.stdout), text(out.stderr), events])
     };
-    let inputs = serde_json::json!(["data decrypt --yes", "sealed head, no key"]);
+    let inputs = serde_json::json!(["data decrypt --yes", signed]);
     let want = oracle::answer("missing-key", inputs, || {
         let mut python = Command::new(repo.join(".venv/bin/python"));
         python.args(["-m", "careerbrew"]);

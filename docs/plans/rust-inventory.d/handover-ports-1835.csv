@@ -1,5 +1,5 @@
 crates/cbcli/src/steps/data_edit.rs,keep-native,rust-00,Terminal data edit (issue 1835)
-crates/cbcli/tests/ported_inputs.rs,keep-native,rust-00,Live parity for ported inputs (issue 1835)
+crates/cbcli/tests/ported_inputs.rs,keep-native,rust-00,Recorded parity for ported inputs (issue 1835)
 crates/cbcli/src/args/argparse.rs,keep-native,rust-00,The rest of argparse for step commands (issue 1835)
 crates/cbcli/tests/argparse_parity.rs,keep-native,rust-00,Live parity for argument reading (issue 1835)
 crates/cbcli/tests/step_replan.rs,keep-native,rust-00,recorded parity cases for plugin changes and full promotion replans in changes (issue 1835); two refusals run without Python

@@ -35,13 +35,15 @@ pub fn declared(root: &Path) -> Result<(Vec<Value>, Vec<String>, String)> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
+    let mut bound = sources.clone();
+    let pulls = live::mark_odd_pulls(root, &mut bound)?;
     let binding = json!({
         "tools": tools,
-        "sources": sources,
+        "sources": bound,
         "required": required,
         "max_age_minutes": setting_i64(root, "live_source_max_age_minutes", 15)?,
     });
-    Ok((sources, required, crate::json_digest(&binding)?))
+    Ok((sources, required, live::spliced_digest(&binding, &pulls)?))
 }
 
 /// `datetime.fromisoformat(value).astimezone(UTC)`: Python has no year 0, and
