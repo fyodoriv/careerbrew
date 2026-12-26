@@ -288,9 +288,11 @@ fn proof_files_are_read_as_python_reads_them() {
     }
 }
 
-/// A piped proof list that Python may read reaches Python whole.
+/// With a kept copy of a piped proof list, native may hand it to Python. The
+/// launcher side is in `tests/unit/test_rust25_component.py`: the recorder runs
+/// an older launcher.
 #[test]
-fn a_piped_proof_list_is_handed_over_with_its_text() {
+fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
     use std::io::Write;
     use std::process::{Command, Stdio};
     strict("2026-11-20T09:00:00+00:00");
@@ -333,17 +335,6 @@ fn a_piped_proof_list_is_handed_over_with_its_text() {
     let refused = piped(native(true), dated);
     assert_eq!(refused.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&refused.stdout).contains("a proof needs a claim"));
-    let mut launcher = python(&h, &args);
-    launcher
-        .env("CAREERBREW_ROUTE_WORK_PROOFS_SAVE", "native")
-        .env(
-            "CAREERBREW_NATIVE_BIN",
-            env!("CARGO_BIN_EXE_careerbrew-native"),
-        );
-    let saved = piped(launcher, noted);
-    let said = String::from_utf8_lossy(&saved.stdout);
-    assert_eq!(saved.status.code(), Some(0), "{said}");
-    assert!(said.contains("1 added"), "{said}");
 }
 
 /// A refused correction, retirement or month says why and saves nothing.
