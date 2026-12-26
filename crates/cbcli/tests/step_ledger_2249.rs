@@ -106,8 +106,14 @@ fn synced(home: &Home, seen: Observed) -> Value {
     });
     let projects =
         read("work/projects.yaml").map(|text| careerbrew_setup::value::yaml_read(&text).unwrap());
-    let state =
-        read("work/memory-sync.json").map(|text| serde_json::from_str::<Value>(&text).unwrap());
+    // The sync state is keyed by the memory file's full path.
+    let state = read("work/memory-sync.json").map(|text| {
+        let data = home.data.canonicalize().unwrap();
+        let text = text
+            .replace(data.to_str().unwrap(), "<data>")
+            .replace(home.data.to_str().unwrap(), "<data>");
+        serde_json::from_str::<Value>(&text).unwrap()
+    });
     json!({"run": result(&seen), "projects": projects, "state": state, "memory": read("notes/alpha.md")})
 }
 
