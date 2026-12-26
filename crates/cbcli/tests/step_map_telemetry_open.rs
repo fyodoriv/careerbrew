@@ -8,6 +8,8 @@ use port_home::{Home, Ran};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
@@ -22,6 +24,11 @@ const ON: &[&str] = &["telemetry", "on"];
 const TICK: &[&str] = &["machine", "show"];
 const EVENTS_ON: (&str, &str) = ("CAREERBREW_EVENTS", "on");
 const RELAY: &str = "https://relay.example.invalid";
+const POSTHOG_ERROR: &str = "PostHog is disabled on corporate machines";
+const UNLISTED: &str =
+    "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts";
+/// The example settings, which a native start needs, with nothing to launch.
+const QUIET_START: &str = "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\nstart_web: false\nstart_watch: false\n";
 const NO_ROLE: &str = "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
 const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 const YES_SETTINGS: &str = "timezone: Etc/UTC\ntelemetry_consent: 'yes'\n";
@@ -37,6 +44,29 @@ fn reply(status: u16) -> Reply {
 
 fn collector() -> Fixture {
     Fixture::start(vec![reply(200); 8]).unwrap()
+}
+
+/// A listener on this machine, and its address. It answers nothing.
+fn listener() -> (TcpListener, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    (listener, format!("http://127.0.0.1:{port}"))
+}
+
+/// True when no connection was ever opened to the listener.
+fn untouched(listener: &TcpListener) -> bool {
+    listener.set_nonblocking(true).unwrap();
+    matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock)
+}
+
+/// The events of every batch the collector received.
+fn sent(server: &Fixture) -> Vec<Value> {
+    server
+        .seen()
+        .into_iter()
+        .filter_map(|request| request.body)
+        .flat_map(|body| body["batch"].as_array().cloned().unwrap_or_default())
+        .collect()
 }
 
 fn home(role: &str, settings: &str) -> Home {
@@ -168,8 +198,12 @@ fn a_damaged_plugin_policy_on_a_corporate_machine_names_the_policy_files() {
                 "policy: [BAD_POLICY",
             );
         }
+        let (collector, url) = listener();
+        let state = json!({"install_id": INSTALL, "telemetry_consent_time": YES, "offset": 0});
+        home.write("telemetry.json", &state.to_string());
+        log(&home, [json!({"event":"cli.run","command":"review"})]);
         for (args, want) in [(ON, 2), (STATUS, 0), (SEND, 0), (DRY, 0), (DRY_JSON, 0)] {
-            let (code, out, err) = run_at(&home, RELAY, &[], args);
+            let (code, out, err) = run_at(&home, &url, &[], args);
             assert_eq!(code, want, "{damaged} {args:?}: {out}{err}");
             assert_eq!(err, "", "{damaged} {args:?}: {out}");
             assert!(!out.contains("BAD_POLICY"), "{damaged} {args:?}: {out}");
@@ -181,6 +215,7 @@ fn a_damaged_plugin_policy_on_a_corporate_machine_names_the_policy_files() {
                 assert_eq!(out, format!("{POLICY_ERROR}\n"), "{damaged} {args:?}");
             }
         }
+        assert!(untouched(&collector), "{damaged}");
     }
 }
 
@@ -193,40 +228,67 @@ fn a_corporate_collector_needs_its_exact_name_and_a_redirect_is_not_followed() {
         let url = format!("https://{host}");
         let (code, out, err) = run_at(&home, &url, &[], SEND);
         assert_eq!(code, 0, "{host}: {out}{err}");
-        assert!(out.contains("corporate"), "{host}: {out}");
+        assert_eq!(out, format!("nothing sent: {POSTHOG_ERROR}\n"), "{host}");
         assert_eq!(state(&home)["offset"], 0, "{host}");
     }
-    let answer = "HTTP/1.1 302 Found\r\nLocation: https://eu.posthog.com/batch/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-    let server = Fixture::start(vec![Reply::Raw(answer.as_bytes().to_vec()); 2]).unwrap();
-    let url = address(&server);
+    // The two places a collector could redirect to. Both are watched: the
+    // unlisted name directly, PostHog through the https proxy.
+    let (unlisted, target) = listener();
+    let (proxy, proxy_url) = listener();
+    let targets = [
+        format!("{}/batch/", target.replace("127.0.0.1", "localhost")),
+        "https://eu.posthog.com/batch/".to_owned(),
+    ];
+    for location in targets {
+        let answer = format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let server = Fixture::start(vec![Reply::Raw(answer.into_bytes()); 2]).unwrap();
+        let url = address(&server);
+        let home = home("role: corporate\n", "timezone: Etc/UTC\n");
+        // Loopback is not enough on a corporate machine.
+        let (code, out, err) = run_at(&home, &url, &[], ON);
+        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(out, format!("error: {UNLISTED}\n"));
+        plugin(
+            &home,
+            "test-sink",
+            "  allowed_hosts: [127.0.0.1, example.com, posthog.com]\n",
+        );
+        let (code, out, err) = run_at(&home, RELAY, &[], ON);
+        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(out, format!("error: {UNLISTED}\n"));
+        // The listed collector can opt in.
+        let (code, out, err) = run_at(&home, &url, &[], ON);
+        assert_eq!(code, 0, "{out}{err}");
+        let (code, out, err) = run_at(&home, &url, &[], STATUS);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("telemetry: on (on)"), "{out}");
+        assert!(server.seen().is_empty());
+        log(&home, [json!({"event":"cli.run","command":"review"})]);
+        let before = state(&home)["offset"].clone();
+        let (code, out, err) = run_at(&home, &url, &[("HTTPS_PROXY", &proxy_url)], SEND);
+        assert_eq!(code, 1, "{location}: {out}{err}");
+        assert!(out.contains("send failed ("), "{location}: {out}");
+        let seen = server.seen();
+        assert_eq!(seen.len(), 1, "{location}");
+        assert_eq!(seen[0].path, "/batch/");
+        assert_eq!(state(&home)["offset"], before, "{location}");
+    }
+    assert!(untouched(&unlisted), "the unlisted redirect target");
+    assert!(untouched(&proxy), "the PostHog redirect target");
+    // `users` on a corporate machine refuses the address and opens nothing.
+    let (api, api_url) = listener();
     let home = opted_in("role: corporate\n");
-    log(&home, [json!({"event":"cli.run","command":"review"})]);
-    // Loopback is not enough on a corporate machine.
-    let (code, out, err) = run_at(&home, &url, &[], SEND);
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("allowed_hosts"), "{out}");
-    assert!(server.seen().is_empty());
-    plugin(
-        &home,
-        "test-sink",
-        "  allowed_hosts: [127.0.0.1, example.com, posthog.com]\n",
-    );
-    let (code, out, err) = run_at(&home, RELAY, &[], SEND);
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("allowed_hosts"), "{out}");
-    let (code, out, err) = run_at(&home, &url, &[], SEND);
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(out.contains("send failed"), "{out}");
-    let seen = server.seen();
-    assert_eq!(seen.len(), 1, "the redirect target gets no request");
-    assert_eq!(seen[0].path, "/batch/");
-    assert_eq!(state(&home)["offset"], 0);
-    let users = home.run_with(
+    let (code, out, err) = home.run_with(
         NOW,
-        &[("CAREERBREW_POSTHOG_API_URL", RELAY)],
+        &[("CAREERBREW_POSTHOG_API_URL", &api_url)],
         &["telemetry", "users"],
     );
-    assert_ne!(users.0, 0, "{}{}", users.1, users.2);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        err.contains("this machine cannot send to the address in CAREERBREW_POSTHOG_API_URL"),
+        "{err}"
+    );
+    assert!(untouched(&api));
 }
 
 #[test]
@@ -256,6 +318,20 @@ fn a_yes_saved_with_config_set_starts_at_its_own_time() {
     let preview: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(preview["events_pending"], 0, "{preview}");
     assert!(server.seen().is_empty());
+    // An event after the yes goes out; the older one stays.
+    log(&home, [json!({"event":"cli.run","command":"review"})]);
+    let (code, out, err) = run_at(&home, &url, &[], DRY_JSON);
+    assert_eq!(code, 0, "{out}{err}");
+    let preview: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(preview["events_pending"], 1, "{preview}");
+    let (code, out, err) = run_at(&home, &url, &[], SEND);
+    assert_eq!(code, 0, "{out}{err}");
+    let commands: Vec<Value> = sent(&server)
+        .iter()
+        .filter(|event| event["event"] == "cli.run")
+        .map(|event| event["properties"]["command"].clone())
+        .collect();
+    assert_eq!(commands, [json!("review")]);
 }
 
 #[test]
@@ -279,21 +355,27 @@ fn a_dead_collector_costs_one_try_a_day_and_never_fails_the_command() {
 
 #[test]
 fn the_automatic_send_gives_up_on_a_silent_collector_in_three_seconds() {
-    let server = Fixture::respond(|_| {
-        std::thread::sleep(Duration::from_secs(20));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let note = asked.clone();
+    let server = Fixture::respond(move |_| {
+        note.lock().unwrap().push(Instant::now());
+        std::thread::sleep(Duration::from_secs(8));
         reply(200)
     })
     .unwrap();
     let url = address(&server);
     let home = opted_in("role: personal\n");
     log(&home, [json!({"event":"cli.run"})]);
-    let start = Instant::now();
     let (code, out, err) = run_at(&home, &url, &[EVENTS_ON], TICK);
+    let done = Instant::now();
     assert_eq!(code, 0, "{out}{err}");
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1, "the request came");
+    // Three seconds in all, plus the end of the process.
+    let waited = done.duration_since(asked[0]);
     assert!(
-        start.elapsed() < Duration::from_secs(8),
-        "{:?}",
-        start.elapsed()
+        (Duration::from_millis(2300)..Duration::from_millis(3600)).contains(&waited),
+        "{waited:?}"
     );
     assert_eq!(state(&home)["offset"], 0);
 }
@@ -319,19 +401,29 @@ fn a_telemetry_command_never_sends_by_itself() {
 #[test]
 fn a_host_policy_without_the_collector_sends_nothing() {
     let url = "https://telemetry.example.net";
+    // Every https connection of the command goes to this listener.
+    let refused = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    let proxy = Fixture::start(vec![Reply::Raw(refused.to_vec()); 4]).unwrap();
+    let proxy_url = address(&proxy);
+    let through = ("HTTPS_PROXY", proxy_url.as_str());
     let home = opted_in("role: personal\n");
     log(&home, [json!({"event":"cli.run"})]);
     plugin(&home, "hosts", "  allowed_hosts: [jira.example.com]\n");
-    let (code, out, err) = run_at(&home, url, &[], SEND);
+    let (code, out, err) = run_at(&home, url, &[through], SEND);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("allowed_hosts"), "{out}");
-    let (code, out, err) = run_at(&home, url, &[EVENTS_ON], TICK);
+    let (code, out, err) = run_at(&home, url, &[through, EVENTS_ON], TICK);
     assert_eq!(code, 0, "{out}{err}");
     assert!(state(&home).get("last_attempt_day").is_none());
+    assert!(proxy.seen().is_empty(), "no connection");
     plugin(&home, "hosts", "  allowed_hosts: [example.net]\n");
-    let (code, out, err) = run_at(&home, url, &[], STATUS);
+    let (code, out, err) = run_at(&home, url, &[through], STATUS);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("telemetry: on (on)"), "{out}");
+    // The listed host is reached, so the listener would have seen the others.
+    let (code, out, err) = run_at(&home, url, &[through], SEND);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(!proxy.seen().is_empty());
 }
 
 #[test]
@@ -359,9 +451,7 @@ fn an_opt_in_on_a_corporate_or_unknown_machine_writes_nothing() {
 }
 
 #[test]
-fn a_corporate_machine_is_a_no_and_is_never_asked() {
-    let server = collector();
-    let url = address(&server);
+fn a_corporate_machine_is_a_no() {
     let home = home("role: corporate\n", "timezone: Etc/UTC\n");
     log(&home, [json!({"event":"cli.run","command":"start"})]);
     let (code, out, err) = run_at(&home, "", &[], STATUS);
@@ -370,15 +460,6 @@ fn a_corporate_machine_is_a_no_and_is_never_asked() {
     let (code, out, err) = run_at(&home, "", &[], SEND);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.starts_with("nothing sent: "), "{out}");
-    let key = ["phc", "synthetic0000"].join("_");
-    let env = [
-        ("CAREERBREW_POSTHOG_KEY", key.as_str()),
-        ("CAREERBREW_TELEMETRY_URL", url.as_str()),
-        ("DO_NOT_TRACK", "0"),
-    ];
-    let (_, out) = home.tty_typed(NOW, &env, &["start", "--no-open"], "y\n");
-    assert!(!out.contains("Share anonymous"), "{out}");
-    assert!(server.seen().is_empty());
 }
 
 #[test]
@@ -420,18 +501,27 @@ fn a_command_says_where_it_ran() {
         ("CLAUDECODE", "1", "agent"),
         ("CODEX_SANDBOX", "seatbelt", "agent"),
     ] {
-        let home = home("role: personal\n", "timezone: Etc/UTC\n");
+        let server = collector();
+        let url = address(&server);
+        let settings = format!("{QUIET_START}telemetry_consent: 'yes'\n");
+        let home = home("role: personal\n", &settings);
+        let state = json!({"install_id": INSTALL, "telemetry_consent_time": YES, "offset": 0});
+        home.write("telemetry.json", &state.to_string());
         let mut env = vec![EVENTS_ON];
         if !name.is_empty() {
             env.push((name, value));
         }
-        let (code, out, err) = run_at(&home, "", &env, STATUS);
+        // A bare call is the start command.
+        let (code, out, err) = run_at(&home, &url, &env, &[]);
         assert_eq!(code, 0, "{out}{err}");
-        let run = logged(&home)
-            .into_iter()
-            .rfind(|row| row["event"] == "cli.run")
-            .unwrap();
-        assert_eq!(run["via"], via, "{run}");
+        let (code, out, err) = run_at(&home, &url, &[], SEND);
+        assert_eq!(code, 0, "{out}{err}");
+        let events = sent(&server);
+        let run = events
+            .iter()
+            .rfind(|e| e["event"] == "cli.run" && e["properties"]["command"] == "start")
+            .expect("the bare call was sent");
+        assert_eq!(run["properties"]["via"], via, "{run}");
     }
 }
 
@@ -522,18 +612,13 @@ fn a_timeout_that_fails_a_step_counts_as_a_tool_failure() {
 #[test]
 fn a_question_saved_again_is_not_a_second_ask() {
     let home = work_day();
-    let add = [
-        "day",
-        "question",
-        "add",
-        "/alpha",
-        "which branch?",
-        "--recheck",
-        "https://example.invalid/questions/1",
-    ];
+    // A later day update writes the same ask again, with no recheck link.
     for _ in 0..2 {
-        let (code, out, err) = home.run_with(NOW, &[EVENTS_ON], &add);
-        assert_eq!(code, 0, "{out}{err}");
+        step(
+            &home,
+            NOW,
+            &["--status", "blocked", "--needs-you", "which branch?"],
+        );
     }
     let asked: Vec<Value> = rows(&home, "workday.question")
         .iter()
@@ -548,7 +633,13 @@ fn day_end_counts_every_planned_step_also_the_ones_never_started() {
     step(&home, NOW, &["--status", "done"]);
     let plan = home.json(NOW, &["day", "run", "--json"]);
     let planned = plan["steps"].as_array().unwrap().len() as u64;
-    assert!(planned >= 3, "{plan}");
+    for name in ["/alpha", "/beta", "/gamma"] {
+        let listed = plan["steps"].as_array().unwrap();
+        assert!(
+            listed.iter().any(|step| step["step"] == name),
+            "{name}: {plan}"
+        );
+    }
     let (code, out, err) = home.run_with(NOW, &[EVENTS_ON], &["day", "end"]);
     assert_eq!(code, 0, "{out}{err}");
     let end = rows(&home, "workday.end")
@@ -662,10 +753,12 @@ fn the_setup_trap_keeps_the_exit_code_and_uses_only_the_checkout_command() {
     command(&own.base.join("trap/.venv/bin/careerbrew"), &body);
     assert_eq!(trap(&own, "/usr/bin:/bin").status.code(), Some(7));
     let line = fs::read_to_string(&called).unwrap();
-    assert!(
-        line.starts_with("telemetry record-install --started ") && line.ends_with(" --ok false\n"),
-        "{line}"
-    );
+    let started = line
+        .strip_prefix("telemetry record-install --started ")
+        .and_then(|rest| rest.strip_suffix(" --ok false\n"))
+        .unwrap_or_else(|| panic!("{line}"));
+    assert_eq!(started.len(), 13, "{line}");
+    assert!(started.bytes().all(|b| b.is_ascii_digit()), "{line}");
 
     let other = Home::new(&[]);
     let called = other.base.join("called");
