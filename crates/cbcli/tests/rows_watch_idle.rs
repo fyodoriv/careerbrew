@@ -131,6 +131,20 @@ fn ask(home: &Home, id: &str, time: &str) {
     native(home, &["work", "feed", "add", file.to_str().unwrap()]);
 }
 
+/// The sources that have a saved checkpoint.
+fn checkpoints(home: &Home) -> Vec<String> {
+    let text = home.read("day/cursors.json");
+    let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+    saved.as_object().unwrap().keys().cloned().collect()
+}
+
+/// The notification checks in the event log.
+fn checks(home: &Home) -> Vec<String> {
+    let events = home.read("logs/events.jsonl");
+    let rows = events.lines().filter(|line| line.contains("notify.check"));
+    rows.map(str::to_owned).collect()
+}
+
 fn notices(home: &Home) -> serde_json::Value {
     serde_json::from_str(&home.read("day/notifications.json")).unwrap()
 }
@@ -161,10 +175,13 @@ fn with_notifications_on_only_news_moves_a_version() {
     assert_eq!(turn(&home), results);
     assert_eq!(versions(&home), before, "an idle turn");
 
+    let due = checkpoints(&home);
+    assert!(!due.is_empty());
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
     assert_eq!(turn(&home), results);
     assert_eq!(versions(&home), before, "every source due");
+    assert_eq!(checkpoints(&home), due, "the due sources ran");
 
     ask(&home, "acme:2", "08:45");
     let before = versions(&home);
@@ -189,6 +206,10 @@ fn with_notifications_on_only_news_moves_a_version() {
         &serde_json::to_string_pretty(&old).unwrap(),
     );
     let before = versions(&home);
+    let seen = checks(&home).len();
     assert_eq!(turn(&home), results);
     assert_eq!(versions(&home), before, "a legacy notification");
+    let fresh = checks(&home).split_off(seen);
+    assert_eq!(fresh.len(), 1, "{fresh:?}");
+    assert!(!fresh[0].contains("\"off\""), "the check ran: {fresh:?}");
 }
