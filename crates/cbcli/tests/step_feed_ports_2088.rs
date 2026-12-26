@@ -253,7 +253,9 @@ fn a_collect_judges_by_the_owner_rules() {
 /// A `<<` merge key in the rules file means what it means to PyYAML (#2088).
 #[test]
 fn a_rules_file_with_a_merge_key_is_served() {
-    let rules = "base: &b {personal: true}\nrules:\n  - {<<: *b, name: home, when: {text: [dentist], actor: other}}\n";
+    // Both values come only through the merge: the resolved search incident
+    // becomes a personal row, and no evidence.
+    let rules = "base: &b {personal: true, evidence: false}\nrules:\n  - {<<: *b, name: search, when: {source: pagerduty, title: '*search*', status: resolved}}\n";
     for (case, args) in [
         ("pull", &["work", "feed", "pull"][..]),
         ("collect", &["work", "collect"][..]),
@@ -268,6 +270,19 @@ fn a_rules_file_with_a_merge_key_is_served() {
             ],
         );
         assert_same(&h, args, true, case);
+        if case == "pull" {
+            let events = text(&h, "work/feed/events.jsonl");
+            let row = events
+                .lines()
+                .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                .find(|row| row["id"] == "pagerduty:R2RES")
+                .expect("the resolved incident");
+            assert_eq!(row["personal"], true, "{row}");
+        } else {
+            let evidence = text(&h, "work/evidence.jsonl");
+            assert!(evidence.contains("pagerduty:R1ACK"), "{evidence}");
+            assert!(!evidence.contains("pagerduty:R2RES"), "{evidence}");
+        }
     }
 }
 

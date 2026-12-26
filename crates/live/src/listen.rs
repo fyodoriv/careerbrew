@@ -358,6 +358,10 @@ fn resolve_public(
     if host == "localhost" || host.ends_with(".localhost") {
         return Err(local());
     }
+    #[cfg(test)]
+    if host == "bad-status.example.invalid" {
+        return Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], url.port))]);
+    }
     let unresolved = || SourceError::connector("not opened: the host does not resolve");
     let addresses = (host, url.port)
         .to_socket_addrs()
@@ -389,18 +393,29 @@ pub fn read_url(url: &str) -> Result<String> {
     let allowed = allowed_hosts()?;
     let bytes = transport
         .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
-        .map_err(|error| {
-            let reason = match (error.class, error.status) {
-                ("HTTPError", Some(status)) => format!("url answered {status}"),
-                (class @ ("URLError" | "TimeoutError" | "OSError" | "FileNotFoundError"), _) => {
-                    format!("url could not be read ({class})")
-                }
-                _ => error.message,
-            };
-            crate::error("ReadError", reason)
-        })?;
+        .map_err(page_read_error)?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
     Ok(summary_of(&String::from_utf8_lossy(bytes), url))
+}
+
+fn page_read_error(error: careerbrew_sources::SourceError) -> FeedError {
+    let reason = match (error.class, error.status) {
+        ("HTTPError", Some(status)) => format!("url answered {status}"),
+        (
+            class @ ("URLError" | "TimeoutError" | "OSError" | "FileNotFoundError"
+            | "BadStatusLine"),
+            _,
+        ) => format!("url could not be read ({class})"),
+        _ => error.message,
+    };
+    crate::error("ReadError", reason)
+}
+
+#[test]
+fn a_malformed_page_status_has_a_safe_reason() {
+    let source = careerbrew_sources::SourceError::new("BadStatusLine", "synthetic raw reply");
+    let error = page_read_error(source);
+    assert_eq!(error.message, "url could not be read (BadStatusLine)");
 }
 
 fn references(root: &Path) -> Result<BTreeSet<String>> {
@@ -453,6 +468,15 @@ fn no_reader(_root: &Path, kind: &str, reference: &str) -> Result<String> {
 }
 
 pub fn research_links(root: &Path, row: &Value, read_allowed: bool) -> Result<Vec<Value>> {
+    research_with_reader(root, row, read_allowed, read_research)
+}
+
+pub(crate) fn research_with_reader(
+    root: &Path,
+    row: &Value,
+    read_allowed: bool,
+    mut read_research: impl FnMut(&Path, &str, &str) -> Result<(String, Vec<String>)>,
+) -> Result<Vec<Value>> {
     let refs = references(root)?;
     let mut out = Vec::new();
     for url in feed::needs_research(row) {

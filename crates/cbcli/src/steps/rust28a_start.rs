@@ -477,7 +477,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let (missing, own_terms) = unedited(&store, &root, &examples, false, |text| {
-        start_settings(&store, text)
+        served_settings(&store, text)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
@@ -509,29 +509,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return stopped_watcher(&store, &root);
         };
         Some(running)
-    } else {
-        None
-    };
-    let mut no_web_pages = false;
-    let new_token = if want_web {
-        match web_ready(&vault, ctx, port) {
-            Some(first) => Some(first),
-            // The rest of the start still runs.
-            None if super::web_not_built() => {
-                no_web_pages = true;
-                None
-            }
-            None => {
-                // With run pages off only an unreadable `day/web.json` is
-                // refused: Python fails on it. It makes a new token in place
-                // of an unreadable one, and prints that.
-                if !pages && super::broken_web_file(&vault, &root) != Some(super::SAVED_SERVER) {
-                    return None;
-                }
-                args.accept(&["no_refresh"]); // Nothing starts.
-                return super::cannot_start(ctx);
-            }
-        }
     } else {
         None
     };
@@ -570,11 +547,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // The read leaves the clock as the watcher's turn finds it.
         let stops = args.flag("no_refresh");
         crate::steps::rust16::keeping_clock(|| {
-            text_lists(ctx, &vault, &root, (show, &terms), stops)
+            text_lists(ctx, &vault, &root, (show, &terms), stops, false)
         })?;
         Some((show, terms))
     };
-    let ready = Ready {
+    let mut ready = Ready {
         text,
         no_refresh: args.flag("no_refresh"),
         handoff,
@@ -582,8 +559,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         init,
         missing,
         watch_plan,
-        web: new_token.is_some(),
-        no_web_pages,
+        web: want_web,
+        no_web_pages: false,
         port,
         link_terms,
         asks,
@@ -611,7 +588,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((saved, cycle, goal))
     });
     let Some((saved, cycle, goal)) = plain else {
-        return used::start(ctx, &vault, &ready, &examples, no_refresh);
+        return used::start(args, ctx, &vault, &mut ready, &examples, no_refresh);
     };
     let proposals = usize::from(goal.is_some());
 
@@ -701,6 +678,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    if let Err(ended) = web_step(args, ctx, &vault, &mut ready) {
+        return ended;
+    }
+    let mut stdout = stdout;
+    if !ready.web {
+        run.done.retain(|item| item.id != "web");
+        // The line counts the steps.
+        let Some(line) = stdout_line(&run, &stamp.page_path) else {
+            return crash(ctx, "report");
+        };
+        stdout = line;
+    }
+
     // The writes, in Python's order: `cmd_init`, `watch.start()`,
     // `server.start_background()`, `daylog.save()`, the page. `cmd_init`
     // runs only when `profile.yaml` is missing. From here on a failure never
@@ -752,6 +742,35 @@ struct Ready {
     reports: PathBuf,
     kept: Vec<crate::steps::unowned::Summary>,
     root_text: String,
+}
+
+/// `server.start_background()`'s checks, with `ready.web` set to whether
+/// the owner wants the web app. Call it after every check that can hand the
+/// start to Python: it pings a tracked server. Err ends the start.
+fn web_step(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    ready: &mut Ready,
+) -> Result<(), Option<Outcome>> {
+    if !ready.web || web_ready(vault, ctx, ready.port).is_some() {
+        return Ok(());
+    }
+    ready.web = false;
+    // The rest of the start still runs.
+    if super::web_not_built() {
+        ready.no_web_pages = true;
+        return Ok(());
+    }
+    // With run pages off only an unreadable `day/web.json` is refused: Python
+    // fails on it. It makes a new token in place of an unreadable one, and
+    // prints that.
+    let pages = ready.text.is_none();
+    if !pages && super::broken_web_file(vault, &ready.root) != Some(super::SAVED_SERVER) {
+        return Err(None);
+    }
+    args.accept(&["no_refresh"]); // Nothing starts.
+    Err(super::cannot_start(ctx))
 }
 
 /// The run page's name, write number and times (`report.write`).
@@ -963,10 +982,16 @@ fn text_lists(
     root: &Path,
     (show, terms): (bool, &[String]),
     stops: bool,
+    write: bool,
 ) -> Option<(String, String, Option<ListStop>)> {
     use careerbrew_day::inbox::{self, cstr};
     use serde_json::Value;
-    let Some(Ok(view)) = careerbrew_web::work_views::get(vault, "/api/checklist") else {
+    let view = if write {
+        careerbrew_web::work_views::get(vault, "/api/checklist")
+    } else {
+        careerbrew_web::work_views::checklist_unwritten(vault).map(Ok)
+    };
+    let Some(Ok(view)) = view else {
         // The checklist reads the watcher state.
         let store = vault.store();
         if !(stops && state_stops_python(&store, root)) {
@@ -1096,8 +1121,8 @@ fn text_steps(
         ));
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let (first, lists, stop) =
-        text_lists(ctx, &vault, &ready.root, (*show, terms), ready.no_refresh)?;
+    let stops = ready.no_refresh;
+    let (first, lists, stop) = text_lists(ctx, &vault, &ready.root, (*show, terms), stops, true)?;
     // The lists are redacted by their own `say` calls.
     let mut out = crate::say_lines(&out, terms);
     out.push_str(&first);
@@ -1271,6 +1296,12 @@ const START_KEYS: &[&str] = &[
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
 const WATCH_WAIT_TRIES: u32 = 50;
+
+/// A start serves the settings a start wrote, and every file a watcher turn
+/// serves: there a missing key reads as its default (#2631).
+fn served_settings(store: &Store<'_>, example: &str) -> Option<bool> {
+    Some(start_settings(store, example)? || watch_loop::turn_settings(store)?)
+}
 
 /// `settings.yaml` holds the example's settings, each with the example's
 /// value, plus only `START_KEYS` (as `careerbrew config set` writes them).
@@ -1665,7 +1696,8 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
                 // A server an older version started is replaced, which needs
                 // one that can start.
-                if super::other_server(get_pair(&pairs, "kind"), sport, spid) {
+                let (kind, build) = (get_pair(&pairs, "kind"), get_pair(&pairs, "build"));
+                if super::other_server(kind, build, sport, spid) {
                     super::background_serve_command(ctx, port16)?;
                 }
                 return Some(false);

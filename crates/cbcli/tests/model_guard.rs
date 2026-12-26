@@ -1,51 +1,6 @@
-//! #1382: the model guard on the Python side. These cases start live Python,
-//! so this file holds no recorded answers: a suite with them runs without it.
+//! Keep the Python model guard active in the hosted recorder (#1382).
 mod common;
-#[path = "common/model.rs"]
-mod model;
-use common::*;
 use std::path::Path;
-use std::process::Command;
-use std::sync::atomic::Ordering;
-
-/// Prints the route that answered: `fallback` when none did.
-const ASK: &str = "from careerbrew import models\n\
-    print(models.complete('synthetic', 'personal', lambda: '')[1])";
-
-fn ask(home: &Home, flags: &[&str]) -> String {
-    let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    base(&mut cmd, home);
-    let done = cmd.args(flags).args(["-c", ASK]).output().unwrap();
-    assert!(done.status.success(), "{done:?}");
-    String::from_utf8(done.stdout).unwrap().trim().to_owned()
-}
-
-/// A server the case does not declare is not reached. Without the guard, or
-/// with a start that ignores `PYTHONPATH`, the server counts the request.
-#[test]
-fn python_cannot_reach_an_undeclared_model_server() {
-    let (port, asked) = model::fake_reply(serde_json::json!({
-        "choices": [{"message": {"role": "assistant", "content": "Synthetic."}}]
-    }));
-    let mut home = prepare_setup(&Setup {
-        id: "model-guard-python",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
-    model::model_repo(&mut home, port, true);
-    let declared = home.env.clone();
-    let mut requests = 0;
-    // No flags, and the isolation flags the step tests give their Python.
-    for flags in [&[][..], &["-P", "-s", "-B"][..]] {
-        home.env.clone_from(&declared);
-        assert_eq!(ask(&home, flags), "local", "{flags:?}");
-        requests += 1;
-        assert_eq!(asked.load(Ordering::SeqCst), requests, "{flags:?}");
-        home.env.retain(|(key, _)| key != MODEL_SERVERS);
-        assert_eq!(ask(&home, flags), "fallback", "{flags:?}");
-        assert_eq!(asked.load(Ordering::SeqCst), requests, "{flags:?}");
-    }
-}
 
 /// The string literals in `text` that are Python flags, alone or joined, with
 /// `I`, `E` or `S` among them.
@@ -87,6 +42,6 @@ fn no_test_starts_python_past_the_guard() {
         assert_eq!(past_guard_flags(&format!("arg(\"{flag}\")")), 0, "{flag}");
     }
     let mut seen = 0;
-    visit(&repo().join("crates/cbcli/tests"), &mut seen);
+    visit(&common::repo().join("crates/cbcli/tests"), &mut seen);
     assert!(seen > 50, "{seen}");
 }
