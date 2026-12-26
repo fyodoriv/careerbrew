@@ -526,7 +526,7 @@ pub(super) fn plan_work(
     // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
     // rows are not known yet, so its turn gets these checks too.
     if cycle.added > 0
-        || cycle.evidence.connectors()
+        || cycle.evidence.collects()
         || absent(&ctx.root.join(format!("day/log-{day}.md")))
     {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
@@ -1183,7 +1183,7 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    if self.evidence.connectors() {
+                    if self.evidence.collects() {
                         // The step logs its own rows.
                         crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
                     } else {
@@ -1364,19 +1364,32 @@ impl Refresh {
         } else {
             self.learn_sent(ctx);
         }
-        emit_fields(
-            root,
-            "notify.check",
-            &[
-                ("batched", canon_int(0)),
-                ("capped", canon_int(0)),
-                ("held", canon_int(0)),
-                ("new", canon_int(0)),
-                ("sent", canon_int(0)),
-                ("source_kind", key(self.backend)),
-                ("status", key("off")),
-            ],
-        );
+        // `watch._notify_events`: a failure never stops the cycle.
+        if !crate::steps::rust14::watch_notify_on(root) {
+            emit_fields(
+                root,
+                "notify.check",
+                &[
+                    ("batched", canon_int(0)),
+                    ("capped", canon_int(0)),
+                    ("held", canon_int(0)),
+                    ("new", canon_int(0)),
+                    ("sent", canon_int(0)),
+                    ("source_kind", key(self.backend)),
+                    ("status", key("off")),
+                ],
+            );
+        } else if let Err(error) = crate::steps::rust14::watch_notify(ctx) {
+            emit_fields(
+                root,
+                "day.source.error",
+                &[
+                    ("error", Canon::Str(error.class.to_ascii_lowercase())),
+                    ("source_kind", key("notify")),
+                    ("story", key("us-62")),
+                ],
+            );
+        }
         // `watch._telemetry`: a watcher makes the day's send too (#1947).
         crate::steps::rust24::daily_send(ctx);
         crate::steps::rust19ops::watch_scan(ctx, store, pop_up);

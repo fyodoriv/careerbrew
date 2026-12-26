@@ -1877,8 +1877,17 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     else {
         return failed();
     };
-    if careerbrew_setup::plugins::migrate_legacy_commands(name).is_err() {
-        return failed();
+    match careerbrew_setup::plugins::migrate_legacy_commands(name) {
+        Ok(()) => {}
+        // Python prints a failed check of the archive as it is.
+        Err(error)
+            if error
+                .message
+                .starts_with("legacy command archive verification failed") =>
+        {
+            return Some(super::recovery(&error.message));
+        }
+        Err(_) => return failed(),
     }
     let previous = scratch.path().join("previous");
     let removed = match std::fs::rename(&folder, &previous) {

@@ -435,8 +435,8 @@ fn digits(text: &str, lo: u32, hi: u32) -> bool {
 }
 
 /// A `CAREERBREW_NOW` that `datetime.fromisoformat` reads for sure:
-/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` (days up to 28, so every month has it). The
-/// shared clock has added the seconds to a pin to the minute.
+/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` on a day of the calendar. The shared clock
+/// has added the seconds to a pin to the minute.
 fn simple_now(text: &str) -> bool {
     if !text.is_ascii() {
         return false;
@@ -463,7 +463,13 @@ fn simple_now(text: &str) -> bool {
         && b[13] == b':'
         && digits(&stamp[..4], 1, 9999)
         && digits(&stamp[5..7], 1, 12)
-        && digits(&stamp[8..10], 1, 28)
+        && digits(&stamp[8..10], 1, 31)
+        && civil_days(
+            stamp[..4].parse().unwrap_or(0),
+            stamp[5..7].parse().unwrap_or(0),
+            stamp[8..10].parse().unwrap_or(0),
+        )
+        .is_some()
         && digits(&stamp[11..13], 0, 23)
         && digits(&stamp[14..16], 0, 59)
 }
