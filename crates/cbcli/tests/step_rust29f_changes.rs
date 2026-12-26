@@ -1485,7 +1485,9 @@ fn a_work_turn_writes_the_weekly_numbers_over_untimed_evidence_like_python() {
     same_turn(&h, "weekly-untimed");
     let turn = one_turn(&h, &Side::Native);
     assert!(
-        turn.events.iter().any(|e| e.contains("metrics.weekly.skip")),
+        turn.events
+            .iter()
+            .any(|e| e.contains("metrics.weekly.skip")),
         "{:?}",
         turn.events
     );
