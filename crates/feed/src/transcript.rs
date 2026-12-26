@@ -365,7 +365,8 @@ fn expand(path: &Path) -> PathBuf {
 /// The saved-output file a short reply points to: `Some(None)` when it is
 /// outside the transcript's folder or is no file.
 fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
-    if value.len() >= 2000 {
+    // Python counts characters: `len(text) < 2000`.
+    if value.chars().count() >= 2000 {
         return None;
     }
     let pointer = Regex::new(r#"(?i)saved to:?\s+([^\s<>\"'`]+)"#)

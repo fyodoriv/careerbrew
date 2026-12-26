@@ -3210,9 +3210,16 @@ fn feed_transcript_names_a_damaged_reply() {
         });
     }
     // Plain text, and a good saved-output file, stay native and match Python.
-    for (n, content) in ["no events: NaN", "Full output saved to: saved.txt"]
-        .into_iter()
-        .enumerate()
+    // Python counts characters, so this reply of under 2000 of them and over
+    // 2000 bytes still names its saved file (#2484).
+    let wide = format!("{} Full output saved to: saved.txt", "é".repeat(1500));
+    for (n, content) in [
+        "no events: NaN",
+        "Full output saved to: saved.txt",
+        wide.as_str(),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let run = |side: &Side| {
             restore(&home);
