@@ -127,7 +127,7 @@ fn record(h: &Home, args: &[&str], label: &str) {
 #[test]
 fn daily_work_records_are_recorded() {
     strict(NOW);
-    for (id, files) in [
+    let cases: [(&'static str, Files); 10] = [
         ("day-records-plain", &[PLAIN, TASKS]),
         ("day-records-one", ONE_DAY),
         ("day-records-two", TWO_DAYS),
@@ -138,7 +138,8 @@ fn daily_work_records_are_recorded() {
         ("day-records-machine", CUT_MACHINE),
         ("day-records-work", CUT_WORK),
         ("day-records-history", CUT_HISTORY),
-    ] {
+    ];
+    for (id, files) in cases {
         let h = used(id, files);
         record(&h, START, &format!("{id}-start"));
         record(&h, ONCE, &format!("{id}-once"));
