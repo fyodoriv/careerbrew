@@ -17,7 +17,7 @@ If the role is not corporate yet, run `careerbrew-corporate-setup` first (steps 
    - `sensitive-terms.txt`: the company name, codenames, customers, internal hosts. At least two lines.
    - `careerbrew-plugin.yaml` `policy`: match the company AI and data policy. Stricter is safer.
    - `evidence.yaml` and `rules.md`: internal git hosts and short house rules.
-   - For plugin checkup history, use `"$(careerbrew where)/target/release/checkup-runs"` for both `last <name> [repo ...]` and `record <name> <green|degraded|blocked> [repo ...]`. Replace both Python calls together. Keep the same name and repositories. Verify the last result from the plugin folder. See [plugin checkups](../../docs/plugins.md).
+   - For plugin checkup history, use `"$(careerbrew where)/target/release/checkup-runs"` for both `last <name> [repo ...]` and `record <name> <green|degraded|blocked> [repo ...]`. Replace both Python calls together. Keep the same name, repositories and state folder. From the plugin folder, read the existing result before recording a new run. See [plugin checkups](../../docs/plugins.md).
    - A feed that proposes something to the owner (a plugin skill, command, or checkup step) runs `careerbrew day suggest --plugin <org> --ref <stable id> --what ... --why ... --accept ...` (add `--task` when Accept should add a task). Never add a task the owner did not ask for to reach the inbox. See `docs/plugins.md`, "Inbox suggestions".
 4. Set `name` and `employer` in `profile.yaml`, and `target_level` in `settings.yaml` to a level of the new ladder. Both files are in the data root.
 5. Commit inside the plugin folder, then `careerbrew plugin refresh`. Readiness reads the installed copy, so refresh after every edit.

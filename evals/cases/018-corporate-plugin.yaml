@@ -42,4 +42,4 @@ skill: careerbrew-corporate-plugin
 should: act
 input: "Move our plugin checkup history off Python without losing the last result."
 expect:
-  - "Uses the installed checkup-runs for both last and record, keeps the name and repo arguments, and verifies last from the plugin folder"
+  - "Uses the installed checkup-runs for both last and record, keeps the name, repo arguments and state folder, and reads the existing result with last from the plugin folder before recording"
