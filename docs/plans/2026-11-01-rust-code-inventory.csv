@@ -411,7 +411,6 @@ tests/unit/test_corporate_ready.py,port,rust-27,Port each assertion/helper with 
 tests/unit/test_day.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_grader_findings.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_hot_reload.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_interview_prep.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_110.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -427,7 +426,6 @@ tests/unit/test_issue_239.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_258.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_259.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_260.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_261.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_263.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_265.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_266.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

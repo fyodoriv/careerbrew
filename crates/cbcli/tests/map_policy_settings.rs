@@ -508,7 +508,7 @@ fn a_team_ladder_wins_and_refresh_follows_the_base_then_names_a_moved_folder() {
     assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
 }
 
-// --- test_work_mode.py ---
+// --- Work tracks ---
 
 /// `day run --json` `mode`, with `/work <argument>`.
 fn mode(home: &Home, argument: &str) -> Value {
@@ -529,8 +529,7 @@ fn check(got: &Value, want: &[&str], corporate: bool, case: &str) {
     let mut all = names(&got["tracks"], "id");
     all.extend(names(&got["skipped"], "track"));
     all.sort_unstable();
-    let asked_alone = got["skipped"].as_array().unwrap().is_empty();
-    if !asked_alone {
+    {
         let mut every = vec!["corporate-setup", "work-day", "learn"];
         if !corporate {
             every.extend(["job-switch", "indie", "plan"]);
@@ -539,10 +538,10 @@ fn check(got: &Value, want: &[&str], corporate: bool, case: &str) {
         assert_eq!(all, every, "{case}");
     }
     for row in got["tracks"].as_array().unwrap() {
-        assert_ne!(row["why"], json!(""), "{case}");
+        assert!(!row["why"].as_str().unwrap().is_empty(), "{case}");
     }
     for row in got["skipped"].as_array().unwrap() {
-        assert_ne!(row["why"], json!(""), "{case}");
+        assert!(!row["why"].as_str().unwrap().is_empty(), "{case}");
     }
     // Only a refusal may name a personal-only word.
     if corporate && got["refused"] == json!("") {
@@ -559,8 +558,32 @@ fn goals_and_the_search_start_turn_the_study_session_on() {
         format!("queue:\n- {{id: a, kind: {kind}, title: Synthetic, date: '{date}'}}\n")
     };
     let both = ["job-switch", "indie"];
+    for args in [
+        &["jobs", "search-start"][..],
+        &[
+            "goals",
+            "set",
+            "Study",
+            "--kind",
+            "job-search",
+            "--date",
+            "2027-03-01",
+        ],
+    ] {
+        let home = Home::new(&[QUIET]);
+        std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+        let (code, out) = said(&home, &OWNER, args);
+        assert_eq!(code, 0, "{out}");
+        check(&mode(&home, ""), &both, false, args[0]);
+    }
     for (case, file, body, want) in [
         ("no goal", "goals.yaml", String::new(), &both[1..]),
+        (
+            "undated search",
+            "goals.yaml",
+            "queue:\n- {kind: job-search, title: Study}\n".into(),
+            &both[..],
+        ),
         (
             "job search ahead",
             "goals.yaml",
@@ -609,6 +632,9 @@ fn goals_and_the_search_start_turn_the_study_session_on() {
             home.write(file, &body);
         }
         let got = mode(&home, "");
+        if case == "job search past" {
+            assert_eq!(home.read(file), body);
+        }
         check(&got, want, false, case);
         assert_eq!(got["arguments"]["learn"], json!("learn"), "{case}");
         assert_eq!(got["arguments"]["interview"], json!("job-switch"), "{case}");
@@ -644,12 +670,23 @@ fn a_corporate_machine_with_a_refused_plugin_runs_no_job_switch() {
 fn a_corporate_machine_never_reads_a_damaged_job_search() {
     for body in ["{", "not json"] {
         let home = Home::new(&[QUIET, CORPORATE, ("jobs/search.json", body)]);
+        let file = std::fs::File::open(home.data.join("jobs/search.json")).unwrap();
+        let reset = || {
+            file.set_times(std::fs::FileTimes::new().set_accessed(std::time::UNIX_EPOCH))
+                .unwrap()
+        };
+        let accessed = || file.metadata().unwrap().accessed().unwrap();
+        reset();
+        assert_eq!(home.read("jobs/search.json"), body);
+        assert_ne!(accessed(), std::time::UNIX_EPOCH, "access times disabled");
+        reset();
         check(
             &mode(&home, ""),
             &["corporate-setup", "work-day"],
             true,
             body,
         );
+        assert_eq!(accessed(), std::time::UNIX_EPOCH);
         let update = ["day", "update", "/careerbrew", "--status", "running"];
         home.ok(NOW, &update);
         assert_eq!(home.read("jobs/search.json"), body);
@@ -714,18 +751,28 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
         }
     }
     for (argument, want) in [("setup", "corporate-setup"), ("learn onboarding", "learn")] {
-        assert_eq!(names(&mode(&home, argument)["tracks"], "id"), [want]);
+        let got = mode(&home, argument);
+        assert_eq!(names(&got["tracks"], "id"), [want]);
+        assert_eq!(got["argument"], argument);
+        assert_eq!(got["refused"], "");
     }
 
     let source = plugin(&home, "synthetic", "");
     home.ok(NOW, &["plugin", "add", &source]);
     check(&mode(&home, ""), &["work-day"], true, "with a plugin");
-    check(
-        &mode(&home, "indie"),
-        &["work-day"],
-        true,
-        "refused with a plugin",
-    );
+    for word in [
+        "indie",
+        "job",
+        "interview prep",
+        "plan",
+        "indie.",
+        "Indie,",
+        "job!",
+    ] {
+        let got = mode(&home, word);
+        check(&got, &["work-day"], true, word);
+        assert!(got["refused"].as_str().unwrap().contains("personal-only"));
+    }
 }
 
 #[test]
@@ -739,6 +786,7 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
         let got = mode(&home, argument);
         let track = &got["tracks"][0];
         let id = track["id"].as_str().unwrap().to_owned();
+        assert!(!track["skills"].as_array().unwrap().is_empty());
         for skill in track["skills"].as_array().unwrap() {
             let skill = skill.as_str().unwrap();
             let file = skill.replace("$(careerbrew where)/", "");
@@ -748,7 +796,7 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
             assert!(work.contains(short), "/work loads {file} for {id}");
         }
         assert!(track["start"].as_str().unwrap().starts_with("careerbrew "));
-        assert_ne!(track["done_when"], json!(""), "{id}");
+        assert!(!track["done_when"].as_str().unwrap().is_empty(), "{id}");
         assert!(work.contains(&format!("`{id}`")), "/work names {id}");
         assert!(
             tracks.contains(&format!("## `{id}`")),
@@ -810,17 +858,19 @@ fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {
     }
 }
 
-// --- test_grader_findings.py ---
+// --- Plugin cleanup ---
 
 #[test]
 fn removing_a_plugin_with_its_data_clears_derived_outputs_and_the_cache() {
     let home = Home::new(&[QUIET]);
     let source = plugin(&home, "synthetic", "");
     home.ok(NOW, &["plugin", "add", &source]);
-    home.write("out/derived.md", "derived\n");
+    home.write("out/promo-synthetic.md", "synthetic project term\n");
     home.write("cache/a/b.json", "{}\n");
     home.ok(NOW, &["plugin", "remove", "synthetic", "--purge-data"]);
-    assert!(!home.data.join("out/derived.md").exists());
+    assert!(!home.data.join("out/promo-synthetic.md").exists());
+    let cache = home.data.join("cache");
+    assert!(!cache.exists() || cache.read_dir().unwrap().next().is_none());
     assert!(!home.data.join("cache/a/b.json").exists());
 }
 
@@ -847,6 +897,12 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     let via = from.base.join("via");
     std::fs::create_dir(&real).unwrap();
     std::os::unix::fs::symlink(&real, &via).unwrap();
+    std::os::unix::fs::symlink(".", real.join("work")).unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
+    assert!(code != 0 && code != 64 && out.contains("link"), "{out}");
+    assert_eq!(std::fs::read_dir(&real).unwrap().count(), 1);
+    assert!(real.join("work").is_symlink());
+    std::fs::remove_file(real.join("work")).unwrap();
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
     assert_eq!(code, 0, "{out}");
     let typed = format!("to {}\n", via.display());
@@ -1115,6 +1171,7 @@ fn a_personal_machine_may_back_up_to_a_cloud_folder() {
 fn a_restore_keeps_a_two_dot_name_and_two_hard_linked_files() {
     let home = Home::new(&[("..notes.md", "made-up\n")]);
     std::fs::hard_link(home.data.join("..notes.md"), home.data.join("twin.md")).unwrap();
+    std::os::unix::fs::symlink("..notes.md", home.data.join("link.md")).unwrap();
     let key = home.base.join("backup.key");
     let archives = home.base.join("archives");
     let written = write_legacy_fixture(&home.data, &key, &[archives], "20261202T100000Z").unwrap();
@@ -1123,6 +1180,7 @@ fn a_restore_keeps_a_two_dot_name_and_two_hard_linked_files() {
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&dest.join("..notes.md")), "made-up\n");
     assert_eq!(text(&dest.join("twin.md")), "made-up\n");
+    assert!(dest.join("link.md").symlink_metadata().is_err());
 }
 
 #[test]
@@ -1157,7 +1215,7 @@ fn a_goals_queue_that_is_not_goals_is_refused() {
     refused(&home, &[], &["day", "run", "--json"], "goals.yaml");
 }
 
-// --- test_grader_findings.py, restores and goals ---
+// --- Restores and goals ---
 
 #[test]
 fn a_plugin_folder_with_a_link_is_refused() {
@@ -1192,6 +1250,9 @@ fn a_corporate_machine_saves_no_job_hunt_goal() {
     let set = ["goals", "set", "Made-up case", "--kind", "promotion"];
     let (code, out) = said(&home, &OWNER, &set);
     assert_eq!(code, 0, "{out}");
+    let yaml = careerbrew_vault::json_yaml::yaml_read(&home.read("goals.yaml")).unwrap();
+    let saved = careerbrew_setup::value::from_canon(&yaml);
+    assert_eq!(saved["queue"][0]["kind"], "promotion");
 }
 
 /// `POST /api/goals` writes a goal or a queue. The same body is saved on a
@@ -1338,6 +1399,7 @@ fn a_work_backup_restores_on_corporate_and_the_new_folder_is_corporate() {
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &to);
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&to.join("profile.yaml")), "name: Sam Example\n");
+    assert_eq!(text(&to.join("out/standup.html")), "<p>made-up</p>\n");
     assert!(text(&to.join("machine.yaml")).contains("corporate"));
 
     // A personal machine writes no role into the restored folder.
