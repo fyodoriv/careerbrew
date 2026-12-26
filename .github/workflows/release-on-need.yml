@@ -88,16 +88,6 @@ jobs:
           SHA: ${{ steps.gate.outputs.sha }}
         run: target/debug/release-checks plan --sha "$SHA" --repo "$REPO" --notes "$RUNNER_TEMP/release-notes.md" --github-output "$GITHUB_OUTPUT"
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.plan.outputs.needed == 'true'
-        with:
-          enable-cache: false
-          python-version: "3.12.16"
-
-      - name: Python packages
-        if: steps.plan.outputs.needed == 'true'
-        run: uv sync --locked
-
       - name: gitleaks (pinned release, checked SHA-256)
         if: steps.plan.outputs.needed == 'true'
         run: |
@@ -120,7 +110,7 @@ jobs:
         env:
           NOTES: ${{ steps.plan.outputs.notes }}
         run: |
-          uv run careerbrew privacy scan --file "$NOTES"
+          scripts/native.sh privacy scan --file "$NOTES"
           gitleaks stdin --no-banner --redact --ignore-gitleaks-allow < "$NOTES"
 
       - name: Publish the annotated tag and GitHub Release
