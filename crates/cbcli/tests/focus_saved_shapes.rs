@@ -219,10 +219,17 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
         }
         put(&h, rel, text.as_deref());
         let python = observe_current(&h, args, &Side::Python);
+        let log = h.data.join("day/log-2026-12-03.md");
+        if name.starts_with("unknown ") {
+            eprintln!("PYTHON LOG {name}: {:?}", std::fs::read_to_string(&log));
+        }
         put(&h, rel, text.as_deref());
         let before = data(&h);
         let native = observe_current(&h, args, &Side::Native);
         let said = format!("{args:?} {name}: {:?} {}", native.code, native.stdout);
+        if name.starts_with("unknown ") {
+            eprintln!("NATIVE LOG {name}: {:?}", std::fs::read_to_string(&log));
+        }
         if native.code == Some(64) {
             assert_eq!(data(&h), before, "{said}: a hand-over wrote");
             continue;
