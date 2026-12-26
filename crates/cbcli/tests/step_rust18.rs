@@ -1624,35 +1624,49 @@ fn standup_rows_that_python_refuses_save_nothing() {
     let home = prepare_setup(&Setup {
         id: "standup-bad-rows",
         cli: &[],
-        files: &[ZONE, PLAIN],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("title.json", r#"{"rows":[{"title":" "}]}"#),
+            (
+                "taken.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]},{"label":"tools","repos":["b"]}]}"#,
+            ),
+            (
+                "reserved.json",
+                r#"{"rows":[],"groups":[{"label":"OTHER work","repos":["a"]}]}"#,
+            ),
+            (
+                "unnamed.json",
+                r#"{"rows":[],"groups":[{"label":" ","repos":["a"]}]}"#,
+            ),
+            (
+                "matchless.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":[" "]}]}"#,
+            ),
+            (
+                "valid.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]}]}"#,
+            ),
+        ],
     });
-    let file = home.data.join("rows.json").display().to_string();
-    let args = ["work", "standup", "--rows", &file];
-    let row = r#"{"title":"Synthetic export"}"#;
-    let tools = r#"{"label":"Tooling","repos":["synthetic-tools"]}"#;
-    let write = |rows: &str, groups: &str| {
-        std::fs::write(&file, format!(r#"{{"rows":[{rows}],"groups":[{groups}]}}"#)).unwrap();
-    };
-    for (rows, groups, label) in [
-        (r#"{"title":" "}"#, "", "empty title"),
-        (row, &format!("{tools},{tools}"), "taken label"),
-        (
-            row,
-            r#"{"label":"OTHER work","repos":["a"]}"#,
-            "reserved label",
-        ),
-        (row, r#"{"label":" ","repos":["a"]}"#, "empty label"),
-        (
-            row,
-            r#"{"label":"Tooling","repos":[" "]}"#,
-            "matches nothing",
-        ),
+    let file = |name: &str| home.data.join(name).display().to_string();
+    for name in [
+        "title.json",
+        "taken.json",
+        "reserved.json",
+        "unnamed.json",
+        "matchless.json",
     ] {
-        write(rows, groups);
-        require_refusal(&home, &args, label);
-        assert!(!home.data.join("work/standup.json").exists(), "{label}");
+        let path = file(name);
+        require_refusal(&home, &["work", "standup", "--rows", &path], name);
+        assert!(!home.data.join("work/standup.json").exists(), "{name}");
     }
-    // A valid group, so that the refusals above are not all native refuses.
-    write(row, tools);
-    assert_same(&home, &args, false, "work.standup one valid group");
+    // A valid group is saved, so the refusals above are about the bad part.
+    let path = file("valid.json");
+    same(
+        &home,
+        &["work", "standup", "--rows", &path],
+        "work.standup one valid group",
+    );
 }
