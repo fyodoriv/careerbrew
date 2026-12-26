@@ -1996,6 +1996,13 @@ fn outlook_connector() {
     ));
     same(outlook("outlook-collect", "work collect"));
     same(outlook("outlook-meetings", "!business\nday plan\nday next"));
+    // The flag that an expired sign-in leaves stays in the folder (#2510).
+    let mut flagged = outlook("outlook-after-an-expiry", "!business\nday plan\nday next");
+    flagged.files.push((
+        "work/outlook-auth.json".into(),
+        r#"{"reconnect": false}"#.into(),
+    ));
+    same(flagged);
     let calendar = r#"{"calendars": [{"kind": "graph", "token": "env:CB_TEST_TOKEN"}]}"#;
     let mut doubled = outlook("outlook-not-doubled", "!business\nday plan\nday next");
     doubled
@@ -2471,7 +2478,7 @@ fn weekly_numbers_never_land_in_protected_data() {
             assert!(
                 code == Some(1)
                     && out.starts_with("error: The weekly metrics")
-                    && out.contains("outside the data folder"),
+                    && out.contains("outside the protected folders of the data folder"),
                 "{sealed} {dir:?}: {code:?} {out}"
             );
             assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");

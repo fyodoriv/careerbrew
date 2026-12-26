@@ -3,6 +3,7 @@
 //! Real-clock browser fixture. One invocation owns the scratch root and
 //! runs the application CLI in an isolated environment for every command.
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
+use careerbrew_xtask::native_program::{check, RELEASE};
 use chrono::{DateTime, SecondsFormat, Timelike, Utc};
 use serde_json::json;
 use std::{
@@ -38,9 +39,8 @@ fn timezone(instant: DateTime<Utc>) -> String {
 }
 
 fn app(root: &Path) -> Command {
-    let mut cmd = Command::new(".venv/bin/python");
-    cmd.args(["-I", "-B", "-m", "careerbrew"])
-        .env_clear()
+    let mut cmd = Command::new(RELEASE);
+    cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("LANG", "C")
         .env("LC_ALL", "C")
@@ -49,7 +49,6 @@ fn app(root: &Path) -> Command {
         .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_POSTHOG_KEY", "")
         .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
-        .env("CAREERBREW_NATIVE", "off")
         .stdin(Stdio::null())
         .stdout(Stdio::null());
     for (key, name) in [
@@ -199,6 +198,7 @@ fn serve(root: &Path, deadline: Instant) -> io::Result<()> {
 }
 
 fn fixture() -> io::Result<()> {
+    check(Path::new("."), Path::new(RELEASE)).map_err(io::Error::other)?;
     for signal in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: install a process-lifetime handler before spawning any threads.
         if unsafe { libc::signal(signal, stop as *const () as libc::sighandler_t) } == libc::SIG_ERR

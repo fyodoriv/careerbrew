@@ -200,6 +200,26 @@ fn gitlinks_even_when_ignored_non_utf8_blobs_and_unmerged_entries_fail_closed() 
     assert!(result(scan(&home, &repo, true), 1).contains("scan-incomplete"));
 }
 
+/// A staged path with a byte that is no UTF-8 and a line break is one entry.
+#[test]
+fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
+    let (home, repo) = checkout();
+    let blob = home.home.join("blob");
+    fs::write(&blob, TERM).unwrap();
+    let oid = git(&repo, &["hash-object", "-w", blob.to_str().unwrap()]);
+    let added = git_cmd(&repo)
+        .args(["update-index", "--add", "--cacheinfo", "100644", oid.trim()])
+        .arg(OsStr::from_bytes(b"odd-\xff\nname.txt"))
+        .output()
+        .unwrap();
+    assert!(added.status.success(), "{added:?}");
+    let text = result(scan(&home, &repo, true), 1);
+    assert!(text.contains("1 finding(s)"), "{text}");
+    // The one finding is the term in the whole path, not a failed scan.
+    assert!(text.contains("odd-\u{fffd}\nname.txt"), "{text}");
+    assert!(!text.contains("scan-incomplete"), "{text}");
+}
+
 #[test]
 fn git_read_errors_and_index_rewrites_fail_closed() {
     let (home, repo) = checkout();
@@ -481,6 +501,7 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             "{text}"
         );
         assert!(text.contains("3 interview or recruiter email(s)"), "{text}");
+        assert!(!text.contains("LinkedIn alerts"), "{text}");
         let saved = fs::read_to_string(inbox).unwrap();
         assert!(saved.contains("graph-interview") && saved.contains("jmap-interview"));
         let imap = saved

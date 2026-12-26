@@ -462,7 +462,6 @@ impl Backups<'_> {
             let left = prepared
                 .leftovers
                 .iter()
-                .filter_map(|path| path.strip_prefix(&dest).ok())
                 .map(|path| typed.join(path))
                 .collect::<Vec<_>>();
             let count = prepared
@@ -471,7 +470,7 @@ impl Backups<'_> {
             let mut answer = self.restored(count, typed)?;
             for path in left {
                 answer.push_str(&format!(
-                    "left by a stopped restore, not touched: {} (delete it when no restore runs)\n",
+                    "temp file of another restore, not touched: {} (delete it when no restore runs)\n",
                     path.display()
                 ));
             }
