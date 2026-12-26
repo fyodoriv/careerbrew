@@ -146,8 +146,11 @@ fn each_pass_measures_itself_and_a_skipped_one_is_not_measured() {
     measured(&home, 1080.0, true);
     assert_eq!(measured(&home, 1200.0, true)["interval"], 1296);
     assert_eq!(status(&home, NOW)["passes"], json!([600.0, 1080.0, 1200.0]));
-    let mut last = (0..watch::WINDOW).map(|_| measured(&home, 60.0, true));
-    assert_eq!(last.next_back().unwrap()["interval"], 72);
+    for _ in 1..watch::WINDOW {
+        measured(&home, 60.0, true);
+    }
+    // Only the last `WINDOW` passes count.
+    assert_eq!(measured(&home, 60.0, true)["interval"], 72);
     let (_, said) = run(&home, NOW, &["day", "loop", "status"]);
     assert!(said.contains("next pass at 09:02"), "{said}");
     assert!(said.contains("re-arm: careerbrew day loop pass"), "{said}");
