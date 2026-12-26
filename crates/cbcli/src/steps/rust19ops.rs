@@ -963,8 +963,15 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     let package: Value =
         serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;
     let mut found = BTreeSet::new();
-    if let Some(scripts) = package["scripts"].as_object() {
-        found.extend(scripts.keys().map(|name| format!("script:{name}")));
+    // Python stops, or reads another list, for other shapes.
+    match package.as_object()?.get("scripts") {
+        None | Some(Value::Null) => {}
+        Some(scripts) => found.extend(
+            scripts
+                .as_object()?
+                .keys()
+                .map(|name| format!("script:{name}")),
+        ),
     }
     let modes = checkout.join("modes");
     for name in mode_files(&modes)? {
@@ -998,6 +1005,23 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     Some(found.into_iter().collect())
 }
 
+/// `--write-lock`: the pinned feature list, replaced in one step. A write
+/// that fails changes nothing, so Python can answer it.
+fn write_lock(config: &Path, features: &[String]) -> Option<()> {
+    let target = config.join("career-ops-features.txt");
+    let new = config.join(format!(".career-ops-features.{}", std::process::id()));
+    let text = format!(
+        "# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n{}\n",
+        features.join("\n")
+    );
+    let done = fs::write(&new, text).and_then(|()| fs::rename(&new, &target));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        return None;
+    }
+    Some(())
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
@@ -1006,11 +1030,13 @@ fn coverage(
     // As Python: an empty value is no checkout, and `~` is expanded.
     let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
     let listed: Vec<String> = match checkout {
-        // Writing the lock from a checkout still belongs to Python.
-        Some(_) if args.flag("write_lock") => return None,
         Some(dir) => {
             let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
-            upstream_features(Path::new(&dir))?
+            let found = upstream_features(Path::new(&dir))?;
+            if args.flag("write_lock") {
+                write_lock(config, &found)?;
+            }
+            found
         }
         None if args.flag("write_lock") => {
             return Some(out("error: --write-lock needs --checkout\n".into(), 2))

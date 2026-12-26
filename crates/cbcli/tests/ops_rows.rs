@@ -326,6 +326,108 @@ fn the_shipped_map_covers_every_feature_of_the_pinned_release() {
     );
 }
 
+/// A career-ops checkout in the data folder with these scripts and these
+/// files under `modes/`.
+fn checkout(ops: &Ops, scripts: &[&str], modes: &[String]) -> String {
+    let scripts: serde_json::Map<String, Value> = scripts
+        .iter()
+        .map(|name| ((*name).to_owned(), json!("node x.mjs")))
+        .collect();
+    let package = json!({"scripts": scripts}).to_string();
+    ops.put("checkout/package.json", &package);
+    std::fs::create_dir_all(ops.checkout.join("modes")).unwrap();
+    for file in modes {
+        ops.put(&format!("checkout/modes/{file}"), "x\n");
+    }
+    ops.checkout.display().to_string()
+}
+
+#[test]
+fn a_checkout_gives_scripts_routable_modes_and_language_sets_not_shared_context() {
+    let ops = Ops::new("ops-checkout", &[]);
+    let modes = [
+        "oferta.md",
+        "deep.md",
+        "_shared.md",
+        "_onboarding.md",
+        "README.md",
+        "interview/README.md",
+        "interview/practice.md",
+        "regional/eu-swe.md",
+        "de/x.md",
+        "pdf/x.md",
+        "heuristics/x.md",
+        "oferta-signals/x.md",
+    ]
+    .map(str::to_owned);
+    let root = checkout(&ops, &["scan", "tracker"], &modes);
+    let got = ops.json(&["ops", "coverage", "--checkout", &root, "--json"]);
+    let want = [
+        "lang:de",
+        "mode:deep",
+        "mode:eu-swe",
+        "mode:interview/practice",
+        "mode:oferta",
+        "mode:onboarding",
+        "script:scan",
+        "script:tracker",
+    ];
+    // Eight features, all mapped, and the map's other names are stale.
+    assert_eq!(got["total"], want.len(), "{got}");
+    assert_eq!(got["unmapped"], json!([]), "{got}");
+    let stale = got["stale"].as_array().unwrap();
+    for name in want {
+        assert!(!stale.contains(&json!(name)), "{name}: {got}");
+    }
+}
+
+#[test]
+fn a_new_feature_of_a_checkout_exits_1() {
+    let ops = Ops::new("ops-checkout-new", &[]);
+    let root = checkout(&ops, &["brand-new-script"], &[]);
+    let args = ["ops", "coverage", "--checkout", &root, "--json"];
+    assert_eq!(ops.run(&args).0, 1);
+    let unmapped = ops.json(&args)["unmapped"].clone();
+    let new = json!("script:brand-new-script");
+    assert!(unmapped.as_array().unwrap().contains(&new), "{unmapped}");
+}
+
+/// The committed lock is Python's own output, so a checkout with exactly its
+/// features writes the same bytes. Other tests read the file meanwhile.
+#[test]
+fn write_lock_writes_the_bytes_python_wrote() {
+    use std::os::unix::fs::MetadataExt;
+    let lock = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lock = lock.join("config/career-ops-features.txt");
+    let before = std::fs::read(&lock).unwrap();
+    let inode = std::fs::metadata(&lock).unwrap().ino();
+    let (mut scripts, mut modes) = (Vec::new(), Vec::new());
+    for line in std::str::from_utf8(&before).unwrap().lines().skip(1) {
+        match line.split_once(':').unwrap() {
+            ("script", name) => scripts.push(name),
+            ("lang", name) => modes.push(format!("{name}/x.md")),
+            ("mode", "onboarding") => modes.push("_onboarding.md".to_owned()),
+            (_, name) => modes.push(format!("{name}.md")),
+        }
+    }
+    let ops = Ops::new("ops-write-lock", &[]);
+    let root = checkout(&ops, &scripts, &modes);
+
+    // A package Python stops on writes nothing and goes to Python.
+    ops.put("odd/package.json", "[]");
+    let odd = ops.home.data.join("odd").display().to_string();
+    let args = ["ops", "coverage", "--checkout", &odd, "--write-lock"];
+    assert_eq!(ops.run(&args).0, 64);
+    assert_eq!(std::fs::metadata(&lock).unwrap().ino(), inode);
+
+    let args = ["ops", "coverage", "--checkout", &root, "--write-lock"];
+    let (code, text) = ops.run(&args);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(std::fs::read(&lock).unwrap(), before);
+    let now = std::fs::metadata(&lock).unwrap().ino();
+    assert_ne!(now, inode, "no write happened");
+}
+
 #[test]
 fn the_tracker_maps_columns_by_their_header_names() {
     let row = |table: &str| {
