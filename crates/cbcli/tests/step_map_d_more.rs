@@ -396,12 +396,7 @@ fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
         );
         let native = port_home::Home::new(&[(PAGE, page), ("settings.yaml", SETTINGS)]);
         let got = native.get(NOW, "/api/jobs/search");
-        // Python may close such a comment earlier, so it reads that page.
-        let right = match &got {
-            None => key != "news-unquoted-values",
-            Some((200, got)) => key == "news-unquoted-values" && got["news"] == expected,
-            Some(_) => false,
-        };
+        let right = matches!(&got, Some((200, got)) if got["news"] == expected);
         if !right {
             wrong.push((
                 key,
