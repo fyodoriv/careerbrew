@@ -736,19 +736,23 @@ fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
 }
 
 /// The records of daily work that the day log save passes over (#2456):
-/// Python's answer is the same with each one whole or cut, except a
-/// `machine.yaml` that is not a mapping, which stays with Python.
+/// Python writes the same files with each one whole or cut. A `machine.yaml`
+/// that is not a mapping and a cut `work/team.yaml` stay with Python, which
+/// logs a source error for them.
 pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
     match rel {
         "work/sessions.json" | "work/agents/events.jsonl" | "work/agents/.lock" => true,
         "day/loops.json" | "day/work-history.json" => true,
-        "work/team.yaml" | "growth/days.jsonl" => true,
-        "machine.yaml" => careerbrew_vault::transfer::Context::from_env().is_ok_and(|context| {
-            let saved = context
-                .store()
-                .read_yaml(&root.join(rel), Canon::Null, false);
-            matches!(saved, Ok(Canon::Map(_)))
-        }),
+        "growth/days.jsonl" => true,
+        "machine.yaml" | "work/team.yaml" => careerbrew_vault::transfer::Context::from_env()
+            .is_ok_and(|context| {
+                let saved = context
+                    .store()
+                    .read_yaml(&root.join(rel), Canon::Null, false);
+                // An empty team file is an empty team.
+                matches!(saved, Ok(Canon::Map(_)))
+                    || (rel == "work/team.yaml" && matches!(saved, Ok(Canon::Null)))
+            }),
         _ => rel
             .strip_prefix("day/work-")
             .and_then(|name| name.strip_suffix(".json"))

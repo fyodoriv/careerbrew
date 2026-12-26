@@ -14717,14 +14717,15 @@ None of the five rows closes yet.
 
 The daily work records are ported after this table (#2456).
 The watcher and `start` pass over the sessions, loops, team, growth days, day work files and a readable `machine.yaml`, as `day log` does.
-A damaged record gives Python's answer, except a `machine.yaml` that is not a mapping, which hands over before the first write.
+A damaged record gives Python's answer.
+A `machine.yaml` that is not a mapping and a cut `work/team.yaml` hand over before the first write, because Python logs a source error for them.
 `day watch once` takes the work turn in the same homes as the watcher loop, so planned tasks with no project file no longer hand over.
 In the same throwaway build, the used watcher then has no reason left, and the used `start` has only `run_pages`.
 The seeded homes keep the connector, the git source, `notify_events` and, for `start`, `stt_command`.
 
 - Hypothesis: the daily work records need no Python.
 - Measurement: the hosted `step_start_day_records` suite.
-- Success: the output, the events and the written files equal Python's recorded answers in 9 homes, and the damaged machine record hands over before any write.
+- Success: the output, the events and the written files equal Python's recorded answers in 8 homes, and the damaged machine record and team file hand over before any write.
 - Pivot: 1 difference; then that record keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
 

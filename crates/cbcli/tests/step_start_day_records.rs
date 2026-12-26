@@ -123,8 +123,12 @@ fn compare(h: &Home, args: &[&str], label: &str) {
         },
     );
     assert_eq!(want["args"], serde_json::json!(args));
-    // A damaged machine record stays with Python, before the first write.
-    if label.starts_with("day-records-machine") {
+    // A damaged machine record or team file stays with Python, before the
+    // first write.
+    if ["day-records-machine", "day-records-team"]
+        .iter()
+        .any(|id| label.starts_with(id))
+    {
         assert_refused_unwritten(h, args, label);
         return;
     }
