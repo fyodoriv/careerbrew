@@ -62,12 +62,26 @@ fn prepare_setup(setup: &Setup) -> Home {
     // the native binary and the console script share its knowledge folder.
     common::native_checkout(&mut home);
     // A recorded plugin install keeps `<repo>` for the checkout. Name it
-    // again, so the commands after it can read the plugin's source.
+    // again, so the commands after it can read the plugin's source. Its
+    // install times come from the real clock, so give them one value.
     let lock = home.data.join("plugins.lock.json");
-    if let Ok(text) = std::fs::read_to_string(&lock) {
-        if text.contains("<repo>") {
-            let checkout = common::repo().display().to_string();
-            std::fs::write(&lock, text.replace("<repo>", &checkout)).unwrap();
+    if let Ok(mut text) = std::fs::read_to_string(&lock) {
+        let before = text.clone();
+        text = text.replace("<repo>", &common::repo().display().to_string());
+        let held: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        for entry in held["plugins"]
+            .as_object()
+            .into_iter()
+            .flat_map(|m| m.values())
+        {
+            for field in ["installed_at", "first_installed_at"] {
+                if let Some(at) = entry[field].as_str() {
+                    text = text.replace(at, "2026-11-19T09:00:00+00:00");
+                }
+            }
+        }
+        if text != before {
+            std::fs::write(&lock, text).unwrap();
             common::keep(&home);
         }
     }
