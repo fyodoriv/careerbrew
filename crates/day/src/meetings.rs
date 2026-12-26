@@ -488,4 +488,33 @@ mod tests {
         assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
     }
+
+    #[test]
+    fn a_calendar_link_typed_as_text_is_refused_and_gives_no_meetings() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("day")).unwrap();
+        std::fs::write(
+            root.path().join(FILE),
+            "calendars:\n  - {kind: ics, url: 'https://calendar.example.com/private-abc/basic.ics'}\n",
+        )
+        .unwrap();
+        let keys = |_: bool| -> std::result::Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = Store::new(root.path(), false, &keys);
+        let day = 20_745;
+        let outlook = Some(Vec::new());
+        let got = load(
+            &store,
+            root.path(),
+            root.path(),
+            "UTC",
+            day..day + 1,
+            outlook,
+            None,
+        )
+        .unwrap();
+        assert!(got.day(day).is_empty());
+        assert_eq!(got.errors_on(day), ["ics: SecretError"]);
+    }
 }

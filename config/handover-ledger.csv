@@ -628,6 +628,7 @@ day.wrap;day.loop,"The saved loop record holds damaged passes or a damaged catch
 day.wrap;day.loop,"A watch path uses another account's home folder, so use an absolute path in work_steps.",crates/cbcli/src/steps/rust16_watch.rs::refusal,state,refuse,
 work.promise.*,"The saved profile or plugin policy is unreadable, so repair it before reading or changing promises.",crates/cbcli/src/steps/rust16.rs::run;crates/cbcli/src/steps/rust17.rs::run,rare,refuse,
 day.next;day.plan;day.send;work.focus;day.pm-grade,"Linked ICS calendars with ordinary durations and additional or excluded occurrence dates",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
+day.next;day.plan;work.focus,A subscribed calendar (a url: link) in day/calendars.yaml,crates/day/src/meetings.rs::load;crates/day/src/loader.rs::calendar,normal,port,#2371
 day.next;day.plan;work.focus,Calendar events with floating times or lower-case property names,crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
 day.next;day.plan;day.send;work.focus;day.pm-grade,"ICS recurrence ranges, period-valued occurrence dates, escaped summaries and case variants of component markers outside the native reader",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
 day.next;day.plan;day.send;work.focus;day.pm-grade,"The ICS link is behind a proxy that cannot be used, so check the calendar link and the proxy settings.",crates/day/src/meetings.rs::subscribed,state,refuse,

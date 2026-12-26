@@ -164,11 +164,9 @@ fn only_today_is_planned_from_now() {
     assert_eq!(today["unplaced"], json!(["t002", "t003"]));
     for other in ["2026-10-18", "2026-10-20"] {
         let plan = day.plan(other);
-        if other == "2026-10-20" {
-            assert_eq!(plan["free_minutes"], 510, "{plan}");
-            assert_eq!(times(&plan["schedule"], "start")[0], "09:00");
-            assert_eq!(plan["unplaced"], json!([]));
-        }
+        assert_eq!(plan["free_minutes"], 510, "{other}: {plan}");
+        assert_eq!(times(&plan["schedule"], "start")[0], "09:00");
+        assert_eq!(plan["unplaced"], json!([]));
     }
 }
 
@@ -277,6 +275,8 @@ fn watch_once_counts_a_new_note_and_status_shows_it() {
     day.run(&["work", "note", "feat: x", "--tags", "delivery"]);
     let once = day.run(&["day", "watch", "once"]);
     assert!(once.contains("1 new result"), "{once}");
+    let again = day.run(&["day", "watch", "once"]);
+    assert!(again.contains("0 new result"), "{again}");
     let status = day.run(&["day", "watch", "status"]);
     assert!(status.contains("state: off"), "{status}");
     assert!(status.contains("today: note=1"), "{status}");
