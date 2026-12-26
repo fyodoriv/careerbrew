@@ -82,7 +82,7 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
         std::fs::write(root.join("settings.yaml"), settings).unwrap();
         std::fs::write(root.join(file), body).unwrap();
         let answer = get(&state, &listener, target);
-        assert!(answer.starts_with("HTTP/1.1 502"), "{target}: {answer}");
+        assert!(answer.starts_with("HTTP/1.0 502"), "{target}: {answer}");
         assert!(answer.contains(cause), "{target}: {answer}");
         assert!(!answer.contains("Possible causes"), "{target}: {answer}");
     }
@@ -97,7 +97,7 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
         let goals = format!("queue:\n- {{id: g1, kind: interview, date: \"{goal_date}\"}}\n");
         std::fs::write(root.join("goals.yaml"), goals).unwrap();
         let answer = get(&state, &listener, target);
-        assert!(answer.starts_with("HTTP/1.1 502"), "{target}: {answer}");
+        assert!(answer.starts_with("HTTP/1.0 502"), "{target}: {answer}");
         assert!(answer.contains("Possible causes"), "{goal_date}: {answer}");
     }
 }
