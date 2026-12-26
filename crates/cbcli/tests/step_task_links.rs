@@ -63,6 +63,8 @@ fn a_link_is_a_url_or_label_equals_url_and_only_http_is_web() {
 #[test]
 fn work_task_saves_the_links_warns_once_and_logs_only_counts() {
     let home = Home::new(&[]);
+    // The mark that lets this one home take owner input from a pipe.
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
     let ticket = format!("ticket={TICKET}");
     let args = [
         "work",
@@ -140,7 +142,8 @@ fn a_task_keeps_eight_links_and_says_so() {
 fn an_empty_old_link_is_no_link() {
     let mut task = json!({"id": "t001", "link": ""});
     priorities::migrate_link(&mut task);
-    assert!(priorities::links(&task).is_empty(), "{task}");
+    assert!(task.get("links").is_none(), "{task}");
+    assert!(task.get("link").is_none(), "{task}");
 }
 
 #[test]
@@ -182,7 +185,7 @@ fn of<'a>(list: &'a Value, id: &str) -> Vec<&'a Value> {
 #[test]
 fn today_week_and_focus_rows_carry_the_links_and_the_tasks_own_why() {
     let tasks = format!(
-        "tasks:\n- id: t001\n  title: Tell the owner\n  impact: 5\n  urgency: 5\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: user\n  why: the owner asked\n  links:\n  - label: ''\n    url: {FILE}\n- id: t002\n  title: An old task\n  impact: 4\n  urgency: 4\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: user\n  why: ''\n  link: {TICKET}\n"
+        "tasks:\n- id: t001\n  title: Tell the owner\n  impact: 5\n  urgency: 5\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: user\n  why: the owner asked\n  links:\n  - label: ''\n    url: {FILE}\n  - label: ticket\n    url: {TICKET}\n- id: t002\n  title: An old task\n  impact: 4\n  urgency: 4\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: user\n  why: ''\n  link: {TICKET}\n"
     );
     let home = Home::new(&[("work/tasks.yaml", &tasks)]);
     let get = |path: &str| {
@@ -194,7 +197,7 @@ fn today_week_and_focus_rows_carry_the_links_and_the_tasks_own_why() {
         assert_eq!(&row["links"], links, "{place}: {row}");
         assert_eq!(row["task_why"], json!(why), "{place}: {row}");
     };
-    let new = json!([{"label": SHORT, "url": FILE}]);
+    let new = json!([{"label": SHORT, "url": FILE}, {"label": "ticket", "url": TICKET}]);
     let old = json!([{"label": "jira.example.com/…/SHOP-12", "url": TICKET}]);
     let today = get("/api/today");
     assert_eq!(today["next"]["task"], "t001", "{today}");

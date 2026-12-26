@@ -243,7 +243,7 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     // With no repo argument, the run records the folder of the caller.
     let plugin = root.join("plugin");
     git(&plugin, &["init", "-q"]);
-    commit(&plugin, None);
+    let first = commit(&plugin, None);
     let head = git(&plugin, &["rev-parse", "--short", "HEAD"]);
 
     assert!(invoke(&["record", "acme", "green"]).is_empty());
@@ -251,8 +251,12 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     let record: Value = serde_json::from_slice(&record).unwrap();
     assert_eq!(record["commits"], json!({"plugin": head}));
 
+    commit(&plugin, Some(&first));
+    let now = git(&plugin, &["rev-parse", "--short", "HEAD"]);
     assert_eq!(
         invoke(&["last", "acme"]),
-        "last acme checkup: Mon Oct 19 09:00 (green)\n"
+        format!(
+            "last acme checkup: Mon Oct 19 09:00 (green)\n  plugin at {head}: 1 commit(s) since, now at {now}\n"
+        )
     );
 }

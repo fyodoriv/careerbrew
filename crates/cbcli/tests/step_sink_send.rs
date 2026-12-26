@@ -103,7 +103,7 @@ impl Sent {
     }
     fn send(&self) -> String {
         let (code, out, err) = self.run(&["telemetry", "send"]);
-        assert_ne!(code, 64, "handed over: {out}{err}");
+        assert_eq!(code, 0, "{out}{err}");
         out + &err
     }
     fn log(&self) -> PathBuf {
@@ -158,9 +158,10 @@ fn a_sink_gets_the_events_and_posthog_gets_none() {
 
 #[test]
 fn a_block_that_cannot_be_used_refuses_and_the_events_stay_queued() {
-    const UNREADABLE: &str = "Telemetry is off. Check plugins.lock.json";
+    const UNREADABLE: &str = "nothing sent: the plugin policy is unreadable";
     const OFF: &str = "nothing sent: telemetry is off (set by plugin demo)";
-    let both = "telemetry: false\n  telemetry_sink: {kind: 'off'}";
+    let (url, seen) = collector(|| ());
+    let both = format!("telemetry: false\n  {}", Sent::hec(&url));
     for (policy, why) in [
         ("telemetry_sink: {kind: 'off'}", OFF),
         (
@@ -177,7 +178,8 @@ fn a_block_that_cannot_be_used_refuses_and_the_events_stay_queued() {
             UNREADABLE,
         ),
         ("telemetry: false", FORBIDDEN),
-        (both, OFF),
+        (both.as_str(), OFF),
+        ("telemetry_sink: x", UNREADABLE),
     ] {
         let sent = Sent::new(policy);
         sent.queue(1);
@@ -191,6 +193,7 @@ fn a_block_that_cannot_be_used_refuses_and_the_events_stay_queued() {
         sent.send();
         assert_eq!(sent.posts(), 1, "{policy}");
     }
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -200,7 +203,10 @@ fn a_damaged_plugin_list_refuses_without_moving_the_position() {
     sent.home.write("plugins.lock.json", "{damaged");
     sent.queue(1);
     let out = sent.send();
-    assert!(out.contains("Telemetry is off."), "{out}");
+    assert!(
+        out.contains("nothing sent: the plugin policy is unreadable"),
+        "{out}"
+    );
     assert!(!sent.home.data.join("telemetry.json").exists());
     assert!(!sent.home.data.join("telemetry-hec.json").exists());
     assert_eq!(sent.posts(), 0);
@@ -333,6 +339,7 @@ fn a_refresh_keeps_the_copy_of_a_source_that_gained_an_unusable_sink() {
     source(&home, "two", "telemetry_sink: {kind: file, path: /x}");
     let (code, out, err) = home.run(NOW, &["plugin", "refresh"]);
     assert_eq!(code, 2, "{out}{err}");
+    assert!((out + &err).contains("policy.telemetry_sink"));
     let kept = home.read("plugins/two/careerbrew-plugin.yaml");
     assert!(!kept.contains("telemetry_sink"), "{kept}");
 }
