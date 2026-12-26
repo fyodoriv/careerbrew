@@ -773,5 +773,11 @@ mod tests {
         }
         // A calendar inside a calendar is read here, as Python walks it.
         assert_eq!(shape(&format!("{open}{one}{one}{end}")), Shape::One);
+        let timed = "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261130T130000Z\r\nEND:VEVENT\r\n";
+        let nested = format!("{open}{open}{timed}{end}{end}");
+        let zone = calendar::zone("Etc/UTC").unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let events = calendar::parse_ics(&nested, day, zone, &[]).unwrap();
+        assert_eq!(events.len(), 1);
     }
 }
