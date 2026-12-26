@@ -228,6 +228,56 @@ fn live_status_binds_odd_pulls_as_python_does() {
     }
 }
 
+/// A saved direct cycle counts only for the source identity that Python
+/// computes, odd `pull` values included.
+#[test]
+fn live_status_counts_a_direct_cycle_bound_to_an_odd_pull() {
+    strict(NOW);
+    for (id, pull, binding) in [
+        (
+            "direct-inf",
+            "{limit: .inf}",
+            "74f57d0e3940b14254cb6f2850767c4a0e22262e19435ad90e4e7e7c8abd7a72",
+        ),
+        (
+            "direct-number-key",
+            "{1: one}",
+            "8d734bbbcbfe0ad753b38a2813eb410acec279827ccef39c5f5b5a303fb0bd4e",
+        ),
+    ] {
+        let receipt = format!(
+            r#"{{"cycles": 2, "identity": "{binding}", "required": ["chat"], "stored": ["chat"], "status": "ok", "checked_at": "2026-11-20T08:59:00+00:00", "acquired": {{"chat": "2026-11-20T08:58:00+00:00"}}, "errors": false, "failed_sources": []}}"#
+        );
+        let home = home(
+            id,
+            vec![
+                PLAIN,
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nfeed_tool_sources:\n- mcp__chat__*=chat\n",
+                ),
+                (
+                    "work/live-sources.yaml",
+                    leak(format!("{SOURCE}  pull: {pull}\n")),
+                ),
+                ("work/feed/direct-cycle.json", leak(receipt)),
+                (
+                    "work/live/state.json",
+                    r#"{"running": false, "checked_at": "2026-11-20T08:59:00+00:00", "validated": {}}"#,
+                ),
+                (
+                    "work/standup.json",
+                    r#"{"rows": [], "groups": [], "saved_at": "2026-11-20T08:30:00+00:00"}"#,
+                ),
+            ],
+        );
+        let args = ["work", "live", "status"];
+        assert_same(&home, &args, true, id);
+        let got = observe(&home, &args, &Side::Native);
+        assert!(got.stdout.contains("1 of 1 required"), "{id}: {got:?}");
+    }
+}
+
 /// Python cannot write a date into the identity, with no direct cycle too.
 #[test]
 fn live_status_names_a_date_in_a_pull_with_no_direct_cycle() {

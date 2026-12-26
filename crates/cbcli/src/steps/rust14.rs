@@ -1733,11 +1733,8 @@ fn status_sources(config: &Canon) -> Option<Result<(), String>> {
                     if mixed_keys(pull) {
                         return Some(Err("a pull in work/live-sources.yaml mixes kinds of key (fix: write every key as text)".into()));
                     }
-                    if !matches!(pull, Canon::Map(_))
-                        || careerbrew_live::live::python_json(pull).is_none()
-                    {
-                        return None;
-                    }
+                    // `read_sources` let only a mapping or an empty value by.
+                    careerbrew_live::live::python_json(pull)?;
                 }
                 fields.retain(|(key, _)| !is_pull(key));
             }

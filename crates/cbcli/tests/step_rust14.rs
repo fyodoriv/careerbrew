@@ -3194,11 +3194,7 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
             inbox,
         );
     }
-    for extra in [
-        "  pull: {limit: .inf}\n",
-        "  pull: {1: one}\n",
-        "  max_age_minutes: 10081\n",
-    ] {
+    for extra in ["  max_age_minutes: 10081\n"] {
         let yaml: &'static str = Box::leak(format!("{NULL_INBOX}{extra}").into_boxed_str());
         refused(
             &direct_home("direct-source", &[("work/live-sources.yaml", yaml)]),
