@@ -332,7 +332,8 @@ fn collect(
 
 /// `json.dumps(payload, indent=1, sort_keys=True)`.
 fn payload_text(id: &str, week: &str, metrics: &[(&str, Num)]) -> String {
-    let mut out = format!("{{\n \"machine_id\": \"{id}\",\n \"metrics\": {{\n");
+    let id = serde_json::Value::String(id.to_owned());
+    let mut out = format!("{{\n \"machine_id\": {id},\n \"metrics\": {{\n");
     let lines: Vec<String> = metrics
         .iter()
         .map(|(k, v)| format!("  \"{k}\": {}", v.text()))
@@ -404,10 +405,30 @@ pub fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf>
     dir.canonicalize()
 }
 
-/// Checks the place once more, then replaces the file in one step, mode 0600.
+/// Checks the destination and the numbers-only payload before replacing the file.
 pub fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
     if !safe_destination(parent, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let payload: serde_json::Value = serde_json::from_str(text)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let keys = ["machine_id", "metrics", "tool", "version", "week"];
+    if !payload.as_object().is_some_and(|fields| {
+        fields.len() == keys.len() && keys.iter().all(|key| fields.contains_key(*key))
+    }) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "weekly metrics keys must match the export schema",
+        ));
+    }
+    if !payload["metrics"]
+        .as_object()
+        .is_some_and(|metrics| metrics.values().all(serde_json::Value::is_number))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "weekly metrics must contain only numbers",
+        ));
     }
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     writeln!(temporary, "{text}")?;
