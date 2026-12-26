@@ -1122,13 +1122,19 @@ fn work_session_list_refuses_what_it_cannot_copy() {
 #[test]
 fn work_session_end_argument_error_matches_python() {
     strict("2026-11-20T09:00:00");
-    let opened = [("work/sessions.json", OPEN_SESSION)];
-    for (id, files) in [("end-none", &[][..]), ("end-opened", &opened[..])] {
-        let home = prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files,
-        });
+    let opened = Setup {
+        id: "end-opened",
+        cli: &[],
+        files: &[("work/sessions.json", OPEN_SESSION)],
+    };
+    let none = Setup {
+        id: "end-none",
+        cli: &[],
+        files: &[],
+    };
+    for setup in [none, opened] {
+        let id = setup.id;
+        let home = prepare_setup(&setup);
         for argv in [
             &["work", "session", "end"][..],
             &["work", "session", "end", "--json"][..],
