@@ -14939,6 +14939,7 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
+
 ### An evidence row that Python skips in `day inbox` (#2523)
 
 `day inbox` handed over when an evidence row had no text `kind`, or was a `pr` or `jira` row with an `id` in another form.
