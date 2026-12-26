@@ -1,0 +1,654 @@
+{
+  "cases": {
+    "hand_written_day_files_are_served#0": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "log-unknown-level",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 205 3dba1e91e95b3756",
+          "day/plan-2026-11-30.json 427 85855423470c8c0b",
+          "goals.yaml 10 37ca7b3edd088e78",
+          "settings.yaml 36 4e8b78765885b3e4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "8af9b53ed46f8c692584e5d534e25b0ce8c7d265caed7816b8c8b22103b8b49d"
+    },
+    "hand_written_day_files_are_served#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "goals-empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "goals.yaml 0 cbf29ce484222325",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "d9c0f14a64d53638188592d2368acb8b583b9e86f7fda086341c15659fe6a2c4"
+    },
+    "hand_written_day_files_are_served#10": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plan-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "c6b1acf3c450e725c0b61cb75d3c4a390c3cda487785ed70f078c44aea4f736c"
+    },
+    "hand_written_day_files_are_served#11": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "adcf000a0939770c2f11d13ebaef5d2514fe0bdd50bd17e4439df059bd6d6c3c"
+    },
+    "hand_written_day_files_are_served#12": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "plan-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "1996403485e90578abe95a1304f66b765959327d1b954c3c7a14258cda3964cc"
+    },
+    "hand_written_day_files_are_served#13": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plan-empty-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "17a98c32d4213aa994343e0c95137e8ffd8d5bb76d129e59a9606c3ac71c47fb"
+    },
+    "hand_written_day_files_are_served#14": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan-empty-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "2fa61e16c56bd12444dbeb64b9261e4c733f47b314294b831a5b3fa0c672486b"
+    },
+    "hand_written_day_files_are_served#15": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "plan-empty-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "d890cd28b10604eae8e35166470df9eb484b4e84eb5a6cddca6512736450a298"
+    },
+    "hand_written_day_files_are_served#16": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan-no-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "e511bc83f7e51c25021502411fc1bef5826432aed9606d56a2b63bcb1e561eb3"
+    },
+    "hand_written_day_files_are_served#17": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan-null-schedule",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "3be1bad998fc761b3e47ff091e0d59ad43a8ecf00d9084449e8767d5d67d1e86"
+    },
+    "hand_written_day_files_are_served#18": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan-number-task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "9f2626a2f87b90d79f30e9976f78272c563221a41d40cb5a494eab43cf34af73"
+    },
+    "hand_written_day_files_are_served#19": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "inbox-no-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/inbox.json 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "e9d68b54711685df610cd93d689ae2110b1976c4e7c5d239b6152dd19311449c"
+    },
+    "hand_written_day_files_are_served#2": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "goals-empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "goals.yaml 0 cbf29ce484222325",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "16a41cc4892e789cd9ddec65b527b34ea39e9dcdcb51768931d9be228d7015d4"
+    },
+    "hand_written_day_files_are_served#20": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "inbox-no-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "66749d957fb6ee47ff5202ec30e2569e0761611d987f79fe9dc20c91e7d2c0a2"
+    },
+    "hand_written_day_files_are_served#21": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "inbox-null-items",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/inbox.json 15 59a2cef581543060",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "43cd0576161c5109655d62262f011c4fcf5b6d14ce96a38ef30621bc8ef81d3c"
+    },
+    "hand_written_day_files_are_served#22": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "inbox-null-items",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 15 59a2cef581543060",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "0762f9ee94787d197911885693db4781f0f4478c12dabcaae242523fef08fb7e"
+    },
+    "hand_written_day_files_are_served#23": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "inbox-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/inbox.json 4 5b9bc4ba528108e4",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "7d2fc87f6a77ba9227d6194d0221e7093334acc2ba6bc43b86f1fe1ddb0884ab"
+    },
+    "hand_written_day_files_are_served#24": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "inbox-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 4 5b9bc4ba528108e4",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "da84eb91afd707ecf25f329e964a920c6519095b5451ffc176ebb9f495b0efde"
+    },
+    "hand_written_day_files_are_served#25": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "inbox-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 4 5b9bc4ba528108e4",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "feb48d23c820a1a0f7872a87b3583fe613a529a804b6c6b23fc5da9e748a9ab4"
+    },
+    "hand_written_day_files_are_served#3": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "goals-empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "goals.yaml 0 cbf29ce484222325",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "8da3f7834b4fedffdeb0ca1c09150c0a0b541cb2dab878a2246e223f082a407b"
+    },
+    "hand_written_day_files_are_served#4": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "goals-other-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "goals.yaml 9 0fcf3c25064accac",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "3275f03392d340c531bda90e44bd05b4ac20711bed699c3dd817efa894ce89ee"
+    },
+    "hand_written_day_files_are_served#5": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "goals-other-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "goals.yaml 9 0fcf3c25064accac",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "6fc5ff6a332436f060ba13b9b262290deaf0573d3670f09cdbc123c8d6b55f46"
+    },
+    "hand_written_day_files_are_served#6": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "goals-other-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "goals.yaml 9 0fcf3c25064accac",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "7aa16b267323fc99209b65e7016a0334c213c30b1041825c39a2ca3a335b0ce7"
+    },
+    "hand_written_day_files_are_served#7": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plan-empty-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "day/suggestions.jsonl 49 e7ada6c3ad4d9b63",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "8349289bead2ae4067876bc1fb1afdb61af8952c33294f8cf01a8fd195427022"
+    },
+    "hand_written_day_files_are_served#8": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan-empty-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n"
+      },
+      "served": true,
+      "start": "48a3992a9610a25c90f2d1499d0e7fd7b0f4be283ebc995d43f9b535be3f9908"
+    },
+    "hand_written_day_files_are_served#9": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "plan-empty-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 450 ddcd9821069bab02",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 89 4139b867cfda4c8b"
+        ],
+        "stdout": "log for 2026-11-30: 0 done, 0 planned for 2026-12-01, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "acdc31144fd951d93ee0ff4bada96ea71fdfd3f729fce1bd5398a2664ac1b2d6"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
