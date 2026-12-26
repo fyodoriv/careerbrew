@@ -29,10 +29,12 @@ pub fn strip_chars<'a>(value: &'a str, chars: &str) -> &'a str {
     text::strip_chars(value, chars)
 }
 
-/// `float(str)`: Python's spaces around it, `_` between two digits, and the
+/// `float(str)`: Python's spaces around it (not `\x1c` to `\x1f`, which
+/// `str.strip` drops and `float` refuses), `_` between two digits, and the
 /// decimal digits of every script. None where Python raises `ValueError`.
 pub fn float(value: &str) -> Option<f64> {
-    let digits: Vec<char> = text::strip(value)
+    let digits: Vec<char> = value
+        .trim_matches(|c| text::is_space(c) && !('\x1c'..='\x1f').contains(&c))
         .chars()
         .map(|c| {
             if c.is_ascii() || !text::is_decimal(c) {
