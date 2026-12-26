@@ -577,6 +577,14 @@ fn day_home(id: &'static str, rel: &'static str, text: &'static str) -> Home {
 
 const DAY: &[&str] = &["next", "plan", "log", "end"];
 
+fn assert_recorded_named_stop(home: &Home, args: &[&str], code: i32, rel: &str, label: &str) {
+    let key = format!("named-stop/{}", oracle::next_case());
+    let python = oracle::answer(&key, oracle::start(home, args), || {
+        oracle::result(&observe(home, args, &Side::Python))
+    });
+    assert_named_stop(home, args, code, rel, label, oracle::observed(python));
+}
+
 /// Python stops on each of these files, so the command names the file and
 /// writes nothing (#1995).
 fn day_commands_name_a_file_python_stops_on() {
@@ -656,7 +664,7 @@ fn day_commands_name_a_file_python_stops_on() {
         for command in commands {
             let args = ["day", command];
             let code = if *command == "log" { 1 } else { 2 };
-            assert_stopped_on_a_file(&home, &args, code, rel, id);
+            assert_recorded_named_stop(&home, &args, code, rel, id);
         }
     }
 }
@@ -802,7 +810,7 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
     ] {
         let home = day_home(id, "goals.yaml", text);
         for command in ["run", "start"] {
-            assert_stopped_on_a_file(&home, &["day", command], 2, "goals.yaml", id);
+            assert_recorded_named_stop(&home, &["day", command], 2, "goals.yaml", id);
         }
     }
 }
