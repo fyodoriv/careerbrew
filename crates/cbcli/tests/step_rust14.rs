@@ -2571,6 +2571,8 @@ fn inbox_reads_assignments_from_an_installed_jira_source() {
             ),
         ],
     });
+    // The pinned console must reach the built binary with its knowledge folder.
+    native_checkout(&mut home);
     home.oracle_inputs
         .push(home._dir.path().join("http-fixtures"));
     let fixtures = home._dir.path().join("http-fixtures");
