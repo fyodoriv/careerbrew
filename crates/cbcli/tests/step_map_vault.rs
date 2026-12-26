@@ -74,18 +74,6 @@ fn an_old_watch_state_file_is_read() {
         cli: &[],
         files: &[("day/watch.json", "{\"state\": \"paused\", \"pid\": null}")],
     });
-    let previous_root = std::env::var_os("CAREERBREW_HOME");
-    std::env::set_var("CAREERBREW_HOME", &home.data);
-    let state = careerbrew_day::watch::state(&home.data);
-    if let Some(root) = previous_root {
-        std::env::set_var("CAREERBREW_HOME", root);
-    } else {
-        std::env::remove_var("CAREERBREW_HOME");
-    }
-    let state = state.unwrap();
-    assert_eq!(state["version"], 2);
-    assert_eq!(state["state"], "paused");
-    assert_eq!(state["reloads"], 0);
     assert_same(&home, &["day", "watch", "status"], true, "old watch state");
     let prior_home = std::env::var_os("CAREERBREW_HOME");
     std::env::set_var("CAREERBREW_HOME", &home.data);
