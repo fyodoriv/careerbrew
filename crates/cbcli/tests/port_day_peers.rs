@@ -252,10 +252,20 @@ fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
 // After the checkout moves, `.venv/bin` scripts still name the old folder.
 #[test]
 fn the_doctor_names_venv_scripts_from_an_old_folder() {
+    use std::os::unix::fs::PermissionsExt;
+
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().canonicalize().unwrap().join("moved");
     std::fs::create_dir_all(repo.join("scripts")).unwrap();
     std::fs::create_dir_all(repo.join(".venv/bin")).unwrap();
+    // The doctor reads the script header without running the interpreter.
+    let fake_python = repo.join(".venv/bin/py");
+    std::fs::write(
+        &fake_python,
+        "#!/bin/sh\ntouch interpreter-started\nexit 1\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake_python, std::fs::Permissions::from_mode(0o755)).unwrap();
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/doctor.sh");
     std::fs::copy(script, repo.join("scripts/doctor.sh")).unwrap();
     let doctor = |shebang: &str| {
@@ -277,6 +287,7 @@ fn the_doctor_names_venv_scripts_from_an_old_folder() {
         said.contains("ok    venv scripts point at this repo"),
         "{said}"
     );
+    assert!(!repo.join("interpreter-started").exists());
 }
 
 fn history(days: &[(u32, u32)]) -> String {

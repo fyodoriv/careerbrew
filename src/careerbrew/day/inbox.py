@@ -96,6 +96,9 @@ def _assigned_tickets() -> list[tuple[str, str]]:
         if c.get("kind") != "jira":
             continue
         try:
+            allowed = plugins.effective_policy().get("allowed_connectors")
+            if allowed is not None and "jira" not in allowed:
+                return []
             base = c["base_url"].rstrip("/")
             auth = connectors._jira_auth(c.get("email", ""), secrets.resolve(c["token"]))
             jql = "assignee = currentUser() AND statusCategory != Done"

@@ -3,7 +3,6 @@
 mod browser;
 use browser::{command, root, run};
 use regex::Regex;
-use serde_json::json;
 use std::{
     fs,
     io::{BufRead, BufReader},
@@ -82,7 +81,7 @@ sys.exit(cli.main(sys.argv[2:]))"#;
 
 #[test]
 fn server_is_ready_only_when_listening_even_if_web_build_is_missing() {
-    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    // Retired with Python (#304): it runs `careerbrew serve`.
     if careerbrew_xtask::project::retired_here() {
         return;
     }
@@ -140,7 +139,7 @@ fn connect_when_ready(
 
 #[test]
 fn occupied_port_never_announces_readiness() {
-    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    // Retired with Python (#304): it runs `careerbrew serve`.
     if careerbrew_xtask::project::retired_here() {
         return;
     }
@@ -152,165 +151,39 @@ fn occupied_port_never_announces_readiness() {
     assert!(!ready_line(port).is_match(&out));
 }
 
-// Instrument the current one-process seed at the CLI boundary. Return observations
-// through stderr so the test can check the actual stdout independently.
-fn observe(dir: &Path, body: &str) -> (String, String) {
-    let probe = format!(
-        r#"import sys, os, json, runpy
-from pathlib import Path
-from careerbrew import cli
-seed = runpy.run_path(sys.argv[1])
-cb = seed['cb']
-{body}"#
-    );
-    run(
-        python(dir)
-            .env("CAREERBREW_NOW", "2026-10-19T09:00")
-            .args(["-c", &probe])
-            .arg(root().join("tests/e2e/web_seed.py"))
-            .arg(dir),
-        60,
-        0,
-    )
-}
-
+/// The launcher runs `careerbrew serve` or the native front, which names itself in its address line.
 #[test]
-fn seed_stops_on_failure_and_restores_environment_and_input() {
-    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
-    if careerbrew_xtask::project::retired_here() {
-        return;
+fn the_ready_line_takes_both_servers_on_this_port_only() {
+    let pattern = ready_line(8799);
+    for line in [
+        "careerbrew web app: http://127.0.0.1:8799/ (local)",
+        "careerbrew web app (native): http://127.0.0.1:8799/ (sign in)",
+    ] {
+        assert!(pattern.is_match(line), "{line}");
     }
-    let tmp = tempfile::tempdir().unwrap();
-    let (out, err) = observe(
-        tmp.path(),
-        r#"seen = []
-def record(argv):
-    seen.append([argv, sys.stdin.read(), os.environ["CAREERBREW_NOW"]])
-    print("seeded 3 tasks")
-    return 2 if argv == ["jobs","strategy"] else 0
-cli.main = record
-cb("work","task","x")
-cb("work","feed","add","-",stdin='{"id": "x"}\n', CAREERBREW_NOW="2026-10-18T17:00")
-cb("day","log")
-restored = sys.stdin is sys.__stdin__
-try:
-    cb("jobs","strategy")
-except SystemExit as exc:
-    print(json.dumps([seen,restored,str(exc)]),file=sys.stderr)"#,
-    );
-    assert!(out.is_empty());
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&err).unwrap(),
-        json!([
-            [
-                [["work", "task", "x"], "", "2026-10-19T09:00"],
-                [
-                    ["work", "feed", "add", "-"],
-                    "{\"id\": \"x\"}\n",
-                    "2026-10-18T17:00"
-                ],
-                [["day", "log"], "", "2026-10-19T09:00"],
-                [["jobs", "strategy"], "", "2026-10-19T09:00"]
-            ],
-            true,
-            "web seed: `careerbrew jobs strategy` exited 2"
-        ])
-    );
-}
-
-#[test]
-fn native_readiness_requires_the_expected_front_and_handler() {
-    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
-    for port in [8799, 8798] {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path();
-        fs::write(dir.join(".synthetic.careerbrew-test-owner"), "").unwrap();
-        let front = dir.join("front.py");
-        fs::write(
-            &front,
-            format!(
-                r#"import sys, time
-from pathlib import Path
-print("careerbrew web app (native): http://127.0.0.1:{port}/", flush=True)
-while not Path(sys.argv[1]).exists():
-    time.sleep(0.05)
-"#
-            ),
-        )
-        .unwrap();
-        let (out, err) = observe(
-            dir,
-            r#"from careerbrew import server
-root=Path(sys.argv[2])
-checked=root / "handler-checked"
-serve=seed["serve_seeded_native"]
-serve.__globals__["cb"]=lambda *_: None
-os.environ["CAREERBREW_SERVE_TOKEN"]="probe"
-server.serve_command=lambda _: ([sys.executable,str(root / "front.py"),str(checked)], {})
-def ping(port,token):
-    if (port,token)!=(8799,"probe"):
-        raise AssertionError("wrong handler")
-    checked.touch()
-    return True
-server._ping=ping
-try:
-    result=serve(8799)
-except SystemExit as exc:
-    result=str(exc)
-print(json.dumps(result),file=sys.stderr)"#,
-        );
-        let result: serde_json::Value = serde_json::from_str(&err).unwrap();
-        if port == 8799 {
-            assert_eq!(result, json!(0));
-            assert!(ready_line(8799).is_match(&out));
-            assert!(dir.join("handler-checked").exists());
-        } else {
-            assert!(result
-                .as_str()
-                .unwrap()
-                .contains("did not announce its own port"));
-            assert!(out.is_empty());
-            assert!(!dir.join("handler-checked").exists());
-        }
-    }
+    assert!(!pattern.is_match("careerbrew web app (native): http://127.0.0.1:8798/"));
 }
 
 #[test]
 fn web_seed_refuses_an_unmarked_home_before_any_write() {
-    // Retired with Python (#304): these two cases run tests/e2e/web_seed.py.
-    // The other two need no Python and still protect real data.
-    let retired = careerbrew_xtask::project::retired_here();
-    for entry in ["native", "next-step", "shell", "web-seed"] {
-        if retired && matches!(entry, "native" | "next-step") {
-            continue;
-        }
+    for entry in ["next-step", "shell", "web-seed"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let records = dir.join("synthetic");
         fs::create_dir(&records).unwrap();
         fs::write(records.join("sentinel"), "unchanged").unwrap();
-        let mut cmd = if entry == "web-seed" {
-            let mut seed = command(dir, env!("CARGO_BIN_EXE_web-seed"));
-            seed.arg(root().join("tests/fixtures"))
-                .env("CAREERBREW_NOW", "2026-10-19T09:00");
-            seed
-        } else if entry == "shell" {
+        let mut cmd = if entry == "shell" {
             let mut shell = command(dir, "/bin/bash");
             shell.arg(root().join("tests/e2e/web-seed-and-serve.sh"));
             shell
         } else {
-            let mut seed = python(dir);
-            seed.args(["-I", "-B"])
-                .arg(root().join("tests/e2e/web_seed.py"));
-            if entry == "native" {
-                seed.args(["--serve-native", "8799"]);
-            } else {
-                seed.env("CAREERBREW_NEXT_STEP_DAY", "2026-10-19")
-                    .arg("--next-step");
+            let mut seed = command(dir, env!("CARGO_BIN_EXE_web-seed"));
+            if entry == "next-step" {
+                seed.arg("--next-step")
+                    .env("CAREERBREW_NEXT_STEP_DAY", "2026-10-19");
             }
+            seed.arg(root().join("tests/fixtures"))
+                .env("CAREERBREW_NOW", "2026-10-19T09:00");
             seed
         };
         let (_, err) = run(

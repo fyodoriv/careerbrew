@@ -2159,21 +2159,9 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
 /// text PyYAML raises on or may read otherwise, and for a date, a number
 /// that is not finite or a key that is not text.
 fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
-    fn holds(value: &Canon) -> bool {
-        match value {
-            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
-            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
-            Canon::Float(number) => number.is_finite(),
-            Canon::List(items) => items.iter().all(holds),
-            Canon::Map(pairs) => pairs
-                .iter()
-                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
-            Canon::Date(_) | Canon::DateTime(_) => false,
-        }
-    }
     let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
-    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
-    holds(&value).then(|| careerbrew_setup::value::from_canon(&value))
+    let value = careerbrew_vault::pyyaml_read::read_json_like(&text)?;
+    Some(careerbrew_setup::value::from_canon(&value))
 }
 
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
@@ -3196,8 +3184,8 @@ struct TicketSearch {
 
 impl TicketSearch {
     /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` is a
-    /// source Python gets no ticket from: no hand-over may follow the tool.
+    /// which may run a password tool. It sends nothing. `Some(None)` skips
+    /// the source without handing over, including when policy denies Jira.
     fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
         use careerbrew_sources::{allowed_hosts, connectors, http, transport};
 
@@ -3213,7 +3201,8 @@ impl TicketSearch {
                 .iter()
                 .any(|kind| kind == "jira")
         {
-            return None;
+            // Finish before reading a token, as in the Python fallback.
+            return Some(None);
         }
         let transport = transport::Transport::from_env();
         if transport.requires_proxy_handoff() {
@@ -4109,33 +4098,6 @@ fn task_link(value: &str) -> (String, String, bool) {
     (label.chars().take(80).collect(), url, web)
 }
 
-/// A `YYYY-MM-DD` that `date.fromisoformat` reads.
-fn plain_date(text: &str) -> bool {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let num = |from: usize, to: usize| -> Option<u32> {
-        let part = &text[from..to];
-        if !part.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        part.parse().ok()
-    };
-    let (Some(y), Some(m), Some(d)) = (num(0, 4), num(5, 7), num(8, 10)) else {
-        return false;
-    };
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let len = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => return false,
-    };
-    y >= 1 && (1..=len).contains(&d)
-}
-
 /// `priorities.load()` (copied from `rust09`,
 /// which keeps it private): the tasks when the file is absent, or both
 /// sides read its text alike (`safe_dump` text, or `plain_document`), a mapping
@@ -4253,14 +4215,10 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.stdout.insert_str(0, &stdout);
         Some(out)
     };
-    if let Some(due) = due.filter(|d| {
-        !d.is_empty()
-            && !plain_date(d)
-            && !careerbrew_day::planner::has_valid_compact_date_prefix(d)
-    }) {
-        if careerbrew_day::planner::iso_date(due).is_some() {
-            return blame("due date uses a compact or week form");
-        }
+    // Python checks the date before the hours, and takes every ISO form.
+    if let Some(due) =
+        due.filter(|d| !d.is_empty() && careerbrew_day::planner::iso_date(d).is_none())
+    {
         return reject(&format!(
             "due must be a date like 2026-10-21, not {}",
             careerbrew_career::py::repr(due)

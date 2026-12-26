@@ -234,7 +234,9 @@ fn a_dismiss_during_a_refresh_survives_it() {
 #[test]
 fn a_bare_start_logs_the_day_and_says_what_needs_you() {
     common::strict_here(FRIDAY);
-    let h = home("daylog-start", false, &[(DAY_FILE, RESULTS.to_owned())]);
+    let mut h = home("daylog-start", false, &[(DAY_FILE, RESULTS.to_owned())]);
+    // No Python: a hand-over fails the start (#2631).
+    common::with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let start = ["--no-watch", "--no-web", "--no-refresh"];
     let out = run(&h, &start);
     assert!(

@@ -275,7 +275,9 @@ fn a_memory_edit_updates_its_project_once() {
     assert_eq!(fx.project("billing")["links"], json!(["search"]));
     let source = fx.memory_source("billing");
     assert_eq!(source["status"], "schema frozen, migration next week");
-    assert_ne!(source["checked_at"].as_str(), Some(""));
+    assert!(source["checked_at"]
+        .as_str()
+        .is_some_and(|at| !at.is_empty()));
     assert_eq!(fx.read()["files"], 0, "parsed once per change");
 }
 
@@ -448,7 +450,13 @@ fn matching_items_become_dated_notes_with_their_link_once() {
     assert_eq!(notes(&fx.mem).len(), 4);
     let before = fx.home.front(NOW);
     drop(before);
-    let version = |fx: &Fx| fx.home.get(NOW, "/api/changes").unwrap().1["version"].clone();
+    let version = |fx: &Fx| {
+        use careerbrew_web::version::{cache_version, files_version, CHANGE_DIRS};
+        let live = fx.home.get(NOW, "/api/changes").unwrap().1["version"].clone();
+        let files = files_version(fx.root(), CHANGE_DIRS);
+        assert_eq!(live, files);
+        (files, cache_version(fx.root()))
+    };
     let first = version(&fx);
     assert_eq!(fx.write()["notes"], 0);
     assert_eq!(version(&fx), first, "nothing new rewrites no file");
@@ -596,7 +604,17 @@ fn a_watcher_turn_reads_the_memory_edit_and_writes_notes_only_with_a_plugin() {
 #[test]
 fn a_child_gets_its_notes_in_the_parents_file_headed_with_its_name() {
     let fx = ledger();
-    assert_eq!(fx.write()["notes"], 2);
+    fx.run(&["work", "project", "sync"]);
+    let collect = || {
+        let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+        assert_eq!(code, 0, "{out}");
+        fx.run(&["report", "latest"])
+    };
+    let report = collect();
+    assert!(
+        report.contains("Updated project memory files: 2 note(s) written to 1 project(s)"),
+        "{report}"
+    );
     assert!(
         fx.text()
             .contains("## 2026-10-21 work tools: 2 new item(s) (project ledger)"),
@@ -605,7 +623,8 @@ fn a_child_gets_its_notes_in_the_parents_file_headed_with_its_name() {
     );
     assert_eq!(tagged(&fx.mem, "ledger"), CHILD_NOTES);
     assert!(!fx.text().contains("retro moved"));
-    assert_eq!(fx.write()["notes"], 0);
+    let again = collect();
+    assert!(!again.contains("project memory"), "{again}");
     assert_eq!(notes(&fx.mem), CHILD_NOTES);
     assert_eq!(fx.read()["files"], 0);
     assert!(!fx.has("billing", "chat", "C0LED") && !fx.has("billing", "tracker", "LED-4"));

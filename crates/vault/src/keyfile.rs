@@ -309,6 +309,7 @@ pub fn load_key(create: bool, path: Option<&Path>, facts: &KeyFacts) -> Result<V
     if (facts.has_sealed_data)() {
         return Err(KeyError::MissingWithSealedData);
     }
+    crate::write_mark::mark();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

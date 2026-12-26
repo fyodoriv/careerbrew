@@ -2986,17 +2986,26 @@ enum DayRecord {
 struct LadderPivot {
     action: String,
     replan: Option<PromotionReplan>,
-    /// A sentence that names the file or setting to fix. With it the run
-    /// stops before its first write.
-    stop: Option<String>,
+    /// The exit code, and a sentence that names the file or setting to fix.
+    /// With it the run stops before its first write.
+    stop: Option<(i32, String)>,
 }
 
 impl LadderPivot {
     fn stop(message: String) -> Self {
+        Self::ended(2, message)
+    }
+
+    /// Python runs here and damages a file it reads, so careerbrew refuses.
+    fn refuse(message: String) -> Self {
+        Self::ended(1, message)
+    }
+
+    fn ended(code: i32, message: String) -> Self {
         Self {
             action: String::new(),
             replan: None,
-            stop: Some(message),
+            stop: Some((code, message)),
         }
     }
 }
@@ -3114,15 +3123,9 @@ fn dated(value: &Canon) -> bool {
 
 /// Python's `str` of a ladder value. None where only Python may print it: a
 /// mapping of two or more keys with one that is no text, which it sorts its own
-/// way, and an empty list or mapping or `0.0`, which its `or` passes over.
+/// way.
 fn printed(value: &Canon) -> Option<String> {
-    let empty = match value {
-        Canon::List(items) => items.is_empty(),
-        Canon::Map(pairs) => pairs.is_empty(),
-        Canon::Float(number) => *number == 0.0,
-        _ => false,
-    };
-    (!empty && sorted_alike(value)).then(|| super::rust19levels::py_str(value))
+    sorted_alike(value).then(|| super::rust19levels::py_str(value))
 }
 
 fn sorted_alike(value: &Canon) -> bool {
@@ -3359,18 +3362,68 @@ fn prepare_replan(
             "cannot write into out, so remove the file or broken link of that name in the data folder and run `careerbrew changes` again".to_owned(),
         ));
     }
+    let yesterday = today.parse::<chrono::NaiveDate>().ok()?.pred_opt()?;
+    let yesterday = format!("day/plan-{yesterday}.json");
+    // Python makes `logs` before its first event and stops on a broken link.
     if ![
         ("out", true),
-        (document.as_str(), false),
-        ("metrics.jsonl", false),
+        ("logs", true),
         (".metrics.jsonl.lock", false),
-        ("work/evidence.jsonl", false),
-        ("goals.yaml", false),
         ("logs/events.jsonl", false),
     ]
     .iter()
     .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
+        || ![
+            document.as_str(),
+            "metrics.jsonl",
+            "work/evidence.jsonl",
+            "goals.yaml",
+        ]
+        .iter()
+        .all(|path| file_or_new(&files.root.join(path)))
     {
+        return None;
+    }
+    let plan_today = format!("day/plan-{today}.json");
+    let outputs = [
+        document.as_str(),
+        "metrics.jsonl",
+        "work/evidence.jsonl",
+        "goals.yaml",
+        plan_today.as_str(),
+        "logs/events.jsonl",
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "prep/stale.json",
+    ];
+    let inputs = [
+        "work/tasks.yaml",
+        careerbrew_day::loader::PROJECTS,
+        careerbrew_day::loader::GOALS,
+        "settings.yaml",
+        careerbrew_day::meetings::FILE,
+        "day/calendars.yaml",
+        "work/sources.yaml",
+        "work/connectors.yaml",
+        plan_today.as_str(),
+        yesterday.as_str(),
+    ];
+    if let Some((output, input)) = output_on_input(&files.root, &outputs, &inputs) {
+        return Some(LadderPivot::refuse(format!(
+            "{output} and {input} lead to one file, so the replan would write into what it reads; remove the link and run `careerbrew changes` again"
+        )));
+    }
+    // Python reads back what it wrote, so two outputs that are one file stop
+    // it after its first writes.
+    if shared_target(
+        &files.root,
+        &[
+            document.as_str(),
+            "metrics.jsonl",
+            "work/evidence.jsonl",
+            "goals.yaml",
+        ],
+    ) {
         return None;
     }
     let words = goal_words(files)?;
@@ -3468,7 +3521,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
         .filter_map(|note| note.as_str().map(str::to_owned))
         .collect();
     let path = ctx.root.join(format!("day/plan-{}.json", plan.day));
-    output_ok(&path, false).then_some((
+    file_or_new(&path).then_some((
         path,
         DayRecord::Full {
             record,
@@ -4189,10 +4242,77 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     }
 }
 
+/// A file Python can write: one `output_ok` takes, or a link to a file not
+/// there yet in a folder that is. Python reads that link as no file.
+fn shared_target(root: &Path, outputs: &[&str]) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    !outputs
+        .iter()
+        .all(|rel| landing(root, rel).is_none_or(|real| seen.insert(real)))
+}
+
+/// The first output that is the same file as another file the planner reads.
+fn output_on_input<'a>(
+    root: &Path,
+    outputs: &[&'a str],
+    inputs: &[&'a str],
+) -> Option<(&'a str, &'a str)> {
+    // A hard link has a path of its own, so a file that is changed in place
+    // (the document, an appended log) compares by device and inode. The other
+    // outputs are replaced by a new file, which leaves the old one as it was.
+    let inode = |rel: &str| {
+        use std::os::unix::fs::MetadataExt;
+        let meta = root.join(rel).metadata().ok()?;
+        Some((meta.dev(), meta.ino()))
+    };
+    outputs.iter().find_map(|&output| {
+        let end = landing(root, output)?;
+        let in_place = output.ends_with(".md") || output.ends_with(".jsonl");
+        let file = inode(output).filter(|_| in_place);
+        inputs
+            .iter()
+            .find(|&&input| {
+                input != output
+                    && (file.is_some() && inode(input) == file
+                        || landing(root, input).as_ref() == Some(&end))
+            })
+            .map(|&input| (output, input))
+    })
+}
+
+/// Where a read or write of `rel` lands: through one link, in the real folder.
+fn landing(root: &Path, rel: &str) -> Option<PathBuf> {
+    let path = root.join(rel);
+    let end = match std::fs::read_link(&path) {
+        Ok(target) => path.parent().unwrap_or(root).join(target),
+        Err(_) => path,
+    };
+    // Parts that are not there yet keep their names below the nearest folder
+    // that is.
+    end.ancestors().find_map(|base| {
+        let real = base.canonicalize().ok()?;
+        Some(real.join(end.strip_prefix(base).ok()?))
+    })
+}
+
+fn file_or_new(path: &Path) -> bool {
+    output_ok(path, false) || links_to_new_file(path)
+}
+
+/// A link to a file that is not there, in a folder that is.
+pub(super) fn links_to_new_file(path: &Path) -> bool {
+    std::fs::read_link(path).is_ok_and(|target| {
+        let target = path.parent().unwrap_or(path).join(target);
+        target.symlink_metadata().is_err() && target.parent().is_some_and(Path::is_dir)
+    })
+}
+
 /// Why a pivot's writes stopped.
 enum Stop {
     /// A failed write, or the class of the exception a model reply raises.
     Model(Option<String>),
+    /// The first write failed: Python's class for that `OSError`.
+    Snapshot(&'static str),
     Save,
 }
 
@@ -4227,7 +4347,7 @@ pub(crate) struct Prepared {
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
     /// The answer in place of every write.
-    stop: Option<String>,
+    stop: Option<(i32, String)>,
 }
 
 type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
@@ -4354,7 +4474,7 @@ fn prepare_pivots(
 }
 
 impl Prepared {
-    fn stopped(message: String) -> Self {
+    fn stopped(message: (i32, String)) -> Self {
         Self {
             found: Vec::new(),
             at: String::new(),
@@ -4382,7 +4502,14 @@ impl Prepared {
         let at = &self.at;
         let mut marks = self.marks.clone();
         let mut rows = Vec::new();
-        store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
+        store
+            .write_text(&ctx.root.join("changes/snapshot.json"), snapshot)
+            .map_err(|error| match error {
+                careerbrew_vault::atomic::StoreError::Io(error) => {
+                    Stop::Snapshot(super::unowned::os_error_name(&error))
+                }
+                _ => Stop::Save,
+            })?;
         for Found {
             kind,
             id,
@@ -4478,6 +4605,7 @@ impl Prepared {
     ) -> Result<(), Option<String>> {
         self.write(ctx, vault, snapshot).map_err(|stop| match stop {
             Stop::Model(class) => class,
+            Stop::Snapshot(class) => Some(class.to_owned()),
             Stop::Save => None,
         })
     }
@@ -4494,8 +4622,11 @@ fn apply_pivots(
     terms: &[String],
 ) -> Option<Outcome> {
     let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
-    if let Some(stop) = &prepared.stop {
-        return Some(stopped(stop, terms));
+    if let Some((code, stop)) = &prepared.stop {
+        return Some(Outcome {
+            code: *code,
+            ..stopped(stop, terms)
+        });
     }
     match prepared.write(ctx, files.vault, snapshot) {
         Ok(()) => {}
@@ -4844,12 +4975,8 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             emit_event: false,
         })
     };
-    match proxy_problem(&targets) {
-        None => {}
-        Some(careerbrew_sources::transport::ProxyProblem::Stops(setting)) => {
-            return say_stop(&super::unusable_proxy(&setting, "changes --fetch"));
-        }
-        Some(_) => return None,
+    if let Some(problem) = proxy_problem(&targets) {
+        return super::page_proxy_refusal(problem, "changes --fetch", terms);
     }
     // Last, so every check of the saved files comes before the fetches.
     let prepared = if targets.is_empty() {
@@ -4858,8 +4985,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         let trees: &[(String, String)] = &trees;
         ready_to_fetch(ctx, files, &prev, &ladders, &companies, trees, &targets)?
     };
-    if let Some(stop) = prepared.as_ref().and_then(|pivot| pivot.stop.as_deref()) {
-        return say_stop(stop);
+    if let Some((code, stop)) = prepared.as_ref().and_then(|pivot| pivot.stop.as_ref()) {
+        return say_stop(stop).map(|said| Outcome {
+            code: *code,
+            ..said
+        });
     }
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [

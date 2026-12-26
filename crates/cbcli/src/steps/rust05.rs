@@ -578,6 +578,22 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
         return match setting_values::check(key, raw)? {
             Checked::Value(value) => Some(SetPlan::Write(value)),
             Checked::Refused(message) => {
+                // Python reports the missing comma or closing bracket at EOF.
+                // Only translate a list that one closing bracket repairs.
+                let message = if key == "work_steps"
+                    && raw
+                        .trim_start()
+                        .strip_prefix('[')
+                        .is_some_and(|tail| !tail.trim().is_empty())
+                    && careerbrew_vault::json_yaml::is_python_json(&format!("{raw}]"))
+                {
+                    let line = raw.matches('\n').count() + 1;
+                    let column = raw.rsplit('\n').next()?.chars().count() + 1;
+                    let offset = raw.chars().count();
+                    format!("Expecting ',' delimiter: line {line} column {column} (char {offset})")
+                } else {
+                    message
+                };
                 Some(SetPlan::Raised("ValueError", format!("{key}: {message}")))
             }
             Checked::Unknown => None,

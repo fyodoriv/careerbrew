@@ -6,16 +6,7 @@ source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW="2026-10-25T16:00" CAREERBREW_NOTIFY=off
 cb init >/dev/null
 # Each synthetic save has acquisition metadata in the same clock domain as the story.
-stamp_reply() {
-  "$ROOT/.venv/bin/python" - "$@" <<'PYTHON'
-import os
-import sys
-from careerbrew.calendar import now_utc
-at = now_utc().timestamp()
-for path in sys.argv[1:]:
-    os.utime(path, (at, at))
-PYTHON
-}
+stamp_reply() { touch -d "$CAREERBREW_NOW:00" "$@"; }  # TZ is fixed by lib.sh
 # 1. Error cases: no sources names the fix; a bad source config saves nothing; a cycle before start is refused.
 expect "$(cb work live start 2>&1 || true)" "no live sources" "error case: no sources names the fix"
 printf 'sources: [{name: chat, kind: pager, adapter: file, inbox: x}]\n' > "$SCRATCH/bad.yaml"
@@ -67,7 +58,7 @@ expect "$(cb work live status --json)" '"status": "healthy"' "status includes cu
 show="$(cb work feed show)"
 expect "$show" "4 event(s)" "every fresh event reached the feed"
 expect "$(cb work feed pending)" "4 pending event(s)" "all events await review"
-review_id="$(data_cat work/feed/events.jsonl | "$ROOT/.venv/bin/python" -c 'import json, sys; print(json.loads(next(sys.stdin))["id"])')"
+review_id="$(data_cat work/feed/events.jsonl | jq -rn 'input.id')"
 expect "$(cb work feed analyze "$review_id" --json '{"summary":"Fixture reviewed","project":"","needs_user":false}')" "analysis stored" "the review is saved"
 expect "$(cb work feed pending)" "3 pending event(s)" "reviewing one event removes it from the queue"
 refute "$(data_cat work/feed/events.jsonl)" "LIVEZEBRA" "the analysis keeps no message text"
