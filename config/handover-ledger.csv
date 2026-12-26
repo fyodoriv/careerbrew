@@ -613,7 +613,8 @@ POST /api/goals,"This is a work machine, so job-hunt goals are not saved here; s
 POST /api/goals,"A goal, calendar, project or settings file cannot be read, so fix that file and save the goal again.",crates/web/src/goals_act.rs::post,rare,refuse,
 POST /api/goals,"An extra knowledge folder, another data folder or a linked work or day folder is set, so remove it and start the web app again.",crates/web/src/goals_act.rs::post,state,refuse,
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"A card, deck, library or drill file has a value of the wrong type, so fix that file and run the command again.",crates/cbcli/src/steps/rust20.rs::run,rare,refuse,
-cards.publish,"The cards file, a saved card file or the application log cannot be read as expected, so fix that file and publish again.",crates/cbcli/src/steps/rust24.rs::run,rare,refuse,
+cards.publish,"The cards file, a saved card file or the application log cannot be read as expected, so fix that file and publish again.",crates/cbcli/src/steps/rust24.rs::run,rare,done,#2088
+cards.publish,"The cards file or a saved card file cannot be read as expected, so fix that file and publish again.",crates/cbcli/src/steps/rust24.rs::run,rare,refuse,
 cards.publish,"This is a work machine, or the public deck is inside the data folder, so publish cards on your personal machine with the deck in the checkout.",crates/cbcli/src/steps/rust24.rs::run,state,refuse,
 drill.answer;drill.speak;drill.session,"A drill record, rubric or setting has a shape the app never writes, so fix that file and run the drill again.",crates/cbcli/src/steps/rust21.rs::run,rare,refuse,
 drill.answer;drill.speak;drill.session,"Drill grading reads only this checkout and data folder and a full audio path, so run careerbrew from its own folder and give the full path.",crates/cbcli/src/steps/rust21.rs::run,state,refuse,
