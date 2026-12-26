@@ -409,7 +409,12 @@ fn a_start_with_a_text_me_hands_over_before_any_write() {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    assert_refused(&h, ARGS, "a text me");
+    // Without this, the native start runs Python itself and exits 0.
+    let seen = observe_configured(&h, ARGS, &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NATIVE_PYTHON", "none");
+    });
+    assert_eq!(seen.code, Some(64), "a text me");
+    assert!(seen.events.is_empty(), "{:?}", seen.events);
 }
 
 /// A start turns the watcher on, and its turn serves an active job search.
