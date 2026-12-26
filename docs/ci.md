@@ -438,11 +438,31 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Rehearse without Python
 
+Use `-f rehearse=true` with one named Linux part. It defaults to false.
+Pushes, pull requests, schedules and `part=all` never use it.
+Wait for `native-cli` (three jobs) to finish before starting another part.
+Then run `native`, `xtask` and `checks` together, followed by `e2e` (two jobs).
+
+The runner still installs dependencies and builds as usual.
+Before replay and again after setup, the rehearsal masks interpreter and uv executables
+in PATH and the runner tool caches. It replaces the checkout's virtual environment
+with failing commands. Replay keeps its clean checkout and its trace checks.
+Each stand-in exits 127 and records the step, story or Rust test, caller chain and
+argument shapes. Inline code and payloads are omitted. A trailing `...` marks a
+Linux thread name shortened to 15 bytes. Resolve it only if the log has one match.
+
+Read the `blocked` lines even for passing cases. Count only passes without a
+blocked call or a recorded handover. Missing cases are unmeasured.
+The report continues after a failed gate step and prints each exit code.
+Replay failures still fail the job. This run cannot satisfy `local-gate`.
+
 - **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
 - **Success**: 8 share reports and 0 blocked calls without an identified test, story or gate step.
 - **Pivot**: If 1 share is missing or 1 call has no owner, report the gap before using totals to plan removals.
 - **Anchor**: [Python removal steps 9 to 11](https://github.com/fyodoriv/careerbrew/issues/2767).
+
+### How the parts run
 
 Before environment setup, the xtask job runs five release and leak-check
 suites plus the browser receipt and wrapper suites. They need no Python

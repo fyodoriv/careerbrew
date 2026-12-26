@@ -15,6 +15,10 @@ on:
         description: false skips the part (ci.yml's one-part run)
         type: boolean
         default: true
+      rehearse:
+        description: measure Python calls in a manual part only
+        type: boolean
+        default: false
       steps:
         description: the gate steps this part runs (CHECK_STEPS), empty when it runs no gate step
         type: string
@@ -225,6 +229,12 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
           cargo nextest --version
 
+      - name: Block Python for xtask replay
+        if: inputs.rehearse && inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh start
+
       - name: Replay release checks without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: |
@@ -242,6 +252,12 @@ jobs:
       - name: Replay the xtask source guard without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: scripts/replay-source-guard.sh
+
+      - name: Restore setup tools after xtask replay
+        if: always() && inputs.rehearse && inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh finish
 
       - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
@@ -271,6 +287,8 @@ jobs:
         continue-on-error: true
         env:
           SUITES: ${{ inputs.suites || steps.pr.outputs.suites }}
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
         run: |
           names=()
           if [[ -n $SUITES ]]; then
@@ -287,6 +305,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
+          if [[ $REHEARSE == true ]]; then bash scripts/no-python.sh start; fi
           scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers
@@ -294,6 +313,12 @@ jobs:
         id: yaml-replay
         continue-on-error: true
         run: scripts/yaml-oracle.sh replay
+
+      - name: Report blocked replay calls
+        if: always() && inputs.rehearse && (inputs.rust_group == 'cli-replay' || inputs.suites != '')
+        env:
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh finish
 
       - name: Setup (scripts/setup.sh)
         if: inputs.rust_group != 'cli-replay'
@@ -333,6 +358,8 @@ jobs:
         if: inputs.rust_group != 'cli-replay'
         env:
           CHECK_STEPS: ${{ inputs.steps }}
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
           RUST_TEST_GROUP: ${{ inputs.rust_group }}
           NATIVE_SUITES: ${{ inputs.suites }}
           E2E_SHARD: ${{ inputs.shard }}
@@ -340,7 +367,11 @@ jobs:
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
-        run: scripts/check.sh
+        run: |
+          if [[ $REHEARSE == true ]]; then
+            exec bash scripts/no-python.sh gate
+          fi
+          scripts/check.sh
 
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request
