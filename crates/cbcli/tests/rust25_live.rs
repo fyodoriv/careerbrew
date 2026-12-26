@@ -604,3 +604,65 @@ fn plugin_reads_and_a_changed_plugin_match() {
     std::fs::write(&path, snapshot.to_string()).unwrap();
     assert_same(&changed, &["changes"], true, "change with a plugin");
 }
+
+/// Two synthetic bets: `alpha` is complete and has two PIVOT readings in a
+/// row, `beta` is a proposed bet with nothing filled in.
+const BETS: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  beta:\n    path: /nonexistent/beta\n    origin: ''\n    kind: ''\n    hypothesis: ''\n    metric: ''\n    success: null\n    pivot: null\n    higher_is_better: true\n    measure: ''\n    state: proposed\n    decided_at: ''\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: ''\n    state: active\n    decided_at: '2026-11-01T09:00:00+00:00'\n    decided_readings: 1\n",
+);
+
+#[test]
+fn indie_end_with_a_session_matches_python() {
+    strict(NOW);
+    // A day with a session: its time and id are recorded.
+    let session = prepare_setup(&Setup {
+        id: "end-session",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &["work", "session", "open", "alpha", "--id", "sess-1"],
+        ],
+        files: &[BETS],
+    });
+    assert_same(&session, &["indie", "end"], true, "indie.end session");
+    assert_same(
+        &session,
+        &["indie", "end", "--hours", "alpha=2", "--json"],
+        true,
+        "indie.end session hours",
+    );
+}
+
+/// A sealed goal written first: the key exists before `changes` runs.
+const SEALED_GOAL: &[&[&str]] = &[&[
+    "indie",
+    "goal",
+    "--yes",
+    "--monthly",
+    "1000",
+    "--by",
+    "2027-06-30",
+]];
+
+/// A lost key with sealed data: the native run refuses before any write.
+#[test]
+fn changes_sealed_baseline_refuses_without_the_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "changes-sealed-lost-key",
+        cli: SEALED_GOAL,
+        files: &[],
+    });
+    let snap = home._dir.path().join("snap");
+    std::fs::remove_file(snap.join("home/backup.key")).unwrap();
+    let data = snap.join("data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.files, before);
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert_same(&home, &["changes"], false, "changes sealed lost key");
+}

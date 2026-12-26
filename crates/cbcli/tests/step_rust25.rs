@@ -1037,22 +1037,6 @@ fn indie_end_matches_python() {
     ] {
         assert_same(&home, args, true, "indie.end save");
     }
-    // A day with a session: its time and id are recorded.
-    let session = prepare_setup(&Setup {
-        id: "end-session",
-        cli: &[
-            &["work", "project", "add", "alpha"],
-            &["work", "session", "open", "alpha", "--id", "sess-1"],
-        ],
-        files: &[BETS],
-    });
-    assert_same(&session, &["indie", "end"], true, "indie.end session");
-    assert_same(
-        &session,
-        &["indie", "end", "--hours", "alpha=2", "--json"],
-        true,
-        "indie.end session hours",
-    );
 }
 
 #[test]
@@ -2211,29 +2195,6 @@ fn changes_sealed_baseline_matches_python() {
         assert_eq!(python.1, 0o600);
         assert_eq!(sealed_baseline(&home, Side::Native), python);
     }
-}
-
-/// A lost key with sealed data: the native run refuses before any write.
-#[test]
-fn changes_sealed_baseline_refuses_without_the_key() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "changes-sealed-lost-key",
-        cli: SEALED_GOAL,
-        files: &[],
-    });
-    let snap = home._dir.path().join("snap");
-    std::fs::remove_file(snap.join("home/backup.key")).unwrap();
-    let data = snap.join("data");
-    let mut before = Vec::new();
-    common::walk(&data, &data, &mut before);
-    before.sort();
-    let native = observe(&home, &["changes"], &Side::Native);
-    assert_eq!(native.code, Some(64));
-    assert!(native.stdout.is_empty() && native.events.is_empty());
-    assert_eq!(native.files, before);
-    assert!(!std::path::Path::new(&home.key).exists());
-    assert_same(&home, &["changes"], false, "changes sealed lost key");
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the

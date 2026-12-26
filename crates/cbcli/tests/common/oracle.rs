@@ -67,17 +67,6 @@ fn read() -> Value {
 }
 
 fn record(key: &str, value: Value) {
-    if let Some(path) = std::env::var_os("CB_SIGNED_LOG") {
-        use std::io::Write;
-        let mut log = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .unwrap();
-        let lines = SIGNED.take();
-        let text: String = lines.iter().map(|l| format!("{key} {l}\n")).collect();
-        log.write_all(text.as_bytes()).unwrap();
-    }
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()
