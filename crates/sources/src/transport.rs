@@ -323,7 +323,8 @@ impl Transport {
             return false;
         }
         let sent = url.trim().split('#').next().unwrap_or_default();
-        matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
+        (http::rewritten(sent) && decodes_host(sent))
+            || matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -1094,7 +1095,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let netloc = rest.split(['/', '?', '#']).next()?;
     let authority = netloc.to_ascii_lowercase();
     let named = authority.contains('@');
-    let changed = http::rewritten(url);
+    let changed = http::rewritten(url) && !decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
         if !named && !changed {
@@ -1129,6 +1130,15 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         direct: false,
         tunnel: (https && !named).then(|| netloc.to_owned()),
     })
+}
+
+/// `urllib` decodes `%xx` in a host, and its socket sends a host outside
+/// ASCII by its IDNA name. Only Python does that for a changed address.
+fn decodes_host(url: &str) -> bool {
+    let rest = url.split_once("://").map_or("", |(_, rest)| rest);
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    host.contains('%') || !host.is_ascii()
 }
 
 /// No proxy takes this address. With a user name `urllib` reaches no host.

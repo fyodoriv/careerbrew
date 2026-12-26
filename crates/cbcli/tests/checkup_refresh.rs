@@ -977,6 +977,69 @@ fn an_https_address_ureq_would_change_asks_for_a_tunnel() {
     );
 }
 
+/// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
+#[test]
+fn a_tls_proxy_behind_another_proxy_hands_over_before_any_request() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let env = [
+        ("http_proxy", "https://proxy.example.net"),
+        ("HTTPS_PROXY", address.as_str()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+/// The proxy's password is not carried to another host by a redirect.
+#[test]
+fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
+    let (server, asked) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: http://other.example.net/next\r\nContent-Length: 0\r\n\r\n",
+        HELLO,
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        "http://someone@pages.example.net/plan",
+    );
+    let setting = format!("http://{}{server}", concat!("me", ":", "synthetic@"));
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        concat!(
+            "redirect to another address refused for a request that carries a token ",
+            "(other.example.net)"
+        )
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
+
+/// A changed address whose host `urllib` would decode stays with Python.
+#[test]
+fn a_changed_address_with_an_encoded_host_hands_over_before_any_request() {
+    for address in ["http://%70ages.example.net/{plan}", "http://b\u{fc}cher.example.net/{plan}"] {
+        let (server, asked) = proxy(|_| PAGE);
+        let home = with_saved("url", "http://pages.example.net/added", address);
+        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &server)], &["checkup"]);
+        assert_eq!(code, 64, "{address}: {out}{err}");
+        assert!(asked.lock().unwrap().is_empty(), "{address}");
+    }
+}
+
+/// A connector's changed address is sent as written too.
+#[test]
+fn a_connector_address_ureq_would_change_is_sent_as_it_is() {
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_source("url", "http://127.0.0.1:9/plan");
+    jira(&home, &format!("http://{server}/{{site}}"));
+    home.run_with(NOW, &[("SYNTH_TOKEN", "synthetic")], &["checkup"]);
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked[0].starts_with("get /{site}/rest/api/3/myself http/1.1\n"),
+        "{asked:?}"
+    );
+}
+
 /// A setting that names no server is a row of the run.
 #[test]
 fn a_proxy_setting_that_names_no_server_is_recorded() {

@@ -134,6 +134,21 @@ pub(crate) fn get(
     headers: &[(&str, String)],
     deadline: Option<Instant>,
 ) -> Result<Answer> {
+    exchange(route, url, headers, deadline).map_err(|mut error| {
+        // A direct request has no proxy to name.
+        if route.direct {
+            error.message = error.message.replace("the proxy ", "the server ");
+        }
+        error
+    })
+}
+
+fn exchange(
+    route: &Route,
+    url: &str,
+    headers: &[(&str, String)],
+    deadline: Option<Instant>,
+) -> Result<Answer> {
     let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);
     if let Some(end) = deadline {
         limit = limit.min(end.saturating_duration_since(Instant::now()));
@@ -319,6 +334,24 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_direct_request_names_the_server() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let route = Route {
+            server: server.local_addr().unwrap().to_string(),
+            tls: false,
+            login: None,
+            direct: true,
+            tunnel: None,
+        };
+        std::thread::spawn(move || drop(server.accept()));
+        let error = get(&route, "http://pages.example.net/", &[], None)
+            .err()
+            .unwrap();
+        assert!(error.message.contains("the server "), "{}", error.message);
+        assert!(!error.message.contains("proxy"), "{}", error.message);
+    }
 
     #[test]
     fn an_ipv6_alias_is_certified_by_its_address() {

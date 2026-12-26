@@ -650,9 +650,13 @@ impl Conn {
                 let token = transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
                 if matches!(transport, Transport::Network { .. }) {
-                    return transport
-                        .get_json(&url, &headers(token), allowed.as_deref())
-                        .map_err(|error| Fail::Reason(error.message));
+                    // `get_json` would change such an address on the way.
+                    let got = if careerbrew_sources::http::rewritten(&url) {
+                        transport.get_json_as_urllib(&url, &headers(token), allowed.as_deref())
+                    } else {
+                        transport.get_json(&url, &headers(token), allowed.as_deref())
+                    };
+                    return got.map_err(|error| Fail::Reason(error.message));
                 }
                 token
             }
