@@ -291,7 +291,7 @@ their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)
 
-- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. Python still handles run history, telemetry status and run pages. The checkup records its result in the same machine state file.
+- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. The native checkup-runs command records history. The native renderer reads the page setting and writes the page. Python still supplies the read-only telemetry summary because telemetry status can create an install ID. The checkup records its result in the same machine state file.
 - `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO` polls GitHub with `gh`. It reports changes after the first snapshot. Set `--interval` and `--timeout` in seconds. They default to 60 and 1800. A rate limit keeps the last complete snapshot and delays the next read by at least five minutes.
 
 - **Hypothesis**: Rust can report the same upstream changes and checkup verdicts without starting a local gate or reading real user data. The metric is agreement with the current scripts.
@@ -387,7 +387,17 @@ no observations. A failed hand-over log write also leaves a gap and
 does not stop dispatch. Starting the Rust CLI directly skips the console
 counter. A zero only describes the recorded window.
 
-### Native checkup pages (#2463)
+## Native checkup pages (#2463)
+
+The [Python caller inventory](plans/2463-python-callers.csv) describes train BZ at `ad8f142cf` on 2026-12-26.
+It lists direct calls, shared test helpers, migration recorders and related fixtures.
+Recorded suites replay saved answers without an interpreter. A live comparison still runs the reference.
+Rows for hooks and simulated commands describe text fixtures only.
+The last column marks files also changed by one of the seven migration PRs reviewed for this pass.
+
+The repository checkup and deployment tests use a fresh temporary home per case.
+Each test process caches the renderer path returned by Cargo.
+The deployment test reads the saved blocker command even when the Python package is absent.
 
 - **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.

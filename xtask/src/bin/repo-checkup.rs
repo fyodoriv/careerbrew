@@ -8,6 +8,13 @@ use std::{
     process::{Command, ExitCode, Stdio},
 };
 
+fn report(action: &str) -> Command {
+    let mut cmd = Command::new("bash");
+    cmd.args(["scripts/native.sh", "__report-html", action]);
+    cmd
+}
+
+// The public status command can create an install id. Keep the read-only brief.
 fn python() -> Command {
     if Path::new(".venv/bin/python").is_file() {
         Command::new(".venv/bin/python")
@@ -178,8 +185,7 @@ fn run() -> io::Result<bool> {
             "repo-checkup only supports the hosted gate",
         ));
     }
-    let pages = python()
-        .args(["-m", "careerbrew.report", "enabled"])
+    let pages = report("enabled")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -277,8 +283,8 @@ fn run() -> io::Result<bool> {
         .stderr(Stdio::null())
         .status();
     if pages {
-        let rendered = Command::new("bash")
-            .args(["scripts/report-html.sh", "careerbrew checkup"])
+        let rendered = report("html")
+            .arg("careerbrew checkup")
             .arg(logs.path())
             .args([".metrics/checkup.html", if ok { "0" } else { "1" }])
             .status();

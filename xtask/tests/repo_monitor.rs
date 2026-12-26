@@ -1,6 +1,8 @@
 #![cfg(unix)]
 #[path = "support/oracle.rs"]
 mod oracle;
+#[path = "support/report_renderer.rs"]
+mod report_renderer;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 fn root() -> &'static Path {
@@ -70,6 +72,18 @@ esac"#,
 if [ "$FAIL" = page ]; then exit 1; fi
 for file in "$2"/*; do echo "${file##*/}"; cat "$file"; done
 echo "$1 $3 $4""#,
+    );
+    stub(
+        dir,
+        "scripts/native.sh",
+        r#"
+[ "$1" = __report-html ] || exit 92
+shift
+case "$1" in
+ enabled) test "$PAGES" = on ;;
+ html) shift; exec bash scripts/report-html.sh "$@" ;;
+ *) exit 93 ;;
+esac"#,
     );
     fs::create_dir_all(dir.join(".metrics")).unwrap();
     fs::write(dir.join(".metrics/events.jsonl"),"{\"story\":\"US-01\",\"ok\":false}\n{\"story\":\"US-01\",\"ok\":false}\n{\"story\":\"US-02\",\"ok\":true}\n").unwrap();
@@ -149,54 +163,24 @@ fn upstream_failures_and_rate_limits() {
 }
 
 // Each run has a fresh report store. Only the renderer and checkup are real.
-// Resolve the existing project interpreter without syncing a temporary project.
 fn report_fixture(dir: &Path) {
-    let python = Command::new("uv")
-        .current_dir(root())
-        .args([
-            "run",
-            "--offline",
-            "--no-sync",
-            "python",
-            "-I",
-            "-c",
-            "import sys; print(sys.executable)",
-        ])
-        .output()
-        .unwrap();
-    assert!(python.status.success(), "{python:?}");
-    let interpreter = String::from_utf8(python.stdout).unwrap();
+    let bin = report_renderer::binary();
     fs::create_dir_all(dir.join("scripts")).unwrap();
     fs::create_dir_all(dir.join(".metrics")).unwrap();
     for script in ["scripts/checkup.sh", "scripts/report-html.sh"] {
         fs::copy(root().join(script), dir.join(script)).unwrap();
     }
-    // Invoke the original path so Python retains its project environment.
-    fs::write(dir.join("interpreter"), interpreter.trim()).unwrap();
-    stub(
-        dir,
-        "project-python",
-        r#"exec "$(cat "$HOME/interpreter")" "$@""#,
-    );
-    // The checkout has no built program, so both scripts reach native.sh.
-    stub(
-        dir,
-        "scripts/native.sh",
-        r#"
-[ "$1" = __report-html ] || exit 92
-shift
-exec "$HOME/project-python" -m careerbrew.report "$@""#,
-    );
-    // The repo-checkup program still calls uv for the report and telemetry.
+    std::os::unix::fs::symlink(bin, dir.join("renderer")).unwrap();
+    stub(dir, "scripts/native.sh", r#"exec "$HOME/renderer" "$@""#);
+    // Only the telemetry brief still needs a stub. Catch any interpreter fallback.
     stub(
         dir,
         "uv",
         r#"
-[ "$1 $2" = 'run --quiet' ] || exit 91
-shift 2
-[ "$1" = python ] || exit 92
-shift
-exec "$HOME/project-python" "$@""#,
+case "$*" in
+ "run --quiet python -c "*telemetry.brief*) echo "telemetry summary" ;;
+ *) touch unexpected-call; exit 91 ;;
+esac"#,
     );
     stub(
         dir,
@@ -234,7 +218,7 @@ fn report_command(dir: &Path, command: &str) -> Command {
     cmd.env("CAREERBREW_HOME", dir.join("synthetic-home"))
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("DO_NOT_TRACK", "1")
         .env("XDG_STATE_HOME", dir.join("state"));
     cmd
 }
@@ -358,13 +342,10 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
             assert_eq!(out.status.code(), Some(1), "{out:?}");
             assert_eq!(dir.join("local-gate-ran").exists(), local);
             assert!(dir.join(".metrics/checkup.html").is_file(), "{out:?}");
-            let read_latest = "import json; from careerbrew import report; print(json.dumps(report.latest('repo-checkup')))";
-            let latest = report_command(dir, "project-python")
-                .args(["-c", read_latest])
-                .output()
-                .unwrap();
-            assert!(latest.status.success(), "{latest:?}");
-            let report: serde_json::Value = serde_json::from_slice(&latest.stdout).unwrap();
+            assert!(!dir.join("unexpected-call").exists());
+            let latest = fs::read(dir.join("synthetic-home/out/reports/latest.json")).unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&latest).unwrap();
+            assert_eq!(report["run"], "repo-checkup");
             let previous = report["done"]
                 .as_array()
                 .unwrap()
