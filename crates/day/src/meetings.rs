@@ -680,7 +680,7 @@ mod tests {
             format!("{one}{open}{event}"),
             format!("{one}BEGIN:VEVENT\r\n"),
         ] {
-            assert!(matches!(calendar_text(text.clone()), Ok(_)), "{text:?}");
+            assert!(calendar_text(text.clone()).is_ok(), "{text:?}");
         }
         assert_eq!(calendar_text(format!("{one}{open}")), Ok(one.clone()));
         for text in [
