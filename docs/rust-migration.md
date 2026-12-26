@@ -13430,6 +13430,13 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
 
+### Recorded feed and project inputs (#2247)
+
+`step_feed_read`, `step_feed_retriage`, `step_project_input_parity`,
+`step_team_feed` and `step_ops_live` use the pinned Python answers.
+Feed and project terminal comparisons use a Rust terminal in replay.
+The ops suite uses placeholders for paths under its synthetic checkout.
+
 ## Setup and receipt recovery (#1834)
 
 - **Hypothesis**: A used home can keep its existing machine settings and report receipt and pairing failures without retrying a write in Python.
