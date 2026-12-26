@@ -4538,6 +4538,16 @@ A feed with marked events or ask marks no longer hands over, and three marks fro
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+The watcher turn and `start` serve a saved feed place of any type too.
+They print it as Python does, and no longer hand over for it.
+A dismissed notice with an event name that is not text still hands over.
+
+- Hypothesis: a feed place of another type needs no Python in a turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: the turn equals Python's in the new case.
+- Pivot: 1 difference that 2 fix rounds do not remove; then the turn keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 #### Populated inbox and task writes (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.

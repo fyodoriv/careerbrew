@@ -1608,3 +1608,39 @@ fn a_note_saved_after_the_plan_reaches_the_day_log() {
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("A sample late note"), "{text}");
 }
+
+/// A feed rule names a place of any type as Python prints it, and a false
+/// one reads as empty.
+#[test]
+fn a_turn_names_odd_feed_places_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-feed-places",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let places = [
+        r#""channel": true"#,
+        r#""channel": ["a", 1.5, null]"#,
+        r#""channel": {"b": true, "a": 1}"#,
+        r#""from": 7"#,
+        r#""channel": false, "from": "Sample""#,
+        r#""source": true, "channel": "Room""#,
+    ];
+    let mut events = String::new();
+    for (place, extra) in places.iter().enumerate() {
+        for row in 0..3 {
+            events.push_str(&format!(
+                "{{\"id\": \"p{place}-{row}\", \"at\": \"2026-11-29T09:00:00+00:00\", \"ask_mark\": \"not-ask\", {extra}}}\n"
+            ));
+        }
+    }
+    std::fs::create_dir_all(h.data.join("work/feed")).unwrap();
+    std::fs::write(h.data.join("work/feed/events.jsonl"), events).unwrap();
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "feed places");
+}

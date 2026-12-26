@@ -2925,6 +2925,17 @@ fn printed(row: &Canon, keys: &[&str]) -> Canon {
     Canon::Map(pairs.collect())
 }
 
+/// The feed rows for the rule finder, which names a place as Python prints it.
+fn rule_places(saved: &[Canon]) -> Vec<Value> {
+    saved
+        .iter()
+        .map(|row| {
+            let row = printed(row, &["channel", "from", "source"]);
+            careerbrew_setup::value::from_canon(&row)
+        })
+        .collect()
+}
+
 /// `issues[at].fields.summary` of an answer read with its key order.
 fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
     fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
@@ -3077,12 +3088,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
     let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
     fresh.splice(reviewed_at..reviewed_at, reviewed);
-    // A rule names its place as Python prints it.
-    let places = saved
-        .iter()
-        .map(|row| from_canon(&printed(row, &["channel", "from", "source"])))
-        .collect::<Vec<_>>();
-    fresh.extend(inbox::candidates::feed_rules(&places, &notices).ok()?);
+    fresh.extend(inbox::candidates::feed_rules(&rule_places(&saved), &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
