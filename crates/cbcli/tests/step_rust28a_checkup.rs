@@ -705,7 +705,6 @@ fn saved(h: &Home, rel: &str) -> String {
     std::fs::read_to_string(h.data.join(rel)).unwrap()
 }
 
-
 /// A real install: `checkup` hands over a lock that has no file hash.
 const READS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
 const ODD_HOSTS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-2089-odd-hosts"]];
