@@ -1,0 +1,838 @@
+//! Rows of `test_rust25_component.py` (#2088) that compare with Python: the
+//! teach view bytes, each finished and refused teach step, the routes the
+//! front forwarded and a team home. The Python answers are recorded; a replay
+//! runs no Python, except the grader of an exercise a person solves.
+//! Synthetic data only.
+mod common;
+#[path = "common/oracle.rs"]
+#[allow(dead_code)]
+mod oracle;
+
+use common::{repo, BIN};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+const NOW: &str = "2026-11-20T10:00:00+00:00";
+const TOKEN: &str = "synthetic-component-token";
+const CASES: &str = include_str!("../../../tests/fixtures/web/rust25-cases.json");
+
+fn cases() -> Value {
+    serde_json::from_str(CASES).unwrap()
+}
+
+struct Home {
+    _dir: tempfile::TempDir,
+    base: PathBuf,
+    data: PathBuf,
+}
+
+fn put(root: &Path, name: &str, text: &str) {
+    let path = root.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn empty_home() -> Home {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let data = base.join("data");
+    for name in ["data", "home", "tmp", "keys", "dist"] {
+        std::fs::create_dir_all(base.join(name)).unwrap();
+    }
+    put(&base, "dist/index.html", "<!doctype html>");
+    put(&data, ".plaintext", "");
+    Home {
+        _dir: dir,
+        base,
+        data,
+    }
+}
+
+/// The home the parity harness seeds, then the setup of `case`.
+fn seeded(case: &str) -> Home {
+    let home = empty_home();
+    let fixture = cases();
+    let seed = &fixture["seed"];
+    put(&home.data, "day/web-token.json", &seed["token"].to_string());
+    for file in seed["files"].as_array().unwrap() {
+        let path = file["path"].as_str().unwrap();
+        put(&home.data, path, file["text"].as_str().unwrap());
+    }
+    for file in seed["dist"].as_array().unwrap() {
+        let path = file["path"].as_str().unwrap();
+        put(
+            &home.base.join("dist"),
+            path,
+            file["text"].as_str().unwrap(),
+        );
+    }
+    let setup = fixture["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == case)
+        .unwrap_or_else(|| panic!("no case {case}"))["setup"]
+        .clone();
+    // JSON is YAML, so the values keep their types.
+    if let Some(settings) = setup.get("settings") {
+        put(&home.data, "settings.yaml", &settings.to_string());
+    }
+    if let Some(role) = setup.get("role") {
+        put(
+            &home.data,
+            "machine.yaml",
+            &json!({"role": role}).to_string(),
+        );
+    }
+    for file in setup["files"].as_array().into_iter().flatten() {
+        let path = file["path"].as_str().unwrap();
+        put(&home.data, path, file["text"].as_str().unwrap());
+    }
+    home
+}
+
+fn environment(cmd: &mut Command, home: &Home, events: &str) {
+    cmd.env_clear()
+        .current_dir(repo())
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home.base.join("home"))
+        .env("CAREERBREW_HOME", &home.data)
+        .env("TMPDIR", home.base.join("tmp"))
+        .env("CAREERBREW_KEY_FILE", home.base.join("keys/backup.key"))
+        .env("CAREERBREW_EVENTS", events)
+        .env("CAREERBREW_LLM", "off")
+        .env("CAREERBREW_NOTIFY", "off")
+        .env("CAREERBREW_POSTHOG_KEY", "")
+        .env("CAREERBREW_MODEL_SERVERS", "")
+        .env("CAREERBREW_NOW", NOW)
+        .env("CAREERBREW_SERVE_TOKEN", TOKEN)
+        .env("DO_NOT_TRACK", "1")
+        .env("PYTHONHASHSEED", "0")
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C");
+}
+
+/// The stdout of `code` in the recorded Python tree.
+fn python(home: &Home, events: &str, code: &str, args: &[&str]) -> String {
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    cmd.args(["-B", "-c", code]).args(args);
+    environment(&mut cmd, home, events);
+    cmd.env("CAREERBREW_NATIVE", "off");
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+struct Server(Child, u16);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The native server, with no Python to forward to.
+fn native(home: &Home, events: &str) -> Server {
+    native_with(home, events, |_| {})
+}
+
+fn native_with(home: &Home, events: &str, extra: impl FnOnce(&mut Command)) -> Server {
+    let mut cmd = Command::new(BIN);
+    cmd.args(["serve", "--port", "0"]);
+    environment(&mut cmd, home, events);
+    cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("CAREERBREW_NATIVE_REPO", repo())
+        .env("CAREERBREW_WEB_DIST", home.base.join("dist"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    extra(&mut cmd);
+    let mut child = cmd.spawn().unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let port = line
+        .split_once("http://127.0.0.1:")
+        .and_then(|(_, rest)| rest.split('/').next()?.parse().ok())
+        .unwrap_or_else(|| panic!("no port in {line:?}"));
+    Server(child, port)
+}
+
+/// The recorded Python server, without its cache warmer.
+fn python_server(home: &Home) -> Server {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    // `--serve-python` serves the built pages from inside the data root.
+    let pages = home.data.join(".rust25-dist");
+    common::copy_tree(&home.base.join("dist"), &pages);
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    cmd.args(["-I", "-B"])
+        .arg(repo().join("tests/oracles/rust25.py"))
+        .args(["--serve-python", &port.to_string()]);
+    environment(&mut cmd, home, "off");
+    cmd.env("CAREERBREW_NATIVE", "off")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let server = Server(cmd.spawn().unwrap(), port);
+    for _ in 0..600 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return server;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("the Python server did not start");
+}
+
+/// One request as `rust25.py` builds it: the status and the body.
+fn ask(port: u16, case: &Value) -> (u16, String) {
+    let filled = |text: &str| {
+        text.replace("{port}", &port.to_string())
+            .replace("{token}", TOKEN)
+    };
+    let text = |key: &str| case[key].as_str();
+    let body = match text("body_hex") {
+        Some(hex) => (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect(),
+        None => text("body").unwrap_or_default().as_bytes().to_vec(),
+    };
+    let mut head = match text("request_line") {
+        Some(line) => format!("{line}\r\n"),
+        None => format!(
+            "{} {} HTTP/1.0\r\n",
+            text("method").unwrap(),
+            text("path").unwrap()
+        ),
+    };
+    head += &filled(text("raw_headers").unwrap_or_default());
+    let mut has_length = false;
+    for pair in case["headers"].as_array().into_iter().flatten() {
+        let name = pair[0].as_str().unwrap();
+        has_length |= name.eq_ignore_ascii_case("content-length");
+        head += &format!("{name}: {}\r\n", filled(pair[1].as_str().unwrap()));
+    }
+    if !body.is_empty() && !has_length {
+        head += &format!("Content-Length: {}\r\n", body.len());
+    }
+    head += "\r\n";
+    // The head is Latin-1, as in the harness.
+    let mut raw: Vec<u8> = head.chars().map(|c| c as u8).collect();
+    raw.extend(body);
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .unwrap();
+    stream.write_all(&raw).unwrap();
+    if case["eof"].as_bool() == Some(true) {
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+    }
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    let answer = String::from_utf8_lossy(&answer).into_owned();
+    if !answer.starts_with("HTTP/") {
+        // HTTP/0.9: all of it is the body.
+        return (0, answer);
+    }
+    let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    (status, body.to_owned())
+}
+
+fn signed(method: &str, path: &str, body: &str) -> Value {
+    json!({"method": method, "path": path, "body": body, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]})
+}
+
+fn portable(home: &Home, text: &str) -> String {
+    text.replace(home.base.to_str().unwrap(), "<root>")
+        .replace(repo().to_str().unwrap(), "<repo>")
+}
+
+/// Paths of this home, and the clock fields a test run takes on its own.
+fn mask(home: &Home, text: &str) -> String {
+    let text = portable(home, text);
+    let started = regex::Regex::new(r#""started": ?"[^"]*""#).unwrap();
+    let timed = regex::Regex::new(r#""(ms|slope)": ?-?[0-9][0-9.e+-]*"#).unwrap();
+    let text = started.replace_all(&text, r#""started": "<started>""#);
+    timed.replace_all(&text, r#""$1": 0"#).into_owned()
+}
+
+/// `pm.updated_at` is when this side saved the PM update, so two sides differ
+/// across a minute (#2508).
+fn mask_minute(answer: &mut Value) {
+    if let Some(at) = answer.get_mut("pm").and_then(|pm| pm.get_mut("updated_at")) {
+        if at.as_str().is_some_and(|at| !at.is_empty()) {
+            *at = json!("<saved>");
+        }
+    }
+    match answer {
+        Value::Object(map) => map.values_mut().for_each(mask_minute),
+        Value::Array(rows) => rows.iter_mut().for_each(mask_minute),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_saved_minute_is_masked_and_a_missing_one_still_differs() {
+    let view = |updated_at: &str| json!({"log": {"pm": {"updated_at": updated_at}}});
+    let masked = |updated_at: &str| {
+        let mut answer = view(updated_at);
+        mask_minute(&mut answer);
+        answer
+    };
+    assert_ne!(view("10:59"), view("11:00"));
+    assert_eq!(masked("10:59"), masked("11:00"));
+    assert_ne!(masked(""), masked("11:00"));
+}
+
+const GOAL: &str = "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: null\n  topics: []\n  minutes_per_day: 30\n";
+const APPROVALS: &str = r#"[{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "pending", "note": ""}]"#;
+const DECIDED: &str = r#"[{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "approved", "note": "", "decided_at": "2026-11-20T09:00:00+00:00"}]"#;
+const DECK: &str = "cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n  weight: 1.0e-05\n  scale: 1.0e+16\n  source: {title: Notes, at: today}\n";
+const CARD_STATE: &str = r#"{"c1": {"card_id": 1, "state": 2, "step": null, "stability": 12.0, "difficulty": 5.0, "due": "2026-11-20T09:00:00+00:00", "last_review": "2026-11-08T09:00:00+00:00"}}"#;
+const STRATEGY: &str = r#"{"tiers": {"practice": [{"posting_id": "100", "company": "Example Widgets", "role": "Engineer", "url": "https://jobs.example.com/100", "fit": 1e-05}]}}"#;
+
+fn record_files(kind: &str) -> Vec<(&'static str, String)> {
+    match kind {
+        "approve" => vec![("approvals.json", APPROVALS.into())],
+        "card" => vec![
+            ("tutor/decks/mine.yaml", DECK.into()),
+            ("tutor/card-state.json", CARD_STATE.into()),
+        ],
+        "resume" => vec![("jobs/strategy.json", STRATEGY.into())],
+        "failed-twice" => {
+            let row = |hour: u8| {
+                format!("{{\"exercise\": \"contains-duplicate\", \"at\": \"2026-11-19T0{hour}:00:00+00:00\", \"correct\": false, \"score\": 0.0, \"seconds\": 60}}\n")
+            };
+            vec![("tutor/exercise-attempts.jsonl", row(7) + &row(8))]
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn teach_home(files: &[(&str, String)]) -> Home {
+    let home = seeded("teach-no-goal");
+    put(&home.data, "goals.yaml", GOAL);
+    for (name, text) in files {
+        put(&home.data, name, text);
+    }
+    let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+    home
+}
+
+const TEACH_VIEW: &str = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.teach_view()).decode())";
+
+/// A stored record keeps its key order, and a float keeps Python's text.
+#[test]
+fn the_teach_view_sends_the_recorded_python_bytes() {
+    for kind in ["approve", "card", "resume"] {
+        let home = teach_home(&record_files(kind));
+        // Nothing to study, so the next step of "resume" is the chosen job.
+        let none = home.base.join("none");
+        std::fs::create_dir_all(&none).unwrap();
+        let without = |cmd: &mut Command| {
+            if kind == "resume" {
+                cmd.env("CAREERBREW_EXERCISES", &none)
+                    .env("CAREERBREW_PUBLIC_CARDS", &none);
+            }
+        };
+        let want = oracle::answer(&format!("teach-bytes/{kind}"), json!([kind]), || {
+            let mut cmd = Command::new(repo().join(".venv/bin/python"));
+            cmd.args(["-B", "-c", TEACH_VIEW]);
+            environment(&mut cmd, &home, "off");
+            cmd.env("CAREERBREW_NATIVE", "off");
+            without(&mut cmd);
+            let out = cmd.output().unwrap();
+            assert!(out.status.success(), "{kind}");
+            json!(mask(&home, &String::from_utf8(out.stdout).unwrap()))
+        });
+        let server = native_with(&home, "off", without);
+        let (status, body) = ask(server.1, &signed("GET", "/api/teach", ""));
+        assert_eq!(status, 200, "{kind}: {body}");
+        let body = mask(&home, &body);
+        assert!(body.contains(&format!("\"kind\": \"{kind}\"")), "{body}");
+        assert_eq!(json!(body), want, "{kind}");
+    }
+}
+
+const DONE_FILES: &[&str] = &[
+    "approvals.json",
+    "teach/steps.jsonl",
+    "teach/state.json",
+    "teach/explanations.jsonl",
+    "tutor/decks/mine.yaml",
+    "tutor/decks/mistakes.yaml",
+    "tutor/mistakes.jsonl",
+    "tutor/exercise-attempts.jsonl",
+    "jobs/applications.jsonl",
+];
+
+fn done_files(home: &Home) -> Value {
+    let found: BTreeMap<&str, String> = DONE_FILES
+        .iter()
+        .filter_map(|name| {
+            let text = std::fs::read_to_string(home.data.join(name)).ok()?;
+            Some((*name, mask(home, &text)))
+        })
+        .collect();
+    json!(found)
+}
+
+/// The event rows without their clock fields: the `web.*` rows, or the others.
+fn events(home: &Home, web: bool) -> Vec<Value> {
+    let text = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
+    text.lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"].as_str().unwrap().starts_with("web.") == web)
+        .map(|mut row| {
+            let map = row.as_object_mut().unwrap();
+            map.remove("ts");
+            map.remove("ms");
+            row
+        })
+        .collect()
+}
+
+/// A process under `strace`: the replay that proves no Python starts.
+fn traced() -> bool {
+    std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
+        status
+            .lines()
+            .any(|line| line.starts_with("TracerPid:") && !line.ends_with("\t0"))
+    })
+}
+
+const COMPLETE: &str = "import json, sys; from careerbrew import server; sys.stdout.write(server._encode(server.post('/api/teach/complete', json.loads(sys.argv[1]))).decode())";
+
+/// One step finished in two equal homes, one by Python and one by Rust.
+#[test]
+fn each_finished_teach_step_answers_and_writes_as_python() {
+    let duplicate = |answer: &str| json!({"code": format!("def contains_duplicate(nums):\n    return {answer}\n")});
+    let exercise =
+        json!({"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": []}});
+    let card = |kind: &str| json!({"kind": kind, "card": {"id": "c1"}});
+    let resume = json!({"kind": "resume", "tier": "practice", "job": {"company": "Example Widgets", "posting_id": "100"}});
+    let lesson = json!({"kind": "lesson", "pattern": "hashing"});
+    let done: Vec<(&str, Value, Value, &str)> = vec![
+        ("card", card("card"), json!({"rating": "good"}), "card"),
+        (
+            "validate-drop",
+            card("validate"),
+            json!({"decision": "drop"}),
+            "card",
+        ),
+        (
+            "validate-fix",
+            card("validate"),
+            json!({"decision": "fix", "answer": "Spread the load."}),
+            "card",
+        ),
+        (
+            "resume-skip",
+            resume.clone(),
+            json!({"sent": false}),
+            "resume",
+        ),
+        ("goal", json!({"kind": "goal"}), json!({}), ""),
+        ("done", json!({"kind": "done"}), json!({}), ""),
+        (
+            "lesson-separators",
+            lesson.clone(),
+            json!({"confirmed": true, "explanation": "one\u{1c}two\u{1f} three"}),
+            "",
+        ),
+        (
+            "exercise-raises",
+            exercise.clone(),
+            json!({"code": "def contains_duplicate(nums):\n    raise RuntimeError('no')\n"}),
+            "",
+        ),
+        (
+            "exercise-third-fail",
+            exercise.clone(),
+            duplicate("False"),
+            "failed-twice",
+        ),
+        (
+            "mistake",
+            json!({"kind": "mistake", "mistake": {"at": "2026-11-19T08:00:00+00:00", "tip": "Check the empty list."}}),
+            json!({}),
+            "",
+        ),
+        (
+            "lesson",
+            lesson.clone(),
+            json!({"confirmed": true, "explanation": "  A set   answers membership fast.  "}),
+            "",
+        ),
+        ("lesson-not-yet", lesson, json!({"confirmed": false}), ""),
+        (
+            "approve",
+            json!({"kind": "approve", "approval": {"id": "ap1"}}),
+            json!({"decision": "approved", "note": " Go. "}),
+            "approve",
+        ),
+        (
+            "validate",
+            json!({"kind": "validate", "card": {"id": "c1", "mode": "new"}}),
+            json!({"decision": "keep"}),
+            "card",
+        ),
+        ("resume", resume, json!({"sent": true}), "resume"),
+        ("exercise-fail", exercise.clone(), duplicate("False"), ""),
+        (
+            "exercise-pass",
+            exercise,
+            duplicate("len(set(nums)) != len(nums)"),
+            "",
+        ),
+    ];
+    for (name, step, result, files) in done {
+        let body = json!({"step": step, "result": result}).to_string();
+        let want = oracle::answer(&format!("teach-done/{name}"), json!([name, body]), || {
+            let home = teach_home(&record_files(files));
+            let answer = python(&home, "on", COMPLETE, &[&body]);
+            json!({"answer": mask(&home, &answer), "files": done_files(&home), "events": events(&home, false)})
+        });
+        // The grader of a solution is Python, which the traced replay forbids.
+        if name.starts_with("exercise") && traced() {
+            continue;
+        }
+        let home = teach_home(&record_files(files));
+        let server = native(&home, "on");
+        let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
+        drop(server);
+        assert_eq!(status, 200, "{name}: {answer}");
+        assert_eq!(json!(mask(&home, &answer)), want["answer"], "{name}");
+        assert_eq!(done_files(&home), want["files"], "{name}");
+        // `server.post` is below the handler that writes the `web.*` rows; the
+        // server's warmer adds its own.
+        let others: Vec<Value> = events(&home, false);
+        assert_eq!(json!(others), want["events"], "{name}");
+        let posted: Vec<Value> = events(&home, true)
+            .into_iter()
+            .filter(|row| row["event"] != "web.warm")
+            .collect();
+        assert_eq!(posted.len(), 1, "{name}: {posted:?}");
+        assert_eq!(posted[0]["status"], "ok", "{name}");
+    }
+}
+
+/// A blank drill answer and an approval decided in another tab: Python's text,
+/// and nothing changes.
+#[test]
+fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
+    let refused = [
+        (
+            "drill-blank",
+            json!({"kind": "drill", "drill": {"id": "any", "criteria": []}}),
+            json!({"answer": "   ", "met": []}),
+            Vec::new(),
+        ),
+        (
+            "approve-decided",
+            json!({"kind": "approve", "approval": {"id": "ap1"}}),
+            json!({"decision": "approved"}),
+            vec![("approvals.json", DECIDED.to_owned())],
+        ),
+    ];
+    let code = "import json, sys; from careerbrew import server\ntry:\n    server.post('/api/teach/complete', json.loads(sys.argv[1]))\nexcept ValueError as error:\n    print(error)";
+    for (name, step, result, files) in refused {
+        let body = json!({"step": step, "result": result}).to_string();
+        let want = oracle::answer(
+            &format!("teach-refused/{name}"),
+            json!([name, body]),
+            || {
+                let home = seeded("teach-no-goal");
+                for (file, text) in &files {
+                    put(&home.data, file, text);
+                }
+                json!(python(&home, "off", code, &[&body]).trim_end())
+            },
+        );
+        let home = seeded("teach-no-goal");
+        for (file, text) in &files {
+            put(&home.data, file, text);
+        }
+        let before = done_files(&home);
+        let server = native(&home, "off");
+        let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
+        assert_eq!(status, 400, "{name}: {answer}");
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        let said = answer["error"].as_str().unwrap();
+        let want = want.as_str().unwrap();
+        assert!(!want.is_empty() && said.ends_with(want), "{said} / {want}");
+        assert_eq!(done_files(&home), before, "{name}");
+    }
+}
+
+/// The routes the front once forwarded: each answers as the Python handler.
+#[test]
+fn the_once_forwarded_routes_answer_as_the_python_handler() {
+    let fixture = cases();
+    let mut wrong = Vec::new();
+    for case in fixture["cases"].as_array().unwrap() {
+        if case["owner"] != "python" {
+            continue;
+        }
+        let id = case["id"].as_str().unwrap();
+        let answered = |home: &Home, port: u16| {
+            let (status, body) = ask(port, case);
+            let body = mask(home, &body);
+            let mut body: Value = serde_json::from_str(&body).unwrap_or(Value::String(body));
+            mask_minute(&mut body);
+            let after: BTreeMap<&str, Option<String>> = case["after"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|name| {
+                    let name = name.as_str().unwrap();
+                    let text = std::fs::read_to_string(home.data.join(name)).ok();
+                    (name, text.map(|text| mask(home, &text)))
+                })
+                .collect();
+            json!({"status": status, "body": body, "after": after})
+        };
+        let want = oracle::answer(&format!("forwarded/{id}"), case.clone(), || {
+            let home = seeded(id);
+            let server = python_server(&home);
+            answered(&home, server.1)
+        });
+        let home = seeded(id);
+        let server = native(&home, "off");
+        let got = answered(&home, server.1);
+        // An HTML error page carries the server's own words.
+        let page = !want["body"].is_object();
+        let same = got == want
+            || (page && got["status"] == want["status"] && got["after"] == want["after"]);
+        if !same {
+            wrong.push(format!("{id}: native {got} python {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+const TEAM_GETS: &[&str] = &[
+    "/api/checks",
+    "/api/overview",
+    "/api/today",
+    "/api/week",
+    "/api/daylog",
+    "/api/daylog/2026-11-20",
+    "/api/inbox",
+    "/api/jobs",
+    "/api/jobs/search",
+    "/api/jobs/profession",
+    "/api/interviews",
+    "/api/interviews/example",
+    "/api/work",
+    "/api/work/projects",
+    "/api/standup",
+    "/api/priority",
+    "/api/focus",
+    "/api/focus/now",
+    "/api/focus/today",
+    "/api/focus/week",
+    "/api/focus/month",
+    "/api/focus/quarter",
+    "/api/focus/year",
+    "/api/focus/company",
+    "/api/focus/tomorrow",
+    "/api/focus/stale",
+    "/api/promises",
+    "/api/agents",
+    "/api/feed/asks",
+    "/api/feed/health",
+    "/api/notifications",
+    "/api/checklist",
+    "/api/review",
+    "/api/reports",
+    "/api/reports/no-such-report",
+    "/api/time-saved",
+    "/api/config",
+    "/api/actions",
+    "/api/setup",
+    "/api/cards",
+    "/api/library",
+    "/api/library/no-such-page",
+    "/api/teach",
+    "/api/teach/improvements",
+    "/api/drill",
+    "/api/goals",
+    "/api/growth",
+    "/api/mistakes",
+    "/api/exercises",
+    "/api/indie",
+];
+
+const TEAM_WRITES: &[&str] = &[
+    "tutor/readiness.jsonl",
+    "goals.yaml",
+    "day/plan-2026-11-20.json",
+];
+
+fn team_home() -> Home {
+    let home = empty_home();
+    let defaults = json!({
+        "work_start": "08:00", "work_end": "11:30", "work_wrap_minutes": 45,
+        "feed_ask_overdue_hours": 2, "target_level": "staff", "ladder": "demo-eng",
+        "pm_report_title": "Team update", "notify_min_priority": 2,
+        "standup_time": "08:30", "standup_days": [0, 2, 4], "standup_minutes": 20,
+        "standup_proof_minutes": 5, "standup_window": "since-last",
+        "standup_me": ["sam"], "standup_tz": "Europe/Paris",
+    });
+    let asks: String = [(1, "alpha task question"), (2, "beta question")]
+        .iter()
+        .map(|(n, title)| {
+            json!({"id": format!("slack:{n}"), "source": "slack", "kind": "dm", "at": "2026-11-19T09:00:00+00:00", "title": title, "actor": "sam", "to_me": true, "triage": "act", "personal": false}).to_string() + "\n"
+        })
+        .collect();
+    // The built-in ladder with one competency renamed, so a view that skips the
+    // team `ladder` differs.
+    let ladder = include_str!("../../../knowledge/ladders/generic-swe.yaml")
+        .replace("id: generic-swe", "id: demo-eng")
+        .replace("- id: delivery", "- id: shipping");
+    for (name, text) in [
+        ("settings.yaml", "selected_team: team-a\n".to_owned()),
+        (
+            "plugins.lock.json",
+            r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": false}}}"#.to_owned(),
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            format!("name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {defaults}\n"),
+        ),
+        (
+            "plugins/demo/teams.yaml",
+            "team-a: {project_priority: ['beta', 'alpha'], work_days: [0, 1, 2, 3, 4, 5]}\n".to_owned(),
+        ),
+        ("ladders/demo-eng.yaml", ladder),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  status: open\n  title: alpha task\n- id: t002\n  status: open\n  title: beta fix\n".to_owned(),
+        ),
+        ("work/feed/events.jsonl", asks),
+    ] {
+        put(&home.data, name, &text);
+    }
+    home
+}
+
+fn answered(home: &Home, port: u16, request: &Value) -> Value {
+    let (status, body) = ask(port, request);
+    let body = portable(home, &body);
+    let mut body: Value = serde_json::from_str(&body).unwrap_or(Value::String(body));
+    // The wall clock of the request.
+    if request["path"] == "/api/teach" {
+        if let Some(step) = body["step"].as_object_mut() {
+            step.remove("started");
+        }
+    }
+    mask_minute(&mut body);
+    json!({"status": status, "body": body})
+}
+
+#[test]
+fn a_team_home_view_answers_as_python() {
+    let want = oracle::answer("team/views", json!(TEAM_GETS), || {
+        let home = team_home();
+        let server = python_server(&home);
+        let rows: BTreeMap<&str, Value> = TEAM_GETS
+            .iter()
+            .map(|path| (*path, answered(&home, server.1, &signed("GET", path, ""))))
+            .collect();
+        json!(rows)
+    });
+    let home = team_home();
+    let server = native(&home, "off");
+    let mut wrong = Vec::new();
+    for path in TEAM_GETS {
+        let got = answered(&home, server.1, &signed("GET", path, ""));
+        if got != want[*path] {
+            wrong.push(format!("{path}: native {got} python {}", want[*path]));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_team_home_action_answers_and_saves_as_python() {
+    let drill = json!({"item": "arrays-two-pointers-1", "confirm": true, "met": ["clarify", "approach", "correct", "complexity"], "source": "typed", "seconds": 90});
+    let posts = [
+        signed("POST", "/api/drill/voice", &drill.to_string()),
+        signed("POST", "/api/notifications/n1/accept", "{}"),
+    ];
+    let home_with_proposals = || {
+        let home = team_home();
+        let inbox = json!({"items": [{"id": "goal-1", "type": "proposal", "kind": "goal", "status": "open", "text": "synthetic goal", "why": "synthetic why", "created_at": "2026-11-19T09:00:00+00:00", "data": {"kind": "promotion", "title": "Close the synthetic gap", "date": "2027-02-01", "minutes_per_day": 30}}]});
+        let notice = json!({"popups": [], "items": [{"id": "n1", "kind": "suggestion", "sub": "goal", "item": "goal-1", "key": "inbox:goal-1", "status": "new", "priority": 3, "priority_why": "synthetic", "why": "synthetic why", "headline": "synthetic goal", "next": "synthetic next", "source": "inbox", "at": "2026-11-19T09:00:00+00:00", "count": 1, "refs": [], "popup": "sent", "popup_id": "p1", "resolved": null, "snooze_until": null}]});
+        put(&home.data, "day/inbox.json", &inbox.to_string());
+        put(&home.data, "day/notifications.json", &notice.to_string());
+        home
+    };
+    let saved = |home: &Home| {
+        let rows: BTreeMap<&str, String> = TEAM_WRITES
+            .iter()
+            .map(|name| {
+                let text = std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
+                (*name, mask(home, &text))
+            })
+            .collect();
+        json!(rows)
+    };
+    let run = |home: &Home, port: u16| -> Value {
+        let answers: Vec<Value> = posts
+            .iter()
+            .map(|post| answered(home, port, post))
+            .collect();
+        json!({"answers": answers, "saved": saved(home)})
+    };
+    let want = oracle::answer("team/actions", json!(posts), || {
+        let home = home_with_proposals();
+        let server = python_server(&home);
+        run(&home, server.1)
+    });
+    let home = home_with_proposals();
+    let server = native(&home, "off");
+    let got = run(&home, server.1);
+    drop(server);
+    assert_eq!(got["answers"], want["answers"]);
+    let parsed = |name: &str, side: &Value| -> Value {
+        let text = side["saved"][name].as_str().unwrap().to_owned();
+        assert!(!text.is_empty(), "{name}");
+        if name.ends_with(".jsonl") {
+            text.lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .collect()
+        } else if name.ends_with(".json") {
+            serde_json::from_str(&text).unwrap()
+        } else {
+            json!(text)
+        }
+    };
+    for name in TEAM_WRITES {
+        assert_eq!(parsed(name, &got), parsed(name, &want), "{name}");
+    }
+    // The team work hours decide the replanned day.
+    let plan = parsed("day/plan-2026-11-20.json", &got);
+    let schedule = plan["schedule"].as_array().unwrap();
+    assert!(!schedule.is_empty(), "{plan}");
+    for entry in schedule {
+        assert!(
+            &entry["end"].as_str().unwrap()[11..16] <= "11:30",
+            "{entry}"
+        );
+    }
+}

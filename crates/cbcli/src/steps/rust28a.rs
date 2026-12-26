@@ -521,13 +521,15 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             ));
             return None;
         }
-        stop_answering(spid, sport, tok)?;
-        let was = match kind {
-            Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
-            _ => "the web server an older careerbrew started",
-        };
-        // Stderr: the command's own answer stays as it was.
-        eprintln!("stopped {was} (pid {spid}, port {sport}) to start the native one");
+        // The trial took time: a server that lost the address is left alone.
+        if stop_answering(spid, sport, tok) {
+            let was = match kind {
+                Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
+                _ => "the web server an older careerbrew started",
+            };
+            // Stderr: the command's own answer stays as it was.
+            eprintln!("stopped {was} (pid {spid}, port {sport}) to start the native one");
+        }
     }
     let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
@@ -623,11 +625,11 @@ fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<Strin
 }
 
 /// True when the tracked server was saved as another kind than the Rust
-/// one, or with none, and its pid holds the port, so that the stop can be
-/// proven.
+/// one, or with none, and its pid holds the address that answers, so that the
+/// stop can be proven. A listener on IPv6 only is another program.
 pub(super) fn other_server(kind: Option<&Canon>, port: u16, pid: i64) -> bool {
     !matches!(kind, Some(Canon::Str(kind)) if kind == "native")
-        && listening_pids(port).contains(&pid)
+        && answering_pids(port).contains(&pid)
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -636,9 +638,10 @@ fn answering_pids(port: u16) -> Vec<i64> {
 }
 
 /// Stops the tracked server, only while its pid still answers the token.
-fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
+/// True when it stopped that server.
+fn stop_answering(pid: i64, port: u16, tok: &str) -> bool {
     if !(answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
-        return None;
+        return false;
     }
     for signal in ["-TERM", "-KILL"] {
         let _ = Command::new("/bin/kill")
@@ -646,12 +649,12 @@ fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
             .output();
         for _ in 0..50 {
             if !listening_pids(port).contains(&pid) {
-                return Some(());
+                return true;
             }
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    None
+    false
 }
 
 /// The tracked server's ping. A busy machine can make it slow: while its pid
