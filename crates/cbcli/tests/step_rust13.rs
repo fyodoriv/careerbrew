@@ -976,8 +976,7 @@ fn day_inbox_in_a_used_home_matches_python() {
 }
 
 /// The browser-test home (#2165): a Slack connector and three settings that
-/// the inbox never reads. A Jira or GitHub connector adds links, so those
-/// stay with Python.
+/// the inbox never reads. An entry with no kind stays with Python.
 #[test]
 fn day_inbox_ignores_connectors_that_give_no_links() {
     strict(NOW);
@@ -997,21 +996,153 @@ fn day_inbox_ignores_connectors_that_give_no_links() {
         ],
     });
     assert_same(&slack, &["day", "inbox"], true, "day.inbox slack connector");
-    for (id, text) in [
-        ("inbox-jira-connector", "connectors:\n- {kind: jira}\n"),
-        ("inbox-github-connector", "connectors:\n- {kind: github}\n"),
-        ("inbox-gh-connector", "connectors:\n- {kind: gh}\n"),
-        ("inbox-kindless-connector", "connectors:\n- {token: x}\n"),
-    ] {
-        let files: &'static [(&'static str, &'static str)] =
-            Box::leak(Box::new([PLAIN, ("work/connectors.yaml", text)]));
-        let home = prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
+        id: "inbox-kindless-connector",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", "connectors:\n- {token: x}\n"),
+        ],
+    });
+    common::assert_refused_unwritten(&home, &["day", "inbox"], "inbox-kindless-connector");
+}
+
+/// The entry that `connect jira` writes, for a site that `fixtures` answers.
+const JIRA_CONNECTOR: &str = "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA', email: you@example.invalid}\n";
+const CONNECTOR_TICKET: (&str, &str) = (
+    "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "Synthetic ticket"}}]}"#,
+);
+const OTHER_TICKET: (&str, &str) = (
+    "fixtures/other.example.invalid/rest_api_3_search_jql.json",
+    r#"{"issues": [{"key": "XYZ-1", "fields": {"summary": "Other ticket"}}]}"#,
+);
+
+/// A Jira or GitHub connector is read as the Jira source is (#2517).
+#[test]
+fn day_inbox_reads_jira_and_github_connectors() {
+    strict(NOW);
+    const CONNECTORS: (&str, &str) = ("work/connectors.yaml", JIRA_CONNECTOR);
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+        (
+            "inbox-connector-tickets",
+            vec![PLAIN, CONNECTORS, CONNECTOR_TICKET],
+        ),
+        // Nothing listens: a Jira connector that is down gives no ticket.
+        (
+            "inbox-connector-down",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'http://127.0.0.1:1', token: 'env:SYNTH_JIRA'}\n",
+                ),
+            ],
+        ),
+        // The source is asked, not the connector.
+        (
+            "inbox-source-before-connector",
+            vec![
+                PLAIN,
+                CONNECTORS,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'https://other.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+                ),
+                CONNECTOR_TICKET,
+                OTHER_TICKET,
+            ],
+        ),
+        (
+            "inbox-github-connector",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: github, token: 'env:CB_SYNTHETIC', api: 'https://api.github.com', user: you}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-gh-connector",
+            vec![PLAIN, ("work/connectors.yaml", "connectors:\n- {kind: gh}\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
-        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], true, id);
+        if id == "inbox-connector-tickets" {
+            assert_same_tty(&home, &["day", "inbox"], id);
+        }
     }
+}
+
+/// One `day inbox` asks a Jira connector for assigned tickets one time.
+#[test]
+fn day_inbox_asks_a_jira_connector_once() {
+    use std::io::{Read, Write};
+    strict(NOW);
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = asked.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut head = Vec::new();
+            let mut part = [0; 1024];
+            while !head.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut part).unwrap() {
+                    0 => break,
+                    read => head.extend_from_slice(&part[..read]),
+                }
+            }
+            let head = String::from_utf8_lossy(&head);
+            let line = head.lines().next().unwrap_or_default().to_owned();
+            seen.lock().unwrap().push(line);
+            let body =
+                r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "Synthetic ticket"}}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    let connector: &'static str = Box::leak(
+        format!("connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n")
+            .into_boxed_str(),
+    );
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(Box::new([PLAIN, ("work/connectors.yaml", connector)]));
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-connector-once",
+        cli: &[],
+        files,
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let got = common::observe(&home, &["day", "inbox"], &common::Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert!(got.stdout.contains("ABC-7"), "{}", got.stdout);
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(
+        asked[0].starts_with("GET /rest/api/3/search/jql?jql=assignee"),
+        "{asked:?}"
+    );
 }
 
 const LONG_TERM: &[(&str, &str)] = &[

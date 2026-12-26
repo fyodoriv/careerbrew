@@ -14299,7 +14299,7 @@ The `seeded` census rows of `start` and the watcher stay: saved files of that ho
 `day inbox` now runs without Python in the seeded home.
 Two checks kept it on Python.
 It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
-Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native then refused only those kinds and an entry with no kind (#2517 serves those kinds).
 A file that cannot be read or is not a mapping, a `connectors` value that is not a list, and a `kind` that is not text go to Python too.
 It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
 
@@ -14517,3 +14517,16 @@ Without a business-read grant the list prints no such ID.
 - Success: 0 differences from Python in 3 cases, piped and on the owner terminal.
 - Pivot: 1 difference remains: keep the hand-over for that ID form.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+### `day inbox` with a Jira or GitHub connector (#2517)
+
+`day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
+The first Jira source of `work/sources.yaml` is asked for assigned tickets, then the first Jira connector, then a plugin source, as Python orders them.
+The inbox view already read that file for ticket and repo links.
+An entry with no text `kind`, or a file of another shape, still goes to Python.
+
+- Hypothesis: the connector row holds the fields that the served Jira source holds, so the same reader can take it.
+- Measurement: the hosted `step_rust13` suite, with a fake Jira server.
+- Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
+- Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

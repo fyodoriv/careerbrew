@@ -2454,55 +2454,37 @@ const INBOX_SETTINGS: [&str; 19] = [
 ];
 const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
 
-/// The first Jira source of `work/sources.yaml`, which `evidence.sources_list`
-/// gives before any plugin source. None refuses a shape Python may read.
+/// The first Jira source of `work/sources.yaml`, then of
+/// `work/connectors.yaml`, which `evidence.sources_list` gives before any
+/// plugin source. A row of another kind gives the inbox only links, which
+/// `inbox::open_view` reads. None refuses a shape Python may read.
 fn home_jira(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
-    let data = store
-        .read_yaml(&root.join("work/sources.yaml"), Canon::Null, false)
-        .ok()?;
-    if !careerbrew_day::inbox::truthy(&data) {
-        return Some(None);
-    }
-    if !matches!(data, Canon::Map(_)) {
-        return None;
-    }
-    match super::rust14::get(&data, "sources") {
-        None => Some(None),
-        Some(Canon::Map(sources)) if sources.is_empty() => Some(None),
-        Some(Canon::List(sources)) => {
-            let mut jira = None;
-            for source in sources {
-                if cstr(source, "kind")? == "jira" && jira.is_none() {
-                    jira = Some(source.clone());
+    let mut jira = None;
+    for (file, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        let data = store.read_yaml(&root.join(file), Canon::Null, false).ok()?;
+        if !careerbrew_day::inbox::truthy(&data) {
+            continue;
+        }
+        if !matches!(data, Canon::Map(_)) {
+            return None;
+        }
+        match super::rust14::get(&data, key) {
+            None => {}
+            Some(Canon::Map(rows)) if rows.is_empty() => {}
+            Some(Canon::List(rows)) => {
+                for row in rows {
+                    if cstr(row, "kind")? == "jira" && jira.is_none() {
+                        jira = Some(row.clone());
+                    }
                 }
             }
-            Some(jira)
+            Some(_) => return None,
         }
-        Some(_) => None,
     }
-}
-
-/// Python's inbox reads a connector of `work/connectors.yaml` only for Jira
-/// tickets and for Jira or GitHub links. Other kinds, such as the Slack one
-/// that `connect slack` saves, change nothing. None refuses.
-fn other_connectors(store: &Store<'_>, root: &Path) -> Option<()> {
-    let data = store
-        .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-        .ok()?;
-    if !careerbrew_day::inbox::truthy(&data) {
-        return Some(());
-    }
-    if !matches!(data, Canon::Map(_)) {
-        return None;
-    }
-    match super::rust14::get(&data, "connectors") {
-        None => Some(()),
-        Some(Canon::List(rows)) => rows
-            .iter()
-            .all(|row| !matches!(cstr(row, "kind"), None | Some("jira" | "github" | "gh")))
-            .then_some(()),
-        Some(_) => None,
-    }
+    Some(jira)
 }
 
 /// The saved notifications, for `signals.feed_rule_proposals`. None refuses a
@@ -2988,7 +2970,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let context = vault_context()?;
     let store = context.store();
-    other_connectors(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
