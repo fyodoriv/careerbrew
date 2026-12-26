@@ -612,6 +612,31 @@ fn goals_and_the_search_start_turn_the_study_session_on() {
     }
 }
 
+/// `test_corporate_with_a_refused_plugin_and_a_job_goal_still_never_runs_job_switch`:
+/// the native program makes no plan, and names the repair of the plugin.
+#[test]
+fn a_corporate_machine_with_a_refused_plugin_runs_no_job_switch() {
+    let home = Home::new(&[
+        QUIET,
+        CORPORATE,
+        (
+            "goals.yaml",
+            "queue:\n- {title: Onsite, kind: job-search}\n",
+        ),
+        (
+            "plugins.lock.json",
+            "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+        ),
+        ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+    ]);
+    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        let (code, out) = said(&home, &[], argv);
+        assert_eq!(code, 2, "{argv:?}: {out}");
+        assert!(out.contains("careerbrew plugin remove"), "{argv:?}: {out}");
+        assert!(!out.contains("job-switch"), "{argv:?}: {out}");
+    }
+}
+
 #[test]
 fn a_corporate_machine_never_reads_a_damaged_job_search() {
     for body in ["{", "not json"] {
