@@ -850,6 +850,44 @@ pub fn plain_document(text: &str, value: &Canon) -> bool {
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
+/// Check the text before a settings rewrite. Reads keep the regular YAML rules.
+pub(crate) fn settings_rewrite_format(text: &str) -> Result<(), String> {
+    for (index, part) in unmarked(text).split_inclusive('\n').enumerate() {
+        let line = part
+            .strip_suffix("\r\n")
+            .or_else(|| part.strip_suffix('\n'))
+            .unwrap_or(part);
+        let body = line.trim_start_matches(char::is_whitespace);
+        let indentation = &line[..line.len() - body.len()];
+        let repair = if line.contains('\r') {
+            "has a carriage return without a line feed, so use LF or CRLF line endings."
+        } else if indentation.contains('\t') || tab_after_list_dash(body) {
+            "has a tab in its indentation, so replace the tab with spaces."
+        } else if line.chars().any(|c| c != '\t' && unreadable(c)) {
+            "has a raw control character, so remove it or use a YAML escape."
+        } else {
+            continue;
+        };
+        return Err(format!("settings.yaml line {} {repair}", index + 1));
+    }
+    Ok(())
+}
+
+/// A block list can nest on the same line, as in `- - item`.
+fn tab_after_list_dash(mut body: &str) -> bool {
+    while let Some(after_dash) = body.strip_prefix('-') {
+        let next = after_dash.trim_start_matches(' ');
+        if next.starts_with('\t') {
+            return true;
+        }
+        if next.len() == after_dash.len() {
+            return false;
+        }
+        body = next;
+    }
+    false
+}
+
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
 /// parser events so quotes and comments may contain YAML punctuation.
 pub fn settings_for_edit(text: &str) -> Result<Canon, String> {
