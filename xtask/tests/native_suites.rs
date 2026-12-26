@@ -227,6 +227,21 @@ fn the_pull_request_line_names_up_to_five_suites_and_no_line_names_none() {
 }
 
 #[test]
+fn five_names_pass_and_recorded_lists_the_suites_with_answers() {
+    let repo = repo();
+    let repo = repo.path();
+    let five = "parity step_demo step_demo_extra step_plain step_lent";
+    let (status, names, _) = pr_line(repo, &format!("Suites: {five}"));
+    assert_eq!((status, names.as_str()), (Some(0), five));
+    let (status, names, _) = script(repo, &["recorded"]);
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        names.lines().collect::<Vec<_>>(),
+        ["step_demo", "step_demo_extra", "step_lent", "step_listed"]
+    );
+}
+
+#[test]
 fn a_bad_pull_request_line_fails_and_runs_nothing_from_the_text() {
     let repo = repo();
     let repo = repo.path();

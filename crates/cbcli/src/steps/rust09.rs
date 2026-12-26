@@ -1347,31 +1347,10 @@ pub(super) mod populated {
                 )?)
             });
             // Like promises.track_safely, a failed follow-up cannot retry ingest.
-            let emit = |mut fields: Vec<(&str, Canon)>| {
-                fields.insert(0, ("action", Canon::Str("track".into())));
-                careerbrew_feed::emit(self.0, "work.promise", fields)
-            };
-            let failed = |class: &str| {
-                vec![
-                    ("status", Canon::Str("error".into())),
-                    ("error", Canon::Str(class.into())),
-                    ("story", Canon::Str("us-99".into())),
-                ]
-            };
-            let tracked = match result {
-                Ok(tracked) => tracked,
-                Err(error) => return emit(failed(error.class)),
-            };
-            if !tracked.made.is_empty() {
-                emit(vec![
-                    ("status", Canon::Str("ok".into())),
-                    ("count", Canon::Int(tracked.made.len().into())),
-                ])?;
-            }
-            if tracked.failed > 0 {
-                let mut fields = failed("ProjectError");
-                fields.insert(1, ("count", Canon::Int(tracked.failed.into())));
-                emit(fields)?;
+            for fields in
+                careerbrew_projects::promises::log_rows(result.as_ref().map_err(|e| e.class))
+            {
+                careerbrew_feed::emit(self.0, "work.promise", fields)?;
             }
             Ok(())
         }
@@ -1379,7 +1358,7 @@ pub(super) mod populated {
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false, true)
+        ready_with_plugins(ctx, false, false, true)
     }
 
     /// `ready` for `work feed add`: Python keeps the events when the project
@@ -1388,7 +1367,7 @@ pub(super) mod populated {
     /// reader refuses (PyYAML reads more, such as `<<` merge keys), and a
     /// terminal, where Python prints the `added` line before it stops.
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
-        let allowed = ready_with_plugins(ctx, false, false)?;
+        let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
@@ -1399,10 +1378,17 @@ pub(super) mod populated {
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, true, true)
+        ready_with_plugins(ctx, true, false, true)
     }
 
-    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool, needs_projects: bool) -> Option<bool> {
+    /// `source_rules`: the caller records a bad feed rules file for each
+    /// source, as Python's `pull` does.
+    fn ready_with_plugins(
+        ctx: &Ctx,
+        live_cycle: bool,
+        source_rules: bool,
+        needs_projects: bool,
+    ) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1484,7 +1470,11 @@ pub(super) mod populated {
         if needs_projects {
             rust14::read_yaml(root, "work/projects.yaml")?;
         }
-        feed::rules(root).ok()?;
+        match feed::rules(root) {
+            Ok(_) => {}
+            Err(error) if source_rules && error.class == "FeedError" => {}
+            Err(_) => return None,
+        }
         Provider.declaration(root).ok()?;
         ctx.business_visibility()
     }
@@ -1605,7 +1595,7 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
-        let allowed = ready(ctx)?;
+        let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,
             Err(e) => {

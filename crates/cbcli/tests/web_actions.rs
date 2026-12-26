@@ -156,41 +156,24 @@ fn the_registry_keeps_its_confirm_and_list_rules() {
     ] {
         assert!(confirmed.contains(name), "{name}");
     }
-    let repeatable = [
-        ("jobs.levels", "company"),
-        ("jobs.profession", "meaning"),
-        ("jobs.profession", "set"),
-        ("learn.start", "repo"),
-        ("learn.start", "doc"),
-        ("learn.start", "web"),
-        ("learn.start", "context"),
-        ("learn.start", "file"),
-        ("exercises.sync", "solved"),
-        ("work.project.add", "link"),
-        ("work.project.set", "link"),
-        ("work.project.set", "unlink"),
-        ("work.project.gate", "refs"),
-        ("work.priority.set", "match"),
-        ("work.session.ask", "option"),
-        ("work.review-ask", "reviewer"),
-        ("work.check.done", "pending"),
-        ("work.impact", "evidence"),
-        ("work.task", "link"),
-        ("privacy.scan", "files"),
-        ("day.update", "handled"),
-        ("day.question.add", "option"),
-        ("indie.end", "hours"),
-        ("ops.run", "args"),
-    ];
-    for (name, arg) in repeatable {
-        let row = rows(&registry).iter().find(|r| r["name"] == name).unwrap();
-        let many = row["args"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|a| a["name"] == arg && a["many"] == true);
-        assert!(many, "{name} {arg} takes one value only");
+    // The parser's own list of repeatable options, so a new one is checked.
+    let parser: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
+    let mut checked = 0;
+    for (name, options) in parser["meta"]["list_options"].as_object().unwrap() {
+        let Some(row) = rows(&registry).iter().find(|r| r["name"] == name.as_str()) else {
+            continue;
+        };
+        for arg in options.as_object().unwrap().keys() {
+            let many = row["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["name"] == arg.as_str() && a["many"] == true);
+            assert!(many, "{name} {arg} takes one value only");
+            checked += 1;
+        }
     }
+    assert!(checked >= 20, "{checked}");
 }
 
 #[test]
@@ -448,4 +431,29 @@ fn indie_writes_from_the_web_app_need_a_confirm() {
     assert_eq!(income[0]["month"], "2026-10");
     let readings = rows("measures.jsonl");
     assert_eq!(readings.last().unwrap()["value"].as_f64(), Some(0.0));
+}
+
+/// The web action moves and holds the clock that the command line reads.
+#[test]
+fn the_day_wrap_action_moves_and_holds_the_same_clock() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let view = || -> Value {
+        let out = command(&home, NOW, &["day", "wrap", "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let (code, output) = ran(&server, "day.wrap", json!({"values": {"at": "18:10"}}));
+    assert_eq!(code, 0, "{output}");
+    let moved = view();
+    let at = moved["at"].as_str().unwrap();
+    assert!(at.starts_with("2026-10-02T18:10"), "{moved}");
+    assert_eq!(moved["hold"], false, "{moved}");
+    let (code, output) = ran(&server, "day.wrap", json!({"values": {"hold": true}}));
+    assert_eq!(code, 0, "{output}");
+    let held = view();
+    assert_eq!(held["phase"], "held", "{held}");
+    assert_eq!(held["hold"], true, "{held}");
 }

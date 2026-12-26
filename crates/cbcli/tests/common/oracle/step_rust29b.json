@@ -267,7 +267,7 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error pagerduty: pagerduty: /users/me has no user (fix: use a user API token, not an account token)\n"
       },
-      "served": false,
+      "served": true,
       "start": "494df98998cabf42f4d8b9f42248a69e194eb835a28707d91a97e91c1beff7ee"
     },
     "github_with_an_env_token#0": {
@@ -627,7 +627,7 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": false,
+      "served": true,
       "start": "fb1ae37b14ad0700ff6ba7717b18a0f864cbb1204ab1d6e3f6fe9154fe13e293"
     },
     "network_redirect_proxy_and_non_json_stay_with_python#2": {
@@ -986,5 +986,5 @@
       "start": "1a129b8cfd194af3765ebf289f99f8a8e12cb7613ff120bae416b9e244b0eb3e"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

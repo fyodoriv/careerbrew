@@ -75,7 +75,8 @@ pub fn study_goal(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Option<Value>> {
 /// The goal that drives study: on a corporate machine a `grow` goal wins
 /// over no goal, a promotion goal or a custom one.
 fn pick_study_goal(queue: &[Value], on: NaiveDate) -> Result<Option<Value>> {
-    let goal = current(queue, on);
+    // `not goal`: Python counts an empty goal as none.
+    let goal = current(queue, on).filter(|g| g.as_object().is_none_or(|g| !g.is_empty()));
     let weak = goal
         .as_ref()
         .is_none_or(|g| ["promotion", "custom"].contains(&text(field(g, "kind")).as_str()));

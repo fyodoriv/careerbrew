@@ -131,6 +131,9 @@ pub enum Plan {
     /// A non-empty map: `next_step` reads it and builds none. It holds the
     /// task ids of its schedule.
     Kept(Vec<String>, Vec<Option<String>>),
+    /// A plan that Python stops on when it reads it. The day log then gives
+    /// no advice and leaves the file.
+    Unusable,
 }
 
 /// One field of a JSON object.
@@ -485,7 +488,16 @@ fn unserved() -> careerbrew_teacher::TutorError {
 /// Refuses a goal file that `goals.study_blocks` could read otherwise.
 fn plain_goals(root: &Path) -> Option<()> {
     use serde_json::Value;
-    let data = careerbrew_tutor::read_yaml(root, GOALS, Value::Null).ok()?;
+    let store = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let saved = store
+        .store()
+        .read_yaml(&root.join(GOALS), Canon::Null, true)
+        .ok()?;
+    // As JSON a `.nan` is null, which would read as no value.
+    if !finite(&saved) {
+        return None;
+    }
+    let data = careerbrew_setup::value::from_canon(&saved);
     // `goals.load`: an empty file holds no goals, and other keys are unread.
     if !crate::truthy(Some(&data)) {
         return Some(());
@@ -506,10 +518,22 @@ fn plain_goals(root: &Path) -> Option<()> {
     };
     for goal in &queue {
         let goal = goal.as_object()?;
-        if !["id", "kind", "title"]
-            .iter()
-            .all(|k| goal.get(*k).is_some_and(text))
-        {
+        // `_current` may pick it, and an empty goal schedules nothing.
+        if goal.is_empty() {
+            continue;
+        }
+        // Python takes `kind` from the current goal, and an id of any type.
+        // It stops on the values below that it cannot read.
+        if !goal.contains_key("kind") {
+            return None;
+        }
+        // A goal day prints the title. Python stops with none, and words
+        // other values than text and whole numbers its own way.
+        let dated = goal.get("date").is_some_and(|d| !d.is_null());
+        let titled = goal
+            .get("title")
+            .is_some_and(|t| t.is_string() || t.is_i64() || t.is_u64());
+        if dated && !titled {
             return None;
         }
         let ok = goal.iter().all(|(key, value)| match key.as_str() {
@@ -517,9 +541,18 @@ fn plain_goals(root: &Path) -> Option<()> {
             "date" => value
                 .as_str()
                 .is_some_and(|d| d.len() == 10 && plan::due_days(d, 0).is_some()),
+            // Topics written as one text stay with Python, which reads its letters.
             "topics" => value.as_array().is_some_and(|a| a.iter().all(text)),
-            "company" => text(value),
-            "minutes_per_day" => value.as_i64().is_some_and(|m| (1..=1440).contains(&m)),
+            // `int(value or DEFAULT_MINUTES)`.
+            // The block sizes multiply it, so a huge one stays with Python.
+            "minutes_per_day" => {
+                !crate::truthy(Some(value))
+                    || value.is_boolean()
+                    || value
+                        .as_f64()
+                        .or_else(|| value.as_str()?.trim().parse::<i64>().ok().map(|m| m as f64))
+                        .is_some_and(|m| m.abs() <= 1_000_000.0)
+            }
             _ => true,
         });
         if !ok {
@@ -527,6 +560,16 @@ fn plain_goals(root: &Path) -> Option<()> {
         }
     }
     Some(())
+}
+
+/// No `.nan` and no `.inf` anywhere in the value.
+fn finite(value: &careerbrew_vault::canon::Canon) -> bool {
+    match value {
+        Canon::Float(number) => number.is_finite(),
+        Canon::List(items) => items.iter().all(finite),
+        Canon::Map(pairs) => pairs.iter().all(|(_, v)| finite(v)),
+        _ => true,
+    }
 }
 
 /// `goals.study_blocks(day)` for the days of the week plan.
@@ -822,9 +865,9 @@ pub fn planner_with_sources(
         Default::default()
     };
     let mut tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
-        plan::tasks_from_rows(rows)?
+        plan::tasks_from_rows_keeping(rows, day_plan.keeps_due)?
     } else if files.tasks {
-        plan::load(root)?
+        plan::load(root, day_plan.keeps_due)?
     } else {
         Vec::new()
     };
@@ -951,6 +994,8 @@ pub struct DayPlan {
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// The saved `due` texts, other than `YYYY-MM-DD`, to plan with.
+    pub keeps_due: fn(&str) -> bool,
 }
 
 impl DayPlan {
@@ -970,6 +1015,7 @@ impl DayPlan {
             interview_loops: None,
             calendar_snapshot: None,
             outlook_refresh_started: None,
+            keeps_due: |_| false,
         }
     }
 }

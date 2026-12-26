@@ -21,7 +21,6 @@ Native commands that use the generated argument parser accept both
 | What a long run did, its blockers, and next commands (content-free, for agents) | `careerbrew report latest --json` (open the page: `careerbrew open --report latest`) |
 | Install | `uv sync` |
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `uv run pytest tests/test_file.py::test_name -q` |
-| Select Python tests while iterating | `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected -- [<ref>]` lists modules. Add `--run` in a trusted checkout and Python environment. The hosted checks run the full gate for the pull request. |
 | Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
 | Several related test files (hosted CI only) | `heavy-run uv run pytest -q -n 8 <files>` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
@@ -117,15 +116,4 @@ to check which invocations still require the reference implementation.
 - **Pivot**. Keep the affected Python implementation or test at one missed reader, unsafe access, orphaned child or missed clock read.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Run `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected --`
-at the checkout root to list affected Python test files. Append a Git ref
-to include committed changes since that ref. The selector reads public
-tests and scripts without importing them. Unknown non-document changes
-and unreadable dependencies select every safe test.
-
-Only use `--run` in a trusted checkout when local tests are permitted.
-Activate the project's Python environment first. The selector uses
-`$VIRTUAL_ENV/bin/python` when active and `python3` on PATH otherwise.
-One selector process owns up to four separate pytest sessions. On interrupt
-it stops the active sessions and returns 130. The local test hook covers
-both the binary and Cargo invocation.
+The affected-test selector itself is removed: it only listed Python tests, and tests run on hosted CI (#2463).

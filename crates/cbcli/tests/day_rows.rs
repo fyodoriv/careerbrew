@@ -489,3 +489,32 @@ fn a_meeting_the_end_of_day_a_task_and_shipped_work_come_before_an_ask() {
         assert!(said.starts_with(want), "{time} {setup}: {said}");
     }
 }
+
+/// An open prep gate comes before an ask that would fit.
+#[test]
+fn an_open_prep_gate_is_the_next_step_before_an_ask() {
+    let mut ask = row("priority-ask", "dm");
+    ask["at"] = "2026-10-19T08:00:00-04:00".into();
+    let mut day = feed("day-gate", &[ask]);
+    day.stamp("2026-11-03T09:00");
+    day.run(&[
+        "work",
+        "project",
+        "add",
+        "demo",
+        "--kind",
+        "prep",
+        "--event-on",
+        // On the event day a gate needs the start time.
+        "2026-11-03T16:00",
+    ]);
+    let said = day.run(&["day", "next"]);
+    assert!(
+        said.starts_with("next: Close this prep gate now ("),
+        "{said}"
+    );
+    assert!(!said.contains("ask"), "{said}");
+    let saved = day.home.data.join("day/plan-2026-11-03.json");
+    let plan: Value = serde_json::from_str(&std::fs::read_to_string(saved).unwrap()).unwrap();
+    assert_eq!(plan["schedule"][0]["task"], "gate:demo:tool", "{plan}");
+}

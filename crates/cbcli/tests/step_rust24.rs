@@ -3782,6 +3782,11 @@ fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
         ("label: test\n", no_role),
         ("role: unknown\n", no_role),
         ("role: Personal\n", no_role),
+        // A merge key gives the role, as PyYAML reads it (#2381).
+        (
+            "base: &base {role: corporate}\n<<: *base\n",
+            "PostHog is disabled on corporate machines",
+        ),
     ] {
         let home = machine_telemetry_home(machine);
         for sub in ["on", "send", "status"] {
@@ -3819,6 +3824,19 @@ fn assert_unreadable(got: &Observed) {
         "{got:?}"
     );
     assert!(got.events.is_empty(), "{got:?}");
+}
+
+#[test]
+fn a_merged_personal_role_reads_as_python_does() {
+    strict(NOW);
+    let home = machine_telemetry_home("base: &base {role: personal}\n<<: *base\n");
+    same_env(
+        &home,
+        &["telemetry", "status"],
+        TRACK_NO_KEY,
+        true,
+        "merged role",
+    );
 }
 
 #[test]
@@ -3862,7 +3880,6 @@ fn corporate_guard_accepts_personal_files_without_rewriting_them() {
 fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
     strict(NOW);
     for machine in [
-        "<<: {role: personal}\n",
         "role: personal\r\n",
         "label: test\u{85}role: personal\n",
         "label: test\u{2028}role: personal\n",
@@ -6264,22 +6281,20 @@ fn web_rotate_token_reads_the_token_age_as_python_does() {
     }
 }
 
-/// Digits outside ASCII and infinity hand over before anything is written.
+/// #2400: an age in other digits rotates the token; infinity is refused before
+/// the first write.
 #[test]
-fn web_rotate_token_hands_over_a_token_age_it_cannot_print() {
+fn web_rotate_token_answers_a_token_age_in_other_digits_and_refuses_infinity() {
     strict(NOW);
-    for (id, value) in [
-        ("rust24-token-days-wide", "'４５'"),
-        ("rust24-token-days-inf", ".inf"),
+    for (id, value, code) in [
+        ("rust24-token-days-wide", "'４５'", 0),
+        ("rust24-token-days-inf", ".inf", 2),
     ] {
         let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
         let native = observe(&h, &["web", "rotate-token", "--yes"], &Side::Native);
-        assert_eq!(native.code, Some(64), "{id}");
-        assert!(
-            !native.files.iter().any(|file| file.starts_with("day/")),
-            "{id}: {:?}",
-            native.files
-        );
+        assert_eq!(native.code, Some(code), "{id}");
+        let wrote = native.files.iter().any(|file| file.starts_with("day/"));
+        assert_eq!(wrote, code == 0, "{id}: {:?}", native.files);
     }
 }
 

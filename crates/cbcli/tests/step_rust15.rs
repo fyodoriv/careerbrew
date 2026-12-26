@@ -1,10 +1,54 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "python_need/used.rs"]
 mod used;
 
 use common::*;
+use oracle::{assert_same, compare_live, control};
+use terminal::assert_same_tty;
+
+/// The recorder's Python runs from the pinned tree. Name both checkouts
+/// `<repo>`, and give the console the built one.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    home.aliases.push((repo().display().to_string(), "<repo>"));
+    native_checkout(&mut home);
+    // A recorded plugin install keeps `<repo>` for the checkout. Name it
+    // again, so the commands after it can read the plugin's source.
+    let lock = home.data.join("plugins.lock.json");
+    if let Ok(text) = std::fs::read_to_string(&lock) {
+        if text.contains("<repo>") {
+            let checkout = repo().display().to_string();
+            std::fs::write(&lock, text.replace("<repo>", &checkout)).unwrap();
+            keep(&home);
+        }
+    }
+    fix_ids(&home);
+    home
+}
+
+/// `used::fill` also writes files outside the data folder: sign them.
+fn fill_used(home: &mut Home) {
+    used::fill(home);
+    for name in ["sample", "sample.ics"] {
+        let text = std::fs::read_to_string(home.home.join(name)).unwrap();
+        home.fixture.push_str(&text);
+    }
+    let tree = std::process::Command::new("/usr/bin/git")
+        .arg("-C")
+        .arg(home.home.join("sample-repo"))
+        .args(["rev-parse", "HEAD^{tree}"])
+        .output()
+        .unwrap();
+    assert!(tree.status.success(), "{tree:?}");
+    home.fixture
+        .push_str(&String::from_utf8(tree.stdout).unwrap());
+}
 
 const HANDOFF: &str = "work.session.handoff";
 
@@ -130,6 +174,79 @@ fn work_session_handoff_matches_python() {
     );
 }
 
+/// `work project add` and `work session open` give each home new random ids.
+/// Replace them with one fixed id, so that a recording and its replay start
+/// from the same files. Most homes here are sealed, so go through the store.
+fn fix_ids(home: &Home) {
+    let keys =
+        |create| careerbrew_vault::synthetic::key_for_data(&home.data, home.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let mut changed = false;
+    let mut ids = Vec::new();
+    for rel in ["day/loops.json", "work/projects.yaml", "work/sessions.json"] {
+        let path = home.data.join(rel);
+        let Ok(raw) = std::fs::read(&path) else {
+            continue;
+        };
+        let sealed = raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA");
+        let text = if sealed {
+            store.read_text(&path, None, false).unwrap().unwrap()
+        } else {
+            String::from_utf8(raw).unwrap()
+        };
+        let fixed = with_fixed_ids(&text, &mut ids);
+        if fixed == text {
+            continue;
+        }
+        changed = true;
+        if sealed {
+            store.write_text(&path, &fixed).unwrap();
+        } else {
+            std::fs::write(&path, fixed).unwrap();
+        }
+    }
+    if changed {
+        keep(home);
+    }
+}
+
+/// Replaces each random id with a fixed one. `ids` holds the ones seen, so
+/// that the first and the second id of a home stay apart.
+fn with_fixed_ids(text: &str, ids: &mut Vec<String>) -> String {
+    let mut out = String::new();
+    let mut run = String::new();
+    for c in text.chars().chain(['\0']) {
+        if c.is_ascii_hexdigit() {
+            run.push(c);
+            continue;
+        }
+        if run.len() == 32 {
+            let seen = ids.iter().position(|id| *id == run);
+            let number = seen.unwrap_or_else(|| {
+                ids.push(run.clone());
+                ids.len() - 1
+            });
+            // A fixed id in the UUID version 4 form. It holds letters, so
+            // that YAML never reads it as a number.
+            let letter = char::from(b"abcdef"[number % 6]).to_string();
+            let id = format!(
+                "{}4{}8{}",
+                letter.repeat(12),
+                letter.repeat(3),
+                letter.repeat(15)
+            );
+            out.push_str(&id);
+        } else {
+            out.push_str(&run);
+        }
+        run.clear();
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    out
+}
+
 #[test]
 fn a_handoff_follows_a_legacy_local_wrap_timestamp() {
     strict(NOW);
@@ -241,7 +358,7 @@ fn the_comparison_detects_a_planted_difference() {
         &["work", "session", "handoff", "sess-1", "ok"],
         &Side::Native,
     );
-    let long = observe(
+    let long = control(
         &home,
         &[
             "work",
@@ -250,7 +367,6 @@ fn the_comparison_detects_a_planted_difference() {
             "sess-1",
             "a much longer status line; next: something else",
         ],
-        &Side::Python,
     );
     assert_eq!(short.code, Some(0));
     assert_eq!(short.stdout, long.stdout);
@@ -824,8 +940,8 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
         "--recheck",
         "https://example.com/decision",
     ];
-    let python = observe(&home, argv, &Side::Python);
-    let fresh = observe(
+    let python = control(&home, argv);
+    let fresh = control(
         &home,
         &[
             "work",
@@ -838,7 +954,6 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
             "--recheck",
             "https://example.com/decision",
         ],
-        &Side::Python,
     );
     assert_eq!(python.code, Some(0));
     assert_eq!(fresh.code, Some(0));
@@ -933,7 +1048,7 @@ fn the_ask_comparison_detects_a_planted_difference() {
         ],
         &Side::Native,
     );
-    let two = observe(
+    let two = control(
         &home,
         &[
             "work",
@@ -944,7 +1059,6 @@ fn the_ask_comparison_detects_a_planted_difference() {
             "--recheck",
             "https://example.com/questions/second",
         ],
-        &Side::Python,
     );
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
@@ -1597,28 +1711,6 @@ fn day_writers_read_an_old_day_file_that_is_not_a_map_as_empty() {
     }
 }
 
-/// Python reads today's or yesterday's status file that is no map as empty
-/// (#2413).
-#[test]
-fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty() {
-    strict(NOW);
-    for rel in ["day/work-2026-11-20.json", "day/work-2026-11-19.json"] {
-        for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
-            let home = prepare_setup(&Setup {
-                id: "work-day-recent-no-map",
-                cli: &[],
-                files: Box::leak(Box::new([(".plaintext", ""), (rel, body)])),
-            });
-            for argv in [
-                &["day", "run"][..],
-                &["day", "update", "/careerbrew", "--status", "done"][..],
-            ] {
-                assert_same(&home, argv, true, "a recent day file that is not a map");
-            }
-        }
-    }
-}
-
 /// Settings work steps with the optional fields, and both spellings of one
 /// (#2346). No command of a field runs.
 #[test]
@@ -1732,7 +1824,7 @@ fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
                 rows.sort();
                 rows
             };
-            let python = observe(&home, argv, &Side::Python);
+            let python = control(&home, argv);
             assert_ne!(python.code, Some(0), "{role} {argv:?}: {python:?}");
             let native = observe(&home, argv, &Side::Native);
             assert_eq!(native.code, Some(2), "{role} {argv:?}: {native:?}");
@@ -1746,40 +1838,6 @@ fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
                 "{argv:?} wrote"
             );
         }
-    }
-}
-
-/// Python's shlex keeps a backslash in single quotes, and its limits count
-/// characters. A plugin that passes there is not refused (#2353).
-#[test]
-fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
-    strict(NOW);
-    let manifest = format!(
-        "name: steps-co\nversion: '1'\nwork_steps:\n- step: /one\n  verify: grep 'x\\' notes\n- step: /two\n  verify: test {long}\n  scope: [{wide}]\n",
-        long = "\u{e9}".repeat(300),
-        wide = "\u{e9}".repeat(150),
-    );
-    let home = prepare_setup(&Setup {
-        id: "work-day-accepted-plugin",
-        cli: &[],
-        files: Box::leak(Box::new([
-            (".plaintext", ""),
-            (
-                "plugins.lock.json",
-                "{\"plugins\": {\"steps-co\": {\"name\": \"steps-co\", \"version\": \"1\", \"origin\": \"plugin:steps-co\"}}}",
-            ),
-            (
-                "plugins/steps-co/careerbrew-plugin.yaml",
-                &*Box::leak(manifest.into_boxed_str()),
-            ),
-        ])),
-    });
-    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
-        let python = observe(&home, argv, &Side::Python);
-        assert_eq!(python.code, Some(0), "{argv:?}: {python:?}");
-        assert_same(&home, argv, false, "a plugin Python accepts");
-        let native = observe(&home, argv, &Side::Native);
-        assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
     }
 }
 
@@ -1798,11 +1856,7 @@ fn the_work_day_comparison_detects_a_planted_difference() {
         &["day", "update", "/careerbrew", "--status", "running"],
         &Side::Native,
     );
-    let two = observe(
-        &home,
-        &["day", "update", "/careerbrew", "--status", "done"],
-        &Side::Python,
-    );
+    let two = control(&home, &["day", "update", "/careerbrew", "--status", "done"]);
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
@@ -2096,7 +2150,8 @@ fn wave_nine_reads_used_project_and_command_records() {
             "/careerbrew",
             "q",
             "--recheck",
-            "true",
+            // The replay's PATH has no `true`.
+            "/usr/bin/true",
         ]],
         files: PLAIN,
     });
@@ -2160,7 +2215,7 @@ fn the_ended_day_comparison_detects_a_planted_difference() {
         files: ENDED_BY_CLOCK,
     });
     let one = observe(&owner, &["day", "end"], &Side::Native);
-    let two = observe(&clock, &["day", "end"], &Side::Python);
+    let two = control(&clock, &["day", "end"]);
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
@@ -2253,7 +2308,7 @@ fn route302_day_active() {
         &[(DAY, r#"{"start":{"at":"2026-11-19T23:00:00+00:00"}}"#)],
     ];
     for files in CASES {
-        let home = prepare_setup(&Setup {
+        let home = oracle::prepare_setup(&Setup {
             id: "active",
             cli: &[],
             files,
@@ -2705,6 +2760,7 @@ fn live_question_checks_match_python_with_a_signin_probe_and_github_connector() 
     let pull = api.join("repos_sample_widget_pulls_7.json");
     let stem = r#"{"number":7,"html_url":"https://example.com/sample/widget/pull/7","merged":false,"state":"open","user":{"login":"author"},"requested_reviewers":[],"requested_teams":[]}"#;
     std::fs::write(&pull, stem).unwrap();
+    home.fixture.push_str(stem);
     let reviews = api.join("repos_sample_widget_pulls_7_reviews.json");
     std::fs::write(&reviews, "[]").unwrap();
     with_env(
@@ -2791,179 +2847,6 @@ fn day_end_text_retry_after_only_the_claim_matches_python() {
 }
 
 #[test]
-fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "end-local-calendar-and-connectors",
-        cli: &[],
-        files: PAGES_OFF,
-    });
-    let calendar = home._dir.path().join("work.ics");
-    std::fs::write(
-        &calendar,
-        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\nDTSTART:20261120T140000Z\r\nDTEND:20261120T150000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-    )
-    .unwrap();
-    plant(
-        &home,
-        "day/calendars.yaml",
-        &format!(
-            "calendars:\n- kind: ics\n  path: '{}'\n",
-            calendar.display()
-        ),
-    );
-    plant(&home, "work/sources.yaml", "sources: [{kind: gh}]\n");
-    plant(
-        &home,
-        "work/connectors.yaml",
-        "connectors: [{kind: slack}]\n",
-    );
-    // A fixed wall clock also controls the day-log planner.
-    with_env(&mut home, "TZ", "Etc/UTC");
-    let (end, _) = compare_live(
-        &home,
-        &["day", "end", "--json"],
-        true,
-        "first end with calendar and sources",
-    );
-    assert_eq!(end.code, Some(0), "{end:?}");
-}
-
-#[test]
-fn first_day_end_uses_the_team_pm_title() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-team-pm-title",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "settings.yaml",
-                "run_pages: false\nselected_team: sample-team\n",
-            ),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
-            ),
-            (
-                "plugins/sample/teams.yaml",
-                "sample-team:\n  pm_report_title: Synthetic team update\n  pm_email: ignored@example.com\n",
-            ),
-        ],
-    });
-    let (end, _) = compare_live(
-        &home,
-        &["day", "end", "--json"],
-        true,
-        "first end with a team PM title",
-    );
-    assert_eq!(end.code, Some(0));
-}
-
-#[test]
-fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-team-pm-delivery",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "run_pages: false\nselected_team: sample-team\npm_report_title: Personal update\npm_send_via: email\npm_email: personal@example.com\n"),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
-            ),
-            (
-                "plugins/sample/teams.yaml",
-                "sample-team:\n  pm_send_via: slack\n  pm_slack: synthetic-channel\n",
-            ),
-        ],
-    });
-    let (end, _) = compare_live(
-        &home,
-        &["day", "end", "--json"],
-        true,
-        "team delivery does not override personal PM settings",
-    );
-    assert_eq!(end.code, Some(0));
-    let args = ["day", "end"];
-    let python = observe_tty(&home, &args, &Side::Python);
-    let native = observe_tty(&home, &args, &Side::Native);
-    let console = observe_tty(&home, &args, &Side::Console);
-    assert_eq!(native.code, Some(0));
-    assert!(python.stdout.contains("Personal update 2026-11-20"));
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(console.stdout, python.stdout);
-    assert_eq!(native.events, python.events);
-    assert_eq!(console.events, python.events);
-}
-
-#[test]
-fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-team-target",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "settings.yaml",
-                "run_pages: false\nselected_team: sample-team\n",
-            ),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
-            ),
-            (
-                "plugins/sample/teams.yaml",
-                "sample-team:\n  target_level: staff\n  feed_ask_overdue_hours: 5\n",
-            ),
-        ],
-    });
-    let args = ["day", "end", "--json"];
-    let (staff, _) = compare_live(&home, &args, true, "team grading target");
-    assert!(staff
-        .events
-        .iter()
-        .any(|row| row.contains("work.ladder_grade")));
-    plant(
-        &home,
-        "settings.yaml",
-        "run_pages: false\nselected_team: sample-team\ntarget_level: synthetic-unknown\n",
-    );
-    let (unknown, _) = compare_live(&home, &args, true, "personal grading target");
-    assert_eq!(unknown.code, Some(0));
-    assert!(unknown
-        .events
-        .iter()
-        .all(|row| !row.contains("work.ladder_grade")));
-    plant(
-        &home,
-        "plugins/sample/teams.yaml",
-        "sample-team:\n  feed_ask_overdue_hours: 5\n",
-    );
-    plant(
-        &home,
-        "settings.yaml",
-        "run_pages: false\nselected_team: sample-team\n",
-    );
-    let (overdue, _) = compare_live(&home, &args, true, "team ask aging does not change day end");
-    assert_eq!(overdue.code, Some(0));
-}
-
-#[test]
 fn a_round_across_a_minute_runs_again() {
     // A round reads the clock twice, or once when its answers agree.
     let rounds = |clock: &[u64], agree_at: usize| {
@@ -3002,432 +2885,6 @@ fn a_quiet_refusal_agrees_and_a_difference_does_not() {
 }
 
 #[test]
-fn first_day_end_grades_against_the_plugin_ladder() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-plugin-ladder",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "run_pages: false\nselected_team: sample-team\n"),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nteam_settings: teams.yaml\nprovides:\n  ladders: ladders/*.yaml\n",
-            ),
-            (
-                "plugins/sample/teams.yaml",
-                "sample-team:\n  ladder: sample-eng\n  target_level: one\n",
-            ),
-            (
-                "plugins/sample/ladders/engineering.yaml",
-                "id: sample-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: 1}}\n",
-            ),
-        ],
-    });
-    let (end, _) = compare_live(
-        &home,
-        &["day", "end", "--json"],
-        true,
-        "first end grades against the selected plugin ladder",
-    );
-    assert_eq!(end.code, Some(0));
-    assert!(end
-        .events
-        .iter()
-        .any(|row| row.contains("work.ladder_grade") && row.contains("none\": 1")));
-}
-
-#[test]
-fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "end-outlook-calendar",
-        cli: &[],
-        files: PAGES_OFF,
-    });
-    let fixtures = home._dir.path().join("outlook-http");
-    let graph = fixtures.join("graph.microsoft.com");
-    std::fs::create_dir_all(&graph).unwrap();
-    std::fs::write(
-        graph.join("v1.0_me_calendarView.json"),
-        r#"{"value":[{"id":"synthetic-meeting","subject":"Synthetic review","start":{"dateTime":"2026-11-20T14:30:00.0000000"},"end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"}]}"#,
-    )
-    .unwrap();
-    with_env(
-        &mut home,
-        "CAREERBREW_HTTP_FIXTURES",
-        fixtures.to_str().unwrap(),
-    );
-    with_env(&mut home, "SYNTHETIC_OUTLOOK", "synthetic");
-    let args = ["day", "end", "--json"];
-    plant(
-        &home,
-        "work/connectors.yaml",
-        "connectors:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
-    );
-    let (end, _) = compare_live(
-        &home,
-        &args,
-        true,
-        "first end reads Outlook calendar events",
-    );
-    assert_eq!(end.code, Some(0));
-    let login = fixtures.join("login.microsoftonline.com");
-    std::fs::create_dir_all(&login).unwrap();
-    std::fs::write(
-        login.join("organizations_oauth2_v2.0_token.json"),
-        r#"{"access_token":"synthetic-access","expires_in":3600}"#,
-    )
-    .unwrap();
-    plant(&home, "work/outlook-auth.json", "{\"reconnect\": true}");
-    plant(
-        &home,
-        "work/connectors.yaml",
-        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
-    );
-    let (device, _) = compare_live(&home, &args, true, "first end refreshes Outlook sign-in");
-    assert_eq!(device.code, Some(0));
-    std::fs::write(
-        graph.join("v1.0_me_calendarView.json"),
-        r#"{"__status":503}"#,
-    )
-    .unwrap();
-    let (failed_calendar, _) = compare_live(
-        &home,
-        &args,
-        true,
-        "day end saves after a Graph outage following refresh",
-    );
-    assert_eq!(failed_calendar.code, Some(0));
-    assert!(failed_calendar
-        .events
-        .iter()
-        .any(|row| row.contains("calendar.error")
-            && row.contains("httperror")
-            && row.contains("graph")));
-    assert!(failed_calendar
-        .files
-        .iter()
-        .any(|file| file.starts_with("day/work-2026-11-20.json ")));
-    assert!(failed_calendar
-        .files
-        .iter()
-        .any(|file| file.starts_with("work/outlook-auth.json ")));
-
-    std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
-    plant(&home, "work/connectors.yaml", "connectors: []\n");
-    plant(
-        &home,
-        "plugins.lock.json",
-        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-    );
-    plant(
-        &home,
-        "plugins/sample/careerbrew-plugin.yaml",
-        "name: sample\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\n",
-    );
-    plant(
-        &home,
-        "plugins/sample/sources.yaml",
-        "sources: [{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
-    );
-    let (plugin, _) = compare_live(
-        &home,
-        &args,
-        true,
-        "first end reads a plugin Outlook calendar",
-    );
-    assert_eq!(plugin.code, Some(0));
-}
-
-#[test]
-fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::time::{Duration, Instant};
-
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "questions-review-proxy",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "work/connectors.yaml",
-                "connectors: [{kind: github, api: 'https://api.example.com', token: 'env:SYNTH_REVIEW_TOKEN'}]\n",
-            ),
-            (
-                "day/work-2026-11-20.json",
-                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://example.com/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
-            ),
-        ],
-    });
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    listener.set_nonblocking(true).unwrap();
-    with_env(
-        &mut home,
-        "https_proxy",
-        &format!("http://{}", listener.local_addr().unwrap()),
-    );
-    with_env(&mut home, "NO_PROXY", "api.example.com:8443");
-    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
-    let proxy = std::thread::spawn(move || {
-        let end = Instant::now() + Duration::from_secs(10);
-        let mut count = 0;
-        while count < 3 && Instant::now() < end {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    // An accepted socket can inherit the listener's nonblocking mode.
-                    stream.set_nonblocking(false).unwrap();
-                    stream
-                        .set_read_timeout(Some(Duration::from_secs(2)))
-                        .unwrap();
-                    let mut reader = BufReader::new(&stream);
-                    let mut line = String::new();
-                    reader.read_line(&mut line).unwrap();
-                    assert!(line.starts_with("CONNECT api.example.com:443 "));
-                    while !line.trim().is_empty() {
-                        assert!(!line.to_lowercase().starts_with("authorization:"));
-                        assert!(!line.contains("synthetic-review"));
-                        line.clear();
-                        if reader.read_line(&mut line).unwrap() == 0 {
-                            break;
-                        }
-                    }
-                    stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
-                    count += 1;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Err(error) => panic!("proxy accept: {error}"),
-            }
-        }
-        count
-    });
-    let (out, _) = compare_live(
-        &home,
-        &["day", "question", "recheck", "--json"],
-        true,
-        "review recheck uses the proxy despite a no-proxy entry for another port",
-    );
-    assert!(out
-        .stdout
-        .contains("review recheck: could not verify PR state"));
-    assert_eq!(proxy.join().unwrap(), 3);
-}
-
-/// Both clients trust this test's CA through their regular certificate loader.
-fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig> {
-    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
-
-    let openssl = |args: &[&str]| {
-        let out = std::process::Command::new("openssl")
-            .current_dir(dir)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    };
-    // Own settings: the system's may already mark a CA, and an old openssl
-    // then writes `basicConstraints` twice, which rustls refuses (#1934).
-    std::fs::write(
-        dir.join("ca.cnf"),
-        "[req]\ndistinguished_name=name\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n",
-    )
-    .unwrap();
-    openssl(&[
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "2",
-        "-subj",
-        "/CN=Careerbrew Test CA",
-        "-config",
-        "ca.cnf",
-        "-extensions",
-        "ca",
-        "-keyout",
-        "ca.key",
-        "-out",
-        "ca.pem",
-    ]);
-    openssl(&[
-        "req",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-subj",
-        "/CN=localhost",
-        "-keyout",
-        "server.key",
-        "-out",
-        "server.csr",
-    ]);
-    std::fs::write(
-        dir.join("server.ext"),
-        "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
-    )
-    .unwrap();
-    openssl(&[
-        "x509",
-        "-req",
-        "-in",
-        "server.csr",
-        "-CA",
-        "ca.pem",
-        "-CAkey",
-        "ca.key",
-        "-CAcreateserial",
-        "-days",
-        "2",
-        "-extfile",
-        "server.ext",
-        "-out",
-        "server.pem",
-    ]);
-    let cert = CertificateDer::from_pem_file(dir.join("server.pem")).unwrap();
-    let key = PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap();
-    std::sync::Arc::new(
-        rustls::ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(vec![cert], key)
-            .unwrap(),
-    )
-}
-
-#[test]
-fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::time::{Duration, Instant};
-
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "questions-review-redirect",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "day/work-2026-11-20.json",
-                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://127.0.0.1/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
-            ),
-        ],
-    });
-    let certs = tempfile::tempdir().unwrap();
-    let tls = review_test_tls(certs.path());
-    with_env(
-        &mut home,
-        "SSL_CERT_FILE",
-        certs.path().join("ca.pem").to_str().unwrap(),
-    );
-    with_env(&mut home, "NO_PROXY", "*");
-    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
-
-    for (status, cross) in [("307 Temporary Redirect", false), ("302 Found", true)] {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let address = listener.local_addr().unwrap();
-        plant(
-            &home,
-            "work/connectors.yaml",
-            &format!("connectors: [{{kind: github, api: 'https://{address}', token: 'env:SYNTH_REVIEW_TOKEN'}}]\n"),
-        );
-        let location = if cross {
-            format!("https://localhost:{}/redirected", address.port())
-        } else {
-            "/redirected".into()
-        };
-        let tls = tls.clone();
-        let (stop, stopped) = std::sync::mpsc::channel();
-        let server = std::thread::spawn(move || {
-            let end = Instant::now() + Duration::from_secs(20);
-            let mut requests = Vec::new();
-            while Instant::now() < end {
-                let stream = match listener.accept() {
-                    Ok((stream, _)) => stream,
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        match stopped.recv_timeout(Duration::from_millis(5)) {
-                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-                            _ => break,
-                        }
-                    }
-                    Err(error) => panic!("review API accept: {error}"),
-                };
-                // An accepted socket can inherit the listener's nonblocking mode.
-                stream.set_nonblocking(false).unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                stream
-                    .set_write_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                let mut stream = rustls::StreamOwned::new(
-                    rustls::ServerConnection::new(tls.clone()).unwrap(),
-                    stream,
-                );
-                let mut reader = BufReader::new(&mut stream);
-                let mut request = String::new();
-                let mut line = String::new();
-                while reader.read_line(&mut line).unwrap() != 0 && line != "\r\n" {
-                    request.push_str(&line);
-                    line.clear();
-                }
-                let first = request.starts_with("GET /repos/sample/widget/pulls/7 ");
-                requests.push((
-                    first,
-                    request
-                        .to_ascii_lowercase()
-                        .contains("authorization: bearer synthetic-review\r\n"),
-                ));
-                if first {
-                    write!(stream, "HTTP/1.1 {status}\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
-                } else {
-                    let closed = r#"{"html_url":"https://127.0.0.1/sample/widget/pull/7","number":7,"merged":false,"state":"closed"}"#;
-                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{closed}", closed.len()).unwrap();
-                }
-                stream.flush().unwrap();
-                stream.conn.send_close_notify();
-                let _ = stream.flush();
-            }
-            requests
-        });
-
-        let (out, _) = compare_live(
-            &home,
-            &["day", "question", "recheck", "--json"],
-            true,
-            status,
-        );
-        let _ = stop.send(());
-        assert_eq!(
-            server.join().unwrap(),
-            [(true, true); 3],
-            "{status}: only the original authenticated requests may reach the server"
-        );
-        assert!(
-            out.stdout
-                .contains("review recheck: could not verify PR state"),
-            "{out:?}"
-        );
-        let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
-        let day: serde_json::Value = serde_json::from_str(&day).unwrap();
-        assert_eq!(day["questions"][0]["closed"], "");
-    }
-}
-
-#[test]
 fn a_business_grant_serves_day_and_session_commands_like_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -3461,12 +2918,12 @@ fn a_business_grant_serves_day_and_session_commands_like_python() {
 #[test]
 fn the_work_day_serves_the_used_home() {
     strict("2026-12-03T10:00:00+00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "used",
         cli: &[&["init"]],
         files: &[],
     });
-    used::fill(&home);
+    fill_used(&mut home);
     keep(&home);
     for args in [
         &["day", "check"][..],
@@ -3504,12 +2961,12 @@ fn the_work_day_serves_the_used_home() {
 fn the_plan_log_and_end_serve_the_used_home() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "used-plan-end",
         cli: &[&["init"]],
         files: &[],
     });
-    used::fill(&home);
+    fill_used(&mut home);
     keep(&home);
     for args in [
         &["day", "next"][..],
@@ -3517,31 +2974,10 @@ fn the_plan_log_and_end_serve_the_used_home() {
         &["day", "plan", "--date", "2026-12-05"],
         &["day", "log"],
         &["day", "log", "--date", "2026-12-01"],
-        &["day", "end"],
-        &["day", "end", "--json"],
     ] {
+        // `day end` prints the write time of a new file, so it stays live
+        // in `work_day_live.rs`.
         assert_same(&home, args, true, "used plan and end");
-    }
-}
-
-/// `day end` over the same hand-written files as `step_day_rows` (#1995).
-#[test]
-fn the_day_end_serves_hand_written_files() {
-    strict(NOW);
-    for (rel, text) in [
-        ("goals.yaml", ""),
-        ("goals.yaml", "extra: 1\n"),
-        ("day/plan-2026-11-20.json", "{}"),
-        ("day/plan-2026-11-20.json", "null"),
-        ("day/inbox.json", "null"),
-    ] {
-        let home = prepare_setup(&Setup {
-            id: "hand-written-end",
-            cli: &[],
-            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
-        });
-        plant(&home, rel, text);
-        assert_same(&home, &["day", "end"], true, rel);
     }
 }
 
@@ -3562,6 +2998,170 @@ fn focus_and_the_pm_commands_serve_hand_written_files() {
         plant(&home, rel, text);
         for args in [&["work", "focus"], &["day", "pm-grade"], &["day", "send"]] {
             assert_same(&home, args, true, rel);
+        }
+    }
+}
+
+/// Python reads today's plan only in free work time. After hours the log
+/// keeps its advice over a plan that it cannot use.
+#[test]
+fn the_day_log_keeps_its_advice_after_hours() {
+    strict("2026-11-20T22:00:00");
+    for command in ["log", "end"] {
+        let home = prepare_setup(&Setup {
+            id: "after-hours-plan",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(
+            &home,
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Sample\n  estimate_h: 2\n  due: 2026-11-24\n",
+        );
+        plant(
+            &home,
+            "day/plan-2026-11-20.json",
+            r#"{"schedule": "later"}"#,
+        );
+        assert_same(&home, &["day", command], true, "after hours");
+    }
+}
+
+/// The log and the end build a plan over one that no command can use, and a
+/// snoozed item is no question (#1995).
+#[test]
+fn the_day_log_and_end_rebuild_an_unusable_plan() {
+    strict(NOW);
+    let plan = "day/plan-2026-11-20.json";
+    for (rel, text) in [
+        (plan, "{"),
+        (plan, "7"),
+        (plan, "[1]"),
+        (plan, r#""later""#),
+        (plan, r#"{"schedule": "later"}"#),
+        (plan, r#"{"schedule": ["later"]}"#),
+        (plan, r#"{"schedule": [{}]}"#),
+        // Python accepts these two.
+        (plan, r#"{"schedule": ""}"#),
+        (plan, r#"{"schedule": [{"task": 7}]}"#),
+        (
+            "day/inbox.json",
+            r#"{"items": [{"id": "q1", "status": "snoozed", "type": "question", "text": "sample"}]}"#,
+        ),
+    ] {
+        for command in ["log", "end"] {
+            let home = prepare_setup(&Setup {
+                id: "unusable-plan",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+            });
+            plant(&home, rel, text);
+            assert_same(&home, &["day", command], true, text);
+        }
+    }
+}
+
+/// The focus page lists no questions, so an inbox that the log cannot list
+/// does not stop it.
+#[test]
+fn work_focus_serves_an_unread_inbox() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "focus-unread-inbox",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+    });
+    plant(
+        &home,
+        "day/inbox.json",
+        r#"{"items": [{"id": "q1", "status": "open", "type": "question"}]}"#,
+    );
+    assert_same(&home, &["work", "focus"], true, "unread inbox");
+}
+
+/// A day command reads these hand-written shapes as Python does.
+#[test]
+fn the_day_commands_serve_hand_written_shapes() {
+    strict(NOW);
+    let inbox = "day/inbox.json";
+    let row = |rest: &str| format!(r#"{{"items": [{{"id": "q1", {rest}}}]}}"#);
+    let goal = |row: &str| format!("queue:\n- {row}\n");
+    let mut cases = vec![
+        (
+            inbox,
+            row(r#""status": 1, "type": "question", "text": "x""#),
+            "log",
+        ),
+        (
+            inbox,
+            row(r#""status": "open", "type": "question", "text": 7"#),
+            "log",
+        ),
+        (inbox, row(r#""status": "open", "type": "proposal""#), "log"),
+        (
+            inbox,
+            row(r#""status": "open", "type": "note", "text": "x""#),
+            "end",
+        ),
+        ("day/work-2026-11-20.json", "[]".to_owned(), "end"),
+    ];
+    for row in [
+        "{}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: '30'}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: 30.5}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: 0}",
+        "{id: 1, kind: custom, title: 7, company: 7}",
+        "{kind: custom}",
+    ] {
+        cases.push(("goals.yaml", goal(row), "next"));
+        cases.push(("goals.yaml", goal(row), "plan"));
+    }
+    for (rel, text, command) in cases {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-shapes",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, &text);
+        assert_same(&home, &["day", command], true, &text);
+    }
+}
+
+/// The goal day prints the title, and the block sizes multiply the minutes.
+/// What native cannot do as Python does stays with Python, before any write.
+#[test]
+fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
+    strict(NOW);
+    let prepared = |fields: &str| {
+        let home = prepare_setup(&Setup {
+            id: "goal-day",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        let row = format!("queue:\n- {{id: g1, kind: custom, {fields}}}\n");
+        plant(&home, "goals.yaml", &row);
+        home
+    };
+    for fields in [
+        "title: Learn, date: '2026-11-20'",
+        "title: 7, date: '2026-11-20'",
+    ] {
+        for command in ["next", "plan", "log"] {
+            assert_same(&prepared(fields), &["day", command], true, fields);
+        }
+    }
+    for fields in [
+        "date: '2026-11-20'",
+        "title: true, date: '2026-11-20'",
+        "title: null, date: '2026-11-22'",
+        "title: Learn, minutes_per_day: 1.0e+19",
+        "title: Learn, minutes_per_day: '2000000'",
+        "title: Learn, minutes_per_day: .nan",
+        "title: Learn, minutes_per_day: .inf",
+    ] {
+        for command in ["next", "plan", "log", "end"] {
+            let got = observe(&prepared(fields), &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(64), "{fields}: {command}");
         }
     }
 }
@@ -3594,7 +3194,8 @@ fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
         }
     });
     let calendar = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n";
-    for (status, served) in [("open", true), ("snoozed", false)] {
+    // Python stops on an open question with no text.
+    for (words, served) in [(r#", "text": "sample""#, true), ("", false)] {
         let mut home = prepare_setup(&Setup {
             id: "unread-inbox",
             cli: &[],
@@ -3603,12 +3204,12 @@ fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
         common::with_env(&mut home, "SYNTHETIC_ICS", &url);
         plant(&home, "day/calendars.yaml", calendar);
         let item = format!(
-            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"{status}\", \"type\": \"question\", \"text\": \"sample\"}}]}}"
+            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"open\", \"type\": \"question\"{words}}}]}}"
         );
         plant(&home, "day/inbox.json", &item);
         let got = observe(&home, &["day", "log"], &Side::Native);
-        assert_eq!(got.code != Some(64), served, "{status}");
-        assert_eq!(requests.try_recv().is_ok(), served, "{status}");
+        assert_eq!(got.code != Some(64), served, "{served}");
+        assert_eq!(requests.try_recv().is_ok(), served, "{served}");
     }
 }
 
@@ -3643,21 +3244,69 @@ fn the_day_log_reads_the_level_that_the_team_names() {
     }
 }
 
-/// `day end` must not write before it meets a lock that cannot be opened.
+/// Python stops partway through a first end on a lock it cannot open, so the
+/// end refuses before any write and names the file. The log takes no lock.
 #[test]
-fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
+fn the_day_end_refuses_a_lock_it_cannot_open() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
-        id: "closed-lock",
-        cli: &[&["init"]],
-        files: &[],
-    });
-    used::fill(&home);
-    let lock = home.data.join("work/.sessions.json.lock");
-    let _ = std::fs::remove_file(&lock);
-    std::fs::create_dir_all(&lock).unwrap();
-    keep(&home);
-    assert!(!assert_same(&home, &["day", "end"], false, "closed lock"));
+    let work = "day/.work-2026-12-03.json.lock";
+    let loops = "day/.loops.json.lock";
+    let data = |home: &Home| {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs"));
+        rows
+    };
+    for (rel, shape) in [
+        (work, "folder"),
+        ("day/.handoff-2026-12-03.json.lock", "folder"),
+        ("work/.sessions.json.lock", "folder"),
+        (loops, "folder"),
+        (work, "read-only"),
+        (loops, "write-only"),
+        (work, "link to nowhere"),
+    ] {
+        let case = format!("{rel}: {shape}");
+        let mut home = prepare_setup(&Setup {
+            id: "closed-lock",
+            cli: &[&["init"]],
+            files: &[],
+        });
+        fill_used(&mut home);
+        let lock = home.data.join(rel);
+        let _ = std::fs::remove_file(&lock);
+        match shape {
+            "folder" => std::fs::create_dir_all(&lock).unwrap(),
+            "link to nowhere" => symlink(".lock-target", &lock).unwrap(),
+            _ => std::fs::write(&lock, "").unwrap(),
+        }
+        let allow = |mode| {
+            std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        if shape == "read-only" {
+            allow(0o444);
+        }
+        keep(&home);
+        restore(&home);
+        // The fixture copy cannot read such a file, so it changes after it.
+        if shape == "write-only" {
+            allow(0o200);
+        }
+        let before = data(&home);
+        let got = observe_current(&home, &["day", "end"], &Side::Native);
+        assert_eq!(data(&home), before, "{case}");
+        // An open creates the target of a link, so Python ends such a day.
+        if shape == "link to nowhere" {
+            assert_eq!(got.code, Some(64), "{case}");
+            continue;
+        }
+        assert_eq!(got.code, Some(2), "{case}");
+        assert!(got.stdout.contains(&format!("cannot open {rel}")), "{case}");
+        if shape != "write-only" {
+            assert!(assert_same(&home, &["day", "log"], true, &case), "{case}");
+        }
+    }
 }
 
 /// A folder in the place of today's plan stops Python, so the plan commands
@@ -3666,12 +3315,12 @@ fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
 fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "folder-plan",
         cli: &[&["init"]],
         files: &[],
     });
-    used::fill(&home);
+    fill_used(&mut home);
     let plan = home.data.join("day/plan-2026-12-03.json");
     std::fs::remove_file(&plan).unwrap();
     std::fs::create_dir(&plan).unwrap();
@@ -3727,16 +3376,14 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
         });
         let args = ["day", command];
         match stop {
-            Some(code) => assert_stopped_on_a_file(&home, &args, code, rel, rel),
+            Some(code) => {
+                let python = control(&home, &args);
+                assert_stopped_like(&home, &args, code, rel, rel, python);
+            }
+            // Native serves this one and matches Python.
             None => assert!(assert_same(&home, &args, true, "plan shapes"), "{rel}"),
         }
     }
-    let home = prepare_setup(&Setup {
-        id: "plan-shapes",
-        cli: &[],
-        files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
-    });
-    assert_same(&home, &["day", "end"], true, "empty session file");
 }
 
 /// Python stops on job search settings it cannot read, so this goes to it.
@@ -3874,7 +3521,19 @@ fn the_work_day_serves_a_good_pm_update_promise() {
 
 #[test]
 fn the_work_day_refuses_a_damaged_day_file() {
-    refused_with("used-day-file", "day/work-2026-11-19.json", &["[1]", "{"]);
+    refused_with("used-day-file", "day/work-2026-11-19.json", &["{"]);
+}
+
+/// Python reads a day file that is no map as an empty record.
+#[test]
+fn the_work_day_reads_a_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "list-day-file",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/work-2026-11-19.json", "[1]")],
+    });
+    assert_same(&home, &["day", "check"], true, "list day file");
 }
 
 /// A folder where the job search settings belong. It holds nothing, so the
