@@ -307,8 +307,11 @@ fn a_cut_short_band_file_is_refused_before_the_token() {
     let (url, seen) = server(200, bands());
     let home = home("levels-damaged", &url, &[PLAIN]);
     put_bands(&home, "{");
-    // No token is named and none is stored: the answer is about the file.
-    let (code, said) = silent(&home, &["Example Co"]);
+    // Python reads the token first, so with none that is the answer.
+    let (code, out) = levels(&home, &["Example Co"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("sign-in token"), "{out}");
+    let (code, said) = silent(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
     assert_eq!(code, 2, "{said}");
     assert_eq!(
         said,
@@ -344,8 +347,7 @@ fn a_band_file_of_another_shape_is_shown_as_python_shows_it() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
-/// Each of these stops Python too, but the last, which it reads and this
-/// client cannot hold.
+/// Each of these stops Python too.
 #[test]
 fn a_band_file_no_one_can_use_is_named() {
     let (url, seen) = server(200, bands());
@@ -361,7 +363,6 @@ fn a_band_file_no_one_can_use_is_named() {
             r#"{"a":{"levels":"x"}}"#,
             "cannot be printed",
         ),
-        ("levels-surrogate", r#"{"a":"\ud800"}"#, "cannot hold"),
     ] {
         let home = home(id, &url, &[PLAIN]);
         put_bands(&home, text);
@@ -482,10 +483,11 @@ fn a_file_in_a_folders_place_is_named_before_any_request() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
-/// `int()` reads these port spellings, so `urllib` does: the run reaches the
-/// proxy and fails there, not before.
+/// `int()` reads these port spellings, so the run is not refused. The test
+/// server is `http`, so this proxy is not used; `transport.rs` checks the
+/// parsed port.
 #[test]
-fn a_proxy_port_int_reads_is_used() {
+fn a_proxy_port_int_reads_is_not_refused() {
     let (url, seen) = server(200, bands());
     let mut home = home("levels-port", &url, &[PLAIN]);
     // Nothing listens on port 9.
@@ -531,4 +533,61 @@ fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
         out.contains("levels.fyi is unreachable (ConnectionRefusedError)"),
         "{out}"
     );
+}
+
+/// Python reads a lone surrogate and prints "0 companies", so the run is its.
+#[test]
+fn a_saved_file_only_python_holds_is_left_to_it_before_any_request() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-surrogate", &url, &[PLAIN]);
+    put_bands(&home, r#"{"a":"\ud800"}"#);
+    for args in [&[][..], &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]] {
+        let (code, said) = silent(&home, args);
+        assert_eq!(code, 64, "{said}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_band_file_that_cannot_be_read_is_named() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-unreadable", &url, &[PLAIN]);
+    // A folder where the file goes cannot be read, also by root.
+    std::fs::create_dir_all(home.data.join("jobs/pay-bands.json")).unwrap();
+    for args in [&[][..], &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]] {
+        let (code, said) = silent(&home, args);
+        assert_eq!(code, 2, "{said}");
+        assert!(said.contains("cannot read a saved pay band"), "{said}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// `bool` is an `int` to `time.time() - entry["at"]`: True is long ago.
+#[test]
+fn a_cache_entry_with_a_boolean_time_is_fetched_again() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-bool-at", &url, &[PLAIN]);
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    let first = levels(&home, &args);
+    assert_eq!(first.0, 0, "{}", first.1);
+    for entry in std::fs::read_dir(home.data.join("cache")).unwrap() {
+        std::fs::write(entry.unwrap().path(), r#"{"at": true, "value": {}}"#).unwrap();
+    }
+    assert_eq!(levels(&home, &args), first);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_jobs_folder_that_cannot_be_made_is_named_with_no_company() {
+    let (url, seen) = server(200, bands());
+    let dangling = home("levels-dangling", &url, &[PLAIN]);
+    std::os::unix::fs::symlink("/nonexistent", dangling.data.join("jobs")).unwrap();
+    let file = home("levels-jobs-file", &url, &[PLAIN]);
+    std::fs::write(file.data.join("jobs"), "").unwrap();
+    for home in [&dangling, &file] {
+        let (code, said) = silent(home, &[]);
+        assert_eq!(code, 2, "{said}");
+        assert!(said.contains("cannot make the jobs folder"), "{said}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
 }

@@ -1019,12 +1019,25 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .collect();
     let json_out = args.flag("json");
     let dir = ctx.root.join("jobs");
-    // A file in the folder's place stops Python too.
-    fs::create_dir_all(&dir).ok()?;
+    // `levels.bands_path()` makes the folder, and Python stops when it cannot.
+    if fs::create_dir_all(&dir).is_err() {
+        return Some(super::rust19levels::refusal(
+            super::rust19levels::NO_FOLDER,
+            terms,
+        ));
+    }
     let vault = Context::from_env().ok()?;
     let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
-        Ok(data) => data,
-        Err(answer) => return Some(answer),
+        Some(Ok(data)) => data,
+        Some(Err(answer)) => return Some(answer),
+        // A request has left the machine: this answer is never Python's.
+        None if fetched => {
+            return Some(out(
+                super::say_text("the saved pay bands could not be read", terms),
+                1,
+            ))
+        }
+        None => return None,
     };
     Some(match show_bands(data, &wanted, json_out, terms) {
         Some(text) => out(text, 0),

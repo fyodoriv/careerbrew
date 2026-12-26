@@ -61,8 +61,8 @@ fn server_from(named: Option<String>) -> String {
 const BANDS_BROKEN: &str = "jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.";
 const CACHE_BROKEN: &str = "A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.";
 const UNREADABLE: &str = "careerbrew cannot read a saved pay band or levels.fyi reply file, so check that the file named below can be read; nothing was sent.";
-const NOT_HELD: &str = "A saved pay band or levels.fyi reply is JSON that careerbrew cannot hold, such as a lone surrogate or a number too large, so correct or delete the file named below; nothing was sent.";
-const NOT_A_FOLDER: &str = "jobs or cache is a file where a folder belongs, so move aside the file named below; nothing was sent.";
+const NOT_A_FOLDER: &str = "jobs or cache is not a folder, because a file or a broken link stands there, so move aside what is named below; nothing was sent.";
+pub(super) const NO_FOLDER: &str = "careerbrew cannot make the jobs folder, so move aside what stands in its place or make the data folder writable.";
 const CACHE_ODD: &str = "A saved levels.fyi reply has no usable time or value, so delete the file named below or add --no-cache; nothing was sent.";
 pub(super) const BAND_ODD: &str = "A saved pay band holds a value that cannot be printed, so correct it with careerbrew data edit jobs/pay-bands.json.";
 const BANDS_NOT_A_MAP: &str = "jobs/pay-bands.json does not hold a map of companies, so the reply was not saved; correct it with careerbrew data edit jobs/pay-bands.json.";
@@ -107,23 +107,28 @@ fn read_saved(vault: &Context, path: &std::path::Path) -> Result<Option<Canon>, 
     })
 }
 
-/// `store.read_json(bands_path(), {}) or {}`, or the refusal to print.
-pub(super) fn read_bands(vault: &Context, ctx: &Ctx, terms: &[String]) -> Result<Canon, Outcome> {
-    let path = ctx.root.join("jobs").join("pay-bands.json");
-    match read_saved(vault, &path) {
+/// `store.read_json(bands_path(), {}) or {}`, or the refusal to print. None
+/// for a file that Python reads and this client cannot hold.
+pub(super) fn read_bands(
+    vault: &Context,
+    ctx: &Ctx,
+    terms: &[String],
+) -> Option<Result<Canon, Outcome>> {
+    Some(match read_saved(vault, &bands_path(ctx)) {
         Ok(Some(value)) if truthy(&value) => Ok(value),
         Ok(_) => Ok(Canon::Map(vec![])),
+        Err(Saved::NotHeld) => return None,
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
-        Err(why) => Err(refusal(&named(why, "jobs/pay-bands.json"), terms)),
-    }
+        Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
+    })
 }
 
-fn named(why: Saved, file: &str) -> String {
-    let message = match why {
-        Saved::Unreadable => UNREADABLE,
-        Saved::Broken => CACHE_BROKEN,
-        Saved::NotHeld => NOT_HELD,
-    };
+fn bands_path(ctx: &Ctx) -> std::path::PathBuf {
+    ctx.root.join("jobs").join("pay-bands.json")
+}
+
+fn named(unreadable: bool, file: &str) -> String {
+    let message = if unreadable { UNREADABLE } else { CACHE_BROKEN };
     format!("{message}\nfile: {file}")
 }
 
@@ -139,7 +144,7 @@ fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool
     let entry = match read_saved(vault, path) {
         Ok(Some(entry)) => entry,
         Ok(None) => return Ok(true),
-        Err(why) => return Err(named(why, &file)),
+        Err(why) => return Err(named(!matches!(why, Saved::Broken), &file)),
     };
     let odd = || format!("{CACHE_ODD}\nfile: {file}");
     let at = match field(&entry, "at") {
@@ -180,17 +185,6 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         .collect();
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let vault = Context::from_env().ok()?;
-    // `paths.sub` makes the folder, so a file in its place stops Python.
-    let cached = !no_cache && !slugs.is_empty();
-    for folder in ["jobs", "cache"] {
-        let path = ctx.root.join(folder);
-        if (folder == "jobs" || cached) && path.symlink_metadata().is_ok() && !path.is_dir() {
-            return refused_run(&format!("{NOT_A_FOLDER}\nfile: {folder}"), terms);
-        }
-    }
-    if let Err(answer) = read_bands(&vault, ctx, terms) {
-        return Some(Err(answer));
-    }
     let cache_key = |batch: &[&str]| {
         [
             Canon::Str("levels".into()),
@@ -203,6 +197,41 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             .duration_since(UNIX_EPOCH)
             .map_or(0.0, |since| since.as_secs_f64())
     };
+    let cached = !no_cache && !slugs.is_empty();
+    // A saved file that only Python can hold goes to it before any command
+    // is started.
+    let held = |path: &std::path::Path| !matches!(read_saved(&vault, path), Err(Saved::NotHeld));
+    if !held(&bands_path(ctx)) {
+        return None;
+    }
+    if cached {
+        for batch in slugs.chunks(BATCH) {
+            if !held(&helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?) {
+                return None;
+            }
+        }
+    }
+    // `secrets.resolve` comes first in `cmd_jobs_levels`.
+    let token = match secret(reference) {
+        Ok(token) => token,
+        Err(error) => {
+            if error.class == "MissingSecretError" {
+                let kind = reference.split(':').next().unwrap_or("");
+                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
+            }
+            return stop(NEEDS_TOKEN);
+        }
+    };
+    // `paths.sub` makes the folder, so a file in its place stops Python.
+    for folder in ["jobs", "cache"] {
+        let path = ctx.root.join(folder);
+        if (folder == "jobs" || cached) && path.symlink_metadata().is_ok() && !path.is_dir() {
+            return refused_run(&format!("{NOT_A_FOLDER}\nfile: {folder}"), terms);
+        }
+    }
+    if let Err(answer) = read_bands(&vault, ctx, terms)? {
+        return Some(Err(answer));
+    }
     let mut requested = no_cache && !slugs.is_empty();
     // Every cache file of every batch can be used.
     if cached {
@@ -214,7 +243,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             }
         }
     }
-    // Before the token is read, and only for a run that sends a request: a
+    // Only for a run that sends a request: a
     // cached answer never looks at the proxy, which is the one `urllib` takes
     // (#2274).
     if requested {
@@ -229,16 +258,6 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             }
         }
     }
-    let token = match secret(reference) {
-        Ok(token) => token,
-        Err(error) => {
-            if error.class == "MissingSecretError" {
-                let kind = reference.split(':').next().unwrap_or("");
-                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
-            }
-            return stop(NEEDS_TOKEN);
-        }
-    };
     // From here on every outcome is answered natively.
     let mut called = false;
     for batch in slugs.chunks(BATCH) {
@@ -483,7 +502,9 @@ fn save(
     let dir = ctx.root.join("jobs");
     std::fs::create_dir_all(&dir).map_err(|_| NOT_SAVED)?;
     let path = dir.join("pay-bands.json");
-    let mut saved = read_bands(vault, ctx, &[]).map_err(|_| NOT_SAVED)?;
+    let mut saved = read_bands(vault, ctx, &[])
+        .and_then(Result::ok)
+        .ok_or(NOT_SAVED)?;
     let text = |name: &str, value: &str| (Canon::Str(name.into()), Canon::Str(value.into()));
     for company in companies {
         let Some(Canon::List(rows)) = field(company, "levels") else {
