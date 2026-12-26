@@ -1071,3 +1071,23 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");
 }
+
+/// A UTC pin with `+00:00` is the same moment as the plain pin in a UTC home,
+/// so these writers serve both and save the same record (#2153).
+#[test]
+fn writers_serve_a_utc_offset_pin_as_the_plain_pin() {
+    let saved = ["2026-01-05T09:00:00", "2026-01-05T09:00:00+00:00"].map(|now| {
+        let home = Home::new(now, "UTC");
+        let request = home.ok(&["approvals", "request", "T", "--detail", "D", "--by", "me"]);
+        let id = request.split_whitespace().nth(1).unwrap();
+        home.ok(&["goals", "set", "Learn hashing"]);
+        home.ok(&["cards", "grade", "kb-182800cfcc4c", "good"]);
+        [
+            home.read("approvals.json").replace(id, "ID"),
+            home.read("goals.yaml"),
+            home.read("tutor/card-reviews.jsonl"),
+        ]
+    });
+    assert!(saved[0].iter().all(|text| !text.is_empty()), "{saved:?}");
+    assert_eq!(saved[0], saved[1]);
+}
