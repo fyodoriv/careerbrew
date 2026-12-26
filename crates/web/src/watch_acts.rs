@@ -30,8 +30,14 @@ fn set(state: &mut Pairs, key: &str, value: Canon) {
     }
 }
 
-/// `watch.read_state()`: the stored map, with the keys an old version lacks.
+/// `watch.read_state()` for the web reply.
 fn read_state(ctx: &Context) -> Option<Pairs> {
+    // `status()` puts its own `running` over a stored one: Python's to order.
+    stored_state(ctx).filter(|state| get(state, "running").is_none())
+}
+
+/// `watch.read_state()`: the stored map, with the keys an old version lacks.
+fn stored_state(ctx: &Context) -> Option<Pairs> {
     let stored = read_stored(ctx, STATE, false)?;
     let mut state = match stored {
         value if !truthy(&value) => vec![(text("state"), text("off"))],
@@ -57,8 +63,7 @@ fn read_state(ctx: &Context) -> Option<Pairs> {
         state = full;
         set(&mut state, "version", Canon::Int(2.into()));
     }
-    // `status()` puts its own `running` over a stored one: Python's to order.
-    get(&state, "running").is_none().then_some(state)
+    Some(state)
 }
 
 /// The watcher's process id, None where `_signal` has none to signal.
@@ -97,7 +102,7 @@ fn signal(ctx: &Context, number: libc::c_int) {
 fn write_state(ctx: &Context, fields: &[(&str, Canon)]) -> Option<Option<()>> {
     let lock = ctx.root.join("day/watch.state.lock");
     careerbrew_vault::lock::with_exact_lock(&lock, || {
-        let mut state = read_state(ctx)?;
+        let mut state = stored_state(ctx)?;
         for (key, value) in fields {
             set(&mut state, key, value.clone());
         }
@@ -126,6 +131,82 @@ fn answer(ctx: &Context) -> Option<J> {
     }
     rows.push(("running", J::Bool(running)));
     Some(obj(vec![("watcher", obj(rows))]))
+}
+
+/// The controls `day watch` takes besides `on`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Control {
+    Off,
+    Pause,
+    Resume,
+    Reload,
+}
+
+/// Whether the watcher ran: before a `reload`, after an `off`.
+pub struct Done {
+    pub running: bool,
+}
+
+/// `watch.stop`, `pause`, `resume` and `reload` for the command line (#2345):
+/// the web route's state write and signal, with only the reads Python makes.
+/// The caller has refused a folder in the loop file's place. None before any
+/// write or signal; `Some(Err)` after a change.
+pub fn control(ctx: &Context, control: Control) -> Option<Result<Done, ()>> {
+    // Only `off` and `reload` ask whether it runs; that makes the lock file.
+    let probes = matches!(control, Control::Off | Control::Reload);
+    let running = if probes {
+        probe_path_ok(ctx)?;
+        day_watcher_running(&ctx.root).ok()?
+    } else {
+        false
+    };
+    pid(&stored_state(ctx)?)?;
+    let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+    let (fields, number) = match control {
+        Control::Off => (vec![("state", text("off"))], Some(libc::SIGTERM)),
+        Control::Pause => (
+            vec![("state", text("paused")), ("paused_at", text(&now))],
+            Some(libc::SIGUSR1),
+        ),
+        Control::Resume => (vec![("state", text("on"))], Some(libc::SIGUSR1)),
+        Control::Reload => (Vec::new(), running.then_some(libc::SIGUSR2)),
+    };
+    let before = std::fs::read(ctx.root.join(STATE)).ok();
+    if !fields.is_empty() && write_state(ctx, &fields)?.is_none() {
+        if std::fs::read(ctx.root.join(STATE)).ok() != before {
+            return Some(Err(()));
+        }
+        careerbrew_vault::write_mark::reset();
+        return None;
+    }
+    if let Some(number) = number {
+        careerbrew_vault::write_mark::mark();
+        signal(ctx, number);
+    }
+    if control != Control::Off {
+        return Some(Ok(Done { running }));
+    }
+    wait_for_stop(ctx);
+    Some(
+        day_watcher_running(&ctx.root)
+            .map(|running| Done { running })
+            .map_err(|_| ()),
+    )
+}
+
+/// The probe can open its lock file: `day` and `watch.lock` have their kinds.
+fn probe_path_ok(ctx: &Context) -> Option<()> {
+    let day = ctx.root.join("day");
+    let lock = day.join("watch.lock");
+    let ok = (!day.exists() || day.is_dir()) && (!lock.exists() || lock.is_file());
+    ok.then_some(())
+}
+
+fn wait_for_stop(ctx: &Context) {
+    let deadline = Instant::now() + STOP_WAIT;
+    while day_watcher_running(&ctx.root).ok() == Some(true) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
@@ -195,10 +276,7 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
         signal(ctx, number);
     }
     if action == "off" {
-        let deadline = Instant::now() + STOP_WAIT;
-        while day_watcher_running(&ctx.root).ok() == Some(true) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        wait_for_stop(ctx);
     }
     let changed = !fields.is_empty() || number.is_some();
     match day_watcher_running(&ctx.root)
