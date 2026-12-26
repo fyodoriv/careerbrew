@@ -97,6 +97,9 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
             Err(_)
                 if tabbed
                     || text.contains(['[', '{'])
+                    // A surrogate escape has no character in Rust.
+                    || text.contains("\\u")
+                    || text.contains("\\U")
                     || text.lines().any(|line| line.starts_with('%')) =>
             {
                 return Err(NoValue::Refused("a form the parser cannot read"));
@@ -126,8 +129,8 @@ fn commented_header(event: &EventData, from: &str) -> bool {
 
 const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
 
-/// Inside brackets PyYAML takes a `?` with no space after it another way than
-/// the parser. The events drop it, so read it from the tokens.
+/// Inside brackets PyYAML takes a `?` with no space or no key after it another
+/// way than the parser. The events drop it, so read it from the tokens.
 fn explicit_flow_key(text: &str) -> bool {
     if !text.contains('?') || !text.contains(['[', '{']) {
         return false;
@@ -144,7 +147,11 @@ fn explicit_flow_key(text: &str) -> bool {
             }
             TokenData::Key if flow > 0 => {
                 let rest = &text[token.start_mark.index as usize..];
-                if rest.starts_with('?') && !rest[1..].starts_with([' ', '\n', '\r']) {
+                // Also a `?` with no key: only the C loader reads past it.
+                if rest.starts_with('?')
+                    && (!rest[1..].starts_with([' ', '\n', '\r'])
+                        || rest[1..].trim_start().starts_with([']', '}', ',', ':']))
+                {
                     return true;
                 }
             }

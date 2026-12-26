@@ -295,7 +295,6 @@ const REFUSED: &[&str] = &[
     "next line character",
     "line separator",
     // Forms the parser reads differently.
-    "comment without a space",
     "flow items at the margin",
     "question mark against a flow item",
     "question mark against a flow key",
