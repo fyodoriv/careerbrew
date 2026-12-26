@@ -15550,6 +15550,11 @@ in the date field supplies its calendar day. JSONL imports use the vault JSON
 reader so a non-finite value in unused metadata cannot discard the row.
 The native replay requires all 20 recorded file cases to match Python.
 
+When piping YAML to `work proofs save --file -`, quote a project name that
+looks like a date. For example, `project: '2026-11-03'` saves the name as
+text. An unquoted date fails project validation with `project is text`
+and exit code 2 before any proof is saved.
+
 Only double-quoted YAML scalars interpret surrogate escapes. Plain,
 single-quoted and block text keep literal backslashes even in the same
 document as a double-quoted escape. On a JSON line, a valid pair
