@@ -594,8 +594,13 @@ fn a_declared_source_outside_the_checkout_is_not_used() {
         "commands: ['{}']\nskillDirectories: []\n",
         outside.display()
     );
-    let repo = own_repo(scratch.path(), &agentfile, &[]);
+    let inside = [PUBLISHED, "commands/regular.md"];
+    let repo = own_repo(scratch.path(), &agentfile, &inside);
     assert_eq!(found("/outside", &repo), None);
+    // The same checkout with a declared folder inside does resolve.
+    std::fs::write(repo.join("Agentfile.yaml"), DEFAULTS).unwrap();
+    let regular = repo.join("commands/regular.md");
+    assert_eq!(found("/regular", &repo).unwrap(), regular);
 }
 
 #[test]
@@ -647,13 +652,27 @@ fn a_nested_resource_stays_inside_the_declared_scope() {
 fn an_unsafe_step_name_reads_no_file() {
     let _guard = ENV_LOCK.lock().unwrap();
     let scratch = tempfile::tempdir().unwrap();
-    let files = [PUBLISHED, "commands/regular.md", "unselected.md"];
+    let files = [
+        PUBLISHED,
+        "commands/regular.md",
+        "commands/team/keep.md",
+        "skills/team/keep/SKILL.md",
+        "unselected.md",
+        "unselected/SKILL.md",
+    ];
     let repo = own_repo(scratch.path(), DEFAULTS, &files);
+    assert!(repo.join("commands/team/../../unselected.md").is_file());
+    assert!(repo.join("skills/team/../../unselected/SKILL.md").is_file());
+    assert!(found("/regular", &repo).is_some());
     let absolute = scratch.path().join("elsewhere.md");
     put(&absolute);
     let raw = absolute.with_extension("");
     let raw = format!(":{}", raw.display()).replace('/', ":");
-    for step in ["/team:..:..:unselected", raw.as_str(), ""] {
+    let skill = scratch.path().join("elsewhere-skill/SKILL.md");
+    put(&skill);
+    let skill = skill.parent().unwrap().display().to_string();
+    let skill = format!(":{skill}").replace('/', ":");
+    for step in ["/team:..:..:unselected", raw.as_str(), skill.as_str(), ""] {
         assert_eq!(found(step, &repo), None, "{step}");
         let direct = steps::resolve(step, std::slice::from_ref(&repo));
         assert!(
@@ -687,4 +706,49 @@ fn a_linked_folder_cannot_leave_the_declared_source() {
     put(&repo.join("commands/team/review.md"));
     let safe = repo.join("commands/team/review.md");
     assert_eq!(found("/team:review", &repo).unwrap(), safe);
+}
+
+#[test]
+fn a_linked_skill_folder_cannot_leave_the_declared_source() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let files = [
+        PUBLISHED,
+        "commands/regular.md",
+        "unselected/review/SKILL.md",
+        "unselected/explicit/SKILL.md",
+    ];
+    let repo = own_repo(scratch.path(), DEFAULTS, &files);
+    let alias = repo.join("skills/careerbrew-alias/SKILL.md");
+    std::fs::create_dir_all(alias.parent().unwrap()).unwrap();
+    let explicit = repo.join("unselected/explicit/SKILL.md");
+    std::os::unix::fs::symlink(explicit, &alias).unwrap();
+    let team = repo.join("skills/team");
+    std::os::unix::fs::symlink(repo.join("unselected"), &team).unwrap();
+    assert_eq!(found("/team:review", &repo), None);
+    // A link that the folder publishes itself stays usable.
+    assert_eq!(found("/careerbrew-alias", &repo).unwrap(), alias);
+    std::fs::remove_file(&team).unwrap();
+    let safe = team.join("review/SKILL.md");
+    put(&safe);
+    assert_eq!(found("/team:review", &repo).unwrap(), safe);
+}
+
+#[test]
+fn a_missing_step_has_no_file_and_a_bare_mapping_is_named() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = own_repo(
+        scratch.path(),
+        DEFAULTS,
+        &[PUBLISHED, "commands/regular.md"],
+    );
+    let missing = steps::resolve_in("/missing", &repo).unwrap();
+    assert!(missing["path"].is_null(), "{missing}");
+    assert_eq!(missing["user_only"], json!(false), "{missing}");
+    assert!(missing["source_error"].is_null(), "{missing}");
+
+    let bare = json!([{"name": "/x"}]);
+    let error = steps::validate(&bare, "plugin:x").unwrap_err().message;
+    assert!(error.contains("without `step:`"), "{error}");
 }

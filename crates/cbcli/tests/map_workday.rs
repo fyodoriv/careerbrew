@@ -303,6 +303,22 @@ fn row_text_shows_on_the_page_and_to_a_granted_agent_only() {
         assert!(page.contains(canary), "{canary}: {page}");
     }
 
+    let summary = home.ok(NOW, &["report", "latest", "--json"]);
+    for secret in [CANARIES[0], CANARIES[1], "example.com/ci"] {
+        assert!(!summary.contains(secret), "{secret}: {summary}");
+    }
+    let run: Value = serde_json::from_str(&summary).unwrap();
+    let ids = |kind: &str| {
+        let items = run[kind].as_array().unwrap();
+        let ids = items.iter().map(|item| item["id"].as_str().unwrap());
+        ids.map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(ids("done"), ["/careerbrew"], "{summary}");
+    assert_eq!(ids("blockers"), ["/deploy"], "{summary}");
+    assert_eq!(ids("next"), ["ask-/standup", "/review-prs"], "{summary}");
+    assert_eq!(run["counts"]["needs_you"], json!(1), "{summary}");
+    assert_eq!(run["status"], json!("blocked"), "{summary}");
+
     let grant = "policy:\n  agent_may_read_business: true\n";
     let (code, out) = add_plugin(&home, grant, &[]);
     assert_eq!(code, 0, "{out}");

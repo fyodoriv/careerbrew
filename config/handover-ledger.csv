@@ -845,3 +845,4 @@ work.plan,"Python ranked a task with text impact or NaN urgency, and the native 
 backup.restore,"Python restored into a folder with files and kept its own machine.yaml, and the native restore refuses it.",crates/vault/src/snapshots.rs::check_unused_destination,state,port,#2409
 day.start;day.run,"Python skipped a goals queue row that is no goal, and the native day run refuses the queue.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,state,port,#2410
 day.run,"Python ignored a damaged jobs/search.json on a work machine, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::other_record,state,port,#2411
+day.run;day.update,"Python read a day status file that is no mapping as empty, and the native day run stops on it.",crates/workday/src/status.rs::stored,state,port,#2413
