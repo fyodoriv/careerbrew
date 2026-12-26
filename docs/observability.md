@@ -391,7 +391,7 @@ counter. A zero only describes the recorded window.
 
 ## Native checkup pages (#2463)
 
-The [Python caller inventory](plans/2463-python-callers.csv) describes train BZ at `ad8f142cf` on 2026-12-26.
+The list of the Python callers in train BZ (`ad8f142cf`, 26 December 2026) is in commit `2f7e9b221`.
 It lists direct calls, shared test helpers, migration recorders and related fixtures.
 Recorded suites replay saved answers without an interpreter. A live comparison still runs the reference.
 Rows for hooks and simulated commands describe text fixtures only.
