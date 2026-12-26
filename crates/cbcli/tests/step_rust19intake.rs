@@ -203,6 +203,17 @@ fn proof_files_are_read_as_python_reads_them() {
         ),
         ("broken", "index.json", b"{not: [valid"),
         ("bytes", "index.json", b"\xff\xfe"),
+        // A date is no claim as a key, and no file list as a value.
+        (
+            "datekey",
+            "index.yaml",
+            b"2026-11-03: {url: \"https://example.com/7\"}\n",
+        ),
+        (
+            "datevalue",
+            "index.yaml",
+            b"x: 2026-11-03\ny: {url: \"https://example.com/8\"}\n",
+        ),
     ] {
         write(&format!("{folder}/{index}"), text);
         let rows = format!(
@@ -236,6 +247,38 @@ fn proof_files_are_read_as_python_reads_them() {
             "pass",
         ];
         assert_same(&h, &args, true, name);
+    }
+    // Python reads these, so native must not refuse, skip or change them.
+    const FLOW: &str = "- claim: x\n  co_owners: [a,\n]\n";
+    let save = |name: &str, bytes: &[u8]| {
+        let file = write(name, bytes);
+        let args = [
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            &file,
+            "--verdict",
+            "pass",
+        ];
+        assert_same(&h, &args, false, name);
+    };
+    save("flow.yaml", FLOW.as_bytes());
+    let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
+    save("note.json", format!("[{noted}]").as_bytes());
+    let unused = FULL.replace(
+        r#""2026-11-10""#,
+        r#""2026-11-10","snapshot":"ok","body":"\ud800""#,
+    );
+    save("unused.json", format!("[{unused}]").as_bytes());
+    let huge = "{\"claim\":\"big\",\"url\":\"https://example.com/c\",\"fetched_at\":\"2026-11-10\",\"n\":1e400}\n";
+    for (folder, name, text) in [
+        ("flow", "index.yaml", FLOW.to_owned()),
+        ("huge", "rows.jsonl", format!("{huge}{ROW}")),
+    ] {
+        let path = write(&format!("{folder}/{name}"), text.as_bytes());
+        let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
+        assert_same(&h, &["work", "proofs", "import", dir], false, folder);
     }
 }
 

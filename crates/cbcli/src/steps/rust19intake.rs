@@ -252,19 +252,31 @@ fn save_file(file: &str) -> Option<Result<Vec<Value>, &'static str>> {
         Ok(data) => data,
         Err(reason) => return python_refuses(&text, &reason).then_some(Err(NOT_YAML)),
     };
-    Some(list_entries(from_canon(&data)).ok_or(NO_PROOF_LIST))
+    let items = list_entries(from_canon(&data));
+    // Python refuses a lone surrogate only in a snapshot, and reads it elsewhere.
+    if items.iter().flatten().any(stray_surrogate) {
+        return None;
+    }
+    Some(items.ok_or(NO_PROOF_LIST))
 }
 
 const NOT_YAML: &str = "the file is not JSON or YAML";
 
-/// A parse failure that PyYAML shares: broken syntax or an impossible date.
-/// The native reader also stops at documents that Python reads, so every
-/// other failure is Python's to answer.
+/// A failure that PyYAML is known to share. An error of the native reader
+/// alone proves nothing, so every other failure is Python's to answer.
 fn python_refuses(text: &str, reason: &str) -> bool {
-    !text.contains("\\ud")
-        && !text.contains("\\uD")
-        && (careerbrew_vault::json_yaml::yaml_error_line(text).is_some()
-            || reason.ends_with("out of range"))
+    // An impossible date or time, or a flow document that never closes.
+    reason.ends_with("out of range") || unclosed_flow(text)
+}
+
+/// With no quote and no comment, every bracket of a flow document is an
+/// indicator, so more openers than closers cannot be read.
+fn unclosed_flow(text: &str) -> bool {
+    let text = text.trim();
+    let count = |marks: [char; 2]| text.matches(marks).count();
+    text.starts_with(['{', '['])
+        && !text.contains(['"', '\'', '#'])
+        && count(['{', '[']) > count(['}', ']'])
 }
 
 /// Stands for a lone surrogate escape, which Rust text cannot hold.
@@ -462,25 +474,28 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
 }
 
 /// One line of a `*.jsonl` file: the value, or `Some(None)` for a line that
-/// Python cannot read either. None hands the import to Python, which also
-/// reads NaN, Infinity, lone surrogates and deeper nesting.
+/// Python cannot read either. None hands the import to Python: it also reads
+/// NaN, Infinity, huge numbers, lone surrogates and deeper nesting.
 fn json_line_value(line: &str) -> Option<Option<Value>> {
-    let error = match serde_json::from_str(line) {
-        Ok(value) => return Some(Some(value)),
-        Err(error) => error,
-    };
     // An impossible fetch time skips the row, as a number out of range does.
     let fetch = regex::Regex::new(r#""(fetched_at|fetched|fetch_time)"\s*:\s*(NaN|-?Infinity)\b"#)
         .expect("static pattern");
-    if fetch.is_match(line) {
-        return serde_json::from_str(&fetch.replace_all(line, r#""$1":1e20"#))
-            .ok()
-            .map(Some);
+    let line = fetch.replace_all(line, r#""$1":1e20"#);
+    match serde_json::from_str::<Value>(&line) {
+        Ok(value) => (!holds_huge(&value)).then_some(Some(value)),
+        // Only a line that ends too soon is known to fail in Python.
+        Err(error) => error.is_eof().then_some(None),
     }
-    let python_reads = ["NaN", "Infinity", "\\ud", "\\uD"]
-        .iter()
-        .any(|part| line.contains(part));
-    (!python_reads && !error.to_string().starts_with("recursion limit")).then_some(None)
+}
+
+/// A number that Python reads as infinity.
+fn holds_huge(value: &Value) -> bool {
+    match value {
+        Value::Number(number) => !number.as_f64().is_some_and(f64::is_finite),
+        Value::Array(items) => items.iter().any(holds_huge),
+        Value::Object(fields) => fields.values().any(holds_huge),
+        _ => false,
+    }
 }
 
 /// Python's truth of a JSON value.
@@ -541,11 +556,13 @@ fn index_entries(data: &Canon) -> Option<Vec<Value>> {
             .iter()
             .map(|(claim, data)| {
                 let claim = claim_value(claim);
+                // A date is no text, so it is no list of files either.
+                let listed = matches!(data, Canon::Str(_) | Canon::List(_));
                 let data = from_canon(data);
                 if let Value::Object(mut fields) = data {
                     fields.entry("claim").or_insert(claim);
                     Value::Object(fields)
-                } else if data.is_string() || data.is_array() {
+                } else if listed {
                     json!({"claim": claim, "files": data})
                 } else {
                     // Not an entry: the import counts it as skipped.
@@ -567,9 +584,13 @@ fn in_file_order(pairs: &[(Canon, Canon)]) -> Vec<(&Canon, &Canon)> {
     out
 }
 
-/// A claim written as a key. A number stays a number, and Python refuses it.
+/// A claim written as a key. A number or a date is no text, and Python
+/// refuses such a claim.
 fn claim_value(key: &Canon) -> Value {
-    from_canon(key)
+    match key {
+        Canon::Str(key) => json!(key),
+        _ => json!(0),
+    }
 }
 
 const TEXT_FIELDS: &[&str] = &["snapshot", "content", "raw", "text", "body"];
@@ -809,7 +830,11 @@ pub(super) fn proof_token(value: &str) -> String {
 
 fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
     let fields = item.as_object()?;
-    if holds_surrogate(item) {
+    let snapshot_refused = match item.get("sources") {
+        Some(Value::Array(sources)) => sources.iter().any(bad_snapshot),
+        _ => item.get("url").is_some_and(truthy) && bad_snapshot(item),
+    };
+    if snapshot_refused {
         return None;
     }
     let text = |k: &str| match item.get(k) {
@@ -949,9 +974,6 @@ const BAD_FETCH: &str = "a fetch time is an ISO time, such as 2026-12-01T09:30:0
 /// Why Python refuses a proof that `record` could not build. The checks run in
 /// Python's order, and `None` means this cannot say for certain.
 fn refusal(item: &Value, verdict: Option<&str>) -> Option<&'static str> {
-    if holds_surrogate(item) {
-        return Some("a snapshot is UTF-8 text");
-    }
     let Some(fields) = item.as_object() else {
         return Some("a proof is a mapping with a claim");
     };
@@ -1086,6 +1108,44 @@ fn holds_surrogate(value: &Value) -> bool {
 }
 
 fn source_refusal(item: &Value) -> Option<&'static str> {
+    // Python checks the address and the fetch time before the snapshot.
+    source_fields_refusal(item).or_else(|| bad_snapshot(item).then_some("a snapshot is UTF-8 text"))
+}
+
+/// The snapshot Python stores is the first text field that is not null.
+fn bad_snapshot(source: &Value) -> bool {
+    source
+        .as_object()
+        .and_then(|fields| first_field(fields, TEXT_FIELDS))
+        .and_then(Value::as_str)
+        .is_some_and(|text| text.contains(SURROGATE))
+}
+
+/// A lone surrogate anywhere but in a snapshot.
+fn stray_surrogate(item: &Value) -> bool {
+    let mut rest = item.clone();
+    let drop_snapshot = |source: &mut Value| {
+        if !bad_snapshot(source) {
+            return;
+        }
+        if let Some(fields) = source.as_object_mut() {
+            let chosen = TEXT_FIELDS
+                .iter()
+                .find(|key| fields.get(**key).is_some_and(|value| !value.is_null()));
+            if let Some(key) = chosen {
+                fields.remove(*key);
+            }
+        }
+    };
+    if let Some(sources) = rest.get_mut("sources").and_then(Value::as_array_mut) {
+        sources.iter_mut().for_each(drop_snapshot);
+    } else if rest.get("url").is_some_and(truthy) {
+        drop_snapshot(&mut rest);
+    }
+    holds_surrogate(&rest)
+}
+
+fn source_fields_refusal(item: &Value) -> Option<&'static str> {
     // Python reads a text source as `{url: text}`.
     let text_source;
     let fields = match item {
