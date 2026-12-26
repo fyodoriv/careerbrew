@@ -107,6 +107,14 @@ fn any_host(netloc: &str) -> String {
     }
 }
 
+/// `urlsplit(reference).hostname` of any link, "" for no host. None where
+/// Python raises, and for brackets.
+pub(in crate::steps) fn python_host(reference: &str) -> Option<String> {
+    let url = cleaned(reference);
+    let netloc = split(&url)?.netloc;
+    netloc_ok(netloc).then(|| any_host(netloc))
+}
+
 /// A short ASCII link the host checks read as they read `reference`: the
 /// same scheme and host, with `_` for each other host character, which no
 /// known host holds. A ref with no `://` stays. None where Python raises.
@@ -116,11 +124,9 @@ pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
     }
     let url = cleaned(reference);
     let u = split(&url)?;
-    if !netloc_ok(u.netloc) {
-        return None;
-    }
+    let host = python_host(reference)?;
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
-    let host: String = any_host(u.netloc)
+    let host: String = host
         .chars()
         // `|` is in no host, so no `allowed_hosts` entry can match by it.
         .map(|c| if plain(c) { c } else { '|' })

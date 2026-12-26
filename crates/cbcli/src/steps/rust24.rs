@@ -1565,6 +1565,32 @@ pub(super) struct NetworkTarget {
     base: String,
 }
 
+/// [`repo_target`] for a ref a refresh reads. Python puts any text into the
+/// address, and the send refuses what `urllib` cannot send. None for an empty
+/// ref or a `#`, which only Python sends as it is.
+pub(super) fn refresh_repo_target(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<RepoTarget, String>> {
+    if reference.is_empty() || reference.contains('#') {
+        return None;
+    }
+    repo_source_target(vault, reference)
+}
+
+/// [`network_target`] for a ref a refresh reads, as [`refresh_repo_target`]
+/// does it. A chat ref goes into an encoded query, so it may hold a `#`.
+pub(super) fn refresh_network_target(
+    vault: &Context,
+    kind: &str,
+    reference: &str,
+) -> Option<Result<NetworkTarget, String>> {
+    if reference.is_empty() || (kind != "chat" && reference.contains('#')) {
+        return None;
+    }
+    source_target(vault, kind, reference)
+}
+
 /// Everything [`project_network_read`] decides before its first request.
 pub(super) fn network_target(
     vault: &Context,

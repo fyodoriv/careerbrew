@@ -24,16 +24,15 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
-/// The link's host holds a `|` stand-in, and an `allowed_hosts` entry holds a
-/// character no stand-in can match.
-fn hides_a_rule(reading: &careerbrew_projects::views::Reading, checkable: &str) -> bool {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
-    checkable.contains('|')
-        && reading
-            .allowed_hosts
-            .iter()
-            .flatten()
-            .any(|host| !host.bytes().all(plain))
+/// The link's own host, when it and an `allowed_hosts` entry both hold a
+/// character outside host names: no `|` stand-in can match such an entry.
+fn odd_host(reading: &careerbrew_projects::views::Reading, reference: &str) -> Option<String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let mut entries = reading.allowed_hosts.iter().flatten();
+    if !reference.contains("://") || entries.all(|host| host.chars().all(plain)) {
+        return None;
+    }
+    absorb::refs::python_host(reference).filter(|host| !host.chars().all(plain))
 }
 
 /// One stale source, as `projects.stale_sources` lists it.
@@ -121,16 +120,15 @@ pub(super) fn stale_sources(
             // The link checks take ASCII only; the host decides them. After
             // the writes a link no check reads counts as stale.
             let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
-            // Python could match such a host where its stand-in cannot.
-            if !written && reference.contains("://") && hides_a_rule(reading, &ascii) {
-                return None;
-            }
+            let odd = odd_host(reading, reference);
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
                 None | Some(Canon::Null) => {
                     // A link without a plugin has the built-in rules only.
-                    let why = if ctx.plugins_present() || !reference.contains("://") {
+                    let why = if let Some(host) = &odd {
+                        Some(reading.host_reason(host, kind))
+                    } else if ctx.plugins_present() || !reference.contains("://") {
                         reading.unreadable_reason(&ascii, kind)
                     } else {
                         absorb::no_reader(&ascii)
@@ -165,9 +163,11 @@ pub(super) fn stale_sources(
                 project: name.clone(),
                 kind: kind.to_owned(),
                 reference: reference.to_owned(),
-                agent: reading
-                    .reader(kind, &ascii)
-                    .or_else(|| written.then_some("you"))?
+                agent: match &odd {
+                    Some(host) => reading.host_reader(host, kind, reference),
+                    None => reading.reader(kind, &ascii),
+                }
+                .or_else(|| written.then_some("you"))?
                     == "agent",
             });
         }
@@ -214,7 +214,10 @@ fn prepare(
 ) -> Option<Result<Job, String>> {
     use super::super::rust24;
     let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
-    let why = reading.unreadable_reason(reference, kind)?;
+    let why = match odd_host(reading, reference) {
+        Some(host) => reading.host_reason(&host, kind),
+        None => reading.unreadable_reason(reference, kind)?,
+    };
     if !why.is_empty() {
         return Some(Err(why));
     }
@@ -237,9 +240,9 @@ fn prepare(
         return Some(notes.map(Job::Done));
     }
     match kind {
-        "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),
+        "repo" => Some(rust24::refresh_repo_target(vault, reference)?.map(Job::Repo)),
         "tracker" | "chat" | "doc" => {
-            Some(rust24::network_target(vault, kind, reference)?.map(Job::Network))
+            Some(rust24::refresh_network_target(vault, kind, reference)?.map(Job::Network))
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),

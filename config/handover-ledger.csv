@@ -913,6 +913,7 @@ day.watch,A turn on a local ICS calendar writes organizer and recurrence facts t
 day.watch,A turn with feed notifications enabled preserves old notices and only updates web versions for new data.,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#1835
 GET /api/week;GET /api/today,The planner encounters an older task with an invalid saved due date.,crates/web/src/plan_views.rs::load,state,done,#1995
 GET /api/week;GET /api/today,"A saved due date that is not text, or a date written without dashes or as an ISO week.",crates/web/src/plan_views.rs::load,state,port,#1995
+day.plan;day.next,"A saved due date that is not text, or a date written without dashes or as an ISO week.",crates/day/src/planner.rs::tasks_from_rows_keeping,state,port,#1995
 day.watch,A watcher turn with a gh evidence source follows the draft and merge state of a pull request,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
 day.watch,"Collect GitHub draft and merge state into the same result as a pull request changes state, from gh or a configured GitHub API connector.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 review,"No machine time zone can be read, so the command uses UTC and needs to name the timezone setting once.",crates/feed/src/lib.rs::local_zone,state,done,#1995
@@ -971,9 +972,9 @@ day.run,"Python ignored a damaged jobs/search.json on a work machine, and the na
 day.run;day.update,"Python read a day status file that is no mapping as empty, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::recent_day_files_ok;crates/cbcli/src/steps/rust15.rs::day_write_ready,state,done,#2413
 checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,done,#2399
 checkup,"A checkup or a reading refresh with a project name or kind outside printable ASCII, or a ref with a control character",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,done,#1835
-checkup,"A reading checkup or refresh with a tracker, chat or repo ref, or a doc ref that is no local file, that holds a space, a control character, text outside ASCII or another character its reader does not take",crates/cbcli/src/steps/rust24.rs::network_target;crates/cbcli/src/steps/rust24.rs::repo_target,normal,port,#1835
-checkup,"A checkup with `PYTHONIOENCODING` set and a project name, kind or ref outside ASCII",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,port,#1835
-checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
+checkup,"A reading checkup or refresh with a tracker, chat or repo ref, or a doc ref that is no local file, that holds a space, a control character, text outside ASCII or another character its reader does not take",crates/cbcli/src/steps/rust24.rs::network_target;crates/cbcli/src/steps/rust24.rs::repo_target,normal,done,#1835
+checkup,"A checkup with `PYTHONIOENCODING` set and a project name, kind or ref outside ASCII",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#1835
+checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,done,#1835
 start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 start,A start with a refresh in a used home with your own github connector whose settings are text,crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2381
@@ -1010,3 +1011,5 @@ work.feed.add,"A JSON Lines input where a line holds a number as `at` that is no
 work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds a YAML `<<` merge key, which only Python reads.",crates/cbcli/src/steps/rust28b2_collect.rs::collect;crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488
 start;day.watch,"A start or a watcher turn on a corporate machine, whose study blocks differ from a personal one.",crates/cbcli/src/steps/rust28a_start.rs::served_extra;crates/cbcli/src/steps/watch_loop.rs::python_reads,normal,port,#1995
+checkup;start;day.watch,"A reading refresh of an empty ref, or of a tracker, repo or doc ref that holds a `#`",crates/cbcli/src/steps/rust24.rs::refresh_network_target;crates/cbcli/src/steps/rust24.rs::refresh_repo_target,normal,port,#1835
+checkup,"A checkup with saved project text outside ASCII and a stdout that may not be UTF-8: `PYTHONIOENCODING` names another encoding, or without it `PYTHONUTF8` is not `1` or the locale is not UTF-8",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,port,#1835

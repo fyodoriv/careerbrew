@@ -1460,14 +1460,19 @@ fn a_look_alike_host_is_not_the_allowed_one() {
     assert_eq!(home.read(LEDGER), saved, "nothing is read or marked");
 }
 
-/// The native host check cannot judge this pair, so Python does.
+/// An entry and a host with the same mark are compared as Python does, so the
+/// link is read.
 #[test]
-fn an_allowed_entry_the_host_check_cannot_read_hands_over() {
-    let home = one_host("a~b.example.org", "https://a~b.example.org/x");
-    let saved = home.read(LEDGER);
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
+fn an_allowed_entry_with_a_mark_is_compared_as_python_does() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = one_host("a~b.example.org", "http://a~b.example.org/x");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "GET http://a~b.example.org/x HTTP/1.1"
+    );
 }
 
 /// A loopback proxy that keeps each whole request head.
