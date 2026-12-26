@@ -4286,7 +4286,6 @@ fn prepare_pivots(
         ("changes", true),
         ("prep", true),
         ("prep/stale.json", false),
-        ("prep/.stale.json.lock", false),
         ("changes/snapshot.json", false),
         ("changes/.events.jsonl.lock", false),
         ("changes/events.jsonl", false),
@@ -4395,6 +4394,7 @@ impl Prepared {
 
         let store = vault.store();
         let stale = ctx.root.join("prep/stale.json");
+        let log = ctx.root.join("changes/events.jsonl");
         let at = &self.at;
         let mut rows = Vec::new();
         store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
@@ -4419,7 +4419,7 @@ impl Prepared {
                 let mark = to_canon(
                     &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
                 );
-                add_mark(&store, &stale, name, mark)?;
+                add_mark(&store, &stale, &log, name, mark)?;
             }
             rows.push(to_canon(
                 &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
@@ -4491,15 +4491,17 @@ impl Prepared {
     }
 }
 
-/// `prep.mark_stale`: the file is read again for each mark, under its lock,
-/// so a mark another run saved in between stays.
+/// `prep.mark_stale`: the file is read again for each mark, so a mark another
+/// run saved in between stays. Runs of `changes` take turns on the change
+/// log's lock: Python makes no lock file for the marks.
 fn add_mark(
     store: &careerbrew_vault::store::Store<'_>,
     path: &std::path::Path,
+    log: &std::path::Path,
     company: &str,
     mark: Canon,
 ) -> Result<(), Stop> {
-    careerbrew_vault::lock::with_lock(path, || {
+    careerbrew_vault::lock::with_lock(log, || {
         let old = store.read_json(path, Canon::Null, false)?;
         let mut pairs = match old {
             Canon::Map(pairs) => pairs,
