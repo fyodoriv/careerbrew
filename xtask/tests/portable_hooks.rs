@@ -283,7 +283,13 @@ exec {git} "$@"
                 "bin/gitleaks",
                 "secrets",
                 "git --staged --no-banner --redact -l warn",
-                if case == "U07" { 9 } else if case=="failed" {7} else { 0 },
+                if case == "U07" {
+                    9
+                } else if case == "failed" {
+                    7
+                } else {
+                    0
+                },
             ),
         ] {
             f.script(
@@ -404,9 +410,9 @@ exit {}
         self.finish(record, &stem)
     }
 
-    fn finish(&mut self,record: Value,stem:&Path) -> io::Result<ResultRecord> {
-        let stdout=stem.with_extension("stdout");
-        let stderr=stem.with_extension("stderr");
+    fn finish(&mut self, record: Value, stem: &Path) -> io::Result<ResultRecord> {
+        let stdout = stem.with_extension("stdout");
+        let stderr = stem.with_extension("stderr");
         self.commands.push(record.clone());
         retain(stem.with_extension("json"), &record)?;
         if record["errors"] != json!([])
@@ -553,29 +559,42 @@ fn cleanup_group(child: &mut Child, record: &mut Value) -> io::Result<Option<Exi
 }
 
 trait Owned {
-    fn ids(&self) -> (i32,i32,i32,i32);
+    fn ids(&self) -> (i32, i32, i32, i32);
     fn wait_for(&mut self, limit: Duration) -> io::Result<Option<ExitStatus>>;
     fn group(&mut self, record: &mut Value) -> io::Result<Option<ExitStatus>>;
-    fn direct(&mut self, kind:i32) -> io::Result<()>;
+    fn direct(&mut self, kind: i32) -> io::Result<()>;
 }
 impl Owned for Child {
-    fn ids(&self) -> (i32,i32,i32,i32) {
-    let pid = self.id() as i32;
-    // SAFETY: read-only process identifiers for our unreaped child and this test.
-    let (pgid, sid, own) = unsafe { (libc::getpgid(pid), libc::getsid(pid), libc::getpgrp()) };
-    (pid,pgid,sid,own)
+    fn ids(&self) -> (i32, i32, i32, i32) {
+        let pid = self.id() as i32;
+        // SAFETY: read-only process identifiers for our unreaped child and this test.
+        let (pgid, sid, own) = unsafe { (libc::getpgid(pid), libc::getsid(pid), libc::getpgrp()) };
+        (pid, pgid, sid, own)
     }
-    fn wait_for(&mut self, limit:Duration)->io::Result<Option<ExitStatus>> { self.wait_timeout(limit) }
-    fn group(&mut self, record:&mut Value)->io::Result<Option<ExitStatus>> { cleanup_group(self,record) }
-    fn direct(&mut self, kind:i32)->io::Result<()> {
-        if kind == libc::SIGKILL { return self.kill(); }
+    fn wait_for(&mut self, limit: Duration) -> io::Result<Option<ExitStatus>> {
+        self.wait_timeout(limit)
+    }
+    fn group(&mut self, record: &mut Value) -> io::Result<Option<ExitStatus>> {
+        cleanup_group(self, record)
+    }
+    fn direct(&mut self, kind: i32) -> io::Result<()> {
+        if kind == libc::SIGKILL {
+            return self.kill();
+        }
         // SAFETY: only the direct child is targeted while its handle is unreaped.
-        if unsafe { libc::kill(self.id() as i32, kind) } < 0 { return Err(io::Error::last_os_error()); }
+        if unsafe { libc::kill(self.id() as i32, kind) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
         Ok(())
     }
 }
-fn supervise(child:&mut impl Owned,record:&mut Value,settle:Duration,check:&mut impl FnMut(i32)->io::Result<()>) {
-    let (pid,pgid,sid,own)=child.ids();
+fn supervise(
+    child: &mut impl Owned,
+    record: &mut Value,
+    settle: Duration,
+    check: &mut impl FnMut(i32) -> io::Result<()>,
+) {
+    let (pid, pgid, sid, own) = child.ids();
     record["pid"] = json!(pid);
     record["pgid"] = json!(pgid);
     record["sid"] = json!(sid);
@@ -843,5 +862,5 @@ fn zombie_only_group_settles_on_macos() {
     assert_eq!(seen.last(), Some(&Some(libc::ESRCH)));
 }
 
-#[path="portable_hooks/native.rs"]
+#[path = "portable_hooks/native.rs"]
 mod native;

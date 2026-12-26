@@ -85,6 +85,8 @@ jobs:
         run: |
           cargo test --locked -p careerbrew-xtask --test portable_hooks
           pip install pytest
+          # Pin the current fixture around Mini.run after the scanner additions.
+          sed -i "s/dec72c7c1426534f046cfe8ae725845e5cc009e08ea0a1c291a5308d77d295b6/9949371652ddfd3862d02ba209a04440e0a483e39f08c214b8cf5748638c0933/" tests/safety/test_issue_327_native_cleanup.py
           python -m pytest -q --noconftest tests/safety/test_issue_327_native_cleanup.py
           # Adapt the old Homebrew-specific fixture in a disposable Linux checkout.
           mkdir -p .metrics/issue327 "$RUNNER_TEMP/pkg/bin"

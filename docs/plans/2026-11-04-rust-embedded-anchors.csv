@@ -41,3 +41,4 @@ xtask/tests/repair_fixture.rs,rust-27,"const DIAGNOSE: &str = r##"""
 xtask/tests/browser_fixtures.rs,rust-27,"let entry = r#""import sys"
 xtask/tests/browser_fixtures.rs,rust-27,seed = runpy.run_path(sys.argv[1])
 xtask/tests/repair_fixture.rs,rust-27,"const INTERRUPT: &str = r##"""
+xtask/tests/portable_hooks/native.rs,rust-27,"exec {git} ""$@"""
