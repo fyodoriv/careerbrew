@@ -1003,6 +1003,31 @@ fn a_second_watcher_is_refused_and_signals_stop_the_first() {
 }
 
 #[test]
+fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
+    let home = Home::new();
+    home.set_state("paused");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let file = code.join("fixture.py");
+    fs::write(&file, "value = 1\n").unwrap();
+    let mut command = home.command(&["__day-watch", "--interval=1"]);
+    command
+        .env("CAREERBREW_CODE_DIR", code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let watcher = Watcher(command.spawn().unwrap());
+    let pid = watcher.0.id();
+    until("the original watcher starts", || home.state()["pid"] == pid);
+    fs::write(&file, "value = 200\n").unwrap();
+    until("the source edit reloads the watcher", || reloaded(&home));
+    let state = home.state();
+    assert_eq!(state["pid"], pid, "{state}");
+    assert_eq!(state["state"], "paused", "{state}");
+    assert_eq!(state["reloads"], 1, "{state}");
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
     for (precheck, passes) in [("true", true), ("false", false)] {
         let home = Home::new();
