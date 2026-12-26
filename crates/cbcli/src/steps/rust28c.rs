@@ -1406,8 +1406,96 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
+/// Read only the configuration needed before startup or a watcher turn.
+/// A failed parse alone is insufficient if the Python-compatible reader succeeds.
+pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_vault::{atomic::StoreError, damaged, json_yaml};
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    for (file, key) in [
+        ("machine.yaml", "role"),
+        ("work/team.yaml", "team"),
+        ("settings.yaml", "work_days"),
+        ("day/calendars.yaml", "calendars"),
+        ("mail.yaml", "accounts"),
+    ] {
+        let (bytes, sealed) = match store.read_record(&root.join(file), false) {
+            Ok(Some(record)) => record,
+            Err(StoreError::NoKey | StoreError::Vault) => {
+                return Some(damaged_stop(damaged::message(
+                    file,
+                    &format!("item 1, key {key}"),
+                    "cannot open the sealed record",
+                    "restore the file and its matching key from a backup",
+                )));
+            }
+            _ => continue,
+        };
+        let stop = |line: usize, wrong: &str| {
+            let place = if sealed {
+                format!("item 1, key {key}")
+            } else {
+                format!("line {line}")
+            };
+            Some(damaged_stop(damaged::message(
+                file,
+                &place,
+                wrong,
+                "restore it from a backup",
+            )))
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return stop(1, &format!("invalid text in the {key} record"));
+        };
+        let Ok(saved) =
+            json_yaml::yaml_read(text).or_else(|_| careerbrew_vault::pyyaml_read::read(text))
+        else {
+            let Some(line) = json_yaml::yaml_error_line(text) else {
+                continue;
+            };
+            return stop(
+                line.clamp(1, text.lines().count().max(1)),
+                &format!("invalid YAML in the {key} record"),
+            );
+        };
+        if !filled(&saved) {
+            continue;
+        }
+        if !matches!(saved, Canon::Map(_)) {
+            return stop(1, &format!("expected a mapping for {key}"));
+        }
+        let Some(value) = super::rust14::get(&saved, key) else {
+            continue;
+        };
+        let wrong = match key {
+            "accounts" | "calendars" if !matches!(value, Canon::List(_)) => {
+                let line = damaged::line_of(text, "yaml", &[key]).unwrap_or(1);
+                return stop(line, &format!("{key} must be a list"));
+            }
+            "team"
+                if filled(value)
+                    && !matches!(value, Canon::List(_) | Canon::Str(_) | Canon::Map(_)) =>
+            {
+                "team must be a list"
+            }
+            "work_days"
+                if matches!(
+                    value,
+                    Canon::Str(_) | Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) | Canon::Null
+                ) =>
+            {
+                "work_days must be a list of weekday numbers"
+            }
+            _ => continue,
+        };
+        return stop(damaged::line_of(text, "yaml", &[key]).unwrap_or(1), wrong);
+    }
+    None
+}
+
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
-    damaged_day(store, root, DayCommand::Plan).or_else(|| damaged_loop(store, root))
+    startup_problem(store, root)
+        .or_else(|| damaged_day(store, root, DayCommand::Plan))
+        .or_else(|| damaged_loop(store, root))
 }
 
 fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {

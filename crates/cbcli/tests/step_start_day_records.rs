@@ -8,6 +8,9 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/refresh.rs"]
 mod refresh;
+#[allow(dead_code)]
+#[path = "common/sealed_day.rs"]
+mod sealed_day;
 
 use common::*;
 use refresh::*;
@@ -101,6 +104,145 @@ fn after(id: &'static str, files: Files, cli: &'static [&'static [&'static str]]
     h
 }
 
+fn damaged(h: &Home, args: &[&str], file: &str, line: usize, wrong: &str, repaired: &str) {
+    restore(h);
+    let tree = || {
+        let mut files = Vec::new();
+        sealed_day::tree(&h.data, &mut files);
+        files
+    };
+    let before = tree();
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, h);
+    let traps = tempfile::tempdir().unwrap();
+    let tool = traps.path().join("unexpected");
+    std::fs::write(
+        &tool,
+        "#!/bin/sh\necho called >> \"$HOME/called\"\nexit 9\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for name in [
+        "python", "python3", "open", "xdg-open", "sendmail", "curl", "gh", "git",
+    ] {
+        std::os::unix::fs::symlink(&tool, traps.path().join(name)).unwrap();
+    }
+    cmd.env("PATH", traps.path())
+        .env("BROWSER", &tool)
+        .env("CAREERBREW_NATIVE_PYTHON", &tool);
+    let result = cmd.args(args).output().unwrap();
+    assert!(!h.home.join("called").exists());
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(result.stdout.is_empty());
+    let detail = if line == 0 {
+        format!("item 1, key {wrong}: cannot open the sealed record (fix: restore the file and its matching key from a backup)")
+    } else {
+        format!("line {line}: {wrong} (fix: restore it from a backup)")
+    };
+    assert_eq!(
+        String::from_utf8(result.stderr).unwrap(),
+        format!("error: {file}, {detail}. Nothing was changed.\n")
+    );
+    assert_eq!(tree(), before);
+    std::fs::write(h.data.join(file), repaired).unwrap();
+    base(&mut cmd, h);
+    let result = cmd.output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    restore(h);
+}
+
+#[test]
+fn start_uses_the_selected_ladder_in_the_data_folder() {
+    strict(NOW);
+    let h = used("day-records-ladder", &[PLAIN, TASKS]);
+    let ladder = std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml"))
+        .unwrap()
+        .replacen("id: generic-swe", "id: sample-ladder", 1);
+    late(&h, ("ladders/sample-ladder.yaml", &ladder));
+    late(
+        &h,
+        (
+            "settings.yaml",
+            "ladder: sample-ladder\ntarget_level: senior\n",
+        ),
+    );
+    let result = run(&h, START, &Side::Native, false);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("changes/snapshot.json")).unwrap())
+            .unwrap();
+    assert!(snapshot["ladders"]["sample-ladder"].is_string());
+    assert!(h.data.join("day/log-2026-11-30.md").is_file());
+}
+
+#[test]
+fn startup_checks_source_lists_and_skips_mail_when_no_refresh_is_requested() {
+    strict(NOW);
+    for (file, key) in [
+        ("mail.yaml", "accounts"),
+        ("day/calendars.yaml", "calendars"),
+    ] {
+        let h = used("start-source-list", &[PLAIN]);
+        late(&h, (file, &format!("# setup\n{key}: 3\n")));
+        damaged(
+            &h,
+            START,
+            file,
+            2,
+            &format!("{key} must be a list"),
+            &format!("{key}: []\n"),
+        );
+    }
+    let h = used("start-sealed-team", &[PLAIN]);
+    late(
+        &h,
+        (
+            TEAM.0,
+            std::str::from_utf8(careerbrew_vault::MAGIC).unwrap(),
+        ),
+    );
+    damaged(&h, START, TEAM.0, 0, "team", TEAM.1);
+    let h = used("start-no-collection", &[PLAIN]);
+    late(
+        &h,
+        (
+            "mail.yaml",
+            "accounts:\n- {kind: imap, host: mail.example.invalid}\n",
+        ),
+    );
+    late(&h, ("settings.yaml", "serve_port: '8_799'\n"));
+    let result = run(
+        &h,
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+        &Side::Native,
+        false,
+    );
+    assert_eq!(result.code, Some(0));
+    assert!(!h.data.join("day/cursors.json").exists());
+}
+
+#[test]
+fn startup_collects_an_ended_meeting_with_a_saved_team() {
+    strict(NOW);
+    let h = used("start-team-calendar", &[PLAIN, TEAM, TASKS]);
+    std::fs::write(h.home.join("sample.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:sample-mate sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    late(
+        &h,
+        (
+            "day/calendars.yaml",
+            "calendars:\n- kind: ics\n  path: ~/sample.ics\n",
+        ),
+    );
+    let result = run(&h, START, &Side::Native, false);
+    assert_eq!(result.code, Some(0));
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.lines().any(|line| {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        row["kind"] == "meeting" && row["title"] == "sample-mate sync"
+    }));
+}
+
 /// Native gives the answer Python gave for this home.
 fn compare(h: &Home, args: &[&str], label: &str) {
     let start = oracle::start_with(h, args, |name, text| {
@@ -120,8 +262,6 @@ fn compare(h: &Home, args: &[&str], label: &str) {
         },
     );
     assert_eq!(want["args"], serde_json::json!(args));
-    // A machine record or team file that Python cannot read stays with it,
-    // before the first write.
     let cut = [
         "day-records-machine-",
         "day-records-team-",
@@ -131,7 +271,31 @@ fn compare(h: &Home, args: &[&str], label: &str) {
     .iter()
     .any(|start| label.starts_with(start));
     let corporate = label.starts_with("day-records-corporate-");
-    if corporate || (cut && !label.starts_with("day-records-machine-empty-")) {
+    if cut && !label.starts_with("day-records-machine-empty-") {
+        if label.contains("machine") {
+            damaged(
+                h,
+                args,
+                MACHINE.0,
+                1,
+                "invalid YAML in the role record",
+                MACHINE.1,
+            );
+        } else if label.contains("team-number") {
+            damaged(h, args, TEAM.0, 1, "team must be a list", TEAM.1);
+        } else {
+            damaged(
+                h,
+                args,
+                TEAM.0,
+                2,
+                "invalid YAML in the team record",
+                TEAM.1,
+            );
+        }
+        return;
+    }
+    if corporate {
         assert_refused_unwritten(h, args, label);
         return;
     }
@@ -180,7 +344,7 @@ fn late(h: &Home, file: (&str, &str)) {
 }
 
 #[test]
-fn a_team_number_and_a_corporate_machine_hand_over() {
+fn team_and_machine_inputs_are_checked_before_start() {
     strict(NOW);
     for (id, file) in [
         ("day-records-team-number", NUMBER_TEAM),
@@ -300,5 +464,12 @@ fn a_start_with_daily_settings_matches_python() {
     }
     let h = used("day-records-settings-odd", &[PLAIN, TASKS]);
     late(&h, ODD_SETTINGS);
-    assert_refused_unwritten(&h, START, "an odd setting");
+    damaged(
+        &h,
+        START,
+        ODD_SETTINGS.0,
+        1,
+        "work_days must be a list of weekday numbers",
+        "{}\n",
+    );
 }

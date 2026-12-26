@@ -814,10 +814,8 @@ fn meetings(
     if ended.is_empty() {
         return Some((Vec::new(), notes));
     }
-    // A team roster adds its own matches to the feed rules.
-    if !absent(&root.join("work/team.yaml")) {
-        return None;
-    }
+    // Use the saved roster for team predicates, just as feed ingestion does.
+    let team = careerbrew_projects::team::load(root).ok()?;
     let rules = careerbrew_feed::feed::rules(root).ok()?;
     // The owner's marks on feed events, by event id.
     let marks: Vec<serde_json::Value> = store
@@ -855,7 +853,7 @@ fn meetings(
             None => None,
         };
         let probe = careerbrew_feed::feed::clean(&probe, "event").ok()?;
-        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &[]);
+        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &team);
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",
             "title": event.title, "source": "calendar", "origin": "user",

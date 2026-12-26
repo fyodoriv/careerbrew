@@ -55,7 +55,8 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
         let typed = match name.as_str() {
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
-            "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
+            "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
+            "watch_interval_s" => matches!(value, Canon::Int(_)),
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
@@ -601,7 +602,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, false, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -809,7 +810,9 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, false, |_| {
+        turn_settings(&store)
+    })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra);

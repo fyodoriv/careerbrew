@@ -1052,17 +1052,21 @@ fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
     }
 }
 
-/// `int(config.get("serve_port"))`; a saved value other than a plain int refuses.
+/// The server uses int(config.get("serve_port")), even for a quoted port.
+fn port_number(value: &Canon) -> Option<i64> {
+    let number = match value {
+        Canon::Int(n) => n.to_string().parse().ok()?,
+        Canon::Str(s) => careerbrew_projects::views::int_text(s)?,
+        _ => return None,
+    };
+    (1024..=65535).contains(&number).then_some(number)
+}
+
 fn serve_port(vault: &Context) -> Option<i64> {
     let saved = token::settings(vault)?;
     match field(&saved, "serve_port") {
         None => Some(DEFAULT_PORT),
-        Some(Canon::Int(n)) => n
-            .to_string()
-            .parse::<i64>()
-            .ok()
-            .filter(|p| (1024..=65535).contains(p)),
-        Some(_) => None,
+        Some(value) => port_number(value),
     }
 }
 

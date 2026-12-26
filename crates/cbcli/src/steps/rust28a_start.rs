@@ -7,9 +7,8 @@
 //! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
 //! watcher and web app state files, the event log and earlier run pages. The
-//! owner may change `profile.yaml`, when no term it adds matches a text of
-//! this start, and
-//! the handoffs of the days. A start names the newest handoff of an earlier
+//! owner's terms redact the summary and printed lines. The private page
+//! keeps the original text. A start names the newest handoff of an earlier
 //! day first. In
 //! that home the promises and the stale sources are empty, the
 //! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
@@ -335,6 +334,7 @@ fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
+    skip_collection: bool,
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
@@ -343,6 +343,9 @@ fn unedited(
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
             missing.push((rel.clone(), text.clone()));
+            continue;
+        }
+        if skip_collection && matches!(rel.as_str(), "mail.yaml" | "work/sources.yaml") {
             continue;
         }
         let held = store.read_text(&path, None, false).ok()?;
@@ -356,9 +359,12 @@ fn unedited(
         }
         let equivalent = match rel.as_str() {
             "settings.yaml" => settings(text)?,
-            "work/sources.yaml" | "day/calendars.yaml" | "mail.yaml" => {
-                careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?
-                    == careerbrew_vault::json_yaml::yaml_read(text).ok()?
+            "mail.yaml" => {
+                let mail = careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?;
+                matches!(mail, Canon::Null | Canon::Map(_))
+                    && super::field(&mail, "accounts").is_none_or(
+                        |accounts| matches!(accounts, Canon::List(items) if items.is_empty()),
+                    )
             }
             _ => false,
         };
@@ -472,23 +478,24 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if let Some(stop) = crate::steps::rust28c::startup_problem(&store, &root) {
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return Some(stop);
+    }
     // A start takes the settings a watcher turn takes.
-    let (missing, own_terms) = unedited(&store, &root, &examples, |_| {
-        watch_loop::turn_settings(&store)
-    })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
+    let skip_collection = args.flag("no_refresh") && !want_watch;
+    let (missing, own_terms) = unedited(&store, &root, &examples, skip_collection, |_| {
+        watch_loop::turn_settings(&store)
+    })?;
     // With run pages off a start prints each step as a text line.
     let pages = setting_bool(&saved_settings, "run_pages")?;
     let port = match super::field(&saved_settings, "serve_port") {
+        _ if !want_web => super::DEFAULT_PORT,
         None => super::DEFAULT_PORT,
-        Some(Canon::Int(n)) => n
-            .to_string()
-            .parse::<i64>()
-            .ok()
-            .filter(|p| (1024..=65535).contains(p))?,
-        Some(_) => return None,
+        Some(value) => super::port_number(value)?,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");
@@ -559,6 +566,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         web: want_web,
         no_web_pages: false,
         port,
+        shown_port: match super::field(&saved_settings, "serve_port") {
+            Some(Canon::Str(text)) => text.clone(),
+            _ => port.to_string(),
+        },
         link_terms,
         asks,
         reports,
@@ -661,20 +672,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         today: (tomorrow.clone(), overdue.len()),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
-    // A start whose listed texts redaction would change stays with Python.
-    if own_terms {
-        let items = run.done.iter().chain(&run.blockers).chain(&run.next);
-        let fields =
-            items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
-        let changes = fields.chain([&run.headline, &stdout]).any(|text| {
-            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            careerbrew_policy::outputs::redact(&joined, &terms) != joined
-        });
-        if changes {
-            return None;
-        }
-    }
-
     if let Err(ended) = web_step(args, ctx, &vault, &mut ready) {
         return ended;
     }
@@ -734,6 +731,7 @@ struct Ready {
     web: bool,
     no_web_pages: bool,
     port: i64,
+    shown_port: String,
     link_terms: Option<Vec<String>>,
     asks: super::super::rust24::StartQuestion,
     reports: PathBuf,
@@ -845,7 +843,7 @@ fn opening_steps(ready: &Ready) -> (Vec<Item>, usize) {
         let mut item = Item::new("web", "Web app running", "careerbrew open");
         item.evidence = format!(
             "http://127.0.0.1:{}/ (local only, token-guarded)",
-            ready.port
+            ready.shown_port
         );
         done.push(item);
     }
@@ -1097,7 +1095,7 @@ fn text_steps(
     if ready.web && ready.link_terms.is_none() {
         out.push_str(&format!(
             "web app: http://127.0.0.1:{}/ (the link with its token prints in your terminal)\n",
-            ready.port
+            ready.shown_port
         ));
     }
     if let Some(item) = run.done.iter().find(|item| item.id == "refresh") {
