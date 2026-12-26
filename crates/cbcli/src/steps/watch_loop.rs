@@ -602,17 +602,22 @@ fn work_turn(
     };
     // An unreadable term list hands over before any write.
     ctx.say_terms()?;
+    // Every refusal of the plan and the next step comes before the first
+    // write, and before `plan_work` starts `git`.
+    let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
+        crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
+        refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
+    }
+    crate::steps::rust28c::next_step(ctx, &extra, false)?;
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
-    // Every refusal of the plan and the next step comes before the first
-    // write.
-    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
-    if !planned {
-        crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
-        refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
+    // The checks above are for `day`: a new day hands over.
+    if today != day {
+        return None;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false)?;
+    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {

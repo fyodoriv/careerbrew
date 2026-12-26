@@ -1338,6 +1338,7 @@ pub(super) struct GitRead {
 pub(super) fn git_sources(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
+    ready: &dyn Fn() -> Option<()>,
 ) -> Option<GitRead> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let items = evidence_sources(root, store, &plugins)?;
@@ -1364,6 +1365,9 @@ pub(super) fn git_sources(
     // A `gh` request cannot be taken back, so no plan sends one.
     read.collects =
         !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
+    if read.collects {
+        ready()?;
+    }
     // Every cache entry is read before the first log. An entry's name holds the
     // commit id, so only `rev-parse` runs before this.
     let entries = sources

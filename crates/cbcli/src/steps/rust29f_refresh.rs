@@ -550,18 +550,12 @@ pub(super) fn plan_work(
     watched: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
-    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false)?;
-    let day = &cycle.day;
-    // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
-    // rows are not known yet, so its turn gets these checks too.
-    if cycle.added > 0
-        || cycle.evidence.collects()
-        || absent(&ctx.root.join(format!("day/log-{day}.md")))
-    {
+    // The checks of the rebuild: the log and the inbox of `day`.
+    let checked = |day: &str| -> Option<Work> {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
-        if logged.date_naive().to_string() != cycle.day {
+        if logged.date_naive().to_string() != day {
             return None;
         }
         if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
@@ -571,8 +565,22 @@ pub(super) fn plan_work(
         if pops_up() && which("osascript").is_none() {
             return None;
         }
-        cycle.work = Some(Work { inbox, wall });
+        Some(Work { inbox, wall })
+    };
+    // A source can add rows, and its plan starts `git`: check before that.
+    let mut work = None;
+    let mut early = |day: &str| {
+        work = Some(checked(day)?);
+        Some(())
+    };
+    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false, &mut early)?;
+    // As `_rebuild`: a missing log, or a row the cycle adds.
+    if work.is_none()
+        && (cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{}.md", cycle.day))))
+    {
+        work = Some(checked(&cycle.day)?);
     }
+    cycle.work = work;
     Some(cycle)
 }
 
@@ -758,7 +766,15 @@ pub(super) fn plan(
     watch_on: bool,
     watched: bool,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, watched, true)
+    plan_as(
+        ctx,
+        store,
+        vault,
+        watch_on,
+        watched,
+        true,
+        &mut |_| Some(()),
+    )
 }
 
 /// `calendar.events_for(day)` for calendars that are local `.ics` files.
@@ -857,6 +873,7 @@ fn meetings(
 }
 
 /// `quiet`: the rebuild and the page's goal of a home with no work.
+/// `early`: the caller's checks, run before a configured source starts `git`.
 fn plan_as(
     ctx: &Ctx,
     store: &Store<'_>,
@@ -864,6 +881,7 @@ fn plan_as(
     watch_on: bool,
     watched: bool,
     quiet: bool,
+    early: &mut dyn FnMut(&str) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
     // A terms-only plugin supplies no source, policy, team or planner input;
@@ -963,14 +981,8 @@ fn plan_as(
     } else {
         (Vec::new(), Vec::new())
     };
-    // A home with no work and saved evidence or a feed hands over.
-    let evidence = if !quiet && runs.contains(&"evidence") {
-        evidence::plan(ctx, store, day)?
-    } else {
-        evidence::Evidence::default()
-    };
     let mut notice = None;
-    let mut added = evidence.added;
+    let mut added = 0;
     if !meetings.0.is_empty() {
         let held = careerbrew_day::results::load(root, day).ok()?;
         for row in &meetings.0 {
@@ -1043,6 +1055,22 @@ fn plan_as(
         && crate::steps::rust28a::read_due(ctx, || {
             records(&careerbrew_memory::memory_sync::preview_in(root).ok()?)
         })?;
+    // A home with no work and saved evidence or a feed hands over.
+    let sourced = !quiet && runs.contains(&"evidence");
+    if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
+        // The evidence plan starts `git`: what can hand over comes first.
+        // A source's rows are not known yet, so a due read refuses.
+        if due {
+            return None;
+        }
+        early(&day.to_string())?;
+    }
+    let evidence = if sourced {
+        evidence::plan(ctx, store, day)?
+    } else {
+        evidence::Evidence::default()
+    };
+    added += evidence.added;
     let rebuilds = added > 0
         || evidence.collects()
         || !meetings.0.is_empty()
