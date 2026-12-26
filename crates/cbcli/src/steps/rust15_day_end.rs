@@ -293,9 +293,18 @@ pub(in crate::steps) fn records_readable(
 
 /// `_put`: one key of the day file under its lock; every other key stays.
 fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -> Option<bool> {
-    let name = format!("work-{day}.json");
-    let rel = format!("day/{name}");
-    let _lock = lock_beside(root, "day", &name)?;
+    let _lock = lock_beside(root, "day", &format!("work-{day}.json"))?;
+    put_held(root, day, key, value, only_if_missing)
+}
+
+fn put_held(
+    root: &Path,
+    day: &str,
+    key: &str,
+    value: Value,
+    only_if_missing: bool,
+) -> Option<bool> {
+    let rel = format!("day/work-{day}.json");
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
     let data = data.as_object().cloned().unwrap_or_default();
     if only_if_missing && careerbrew_day::truthy(data.get(key)) {
@@ -315,6 +324,44 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     document.insert(key.into(), Value::Object(merged));
     careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
     Some(true)
+}
+
+/// The owner's claim on the day, with the work file around it.
+struct Claim {
+    before: Option<Vec<u8>>,
+    claimed: Vec<u8>,
+}
+
+/// `Some(None)` when another run holds the end.
+fn claim_owner_end(root: &Path, day: &str, at: &str) -> Option<Option<Claim>> {
+    let name = format!("work-{day}.json");
+    let _lock = lock_beside(root, "day", &name)?;
+    let path = root.join("day").join(name);
+    let before = std::fs::read(&path).ok();
+    if !put_held(root, day, "end", json!({"at": at, "by": "owner"}), true)? {
+        return Some(None);
+    }
+    let claimed = std::fs::read(&path).ok()?;
+    Some(Some(Claim { before, claimed }))
+}
+
+/// Takes the claim back when nothing else of the end was written, so a
+/// hand-over still comes before the first write. A change another writer made
+/// meanwhile stays.
+fn release(root: &Path, day: &str, claim: &Claim) -> Option<()> {
+    let name = format!("work-{day}.json");
+    let _lock = lock_beside(root, "day", &name)?;
+    let path = root.join("day").join(&name);
+    if std::fs::read(&path).ok()? != claim.claimed {
+        let rel = format!("day/{name}");
+        let mut data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
+        data.as_object_mut()?.remove("end");
+        return careerbrew_workday::write_json(root, &rel, &data).ok();
+    }
+    match &claim.before {
+        Some(bytes) => careerbrew_vault::atomic::write_bytes(&path, bytes).ok(),
+        None => std::fs::remove_file(&path).ok(),
+    }
 }
 
 /// What the checks leave for the rest of the run.
@@ -549,6 +596,28 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     let refresh_started = Arc::new(AtomicBool::new(false));
     let mut claim_failed = false;
     let mut checked = false;
+    let failed = || {
+        crate::steps::said(
+            crate::steps::rust16::fail("could not finish the end of day", "US-106"),
+            &terms,
+            crate::steps::Said::One,
+        )
+    };
+    // Python claims the day before it loads the calendar: a run that loses
+    // asks no calendar and refreshes no sign-in. The clock claims in `check`,
+    // after its wrap-up.
+    let claim = match by {
+        EndBy::Owner(taken) => match claim_owner_end(root, &iso, &at) {
+            Some(Some(claim)) => Some(claim),
+            Some(None) => {
+                taken.set(true);
+                return None;
+            }
+            None => return failed(),
+        },
+        _ => None,
+    };
+    let mut writing = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -574,31 +643,17 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             }
             _ => {}
         }
-        // A second caller finds `end` and leaves it.
-        let claimed = if by_clock {
+        // A second pass finds `end` and leaves it.
+        if by_clock {
             match careerbrew_workexec::end::claim_clock_end(root, now) {
-                Ok(claimed) => claimed,
-                Err(_) => {
+                Ok(true) => {}
+                Ok(false) | Err(_) => {
                     claim_failed = true;
                     return None;
                 }
             }
-        } else {
-            match put(root, &iso, "end", json!({"at": at, "by": "owner"}), true) {
-                Some(claimed) => claimed,
-                None => {
-                    claim_failed = true;
-                    return None;
-                }
-            }
-        };
-        if !claimed {
-            if let EndBy::Owner(taken) = by {
-                taken.set(true);
-            }
-            claim_failed = true;
-            return None;
         }
+        writing = true;
         crate::steps::rust30::keep_counts(ctx);
         // No refusal from here: a failed write is reported, never replayed.
         let done = handoff::replace_owned(root, OWNER, &items, day).is_ok()
@@ -611,13 +666,6 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             )
             .is_some();
         Some(done.then_some(Ready { pm, counts }))
-    };
-    let failed = || {
-        crate::steps::said(
-            crate::steps::rust16::fail("could not finish the end of day", "US-106"),
-            &terms,
-            crate::steps::Said::One,
-        )
     };
     let file_ok = |rel: &str| {
         end_file_ok(rel)
@@ -635,15 +683,16 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         &file_ok,
         check,
     );
+    if let Some(claim) = claim.as_ref().filter(|_| !writing) {
+        if release(root, &iso, claim).is_none() {
+            return failed();
+        }
+    }
     if matches!(by, EndBy::Check) {
         if !checked && refresh_started.load(Ordering::Relaxed) {
             return failed();
         }
         return checked.then(|| out(String::new(), 0));
-    }
-    // The caller drops this answer: another run holds the end.
-    if matches!(by, EndBy::Owner(taken) if taken.get()) {
-        return None;
     }
     if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();

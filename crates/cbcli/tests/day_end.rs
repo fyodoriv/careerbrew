@@ -535,3 +535,94 @@ fn a_second_day_end_at_the_same_time_says_already_ended() {
     let ends = ends.iter().filter(|row| row["event"] == "workday.end");
     assert_eq!(ends.count(), 1);
 }
+
+fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(value) = ready() {
+            return value;
+        }
+        assert!(started.elapsed().as_secs() < 60, "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// The sign-in answer is a pipe, so the run that holds the day stays inside its
+/// first calendar request until the other run has ended.
+#[test]
+fn the_run_that_loses_the_claim_asks_no_calendar() {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::process::Stdio;
+
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["name"] == "new").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = home_of(case, &base);
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    )
+    .unwrap();
+    let http = base.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+    let login = http.join("login.microsoftonline.com");
+    std::fs::create_dir_all(&login).unwrap();
+    let pipe = login.join("organizations_oauth2_v2.0_token.json");
+    let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    // SAFETY: `name` is a path that ends in NUL and lives through the call.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let start = || {
+        native(&root, &base, case)
+            .env("CAREERBREW_HTTP_FIXTURES", &http)
+            .env("SYNTHETIC_OUTLOOK", "synthetic")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    // Opening the pipe to write works only while a run reads it.
+    let asked = || {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&pipe)
+            .ok()
+    };
+
+    let mut first = start();
+    let mut held = until("the first run asks no calendar", &asked);
+    let mut second = start();
+    until("the second run waits for the calendar", || {
+        second.try_wait().unwrap()
+    });
+    let second = second.wait_with_output().unwrap();
+    let said = String::from_utf8(second.stdout).unwrap();
+    assert_eq!(second.status.code(), Some(0), "{said}");
+    assert!(said.contains("end of day: already ended at"), "{said}");
+
+    let answer = br#"{"access_token":"synthetic-access","expires_in":3600}"#;
+    held.write_all(answer).unwrap();
+    drop(held);
+    // A recorded sign-in is not kept, so the run may ask again.
+    until("the first run does not end", || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if let Some(status) = first.try_wait().unwrap() {
+            return Some(status);
+        }
+        if let Some(mut again) = asked() {
+            again.write_all(answer).unwrap();
+        }
+        None
+    });
+    let first = first.wait_with_output().unwrap();
+    let said = String::from_utf8(first.stdout).unwrap();
+    assert_eq!(first.status.code(), Some(0), "{said}");
+    assert!(said.contains("end of day: PM draft ready"), "{said}");
+}
