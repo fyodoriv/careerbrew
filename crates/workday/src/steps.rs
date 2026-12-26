@@ -138,7 +138,8 @@ fn check_verify(verify: &str, where_: &str) -> Result<()> {
 }
 
 fn check_cycle(fields: &Map<String, Value>, key: &str, where_: &str) -> Result<Option<String>> {
-    let Some(value) = fields.get(key) else {
+    // Python reads `null` as a field left out.
+    let Some(value) = fields.get(key).filter(|value| !value.is_null()) else {
         return Ok(None);
     };
     let Some(cycle) = value.as_str() else {
@@ -280,6 +281,12 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
         .iter()
         .map(|value| normalize(value))
         .collect::<Result<Vec<_>>>()?;
+    let mut commands = Vec::new();
+    for key in ["cycle", "review_ask_cycle"] {
+        if let Some(command) = check_cycle(&fields, key, &where_)? {
+            commands.push((key, command));
+        }
+    }
     let watch = strings(fields.get("watch"), "watch", &where_)?;
     let watch_pattern = Regex::new(r"^(?:repo|feed|file):\S+$").expect("watch input");
     for input in &watch {
@@ -304,10 +311,8 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
         "cycle": "",
         "watch": watch,
     });
-    for key in ["cycle", "review_ask_cycle"] {
-        if let Some(command) = check_cycle(&fields, key, &where_)? {
-            out[key] = json!(command);
-        }
+    for (key, command) in commands {
+        out[key] = json!(command);
     }
     Ok(out)
 }

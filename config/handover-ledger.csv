@@ -787,7 +787,7 @@ day.inbox,List the inbox when the feed holds an event with a stored agent review
 config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, so correct it and set it again.",crates/cbcli/src/steps/rust05.rs::config_set,rare,done,#2088
 day.run;day.update,"A work step holds a bad field, or steps wait for each other or for one that never ends, so correct work_steps or the plugin manifest.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,rare,done,#2113
 day.run,"A work step holds a bad field, or steps wait for each other or for one that never ends, so correct work_steps or the plugin manifest.",crates/cbcli/src/steps/rust29o_day_run.rs::day_run,rare,refuse,
-day.check;day.update,"Read a valid cycle, watch, review_ask_cycle or operatorTurn field, or both spellings of an aliased field, in settings work steps.",crates/cbcli/src/steps/rust15.rs::work_step_ok,normal,port,#2346
+day.check;day.update,"Read a valid cycle, watch, review_ask_cycle or operatorTurn field, or both spellings of an aliased field, in settings work steps.",crates/cbcli/src/steps/rust15.rs::work_step_ok,normal,done,#2346
 day.check;day.update,"A settings work step has an unknown key, a missing or non-text step name, or a field with the wrong type, so check work_steps in settings.yaml.",crates/cbcli/src/steps/rust15.rs::work_step_ok,rare,refuse,
 day.check;day.update,"An installed plugin has an invalid work step, so correct its manifest or reinstall the plugin with the repaired declaration.",crates/cbcli/src/steps/rust15.rs::plan_result,state,refuse,
 day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
@@ -896,9 +896,10 @@ day.watch,"`day watch off`, `pause`, `resume` and `reload` from the command line
 ops.coverage,"`ops coverage --checkout <folder>`, with or without `--write-lock`, which reads the features of a career-ops checkout",crates/cbcli/src/steps/rust19ops.rs::coverage,normal,port,#2355
 ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
 work.session.ask,A running session asks a question on a project with a saved quiet date,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330
+day.run;day.start,"An installed company plugin is refused, so the corporate plan has to name the corporate-setup track",crates/cbcli/src/steps/rust15.rs::plan_plugins,state,done,#2353
+day.run;day.start,"An installed company plugin is refused, so add it again or remove it with careerbrew plugin remove.",crates/cbcli/src/steps/mod.rs::refused_plugin,state,refuse,
 GET /api/jobs/search,"Read the newest job trends page when it contains script or style tags or unsupported named entities such as &mdash;. Show the title and plain text items with entities decoded and script and style contents omitted.",crates/career/src/center_news.rs::sections,state,port,#2379
 GET /api/jobs/search,"Read the newest job trends page when it contains numeric references such as &#8212; or a literal ampersand without a closing semicolon, as in R&D.",crates/career/src/center_news.rs::sections,state,port,#2379
-day.run;day.start,"An installed company plugin is refused, so the corporate plan has to name the corporate-setup track",crates/cbcli/src/steps/rust15.rs::plan_plugins,state,port,#2353
 backup.restore,"Python restored into a folder with files and kept its own machine.yaml, and the native restore refuses it.",crates/vault/src/snapshots.rs::check_unused_destination,state,done,#2409
 day.start;day.run,"goals.yaml holds a goal that is not a mapping, so fix that goal with careerbrew data edit goals.yaml.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
 day.run,"Python ignored a damaged jobs/search.json on a work machine, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::other_record,state,done,#2411

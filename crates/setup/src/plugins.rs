@@ -631,7 +631,7 @@ fn step_strings(value: Option<&Value>, field: &str) -> Result<Vec<String>> {
         let item = item
             .as_str()
             .ok_or_else(|| error(format!("`{field}` must contain strings")))?;
-        if item.is_empty() || item.len() > 200 || item.chars().any(char::is_whitespace) {
+        if item.is_empty() || item.chars().count() > 200 || item.chars().any(char::is_whitespace) {
             return Err(error(format!(
                 "`{field}` entries need 1 to 200 characters with no spaces"
             )));
@@ -643,43 +643,51 @@ fn step_strings(value: Option<&Value>, field: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
-fn shell_words(command: &str) -> Vec<String> {
+/// Python's `shlex.split`: a backslash is literal inside single quotes, and
+/// inside double quotes it escapes only `"` and itself. None for a command
+/// with no closing quote or a last backslash, where Python raises.
+fn shell_words(command: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut word = String::new();
-    let mut quoted = None;
-    let mut escaped = false;
     let mut started = false;
-    for character in command.chars() {
-        if escaped {
-            word.push(character);
-            escaped = false;
-            started = true;
-        } else if character == '\\' {
-            escaped = true;
-            started = true;
-        } else if matches!(character, '\'' | '"') {
-            if quoted == Some(character) {
-                quoted = None;
-            } else if quoted.is_none() {
-                quoted = Some(character);
-            } else {
-                word.push(character);
+    let mut characters = command.chars();
+    while let Some(character) = characters.next() {
+        match character {
+            '\\' => word.push(characters.next()?),
+            '\'' => loop {
+                match characters.next()? {
+                    '\'' => break,
+                    other => word.push(other),
+                }
+            },
+            '"' => loop {
+                match characters.next()? {
+                    '"' => break,
+                    '\\' => {
+                        let next = characters.next()?;
+                        if !matches!(next, '"' | '\\') {
+                            word.push('\\');
+                        }
+                        word.push(next);
+                    }
+                    other => word.push(other),
+                }
+            },
+            ' ' | '\t' | '\r' | '\n' => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+                continue;
             }
-            started = true;
-        } else if character.is_whitespace() && quoted.is_none() {
-            if started {
-                words.push(std::mem::take(&mut word));
-                started = false;
-            }
-        } else {
-            word.push(character);
-            started = true;
+            other => word.push(other),
         }
+        started = true;
     }
     if started {
         words.push(word);
     }
-    words
+    Some(words)
 }
 
 fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
@@ -699,33 +707,16 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
             "`{field}` must be a command, such as `{example}`"
         )));
     }
-    if command.len() > 500 || command.chars().any(|c| matches!(c, '\n' | '\r' | '\0')) {
+    if command.chars().count() > 500 || command.chars().any(|c| matches!(c, '\n' | '\r' | '\0')) {
         return Err(error(format!(
             "`{field}` must be one line of at most 500 characters"
         )));
     }
-    let mut quoted = None;
-    let mut escaped = false;
-    for character in command.chars() {
-        if escaped {
-            escaped = false;
-        } else if character == '\\' {
-            escaped = true;
-        } else if matches!(character, '\'' | '"') {
-            if quoted == Some(character) {
-                quoted = None;
-            } else if quoted.is_none() {
-                quoted = Some(character);
-            }
-        }
-    }
-    if quoted.is_some() {
-        return Err(error(format!("`{field}` has an unclosed quote")));
-    }
+    let words =
+        shell_words(command).ok_or_else(|| error(format!("`{field}` has an unclosed quote")))?;
     if field != "verify" {
         return Ok(());
     }
-    let words = shell_words(command);
     let mut head = words;
     // `env` and the shells count by file name, so a full path is no way around.
     let name = |word: &String| word.rsplit('/').next().unwrap_or("").to_owned();
