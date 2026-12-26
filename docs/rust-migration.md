@@ -14289,3 +14289,13 @@ Input typed or pasted after the token line is dropped.
 `exercise_practice` runs the solutions with the Python 3 that the product finds, not with the `.venv` of the checkout.
 Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
 `argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
+
+### Project notes after a plugin command (#2189)
+
+Work collect checks the project note destinations before it starts a plugin
+command. It stores the evidence with its original field types. The note writer
+reads date-only and local timestamps and converts evidence fields to text as
+Python does when it matches projects and writes notes. An unread edit can
+send the command to Python before any source runs. Run pages read the
+current report list and assign a time and sequence after collection. A prior
+sequence stored as decimal text or as a JSON float can set the next number.
