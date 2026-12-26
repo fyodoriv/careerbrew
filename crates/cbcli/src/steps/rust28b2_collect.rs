@@ -1396,7 +1396,7 @@ pub(super) struct GitRead {
 }
 
 /// `evidence.collect`'s sources where each one is a local git repository, a
-/// `gh` search or a connector the turn runs. Runs `git` only: no `gh` and no
+/// `gh` search or a command or a connector the turn runs. Runs `git` only: no `gh` and no
 /// connector request. Writes nothing. None for any other source, or one this cannot read as
 /// Python does.
 pub(super) fn git_sources(
@@ -1422,12 +1422,17 @@ pub(super) fn git_sources(
         .map(|(origin, item)| match get(item, "kind") {
             Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
             Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
+            Some(Canon::Str(kind)) if kind == "command" => {
+                command_source(item, origin, &plugins).map(Want::Command)
+            }
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
     // A `gh` request cannot be taken back, so no plan sends one.
-    read.collects =
-        !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
+    read.collects = !connectors.is_empty()
+        || sources
+            .iter()
+            .any(|wanted| matches!(wanted, Want::Gh(_) | Want::Command(_)));
     // A damaged cache is looked for before the first `git`: every entry must
     // read, and each source's own entry must hold items.
     if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
@@ -1666,14 +1671,6 @@ fn collect(
         if wanted.iter().any(|want| {
             matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
         }) {
-            return None;
-        }
-        // Outlook signs in with its own client.
-        if wanted
-            .iter()
-            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
-            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
-        {
             return None;
         }
         // Asked before the caller's first request: this run would refuse

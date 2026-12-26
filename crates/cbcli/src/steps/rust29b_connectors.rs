@@ -694,9 +694,6 @@ impl Conn {
                 careerbrew_sources::http::check_host(&url, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
                 let transport = Transport::from_env().within(Duration::from_secs(TIMEOUT_SECONDS));
-                if transport.requires_proxy_handoff() {
-                    return Err(Fail::Refuse);
-                }
                 // A refresh can update the reconnect record or the stored
                 // reference. The caller must not replay this collection.
                 *refreshed = true;
@@ -704,13 +701,10 @@ impl Conn {
                 let token = transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
                 if matches!(transport, Transport::Network { .. }) {
-                    // `get_json` would change such an address on the way.
-                    let got = if careerbrew_sources::http::rewritten(&url) {
-                        transport.get_json_as_urllib(&url, &headers(token), allowed.as_deref())
-                    } else {
-                        transport.get_json(&url, &headers(token), allowed.as_deref())
-                    };
-                    return got.map_err(|error| Fail::Reason(error.message));
+                    // The sign-in and Graph each select a proxy for their own host.
+                    return transport
+                        .get_json_as_urllib(&url, &headers(token), allowed.as_deref())
+                        .map_err(|error| Fail::Reason(error.message));
                 }
                 token
             }
