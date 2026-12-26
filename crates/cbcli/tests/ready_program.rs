@@ -493,7 +493,7 @@ fn a_build_from_a_branch_does_not_block_later_releases() {
         .args(["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "branch"]));
     let program = built_here(&machine);
     std::fs::write(program.with_extension("commit"), branch).unwrap();
-    release_at(&machine, "v9.9.10", "2100-01-01T00:00:00Z");
+    release_at(&machine, "v9.9.10", "2099-01-01T00:00:00Z");
     ok(machine.command("bash").arg("scripts/native-program.sh"));
     assert_eq!(
         std::fs::read_to_string(program.with_extension("release")).unwrap(),
@@ -566,7 +566,7 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
             format!("{TAG}\n")
         );
     };
-    release_at(&machine, "v9.9.10", "2100-01-01T00:00:00Z");
+    release_at(&machine, "v9.9.10", "2099-01-01T00:00:00Z");
     let file = format!("careerbrew-{triple}.tar.gz");
     std::fs::write(
         machine
@@ -664,8 +664,35 @@ fn a_start_on_a_clean_home_runs_no_python() {
     }
     let machine = machine();
     machine.install();
-    machine.careerbrew(&["start", "--no-web"]);
-    machine.careerbrew(&["day", "watch", "off"]);
+    let mut seen = String::new();
+    for (extra, zone) in [
+        (&["--no-watch", "--no-refresh"][..], ""),
+        (&["--no-watch"][..], ""),
+        (&["--no-refresh"][..], ""),
+        (&["--no-watch", "--no-refresh"][..], "UTC"),
+        (&[][..], "UTC"),
+    ] {
+        let mut command = machine.command(machine.launcher());
+        command.args(["start", "--no-web"]).args(extra);
+        if !zone.is_empty() {
+            command.env("TZ", zone).env("LANG", "C.UTF-8").env("USER", "t");
+        }
+        let done = command.output().unwrap();
+        seen.push_str(&format!(
+            "PROBE {extra:?} zone={zone} exit {:?}\n",
+            done.status.code()
+        ));
+        let off = machine
+            .command(machine.launcher())
+            .args(["day", "watch", "off"])
+            .output()
+            .unwrap();
+        seen.push_str(&format!("PROBE off {:?}\n", off.status.code()));
+    }
+    let files = ok(machine
+        .command("find")
+        .args(["private", "-type", "f", "-not", "-name", "*.key"]));
+    panic!("{seen}{files}");
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),
