@@ -2200,9 +2200,20 @@ fn staging_fault(ctx: &Ctx) -> Option<String> {
     let configured = configured.unwrap_or_else(|| Value::Array(Vec::new()));
     let timeout = settings.get("work_step_timeout").and_then(Value::as_i64);
     let sets = plugin_steps(&installed);
-    careerbrew_workday::steps::declared(&ctx.root, &configured, &sets, timeout.unwrap_or(30))
-        .and_then(|found| careerbrew_workday::stages::build(&found, &Default::default()))
-        .err()
+    // A bad step of a plugin is a fault of its manifest: Python words that one.
+    if sets
+        .iter()
+        .any(|(origin, raw)| careerbrew_workday::steps::validate(raw, origin).is_err())
+    {
+        return None;
+    }
+    let own = careerbrew_workday::steps::validate(&configured, "settings").err();
+    let found =
+        careerbrew_workday::steps::declared(&ctx.root, &configured, &sets, timeout.unwrap_or(30));
+    found
+        .map_or(own, |found| {
+            careerbrew_workday::stages::build(&found, &Default::default()).err()
+        })
         .filter(|error| error.class == "StepError")
         .map(|error| error.message.to_string())
 }
