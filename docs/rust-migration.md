@@ -14424,6 +14424,9 @@ These are still handed over:
 
 ### A promotion replan with linked outputs (#1995)
 
+Before writing, check for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
+Restore a damaged input from a backup and retry `careerbrew changes`.
+
 `changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
 It reads through the link.
 A rewrite renames the new file over the link, so the target keeps its old text.
