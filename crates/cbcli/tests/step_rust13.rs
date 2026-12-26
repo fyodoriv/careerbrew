@@ -15,7 +15,7 @@ fn prepare_setup(setup: &Setup) -> Home {
 }
 #[path = "common/terminal.rs"]
 mod terminal;
-use terminal::assert_same_tty;
+use terminal::{assert_same_tty, observe_tty};
 
 use common::*;
 use std::os::unix::fs::PermissionsExt;
