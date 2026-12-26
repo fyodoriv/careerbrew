@@ -1230,6 +1230,9 @@ impl Api {
 /// The parts of the address `urllib` requests for this text. None when this
 /// client cannot read it as Python does.
 fn requested(address: &str) -> Option<careerbrew_sources::http::Url> {
+    if careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address) {
+        return None;
+    }
     let sent = careerbrew_sources::transport::urllib_url(address);
     careerbrew_sources::http::parse_url(&sent.clean).ok()
 }

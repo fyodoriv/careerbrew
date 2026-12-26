@@ -764,31 +764,69 @@ fn an_address_is_read_as_urllib_reads_it() {
             None,
         ),
         (
-            "http://someone@pages.example.net/plan",
-            "http",
-            "careerbrew cannot send an address with a user name through a proxy; remove the user name from the address.".to_owned(),
-            None,
-        ),
-        (
             "http://pages.example.net/plan",
             "socks5",
             failed("URLError"),
             None,
         ),
         (
-            "http://pages.example.net/plan",
-            "https",
-            "careerbrew cannot send an http address through an https:// proxy; set HTTP_PROXY to http://host:port, or use an https address.".to_owned(),
-            None,
+            "http://pages.example.net/plan#caf\u{e9}",
+            "http",
+            "refreshed: 3 note(s)".to_owned(),
+            Some("GET http://pages.example.net/plan HTTP/1.1"),
         ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
         let home = with_saved("url", "http://pages.example.net/added", reference);
         let address = address.replace("http://", &format!("{scheme}://"));
-        assert_eq!(said(&home, &[("http_proxy", &address)]), want, "{reference} {scheme}");
+        assert_eq!(
+            said(&home, &[("http_proxy", &address)]),
+            want,
+            "{reference} {scheme}"
+        );
         let asked = asked.lock().unwrap();
-        assert_eq!(asked.first().map(String::as_str), line, "{reference} {scheme}");
+        assert_eq!(
+            asked.first().map(String::as_str),
+            line,
+            "{reference} {scheme}"
+        );
     }
+}
+
+/// What only Python can send is handed over before any request.
+#[test]
+fn a_proxy_shape_only_python_sends_hands_over_before_any_request() {
+    for (reference, setting) in [
+        ("http://someone@pages.example.net/plan", "http://{}"),
+        ("http://pages.example.net/plan", "https://{}"),
+        ("http://pages.example.net/plan", "http://[nope]:8080"),
+    ] {
+        let (address, asked) = proxy(|_| PAGE);
+        let home = with_saved("url", "http://pages.example.net/added", reference);
+        let setting = setting.replace("{}", address.trim_start_matches("http://"));
+        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &setting)], &["checkup"]);
+        assert_eq!(code, 64, "{reference} {setting}: {out}{err}");
+        assert!(asked.lock().unwrap().is_empty(), "{reference} {setting}");
+    }
+}
+
+/// A proxy that is down is a row of the run, as in Python, not a hand-over
+/// after requests.
+#[test]
+fn a_dead_proxy_is_recorded_and_the_checkup_goes_on() {
+    let dead = {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", server.local_addr().unwrap())
+    };
+    let home = with_source("tracker", "ABC-1");
+    jira(&home, "http://jira.example.invalid");
+    let env = [("http_proxy", dead.as_str()), ("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(
+        sources(&home, "billing")[0]["stale_reason"],
+        "tracker could not be read (URLError)"
+    );
 }
 
 /// `urllib` sends CONNECT to a proxy of any scheme for an https address.

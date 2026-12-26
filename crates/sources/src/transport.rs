@@ -197,7 +197,7 @@ impl Transport {
                 // A proxy gets the whole address, so its host must be ASCII too.
                 if target.failure.is_none()
                     && url.starts_with("http://")
-                    && !url.is_ascii()
+                    && !target.clean.is_ascii()
                     && proxied(&target.clean)
                 {
                     return Err(SourceError::new(
@@ -219,13 +219,30 @@ impl Transport {
                     None,
                     false,
                     true,
-                    page_proxy,
+                    signed_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
                 Ok(body)
+            }
+        }
+    }
+
+    /// True when only Python can send this address with these proxy
+    /// settings: a user name, an `https://` proxy for a plain request, or a
+    /// setting this client cannot read. A command asks before its first
+    /// request.
+    pub fn urllib_needs_python(&self, url: &str) -> bool {
+        if !matches!(self, Self::Network { .. }) {
+            return false;
+        }
+        let target = urllib_url(url);
+        match urllib_login(&target.clean) {
+            Err(error) => error.class == "ConnectorError",
+            Ok(_) => {
+                target.failure == Some("URLError") && url.contains('@') && proxied(&target.clean)
             }
         }
     }
@@ -930,8 +947,19 @@ fn own_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::
     proxy_for(scheme, Some(authority))
 }
 
-/// `urllib` as it reads a page: an https request goes by `tunnel_rule`.
+/// `urllib` as it reads a page: an https request goes by `tunnel_rule`. A
+/// plain request whose proxy asks for a password is not sent from here.
 fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    let signs_in = |route: PlainRoute| route.is_some_and(|(_, login)| login.is_some());
+    if scheme != "https" && plain_route(authority).is_ok_and(signs_in) {
+        return Err(());
+    }
+    signed_proxy(scheme, authority)
+}
+
+/// `page_proxy` for a caller that sends the proxy's password header itself
+/// (`urllib_login`).
+fn signed_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
     if scheme != "https" {
         let route = plain_route(authority).map_err(|_| ())?;
         return route
@@ -953,7 +981,7 @@ fn proxied(url: &str) -> bool {
         return false;
     };
     let authority = rest.split('/').next().unwrap_or("").to_ascii_lowercase();
-    page_proxy(&scheme.to_ascii_lowercase(), &authority).is_ok_and(|proxy| proxy.is_some())
+    signed_proxy(&scheme.to_ascii_lowercase(), &authority).is_ok_and(|proxy| proxy.is_some())
 }
 
 const PLAIN_OVER_TLS: &str = "careerbrew cannot send an http address through an https:// proxy; set HTTP_PROXY to http://host:port, or use an https address.";

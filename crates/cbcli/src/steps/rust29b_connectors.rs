@@ -898,9 +898,32 @@ fn through_proxy(url: &str, headers: &[(&str, String)], limit: std::time::Durati
             {
                 Err(Fail::Reason(error.message))
             }
-            None => Ok(Got::Other),
+            // A dead proxy, a failed CONNECT, TLS or a time limit: Python
+            // records the source's row and goes on. Other requests may
+            // already be sent, so this run cannot hand over.
+            None => Err(Fail::Reason(format!("<urlopen error {}>", error.message))),
         },
     }
+}
+
+/// True when only Python can send this connector's requests with these proxy
+/// settings. `collect` asks before the first request.
+pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
+    let (key, default) = match kind {
+        "github" => ("api", "https://api.github.com"),
+        "jira" => ("base_url", ""),
+        "slack" => ("", "https://slack.com/"),
+        "gdocs" => ("", "https://www.googleapis.com/"),
+        "zoom" => ("", "https://api.zoom.us/"),
+        "pagerduty" => ("api", PAGERDUTY_API),
+        "outlook" => ("api", GRAPH_API),
+        _ => return false,
+    };
+    let address = match get(cfg, key) {
+        Some(Canon::Str(address)) => address,
+        _ => default,
+    };
+    careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address)
 }
 
 /// urllib's `getproxies()` on macOS reads the system proxy settings

@@ -1267,6 +1267,11 @@ fn collect(
         } else if !policy["allowed_connectors"].is_null() {
             return None;
         }
+        if wanted.iter().any(|want| {
+            matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
+        }) {
+            return None;
+        }
         // Outlook signs in with its own client.
         if wanted
             .iter()
