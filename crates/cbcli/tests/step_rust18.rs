@@ -1689,17 +1689,21 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     }
     // Native hands over before any read: a pipe named by a path, and two names
     // for one redirected file.
-    let (mut reader, mut writer) = std::io::pipe().unwrap();
-    writer.write_all(b"[]\n").unwrap();
-    drop(writer);
-    let output = run(
-        &["--extra", "/dev/stdin"],
-        reader.try_clone().unwrap().into(),
-    );
-    assert_eq!(output.status.code(), Some(64), "{output:?}");
-    let mut left = Vec::new();
-    reader.read_to_end(&mut left).unwrap();
-    assert_eq!(left, b"[]\n");
+    // A valid and a refused note: reading the pipe would serve the first and
+    // hand the second to the stand-in, and neither exits 64.
+    for bytes in [&b"[]\n"[..], &b"{\"not\": \"a list\"}\n"[..]] {
+        let (mut reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(bytes).unwrap();
+        drop(writer);
+        let output = run(
+            &["--extra", "/dev/stdin"],
+            reader.try_clone().unwrap().into(),
+        );
+        assert_eq!(output.status.code(), Some(64), "{output:?}");
+        let mut left = Vec::new();
+        reader.read_to_end(&mut left).unwrap();
+        assert_eq!(left, bytes);
+    }
     std::fs::write(&note, "[]\n").unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
     let output = run(
