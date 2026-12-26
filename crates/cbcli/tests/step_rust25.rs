@@ -798,11 +798,13 @@ fn proposed_home(id: &'static str, plain: bool, command: &str) -> Home {
     } else {
         &[("settings.yaml", "timezone: Etc/UTC\n")]
     };
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
         cli: &[],
         files: Box::leak(files.to_vec().into_boxed_slice()),
     });
+    // A replay has almost nothing on PATH, so give it the measure commands.
+    common::fake_tools(&mut home, &[("echo", "echo \"$@\""), ("false", "exit 1")]);
     plant(&home, "repo/keep", "");
     plant(
         &home,
