@@ -709,6 +709,7 @@ day.end;day.log,"A lock file of the day cannot be opened, so Python reports it b
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#1995
+start,"A start in a home whose settings hold stt_command or stt_model, which only voice practice reads",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
 work.feed.pull,Pull the work feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust09.rs::pull,normal,done,#1995
 watcher,Run the watch loop with saved goals in a home in daily use (census home used).,crates/cbcli/src/steps/watch_loop.rs::watch_once;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#1995
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
@@ -920,7 +921,8 @@ day.start;day.run,"goals.yaml holds a goal that is not a mapping, so fix that go
 day.run,"Python ignored a damaged jobs/search.json on a work machine, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::other_record,state,done,#2411
 day.run;day.update,"Python read a day status file that is no mapping as empty, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::recent_day_files_ok;crates/cbcli/src/steps/rust15.rs::day_write_ready,state,done,#2413
 checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,done,#2399
-checkup,"A checkup or a reading refresh with a project name or kind outside printable ASCII, or a ref with a control character",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
+checkup,"A checkup or a reading refresh with a project name or kind outside printable ASCII, or a ref with a control character",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,done,#1835
+checkup,"A reading checkup or refresh with a tracker, chat or doc ref that holds a character other than letters, digits, a dash or an underscore (a chat ref may also hold # and a dot)",crates/cbcli/src/steps/rust24.rs::network_target,normal,port,#1835
 checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
 start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2381

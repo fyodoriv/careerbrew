@@ -344,6 +344,102 @@
       "served": true,
       "start": "525b4524275949014a46cf626b7dd30f85de6298c3d89821b4c1908e7aa5c48e"
     },
+    "checkup_reads_odd_names_kinds_and_refs_as_python_does#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "offline",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5539 47102ea9b3f2539f",
+          "out/reports/checkup-20261130-090000.json 2580 9610380a0da43a5f",
+          "out/reports/latest.html 5539 47102ea9b3f2539f",
+          "out/reports/latest.json 2580 9610380a0da43a5f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 592 6e4dad540b947cc4"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: read it, then careerbrew work project check Проект café synthetic (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "d62aba6c6e34fa79cc670b4c07d0b65103795452b8376ae647393e8518095fc1"
+    },
+    "checkup_reads_odd_names_kinds_and_refs_as_python_does#1": {
+      "args": [
+        "checkup"
+      ],
+      "label": "online, reading off",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5601 e1ca7b2862964274",
+          "out/reports/checkup-20261130-090000.json 2642 069f7afec1ff8220",
+          "out/reports/latest.html 5601 e1ca7b2862964274",
+          "out/reports/latest.json 2642 069f7afec1ff8220",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1210 6b9428495e4aa93f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: read it, then careerbrew work project check Проект café synthetic (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "abb6554d8f3abe3ff85fc6b532a22fc2a8154104467e5682de523bb46af730ac"
+    },
+    "checkup_reads_odd_names_kinds_and_refs_as_python_does#2": {
+      "args": [
+        "checkup"
+      ],
+      "label": "online, reading on",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"refresh\";count\": 2;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5601 d9c12ed7629f7fc3",
+          "out/reports/checkup-20261130-090000.json 2642 5835b5ba55d307eb",
+          "out/reports/latest.html 5601 d9c12ed7629f7fc3",
+          "out/reports/latest.json 2642 5835b5ba55d307eb",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 685 655f30e678d092ac"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: read it, then careerbrew work project check Проект café synthetic (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "1049021fb819d06fdf8c3590ac3aef8c52eed638b05e950a662d6f9a4d1dfdb2"
+    },
     "checkup_reads_unmatched_rows_as_python_does#0": {
       "args": [
         "checkup"
@@ -376,7 +472,11 @@
       },
       "served": true,
       "start": "eba973bc14ce35cf7293681f6fb3b967b00db0e171b1ecf9a5a396a70e207d04"
+    },
+    "plugin/rust28a-checkup-odd-text-read": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "839481a0672fb81af4d3e2dd416b83d3abafcf37ca554386d9122764f42e178a"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

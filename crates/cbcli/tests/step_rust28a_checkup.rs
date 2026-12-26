@@ -471,3 +471,66 @@ fn a_damaged_feed_row_hands_over_before_the_command() {
     assert_refused(&h, &["checkup"], "checkup damaged feed row");
     assert!(!h.data.join("work/evidence.jsonl").exists());
 }
+
+/// A project name or kind outside ASCII and a ref with a control character are
+/// read as Python reads them (#1835): the row, the refresh and the page.
+const ODD_TEXT: (&str, &str) = (
+    "work/projects.yaml",
+    r#"projects:
+  "Проект café":
+    sources:
+      - {kind: url, ref: 'https://example.com/page', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "https://example.com/a\tb", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: "заметки", ref: synthetic}
+      - {kind: memory, ref: "two\nlines", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "bell\a"}
+      - {kind: doc, ref: 'https://example.com/café'}
+  naïve:
+    stale_after_days: 1
+    sources:
+      - {kind: tracker, ref: "SYN-1\u001b[31m", checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+);
+
+const ODD_READ: (&str, &str) = (
+    "work/projects.yaml",
+    r#"projects:
+  "Проект café":
+    sources:
+      - {kind: url, ref: 'https://example.com/page', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: "заметки", ref: synthetic}
+      - {kind: memory, ref: "two\nlines", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: memory, ref: "bell\a"}
+  naïve:
+    stale_after_days: 1
+    sources:
+      - {kind: tracker, ref: SYN-1, checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+);
+
+#[test]
+fn checkup_reads_odd_names_kinds_and_refs_as_python_does() {
+    strict(NOW);
+    let files: &'static [(&'static str, &'static str)] = &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ODD_TEXT,
+    ];
+    let h = home("rust28a-checkup-odd-text", files);
+    assert_same(&h, &["checkup", "--offline"], true, "offline");
+    assert_same(&h, &["checkup"], true, "online, reading off");
+    // With reading on, a tracker, chat or doc ref with other characters
+    // still hands over, so these refs differ.
+    let read_files: &'static [(&'static str, &'static str)] = &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ODD_READ,
+    ];
+    let mut read = home_cli(
+        "rust28a-checkup-odd-text-read",
+        &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        read_files,
+    );
+    with_env(&mut read, "CAREERBREW_HTTP_FIXTURES", "/nonexistent/http");
+    assert_same(&read, &["checkup"], true, "online, reading on");
+}

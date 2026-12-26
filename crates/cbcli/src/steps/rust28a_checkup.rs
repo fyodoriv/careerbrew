@@ -538,7 +538,6 @@ fn projects_step(
     let mut every = load_projects(&store, &ctx.root)?;
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::super::rust24::project_reading(ctx, &policy)?;
-    refresh::plain_text(&every)?;
     let stale = refresh::stale_sources(ctx, &reading, now, &every, false)?;
     let mut done = None;
     let mut found = String::new();

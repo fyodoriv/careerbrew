@@ -95,28 +95,6 @@ pub(super) struct Refresh {
     pub(super) proposed: usize,
 }
 
-/// The reads and `checkup` take printable ASCII names and kinds, and a ref
-/// with no control character.
-pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
-    use super::super::rust24::printable;
-    for (name, project) in every {
-        let record = plain_map(project)?;
-        if get(record, "archived_at").is_some_and(truthy) {
-            continue;
-        }
-        let Canon::List(sources) = get(record, "sources")? else {
-            return None;
-        };
-        for source in sources {
-            let (kind, reference) = absorb::kind_ref(source)?;
-            if !printable(name) || !printable(kind) || reference.chars().any(char::is_control) {
-                return None;
-            }
-        }
-    }
-    Some(())
-}
-
 /// Stalest first, never checked before all; file order for ties. With
 /// `written`, the writes are out, and a link no check reads counts as stale.
 pub(super) fn stale_sources(
@@ -448,9 +426,6 @@ pub(super) fn plan(
     let today = stamp.get(..10)?.to_owned();
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
-    if read_allowed {
-        plain_text(&every)?;
-    }
     let mut checked_sync = false;
     for stale in stale_sources(ctx, reading, now, &every, false)? {
         let checked = checked_at(&every, &stale)?;
