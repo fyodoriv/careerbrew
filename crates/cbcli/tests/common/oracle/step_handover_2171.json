@@ -1277,6 +1277,918 @@
       "served": true,
       "start": "175489f978e4b2afff32c408afeaf876edb4c4e06f6772070756e7c50039849f"
     },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 416 96f565d9e1c936b4"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "2a353d3f22e205f41e40b54828fdedaf4dda0eb3e03acb3cd6e4ac0b92417ea1"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#1": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "true",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 416 96f565d9e1c936b4"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "5060e2dc9d328a12cb611efaf7208b5f2d93f7d3ebedbe97bfa2f482e0fc1f42"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#10": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 427 e081f42227eba28b"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "57e7d3f9b715ec6d9e63a8b121089f9c9c0cfea6bb01d660dc286a0392843426"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#11": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "out/reports/day-plan-20261130-090000.html 4988 2ca9714ef24f2019",
+          "out/reports/day-plan-20261130-090000.json 1243 a07960c3c7b1a0ca",
+          "out/reports/latest.html 4988 2ca9714ef24f2019",
+          "out/reports/latest.json 1243 a07960c3c7b1a0ca",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 427 e081f42227eba28b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "7eed58e13e9b8f7ebc476dc6872b13ef9b3b37ea8261b32296e8eb2f9161d37b"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#12": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 442 3c0c8e43dea31611"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "6ebbeded487c150cf667f04ff892df70ecc7f1b95ffe3b6bdca502a000924905"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#13": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 442 3c0c8e43dea31611"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "e2d9f3e3f04b20fb6f1e947df570902e6fc88a77542a4c25e0529f38f8996ce2"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#14": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 442 3c0c8e43dea31611"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "ca0ebb293eccbf8c0a65e943dad58f4b401d2cd95b78e8a70e06febeac0223b5"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#15": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "out/reports/day-plan-20261130-090000.html 4988 2ca9714ef24f2019",
+          "out/reports/day-plan-20261130-090000.json 1243 a07960c3c7b1a0ca",
+          "out/reports/latest.html 4988 2ca9714ef24f2019",
+          "out/reports/latest.json 1243 a07960c3c7b1a0ca",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 442 3c0c8e43dea31611"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "02b2a277a0ab5282bd4cb8854ef985c0c1fcf673b9939d8370a00436649909a2"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#16": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 414 bc2bd873812a67b9"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "377e7be457ae3b7a2da7acf1ade62016039a28ae15571bc967a0fc7a9b525bf4"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#17": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "true",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 414 bc2bd873812a67b9"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "15669f5aae7e3e958bf8a12da3dc47b7ee4d13cc51c53050babb8323edb15e6f"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#18": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 414 bc2bd873812a67b9"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "49d886915aeb14114372f94dd6fc3924145478d378a2619aacb9e2b23e7392b5"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#19": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "out/reports/day-plan-20261130-090000.html 4988 23b85f686fd9aca4",
+          "out/reports/day-plan-20261130-090000.json 1243 2244808cdabf70b3",
+          "out/reports/latest.html 4988 23b85f686fd9aca4",
+          "out/reports/latest.json 1243 2244808cdabf70b3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 414 bc2bd873812a67b9"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "3e91ecb781fb0b0624fcbee67baaf0eaec861a41765b14897cb938b37a481dd9"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 416 96f565d9e1c936b4"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "ee092a2a4da5d6d7d20e0eab46aaeee47855ec1374d057630a7863d537e0b039"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#20": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 415 6bb7ff6581a19c8a"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "df08a414277efef18424f9e7805d239d34ce580f4b7ca330a1095f4c86ad54cc"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#21": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "false",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 415 6bb7ff6581a19c8a"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "9231bd06353ffb0c1468d2f622a0880fa48a5ed2fdc6197e124ceb76a8fb873e"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#22": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 415 6bb7ff6581a19c8a"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "d532a94796d423cf78b218c74425ebbff0c9697737a6ce231f27520313eaf672"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#23": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "out/reports/day-plan-20261130-090000.html 4988 23b85f686fd9aca4",
+          "out/reports/day-plan-20261130-090000.json 1243 2244808cdabf70b3",
+          "out/reports/latest.html 4988 23b85f686fd9aca4",
+          "out/reports/latest.json 1243 2244808cdabf70b3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 415 6bb7ff6581a19c8a"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "b4b1c777c8f3c70565315c5a38bf8f7023699dc6eadacbad081f16d7deaf5061"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#24": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 425 0f11f52b5cc7f9ec"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "5264b54809c298ed9ac3af867b0b15571ca4e39c1c457a598157f13133b16556"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#25": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 425 0f11f52b5cc7f9ec"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "13cd21dc29336ba73261e177826f644d418c0018e4d1ef8af676422ddbe85a65"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#26": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 425 0f11f52b5cc7f9ec"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "9bd7f63777684da64d162a252b2153fb002978322c68222d3543c01048420b80"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#27": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "out/reports/day-plan-20261130-090000.html 4988 23b85f686fd9aca4",
+          "out/reports/day-plan-20261130-090000.json 1243 2244808cdabf70b3",
+          "out/reports/latest.html 4988 23b85f686fd9aca4",
+          "out/reports/latest.json 1243 2244808cdabf70b3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 425 0f11f52b5cc7f9ec"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "fd03aee16e25d1e6c3122acb1aceddd9831c351c684ce26fc8892febd62ec4e3"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#28": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 440 5825d5b6ca855e12"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "e68ed5ff232cb6e5b3c6eac8779919a2ec97b7a6c6e517549cdc9c6396732683"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#29": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 440 5825d5b6ca855e12"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "5c20d0a7466eb6bfa5caed6a208c613058b014a5bba81a4a18d93202374a14a7"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "out/reports/day-plan-20261130-090000.html 4988 2ca9714ef24f2019",
+          "out/reports/day-plan-20261130-090000.json 1243 a07960c3c7b1a0ca",
+          "out/reports/latest.html 4988 2ca9714ef24f2019",
+          "out/reports/latest.json 1243 a07960c3c7b1a0ca",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 416 96f565d9e1c936b4"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "27229dc6022d4d1756e22fc36076a12989dadeb55710d184edbc008c54509f9a"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#30": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 440 5825d5b6ca855e12"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "3fdba548786723e8d66782841749acbeeac475c39d9d27f6f862eb10bcbe1f1a"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#31": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "{a: 5, b: 2026-12-01 08:30:00}",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 45df0d5272fa6abb",
+          "out/reports/day-plan-20261130-090000.html 4988 23b85f686fd9aca4",
+          "out/reports/day-plan-20261130-090000.json 1243 2244808cdabf70b3",
+          "out/reports/latest.html 4988 23b85f686fd9aca4",
+          "out/reports/latest.json 1243 2244808cdabf70b3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 440 5825d5b6ca855e12"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "337f04b12d86b930fa08ae740469a54c1c103f2818b5dc0e450bdd8a06187a1c"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#4": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 417 6409600295047579"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "252b1ca1f14938b995a4670b0445e3dd0a5e3ec03dd6a7c682db1712b051388c"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#5": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "false",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 417 6409600295047579"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "454f855e29d73f5f8b056e40569a748573ffc08e3353343540af3f8c8d2ae9c2"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#6": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 417 6409600295047579"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  some   Code quality and reliability (1 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  some   Ownership and operations (1 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "789aa8d2231b40d73b6a18248711e36be037939d923844301e9a6f8774e7438e"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#7": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "out/reports/day-plan-20261130-090000.html 4988 2ca9714ef24f2019",
+          "out/reports/day-plan-20261130-090000.json 1243 a07960c3c7b1a0ca",
+          "out/reports/latest.html 4988 2ca9714ef24f2019",
+          "out/reports/latest.json 1243 a07960c3c7b1a0ca",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 417 6409600295047579"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-090000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "b6c32eaf2173893e680ffd5d3b0dc83cd083b5c45fcbb66740beabaf3ac0d68d"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#8": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 427 e081f42227eba28b"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "11032c4bca477bde1c87884805c55b9a23af6b545ad8ac7e2414d05e15c2c073"
+    },
+    "focus_reads_a_number_field_that_holds_no_number_as_python_does#9": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "[5, 2026-12-01]",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 4;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 676 251e00633bfffa10",
+          "day/pm-shown-2026-11-30.json 164 b1651b1a76e33510",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 427 e081f42227eba28b"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "6f57110f20e8725b5955a0d7c9bb2e7425b364d5d6adcf33a1ca0d59fc2c21d2"
+    },
     "focus_reads_odd_task_numbers_as_python_does#0": {
       "args": [
         "work",
