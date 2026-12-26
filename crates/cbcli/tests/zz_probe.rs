@@ -169,12 +169,12 @@ fn probe(args: &[&str], chunk: usize) {
     let mut table = String::new();
     {
         put(&h, "goals.yaml", Some(&files["goals.yaml"]));
-        let good = observe(&h, args, &Side::Native);
+        let good = observe_current(&h, args, &Side::Native);
         for (name, rel, text) in cases.iter().skip(chunk).step_by(4) {
             put(&h, rel, text.as_deref());
-            let python = observe(&h, args, &Side::Python);
+            let python = observe_current(&h, args, &Side::Python);
             put(&h, rel, text.as_deref());
-            let native = observe(&h, args, &Side::Native);
+            let native = observe_current(&h, args, &Side::Native);
             let mut apart = Vec::new();
             if python.stdout != native.stdout {
                 apart.push("out");
