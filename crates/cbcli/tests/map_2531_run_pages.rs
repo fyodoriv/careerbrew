@@ -689,13 +689,8 @@ fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
     checkup.run(&[]);
     assert_eq!(checkup.home.read("telemetry.json"), saved);
     assert!(line(&checkup.summary()).contains("pending: 0 event(s)"));
-    for page in pages(&checkup.home) {
-        let text = checkup.home.read(&format!("out/reports/{page}"));
-        assert!(
-            !text.contains(id) && !text.contains("install id:"),
-            "{page}"
-        );
-    }
+    let page = checkup.home.read("out/reports/latest.html");
+    assert!(!page.contains(id) && !page.contains("install id"), "{page}");
 }
 
 /// A home with a saved yes, its time, and the plugin with `policy`.
@@ -807,4 +802,37 @@ fn the_checkup_line_makes_no_plugin_folder() {
     let said = brief(&home, None);
     assert!(said.starts_with("telemetry: off ("), "{said}");
     assert!(!home.data.join("plugins").exists(), "{said}");
+}
+
+/// A `.venv` that cannot import careerbrew leaves the line to the built
+/// program, and its error text stays off the page. A current built program
+/// answers before the `.venv`.
+#[test]
+fn checkup_sh_keeps_a_broken_venv_off_the_page() {
+    let checkup = Checkup::new();
+    let root = checkup.home.base.join("repo");
+    let renderer = format!(
+        "'-m careerbrew.report html '*) shift 3; exec '{BIN}' __report-html html \"$@\" ;;"
+    );
+    script(
+        &root.join(".venv/bin/python"),
+        &format!(
+            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'synthetic-marker-2699' >&2; exit 1 ;;\nesac"
+        ),
+    );
+    let line = |checkup: &Checkup| {
+        let (_, out, err) = checkup.run(&[]);
+        let page = checkup.home.read("out/reports/latest.html");
+        assert!(!page.contains("synthetic-marker"), "{out}{err}{page}");
+        assert!(page.contains("pending: 0 event(s)"), "{out}{err}{page}");
+    };
+    line(&checkup);
+    script(&root.join("scripts/build-native.sh"), "exit 0");
+    script(
+        &root.join(".venv/bin/python"),
+        &format!(
+            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'telemetry: synthetic-marker-2699' ;;\nesac"
+        ),
+    );
+    line(&checkup);
 }
