@@ -814,7 +814,7 @@ jobs.levels,"jobs/pay-bands.json does not hold a map of companies, so the reply 
 jobs.levels,"jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
 jobs.levels,"A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
 work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::source_token,state,refuse,
-checkup,"The refresh meets a web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an api with a query",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,normal,port,#2194
+checkup,"The refresh meets a web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an api with a query",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,normal,done,#2194
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,
 start,"A start with a refresh next to saved evidence, feed events or feed rules.",crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::read_as_python,normal,done,#2207
 watcher;day.watch,"A watch cycle in a home whose settings hold the PM email, your own /work steps, feed tool sources or run_pages, which a turn does not read.",crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#1995
@@ -830,6 +830,12 @@ work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/step
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,done,#2113
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
+checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
+checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
+checkup,The checkup collects from a connector while a proxy is set,crates/cbcli/src/steps/rust28b2_collect.rs::collect_ready,state,port,#2327
+checkup,"The refresh meets a local file source that is a symlink, over 1 MiB, a relative path, invalid UTF-8, or holds text outside ASCII or a control character",crates/cbcli/src/steps/rust28absorb.rs::local_notes,state,port,#2327
 start;day.watch,"A start, or a watcher turn in a home with work, where every calendar is a readable local .ics file.",crates/cbcli/src/steps/rust29f_refresh.rs::meetings,normal,done,#1995
 start;day.watch,"A calendar that is a relative or ~user path, a folder, unreadable, empty, with a byte-order mark, not UTF-8 or refused by the parser, a me value that is not a list of text, a team roster next to an ended meeting, or any calendar in a watcher turn with no work.",crates/day/src/meetings.rs::local_events,state,port,#1995
 jobs.metric,"Calculate income-per-hour from saved preferences and show any matching Indie bet baseline, target, pivot and change.",crates/cbcli/src/steps/rust28f.rs::metric,normal,port,#2301

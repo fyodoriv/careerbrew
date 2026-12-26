@@ -213,6 +213,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_redirect_from_https_to_plain_http_is_refused() {
+        let error = super::redirect(
+            "https://api.example.com/a",
+            "http://api.example.com/a",
+            &[],
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            error.message.contains("HTTPS to plain HTTP"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
     fn wrong_suffix_and_cross_origin_credentials_fail() {
         let allowed = Some(vec!["example.com".to_owned()]);
         assert!(!host_allowed("badexample.com", allowed.as_deref()));
