@@ -1299,7 +1299,7 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "6b9d61ef13963f9610345e5298c7577b09d220a7a394688381539ac853f62812"
     },
     "focus_reads_odd_task_numbers_as_python_does#1": {
@@ -1324,7 +1324,7 @@
         ],
         "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "02546a95e2e5ec290d97ab0b450261cc68eff0bb173d03e59d3569ab07822b59"
     },
     "focus_reads_odd_task_numbers_as_python_does#10": {
@@ -1349,7 +1349,7 @@
         ],
         "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: t001\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "61cfa90107b87287621fe89c2bf17343f944fd64fbb774f826e6eb8c9a0a7769"
     },
     "focus_reads_odd_task_numbers_as_python_does#2": {
@@ -1374,7 +1374,7 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "43b88bd309313ff10ec9891e61fc3db2e1fbf816c5a17281dbea27d9cd6e3635"
     },
     "focus_reads_odd_task_numbers_as_python_does#3": {
@@ -1393,14 +1393,14 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/plan-2026-11-30.json 694 26e866061bef3279",
+          "day/plan-2026-11-30.json 694 cad3f5e8be238b63",
           "settings.yaml 18 6f8db3eef937ab3b",
-          "work/tasks.yaml 429 9933bb97dcfb121b"
+          "work/tasks.yaml 429 5b72d5478e73224f"
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "b4201ae50473ac1761f9fefeba7723df7e551ac67260f3299ee7a88d4960b6c0"
+      "served": true,
+      "start": "ddcdbeb24942d088b3eb1df3d24cbeef6a525f065030ac2f234b6f40c558b997"
     },
     "focus_reads_odd_task_numbers_as_python_does#4": {
       "args": [
@@ -1424,7 +1424,7 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "aebc0dbf9a025b58285b96c882dd03f7bdb51cc304a3c5378b4981c4060edc61"
     },
     "focus_reads_odd_task_numbers_as_python_does#5": {
@@ -1449,7 +1449,7 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "1e47f961dfbc00cf118f941baaa98e05566d582a8fdef4b5d1d96d22a8540640"
     },
     "focus_reads_odd_task_numbers_as_python_does#6": {
@@ -1474,7 +1474,7 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "e4062985322cf0f0f23b5fd5a8e2682e93c81722943a88d8843bc6e103bd455b"
     },
     "focus_reads_odd_task_numbers_as_python_does#7": {
@@ -1499,7 +1499,7 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
+      "served": true,
       "start": "98014fdfc1800db98ac5940ed7478105ec95ac9ddc0e46a124a4f35ff2845f4c"
     },
     "focus_reads_odd_task_numbers_as_python_does#8": {
@@ -1518,14 +1518,14 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/plan-2026-11-30.json 688 6474fed635b91bd4",
+          "day/plan-2026-11-30.json 688 929cb85dec6f763c",
           "settings.yaml 18 6f8db3eef937ab3b",
-          "work/tasks.yaml 427 dea9cded07b4d098"
+          "work/tasks.yaml 427 a2088ace74d0ec04"
         ],
-        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+        "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "8a8ec843fb627b4069ef39d66b36726f59c5447c57e949a9c988bddf20d0c0c8"
+      "served": true,
+      "start": "40bd276e0babfadbf5596235da25667f26301cefa8948854cbf286ca053a0634"
     },
     "focus_reads_odd_task_numbers_as_python_does#9": {
       "args": [
