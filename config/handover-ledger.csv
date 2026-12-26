@@ -756,9 +756,9 @@ day.run;day.update,"A work step holds a bad field, or steps wait for each other 
 day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
 day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
-start;day.watch,"A later start of a day with no tasks next to a kept work record, or a first `day watch once` of a day with no tasks next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
+start;day.watch,"A later start of a day with no tasks next to a kept work record, or a first `day watch once` of a day with no tasks next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
 start,"A later start of a day next to a project file, with its log saved and no new result.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
-start,A start next to a project that is a promise.,crates/cbcli/src/steps/rust28a_used.rs::stale,normal,port,#1835
+start,A start next to a project that is a promise.,crates/cbcli/src/steps/rust28a_used.rs::stale,normal,done,#1835
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
 work.focus,A saved task has a text impact,crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,done,#2222
 work.focus;day.pm-grade;day.send,"A saved task has an impact that is a list, a mapping, a bool, a decimal number, an integer beyond 64 bits, a number that is not finite, a timestamp, or a text with an underscore, a control character, a numeral that is not ASCII or a value of 1e15 or more; or a text urgency or estimate.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
@@ -805,9 +805,9 @@ work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/step
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,refuse,
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
-day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,port,#1835
-day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, such as '7', which Python accepts.",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,state,port,#1835
-day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,port,#1835
+day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,done,#1835
+day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, such as '7', which Python accepts.",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,state,done,#1835
+day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,done,#1835
 day.inbox,"A review of yours or a green CI run in the feed has no time and an open ask names it.",crates/day/src/done_elsewhere.rs::judge,state,done,#2242
 day.inbox,"A review or CI time in the feed is bad text, a number or has no zone and an open ask names it.",crates/day/src/done_elsewhere.rs::when,state,done,#2242
 changes;jobs.levels,"A proxy setting cannot be used, so set it to an address such as http://proxy.example.com:8080 or unset it.",crates/cbcli/src/steps/mod.rs::unusable_proxy,state,refuse,

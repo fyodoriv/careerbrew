@@ -130,6 +130,9 @@ fn stale_sources(
         }
         let limit = match project.get("stale_after_days") {
             None => 7,
+            Some(Value::String(days)) => {
+                u64::try_from(careerbrew_projects::views::int_text(days)?).ok()?
+            }
             Some(value) => value.as_u64()?,
         };
         for source in project["sources"].as_array()? {
@@ -142,11 +145,7 @@ fn stale_sources(
             }
             let reference = source["ref"].as_str()?;
             let kind = source["kind"].as_str()?;
-            if [name.as_str(), kind, reference]
-                .iter()
-                .any(|text| text.contains(['\n', '\r']))
-                || reference.is_empty()
-            {
+            if reference.is_empty() {
                 return None;
             }
             if explicit.is_none() && reference.contains("://") {

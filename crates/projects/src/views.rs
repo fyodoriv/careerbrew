@@ -133,9 +133,20 @@ pub fn stale_days(value: Option<&Canon>) -> Option<i64> {
     match value {
         None => Some(7),
         Some(Canon::Int(days)) => days.to_string().parse().ok(),
-        Some(Canon::Str(days)) => days.trim().parse().ok(),
+        Some(Canon::Str(days)) => int_text(days),
         _ => None,
     }
+}
+
+/// Python's `int(text)` for ASCII digits: outer spaces, one sign and single
+/// underscores between digits.
+pub fn int_text(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if digits.split('_').any(str::is_empty) {
+        return None;
+    }
+    text.replace('_', "").parse().ok()
 }
 
 /// `date.fromisoformat` for the one spelling this port reads.

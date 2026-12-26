@@ -44,7 +44,7 @@
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 pub(super) mod refs;
-pub(super) use refs::no_reader;
+pub(super) use refs::{checkable, no_reader};
 #[path = "rust29n_absorb.rs"]
 mod rest29;
 
@@ -700,7 +700,12 @@ pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool
             let saved = if marked && kind != "tracker" {
                 reference.to_owned()
             } else {
-                match refs::source_ref(kind, reference) {
+                let judged = refs::source_ref(kind, reference).or_else(|| {
+                    (!keep_unread)
+                        .then(|| refs::outside_ascii(kind, reference))
+                        .flatten()
+                });
+                match judged {
                     Some(found) => found.unwrap_or_else(|()| reference.to_owned()),
                     None if keep_unread => reference.to_owned(),
                     None => return None,

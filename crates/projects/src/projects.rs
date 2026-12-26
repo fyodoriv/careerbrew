@@ -545,9 +545,7 @@ fn source_view(source: &Value, limit: i64, archived: bool) -> Value {
 pub fn show(root: &Path, name: &str) -> Result<Value> {
     let every = load(root)?;
     let project = get(&every, name)?;
-    let limit = field(project, "stale_after_days")
-        .and_then(Value::as_i64)
-        .unwrap_or(7);
+    let limit = stale_limit(project);
     let sources = project["sources"]
         .as_array()
         .into_iter()
@@ -646,6 +644,15 @@ pub fn tree(root: &Path) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `int(project.get("stale_after_days", 7))`.
+fn stale_limit(project: &Value) -> i64 {
+    match field(project, "stale_after_days") {
+        Some(Value::String(days)) => crate::views::int_text(days),
+        other => other.and_then(Value::as_i64),
+    }
+    .unwrap_or(7)
+}
+
 pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
@@ -654,9 +661,7 @@ pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
         if archived(project) {
             continue;
         }
-        let limit = field(project, "stale_after_days")
-            .and_then(Value::as_i64)
-            .unwrap_or(7);
+        let limit = stale_limit(project);
         for source in project["sources"].as_array().into_iter().flatten() {
             if stale(source, limit) {
                 // Python sorts on the age in tenths of a day.

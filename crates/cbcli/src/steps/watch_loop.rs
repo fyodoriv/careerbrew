@@ -672,6 +672,7 @@ fn results_file(rel: &str) -> bool {
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
+/// A home with a project file takes the work turn's plan, as the loop does.
 fn prepare_cycle(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
@@ -686,8 +687,15 @@ fn prepare_cycle(
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
+    if keeps_projects(&ctx.root) {
+        return refresh::plan_work(ctx, &store, vault, false, extra);
+    }
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
+}
+
+fn keeps_projects(root: &Path) -> bool {
+    root.join("work/projects.yaml").exists()
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send
@@ -696,7 +704,13 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
-    let extra = |rel: &str| watch_extra(&ctx.root, &examples, rel);
+    // The work turn also serves the kept records `read_as_python` checked.
+    let work = keeps_projects(&ctx.root);
+    let extra = |rel: &str| {
+        watch_extra(&ctx.root, &examples, rel)
+            || (work
+                && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
+    };
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (

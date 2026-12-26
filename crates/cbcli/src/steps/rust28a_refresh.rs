@@ -78,9 +78,29 @@ pub(super) struct Refresh {
     pub(super) proposed: usize,
 }
 
+/// The reads and `checkup` take printable ASCII names, kinds and refs only.
+pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
+    use super::super::rust24::printable;
+    for (name, project) in every {
+        let record = plain_map(project)?;
+        if get(record, "archived_at").is_some_and(truthy) {
+            continue;
+        }
+        let Canon::List(sources) = get(record, "sources")? else {
+            return None;
+        };
+        for source in sources {
+            let (kind, reference) = absorb::kind_ref(source)?;
+            if ![name, kind, reference].iter().all(|text| printable(text)) {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
 /// Stalest first, never checked before all; file order for ties. With
-/// `written`, the writes are out: text outside ASCII, which the notes import
-/// can add, is listed too, where before them it hands the run over.
+/// `written`, the writes are out, and a link no check reads counts as stale.
 pub(super) fn stale_sources(
     ctx: &Ctx,
     reading: &careerbrew_projects::views::Reading,
@@ -88,18 +108,10 @@ pub(super) fn stale_sources(
     every: &[(String, Canon)],
     written: bool,
 ) -> Option<Vec<Stale>> {
-    use super::super::rust24::printable;
     let mut stale = Vec::new();
     for (name, project) in every {
         let record = plain_map(project)?;
-        if !written && !printable(name) {
-            return None;
-        }
-        let limit = match get(record, "stale_after_days") {
-            None => 7,
-            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-            _ => return None,
-        };
+        let limit = careerbrew_projects::views::stale_days(get(record, "stale_after_days"))?;
         let limit = chrono::Duration::try_days(limit)?;
         if get(record, "archived_at").is_some_and(truthy) {
             continue;
@@ -110,21 +122,9 @@ pub(super) fn stale_sources(
         for source in sources {
             let fields = plain_map(source)?;
             let (kind, reference) = absorb::kind_ref(source)?;
-            if !written && (!printable(kind) || !printable(reference)) {
-                return None;
-            }
-            // The link checks take ASCII only. The host, which decides them,
-            // is kept. A path is a file name, so it goes in as saved.
-            let ascii = reference
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_graphic() || !written || !reference.contains("://") {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
+            // The link checks take ASCII only; the host decides them. After
+            // the writes a link no check reads counts as stale.
+            let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
@@ -414,6 +414,9 @@ pub(super) fn plan(
     let today = stamp.get(..10)?.to_owned();
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
+    if read_allowed {
+        plain_text(&every)?;
+    }
     for stale in stale_sources(ctx, reading, now, &every, false)? {
         let checked = checked_at(&every, &stale)?;
         if checked.get(..10) == Some(today.as_str()) {
