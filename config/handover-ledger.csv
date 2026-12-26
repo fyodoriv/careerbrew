@@ -178,6 +178,7 @@ day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row wit
 day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#2083
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
+day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,A watcher turn with a task that holds a recorded impact,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,"A watcher turn whose saved goal dates have all passed",crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
@@ -645,6 +646,7 @@ day.wrap;day.loop,"The saved loop record holds damaged passes or a damaged catch
 day.wrap;day.loop,"A watch path uses another account's home folder, so use an absolute path in work_steps.",crates/cbcli/src/steps/rust16_watch.rs::refusal,state,refuse,
 work.promise.*,"The saved profile or plugin policy is unreadable, so repair it before reading or changing promises.",crates/cbcli/src/steps/rust16.rs::run;crates/cbcli/src/steps/rust17.rs::run,rare,refuse,
 day.next;day.plan;day.send;work.focus;day.pm-grade,"Linked ICS calendars with ordinary durations and additional or excluded occurrence dates",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
+day.next;day.plan;work.focus,A subscribed calendar (a url: link) in day/calendars.yaml,crates/day/src/meetings.rs::load;crates/day/src/loader.rs::calendar,normal,port,#2371
 day.next;day.plan;work.focus,Calendar events with floating times or lower-case property names,crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
 day.next;day.plan;day.send;work.focus;day.pm-grade,"ICS recurrence ranges, period-valued occurrence dates, escaped summaries and case variants of component markers outside the native reader",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
 day.next;day.plan;day.send;work.focus;day.pm-grade,"The ICS link is behind a proxy that cannot be used, so check the calendar link and the proxy settings.",crates/day/src/meetings.rs::subscribed,state,refuse,
