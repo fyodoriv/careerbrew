@@ -1293,6 +1293,9 @@ fn backup_guards_match_the_python_entry_point() {
     )
     .unwrap()
     .remove(0);
+    // The archive filename includes a tar digest, which can vary with file metadata.
+    home.aliases
+        .insert(0, (input.display().to_string(), "<archive>"));
     let used = home.home.join("used");
     let unused = home.home.join("unused");
     let cloud = home.home.join("Dropbox/repository");
