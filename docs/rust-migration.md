@@ -117,6 +117,23 @@ with placeholders for values that each run makes new.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record day start, work day and plugin init suites (#2247)
+
+`step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
+The cases that cannot be recorded stay live in `day_start_live`, `work_day_live` and `plugin_init_live`.
+`plugin_init_native` holds the Linux cases that need no Python.
+`step_rust16` and `step_rust24` still start Python.
+
+**Hypothesis.** The recorder keeps the same proof for these suites.
+
+**Measurement.** `part=record-steps` for the three suites, then the hosted `native-cli-replay` job.
+
+**Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a case live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
@@ -360,6 +377,7 @@ The connector list: it is now read as the source list is, and an Outlook entry i
 `CAREERBREW_EXTRA_KNOWLEDGE=0`: Python reads it only for interview companies and sources.
 `day inbox` still needs Python there until it reads a day with saved results (PR #2156).
 `day plan` and `day next` also read a task estimate saved as text, as Python's `float()` does; a text with `_`, another alphabet's digits or a control character still hands over (#2047).
+In a home with no data folder yet, every native command makes it first with mode 0700, as Python does, so `day plan` and `day next` answer there (#2512).
 
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
@@ -13428,7 +13446,9 @@ A sync reads a memory file with Windows line endings, and repairs old source ref
 An `https://` proxy for an `http` address is spoken to over TLS, and an address with a user name goes to the proxy as written (`crates/sources/src/proxy_send.rs`).
 A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
-These go to Python before the first request (#2327): an address with `{`, `}`, `^`, a backtick, `\`, `"`, `<`, `>`, a dot segment or `'` in the query, a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
+Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
+These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
