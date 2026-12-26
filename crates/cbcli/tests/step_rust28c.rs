@@ -453,6 +453,33 @@ fn send_uses_the_draft_built_from_saved_results() {
     assert!(want.stdout.contains("mailto:"), "{want:?}");
 }
 
+/// The log rates the saved level, also in a home with no `project_priority`
+/// (#2391).
+fn send_rates_the_saved_level_without_project_priority() {
+    strict("2026-11-30T10:00:00");
+    for (id, settings) in [
+        (
+            "send-staff-level",
+            "timezone: Etc/UTC\npm_email: owner@example.com\ntarget_level: staff\n",
+        ),
+        (
+            "send-unknown-level",
+            "timezone: Etc/UTC\npm_email: owner@example.com\ntarget_level: sample\n",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("settings.yaml", settings),
+            ])),
+        });
+        let args = ["day", "send", "--via", "email"];
+        assert!(assert_same(&home, &args, true, id));
+    }
+}
+
 fn a_remote_calendar_with_extra_dates_matches_python() {
     use std::io::{BufRead, BufReader, Write};
 
@@ -755,6 +782,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     send_stops_before_writing_when_a_lock_is_blocked();
     send_compares_owner_content_checks_and_unlinked_refs();
     send_uses_the_draft_built_from_saved_results();
+    send_rates_the_saved_level_without_project_priority();
     a_remote_calendar_with_extra_dates_matches_python();
     plugin_grant_shows_focus_and_plan_titles();
     // Monday inside work hours, before them, after them, a few seconds
