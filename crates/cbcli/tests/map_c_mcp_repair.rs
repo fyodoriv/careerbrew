@@ -48,10 +48,14 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
         )
     };
     let before = snapshot();
+    executable(&dir.join("git"), "touch \"$HOME/update-attempt\"\nexit 1");
     let (code, out, _) = home.run_with(NOW, &env, &["day", "start", "--fix"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--yes"), "{out}");
     assert_eq!(snapshot(), before);
+    let calls = home.base.join("probes");
+    fs::write(&calls, "").unwrap();
+    executable(&probe, "echo \"$*\" >> \"$HOME/probes\"\nexit 7");
     let (code, out, err) = home.run_with(
         NOW,
         &[
@@ -63,13 +67,20 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     );
     assert_eq!(code, 2, "{out}{err}");
     assert!(out.contains("separately"), "{out}");
+    assert!(!home.base.join("update-attempt").exists());
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "");
     assert_eq!(snapshot(), before);
 
-    for script in [
-        "exit 7",
-        "echo synthetic-present",
-        "echo synthetic-present; exit 7",
-    ] {
+    // A repair alone reaches the same probe even when it fails.
+    let (code, out, err) = home.run_with(NOW, &env, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    let reply: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(reply["changed"], 0);
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "getenv GITHUB_TOKEN\n");
+    fs::remove_file(calls).unwrap();
+    assert_eq!(snapshot(), before);
+
+    for script in ["echo synthetic-present", "echo synthetic-present; exit 7"] {
         executable(&probe, script);
         let (code, out, err) = home.run_with(NOW, &env, &args);
         assert_eq!(code, 0, "{out}{err}");
