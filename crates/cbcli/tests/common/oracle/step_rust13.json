@@ -48,6 +48,29 @@
       },
       "start": "130ac6a03cd5b3dd8f24eceb72ba7c9917f44976df02f40e45e15a5ae351ea52"
     },
+    "a_feed_add_names_the_plugin_that_is_not_installed#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in.jsonl",
+        "--plugin",
+        "acme"
+      ],
+      "label": "unknown feed plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.jsonl 51 ec24f187af82937c"
+        ],
+        "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": true,
+      "start": "6954b83710c18c306888057dcf5f632c693170dc32444081889b3e05ca326d9a"
+    },
     "a_group_decision_with_null_signal_resets_matches_python#0": {
       "args": [
         "day",
@@ -2157,7 +2180,7 @@
         ],
         "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
       },
-      "served": false,
+      "served": true,
       "start": "48e1f99555a59c4fa07efd8ebd46ceeb6cbbc61a870e1f01dc4d40945acad854"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#5": {
@@ -7466,7 +7489,7 @@
         ],
         "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false,
+      "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
     "work_task_refuses_what_it_cannot_repeat#4": {

@@ -198,18 +198,22 @@ fn your_rules_run_first_on_the_kept_originals_and_a_bad_rule_is_refused() {
         true
     );
 
-    for (rules, fix) in [
+    for (rules, rule, fix) in [
         (
             "rules:\n  - {when: {chanel: x}, triage: noise}\n",
+            serde_json::json!({"when": {"chanel": "x"}, "triage": "noise"}),
             "unknown key chanel in when",
         ),
         (
             "rules:\n  - {when: {source: slack}, triage: urgent}\n",
+            serde_json::json!({"when": {"source": "slack"}, "triage": "urgent"}),
             "triage is one of act, fyi, noise, mine",
         ),
     ] {
         let h = home(false, &[("work/feed-rules.yaml", rules)]);
-        let said = careerbrew_feed::feed::rules(&h.data).unwrap_err().message;
+        let said = careerbrew_feed::feed::rules_from(&[rule])
+            .unwrap_err()
+            .message;
         assert!(said.contains(fix), "{said}");
         let pulled = run(&h, &["work", "feed", "pull"]);
         assert_ne!(pulled.code, Some(0), "{pulled:?}");

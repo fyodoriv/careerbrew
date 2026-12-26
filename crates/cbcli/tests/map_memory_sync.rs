@@ -243,9 +243,8 @@ impl Fx {
         );
         self.home.write("plugins.lock.json", &lock.to_string());
     }
-    fn mark_personal(&self, id: &str) -> Value {
-        serde_json::from_str(&self.run(&["work", "feed", "mark", id, "personal", "--json"]))
-            .unwrap()
+    fn mark_personal(&self, id: &str) -> String {
+        self.run(&["work", "feed", "mark", id, "personal"])
     }
 }
 
@@ -461,7 +460,11 @@ fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     let fx = items();
     std::fs::set_permissions(&fx.mem, std::fs::Permissions::from_mode(0o600)).unwrap();
     fx.write();
-    assert_eq!(fx.mark_personal(MENTION)["memory_dropped"], 1);
+    let said = fx.mark_personal(MENTION);
+    assert!(
+        said.contains("; 1 project memory note(s) removed"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::metadata(&fx.mem).unwrap().permissions().mode() & 0o777,
         0o600
@@ -592,7 +595,11 @@ fn a_child_gets_its_notes_in_the_parents_file_headed_with_its_name() {
     assert_eq!(notes(&fx.mem), CHILD_NOTES);
     assert_eq!(fx.read()["files"], 0);
     assert!(!fx.has("billing", "chat", "C0LED") && !fx.has("billing", "tracker", "LED-4"));
-    assert_eq!(fx.mark_personal(LEDGER_MENTION)["memory_dropped"], 1);
+    let said = fx.mark_personal(LEDGER_MENTION);
+    assert!(
+        said.contains("; 1 project memory note(s) removed"),
+        "{said}"
+    );
     assert_eq!(tagged(&fx.mem, "ledger"), CHILD_NOTES[..1]);
     assert_eq!(fx.write()["notes"], 0);
 }
