@@ -963,6 +963,10 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
+    if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
+        log(stop.stderr.trim_end());
+        return Some(0);
+    }
     if interval.is_none() {
         let Some(s) = settings(ctx, store) else {
             return python_turn(store, &ctx.root, interval, lock);

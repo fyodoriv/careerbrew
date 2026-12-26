@@ -154,6 +154,7 @@ __pycache__/
 !/crates/day/src/pm_report.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
+!/crates/day/src/saved_inputs.rs
 !/crates/day/src/token_use.rs
 !/crates/day/src/meetings.rs
 !/crates/day/src/page.rs
@@ -212,6 +213,7 @@ __pycache__/
 !/crates/vault/src/lock.rs
 !/crates/vault/src/canon.rs
 !/crates/vault/src/json_yaml.rs
+!/crates/vault/src/damaged.rs
 !/crates/vault/src/store.rs
 !/crates/vault/src/settings.rs
 !/crates/vault/src/events.rs
@@ -320,6 +322,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs
 !/crates/cbcli/tests/map_pm_sent_learn.rs

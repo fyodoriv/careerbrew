@@ -2147,6 +2147,14 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 String::new()
             }
         } else {
+            let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+            if let Some(stop) = super::rust28c::damaged_day(
+                &vault.store(),
+                &ctx.root,
+                super::rust28c::DayCommand::Log,
+            ) {
+                return Some(stop);
+            }
             let (line, saved) = super::rust28c::rebuild_log(ctx, requested, show, terms)?;
             if !saved {
                 return Some(Outcome {

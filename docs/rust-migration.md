@@ -527,6 +527,23 @@ The web route returns the same message in its error JSON. A watcher logs it once
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
+Day planning accepts compact dates and ISO week dates saved as text by `work task`.
+On 26 December 2026 the owner clarified that a value the app can save must remain readable.
+`POST /api/tasks` checks the text form of a due date and saves its original type.
+For example, the number `20261208` and the text `2026-W50-2` both mean 8 December 2026.
+Both add three urgency points when due within two days.
+Null, false, zero, empty text, an empty list and an empty mapping all mean no deadline.
+The saved task reader also accepts legacy values that the API would decline for a new task.
+Day plan, Day next, Week and Today display timestamps, lists and mappings through `planner::saved_texts`.
+A value that Python reads and displays is never damage. If it has no calendar date, it adds no urgency.
+The separate port for binary values, sets, nested dates and mappings with equivalent keys remains open in #1995.
+For `minutes_per_day`, the day reader and study planner use Python integer rules for text.
+Surrounding spaces, one optional sign and single underscores between digits are valid.
+For example, `' +3_0 '` and the YAML number `3_0` both give a 30-minute budget.
+An underscore at either end or two adjacent underscores in text stop planning before any write.
+Inbox proposal ids must be distinct from existing task ids regardless of file order.
+The day watcher checks the plan inputs before each turn. `day watch status` checks the same inputs and shows the repair until the file is fixed.
+
 The comparison still recognizes legacy hand-overs during migration. A completed damaged-input row must refuse by name with nothing written. Supported inputs keep Python's exit code, output and saved files.
 A failure prints one table: command, file, damage, Python, Rust.
 
