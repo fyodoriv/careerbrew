@@ -15095,4 +15095,4 @@ When every kept row lacks one, Python's review raises `ValueError` on the eviden
 The watcher catches it, logs `metrics.weekly.skip` and writes the week's numbers with no KEEP share.
 The watcher turn now does the same natively.
 It first reads every metric that Python computes before the freshness, so no other error is named `ValueError`.
-`careerbrew review` itself still hands this input over.
+`careerbrew review` already refuses this input with its one message.
