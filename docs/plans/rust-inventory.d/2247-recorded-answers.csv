@@ -1,1 +1,5 @@
 crates/cbcli/tests/secret_terminal.rs,keep-native,rust-00,secret set on a controlling terminal does not echo the value (#2247)
+crates/cbcli/tests/day_start_live.rs,keep-native,rust-00,day start cases that still compare with live Python (#2247)
+crates/cbcli/tests/work_day_live.rs,keep-native,rust-00,work day cases with a file write time or a random port that still compare with live Python (#2247)
+crates/cbcli/tests/plugin_init_live.rs,keep-native,rust-00,plugin cases with a signed release or Git times or a terminal that still compare with live Python (#2247)
+crates/cbcli/tests/plugin_init_native.rs,keep-native,rust-00,Linux only plugin lock and size limit cases of the native binary (#2247)
