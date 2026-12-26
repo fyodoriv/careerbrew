@@ -1563,7 +1563,7 @@ fn day_inbox_asks_jira_once() {
             "inbox-once-key",
             r#"{"issues": [{"fields": {}}]}"#,
             None,
-            1,
+            2,
             1,
         ),
         (
