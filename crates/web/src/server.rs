@@ -1181,6 +1181,12 @@ impl State {
                 if path == crate::profession::PATH {
                     return self.profession_get(t0);
                 }
+                if matches!(path.as_str(), "/api/week" | "/api/today") {
+                    use careerbrew_day::saved_inputs::{tasks, Reader};
+                    if let Some(problem) = tasks(&self.ctx.store(), &self.ctx.root, Reader::Web) {
+                        return Outcome::Answer(send_json(500, &json::error(problem), &[]));
+                    }
+                }
                 let native = match owner("GET", &path) {
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
                     Some(Ported(step)) => {

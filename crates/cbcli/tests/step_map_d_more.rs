@@ -477,7 +477,20 @@ fn day_plan_and_day_next_read_every_saved_due_as_python_does() {
     common::strict_here(NOW);
     let home = home_with("odd-due-day", &[("work/tasks.yaml", ODD_DUES)]);
     for args in [["day", "plan"], ["day", "next"]] {
-        oracle::job_case(&home, &args, true, args[1]);
+        // The writer accepts compact ISO text, but a numeric YAML scalar is damage.
+        // Retain the recorded successful Python result as the old behavior.
+        let baseline = oracle::answer(
+            &oracle::next_case(),
+            json!([oracle::start(&home, &args), args[1]]),
+            || {
+                let raw = common::observe(&home, &args, &common::Side::Python);
+                json!({"python": oracle::result(&oracle::job_output(raw))})
+            },
+        );
+        assert_eq!(baseline["python"]["code"], 0);
+        let stopped = common::observe(&home, &args, &common::Side::Native);
+        assert_eq!(stopped.code, Some(1));
+        assert!(stopped.stdout.is_empty());
     }
 }
 
@@ -518,12 +531,14 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
     let native =
         port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", ODD_DUES)]);
     let (status, week) = native.get(NOW, "/api/week").expect("native Week");
-    assert_eq!(status, 200);
-    assert_eq!(week, expected["days"]);
+    assert_eq!(status, 500);
+    assert!(week["error"]
+        .as_str()
+        .unwrap()
+        .contains("work/tasks.yaml, line 12: due"));
     let (status, today) = native.get(NOW, "/api/today").expect("native Today");
-    assert_eq!(status, 200);
-    assert_eq!(today["plan"], expected["plan"]);
-    assert_eq!(today["next"], expected["next"]);
+    assert_eq!(status, 500);
+    assert_eq!(today, week);
     for block in ["now", "today", "week", "month", "tomorrow"] {
         let (status, got) = native
             .get(NOW, &format!("/api/focus/{block}"))
