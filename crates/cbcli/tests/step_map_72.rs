@@ -272,8 +272,11 @@ fn a_personal_mark_drops_the_evidence_and_the_owner_mark_sticks() {
     ok(&h, &["work", "collect"]);
     let has = |h: &Home, id: &str| evidence_ids(h).iter().any(|found| found == id);
     assert!(has(&h, "pagerduty:R1ACK"), "{:?}", evidence_ids(&h));
+    let day_log = |h: &Home| native_terminal(h, &["day", "log"]).stdout.to_lowercase();
+    assert!(day_log(&h).contains("checkout latency"));
     ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "personal"]);
     assert!(!has(&h, "pagerduty:R1ACK"));
+    assert!(!day_log(&h).contains("checkout latency"));
     ok(&h, &["work", "collect"]);
     assert!(
         !has(&h, "pagerduty:R1ACK"),
@@ -366,4 +369,29 @@ fn originals_are_dropped_after_the_kept_days_and_the_analysis_stays() {
     let originals = text(&h, "work/feed/originals.jsonl");
     assert!(originals.contains("new text") && !originals.contains("old text"));
     assert_eq!(rows(&h, "work/feed/events.jsonl").len(), 2);
+}
+
+#[test]
+fn a_plugin_policy_blocks_a_feed_connector() {
+    let h = home(
+        false,
+        &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"acme":{"name":"acme","version":"1","origin":"plugin:acme"}}}"#,
+            ),
+            (
+                "plugins/acme/careerbrew-plugin.yaml",
+                "name: acme\nversion: '1'\npolicy:\n  agent_may_read_business: true\n  allowed_connectors: [slack]\n",
+            ),
+        ],
+    );
+    let out = run(&h, &["work", "feed", "pull"]);
+    assert_eq!(out.code, Some(1), "{out:?}");
+    assert!(out.stdout.contains("2 error(s)"), "{out:?}");
+    assert_eq!(
+        out.stdout.matches("not allowed by plugin policy").count(),
+        2,
+        "{out:?}"
+    );
 }
