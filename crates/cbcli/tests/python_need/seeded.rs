@@ -73,7 +73,8 @@ pub fn fill(h: &mut Home) {
     common::copy_tree(&live, &snap);
 }
 
-/// Build the seeder of the browser suite, beside this test's own programs.
+/// Build the seeder of the browser suite. Cargo puts it beside the native
+/// program; the folder of a test program differs between Cargo versions.
 fn web_seed(repo: &std::path::Path) -> std::path::PathBuf {
     let built = Command::new(env!("CARGO"))
         .args(["build", "--quiet", "--locked", "-p", "careerbrew-xtask"])
@@ -82,8 +83,5 @@ fn web_seed(repo: &std::path::Path) -> std::path::PathBuf {
         .status()
         .unwrap();
     assert!(built.success(), "web-seed did not build");
-    let test = std::env::current_exe().unwrap();
-    // <target>/<profile>/deps/<test>
-    let target = test.ancestors().nth(3).unwrap();
-    target.join("debug/web-seed")
+    std::path::Path::new(common::BIN).with_file_name("web-seed")
 }
