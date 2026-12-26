@@ -66,8 +66,6 @@ enum Change {
         project: String,
         found: (String, String, String),
         parent: String,
-        /// A note was written before the parent was read.
-        after_note: bool,
     },
 }
 
@@ -452,6 +450,8 @@ pub(super) fn plan(
         jobs.push((stale, since, job));
     }
     savable(ctx, &every, &jobs)?;
+    // What a note write or the synchronizer would add from the unread edits.
+    let imports = careerbrew_memory::memory_sync::preview_in(&ctx.root).unwrap_or_default();
     let mut memory = Vec::new();
     let mut synced = false;
     let mut changes = Vec::new();
@@ -484,9 +484,9 @@ pub(super) fn plan(
         };
         let projects = careerbrew_setup::value::from_canon(&whole(every.clone()));
         let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
-        // A note written before this read may have imported an edit of a
-        // memory file, which adds sources Python then knows.
-        let after_note = !memory.is_empty();
+        // Asked before this source's own note is added: Python knows what
+        // it knew before the read.
+        let imported = note_reached(&ctx.root, &every, &stale.project, &memory);
         let record = record_mut(&mut every, &stale.project)?;
         let own_memory = get(record, "memory").is_some_and(truthy);
         let known = match get(record, "sources")? {
@@ -516,14 +516,14 @@ pub(super) fn plan(
         for item in got.proposed {
             let is_known = known
                 .iter()
-                .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())));
+                .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())))
+                || imported && imports_hold(&imports, &stale.project, &item.0, &item.1);
             if !is_known {
                 proposed += 1;
                 found.push(Change::Propose {
                     project: stale.project.clone(),
                     found: item,
                     parent: stale.reference.clone(),
-                    after_note,
                 });
             }
         }
@@ -546,32 +546,56 @@ pub(super) fn plan(
     })
 }
 
-/// A note found earlier in this refresh goes into this memory file, which
-/// holds an edit not read yet. The write reads that edit first and stamps the
-/// source, so Python skips the source.
+/// The `memory` field of a project.
+fn memory_of<'a>(every: &'a Records, project: &str) -> Option<&'a str> {
+    let (_, record) = every.iter().find(|(name, _)| name == project)?;
+    match get(plain_map(record)?, "memory")? {
+        Canon::Str(memory) => Some(memory),
+        _ => None,
+    }
+}
+
+/// A note found earlier in this refresh goes into the memory file of
+/// `project`: that write first imports an unread edit of the file.
+fn note_reached(
+    root: &std::path::Path,
+    every: &Records,
+    project: &str,
+    notes: &[(String, String, Vec<String>)],
+) -> bool {
+    let file = |path: &str| {
+        let path = crate::events::expand_user(path, std::env::var("HOME").ok())?;
+        root.join(path).canonicalize().ok()
+    };
+    let Some(target) = memory_of(every, project).and_then(file) else {
+        return false;
+    };
+    notes
+        .iter()
+        .any(|(path, _, _)| file(path).as_ref() == Some(&target))
+}
+
+/// Whether the imported projects track this source.
+fn imports_hold(imports: &serde_json::Value, project: &str, kind: &str, reference: &str) -> bool {
+    imports[project]["sources"]
+        .as_array()
+        .is_some_and(|sources| {
+            sources
+                .iter()
+                .any(|source| source["kind"] == kind && source["ref"] == reference)
+        })
+}
+
+/// A note reads the unread edit of this memory file before the source is
+/// reached, and stamps it, so Python skips the source.
 fn stamped_by_a_note(
     root: &std::path::Path,
     every: &Records,
     stale: &Stale,
     notes: &[(String, String, Vec<String>)],
 ) -> bool {
-    let own = every
-        .iter()
-        .find(|(name, _)| name == &stale.project)
-        .and_then(|(_, record)| get(plain_map(record)?, "memory"));
-    if !matches!(own, Some(Canon::Str(memory)) if memory == &stale.reference) {
-        return false;
-    }
-    let file = |path: &str| {
-        let path = crate::events::expand_user(path, std::env::var("HOME").ok())?;
-        root.join(path).canonicalize().ok()
-    };
-    let Some(target) = file(&stale.reference) else {
-        return false;
-    };
-    notes
-        .iter()
-        .any(|(path, _, _)| file(path).as_ref() == Some(&target))
+    memory_of(every, &stale.project) == Some(stale.reference.as_str())
+        && note_reached(root, every, &stale.project, notes)
         && careerbrew_memory::memory_sync::unread_edit(root, &stale.reference).unwrap_or(false)
 }
 
@@ -648,7 +672,6 @@ fn after_sync(
                 project,
                 found,
                 parent,
-                ..
             } => {
                 let tracked = after
                     .as_ref()
@@ -707,7 +730,6 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                 project,
                 found,
                 parent,
-                ..
             } => {
                 propose(every, project, found, parent)?;
             }
@@ -828,14 +850,6 @@ impl Refresh {
                 ],
             );
         };
-        // `propose` saved none of these: the import tracks them already.
-        proposed -= changes
-            .iter()
-            .filter(|change| {
-                matches!(change, Change::Propose { project, found, after_note: true, .. }
-                    if tracks(&every, project, &found.0, &found.1))
-            })
-            .count();
         for hits in &checks {
             event("check", *hits);
         }

@@ -637,6 +637,63 @@ fn a_source_a_note_write_imported_is_not_proposed() {
     assert!(rows.iter().any(|row| row["ref"] == "ABC-2"), "{rows:?}");
 }
 
+/// Alpha's page note comes before billing's tracker read, and billing's own
+/// note, written after that read, imports `ABC-2`: the read did not know it.
+/// With `later_sync`, a third project's memory file is synced after both.
+fn a_ref_imported_after_its_read_is_counted(later_sync: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = outside(&dir, "alpha.md", "status: on track\n");
+    let billing = outside(&dir, "billing.md", "status: on track\n");
+    let (address, _) = proxy(|first| {
+        if first.contains("/plan") {
+            PAGE
+        } else if first.contains("assignee") {
+            r#"{"issues": []}"#
+        } else if first.contains("/search/") {
+            r#"{"issues": [{"key": "ABC-2", "fields": {"summary": "Synthetic"}}]}"#
+        } else {
+            r#"{"fields": {"summary": "Synthetic"}}"#
+        }
+    });
+    let home = synced_home();
+    memory_project(&home, "alpha", &alpha);
+    memory_project(&home, "billing", &billing);
+    if later_sync {
+        let carol = outside(&dir, "carol.md", "status: on track\n");
+        memory_project(&home, "carol", &carol);
+    }
+    home.ok("2026-08-01T09:00:00", &["checkup"]);
+    let page = format!("{address}/plan");
+    for (project, kind, reference) in [
+        ("alpha", "url", page.as_str()),
+        ("billing", "tracker", "ABC-1"),
+    ] {
+        home.ok(
+            NOW,
+            &["work", "project", "source", project, kind, reference],
+        );
+    }
+    jira(&home, &address);
+    std::fs::write(&alpha, "status: at risk\n").unwrap();
+    std::fs::write(&billing, "- ABC-2 is next\n").unwrap();
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let count = if later_sync { 3 } else { 2 };
+    let line = format!("refreshed {count}, proposed 1");
+    assert!(out.contains(&line), "{out}{err}");
+}
+
+#[test]
+fn a_ref_the_reads_own_note_imports_is_counted() {
+    a_ref_imported_after_its_read_is_counted(false);
+}
+
+#[test]
+fn a_ref_a_later_sync_run_holds_is_counted() {
+    a_ref_imported_after_its_read_is_counted(true);
+}
+
 fn jira(home: &Home, address: &str) {
     home.write(
         "work/connectors.yaml",
