@@ -11,6 +11,8 @@ use std::process::Command;
 
 const NOW: &str = "2026-12-07T10:00:00";
 const SETTINGS: &str = "timezone: Etc/UTC\n";
+// The in-process web front reads the home and clock from its environment.
+static WEB_HOME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn home(id: &'static str) -> common::Home {
     home_with(id, &[])
@@ -63,7 +65,7 @@ fn a_prep_story_needs_every_star_field_and_counts_each_competency_once() {
         let got = common::observe(&home, &args, &common::Side::Native);
         assert_eq!(got.code, Some(0));
         let result: Value = serde_json::from_str(&got.stdout).unwrap();
-        let gate = result["items"]
+        let gate = result["gaps"]
             .as_array()
             .unwrap()
             .iter()
@@ -77,6 +79,21 @@ fn a_prep_story_needs_every_star_field_and_counts_each_competency_once() {
                 .contains("now 5 stories, 2 competencies"),
             "{field}: {gate}"
         );
+        let hint = gate["action"].as_str().unwrap().split('`').nth(1).unwrap();
+        let words = shlex::split(hint).unwrap();
+        assert_eq!(&words[..3], ["careerbrew", "prep", "story"]);
+        assert!(!words[3].is_empty() && words[3] != "add");
+        for option in ["--competencies", "--situation", "--action", "--result"] {
+            assert!(
+                words.windows(2).any(|pair| pair[0] == option
+                    && !pair[1].is_empty()
+                    && !pair[1].starts_with("--")),
+                "{option}: {hint}"
+            );
+        }
+        let command = words[1..].iter().map(String::as_str).collect::<Vec<_>>();
+        let saved = common::observe(&home, &command, &common::Side::Native);
+        assert_eq!(saved.code, Some(0), "{hint}: {saved:?}");
     }
 }
 
@@ -150,6 +167,7 @@ fn the_pm_preview_keeps_an_unchecked_note_for_the_owner() {
 
 #[test]
 fn the_indie_board_puts_a_project_that_needs_attention_first() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
     common::strict_here(NOW);
     let home = home("indie-attention");
     let checkout = home._dir.path().join("sample-project");
@@ -192,8 +210,10 @@ fn the_indie_board_puts_a_project_that_needs_attention_first() {
 
 #[test]
 fn the_command_center_reads_the_latest_news_as_text_without_writing() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
     common::strict_here(NOW);
     let inputs = [
+        ("goals.yaml", "queue:\n- {title: 'Staff engineer, remote', kind: job-search, date: '2027-04-05'}\n"),
         ("out/reports/job-trends-2026-11-23.html", "<html><title>Old week</title><h2>Changes this week</h2><ul><li>old</li></ul></html>"),
         ("out/reports/job-trends-2026-11-30.html", concat!(
             "<html><head><title>Job trends: Mon Nov 30</title><script>var x='CANARYSCRIPT'</script></head><body>",
@@ -229,14 +249,16 @@ fn the_command_center_reads_the_latest_news_as_text_without_writing() {
     assert_eq!(snapshot(&native.data), before);
 }
 
-fn snapshot(root: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+fn snapshot(root: &std::path::Path) -> Vec<(std::path::PathBuf, std::time::SystemTime, Vec<u8>)> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(root).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             files.extend(snapshot(&path));
         } else {
-            files.push((path.clone(), std::fs::read(path).unwrap()));
+            let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+            let data = std::fs::read(&path).unwrap();
+            files.push((path, modified, data));
         }
     }
     files.sort_unstable();
