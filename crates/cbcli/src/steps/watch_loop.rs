@@ -1324,7 +1324,7 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
 mod popup_tests {
     use super::super::refresh::pop_up_through;
 
-    /// `test_v2_grader.py`: the employer of `profile.yaml` and the terms of
+    /// The employer of `profile.yaml` and the terms of
     /// `sensitive-terms.txt` leave a pop-up, and the message is one argument.
     /// Both pop-ups go through `pop_up`, which redacts once.
     #[test]

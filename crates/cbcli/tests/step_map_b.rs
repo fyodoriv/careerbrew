@@ -1119,7 +1119,7 @@ fn notes_paths_and_connector_defaults() {
     same(acme("bad-shape", "agent_reads: slack\n", ""));
 }
 
-// --- test_issue_423_plugin_source.py ---
+// Plugin source destinations
 
 #[test]
 fn a_plugin_source_outside_the_data_folder_is_written() {
@@ -2554,7 +2554,7 @@ fn the_days_artifact_link_is_saved_and_read_back() {
     assert_eq!(day_page(&home, &["--save-url", bad], "").0, Some(2));
 }
 
-// --- test_issue_423_metrics_output.py ---
+// Weekly export destinations
 
 #[test]
 fn weekly_numbers_never_land_in_protected_data() {

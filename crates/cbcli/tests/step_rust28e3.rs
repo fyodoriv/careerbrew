@@ -633,4 +633,16 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     );
     assert!(output_link.is_symlink());
     assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+    // The CLI collects once before calling the writer. A refused link must
+    // prevent the writer's own collection and its extra saved review.
+    let rows = fs::read_to_string(&review).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&rows).unwrap();
+    assert!(row["values"].is_object());
+    assert_eq!(fs::read_dir(&external).unwrap().count(), 1);
+
+    fs::remove_file(&output_link).unwrap();
+    let allowed = cmd.output().unwrap();
+    assert!(allowed.status.success(), "{allowed:?}");
+    assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 3);
+    assert!(output_link.is_file());
 }
