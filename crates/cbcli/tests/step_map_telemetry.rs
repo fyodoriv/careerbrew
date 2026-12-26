@@ -207,17 +207,11 @@ fn address_and_plugin_policy_checks_run_without_connecting() {
             );
         }
     }
-    let source = home.base.join("policy-plugin");
-    fs::create_dir(&source).unwrap();
-    let manifest = source.join("careerbrew-plugin.yaml");
-    fs::write(
-        &manifest,
-        "name: map-telem\nversion: '1'\npolicy: {telemetry: false}\n",
-    )
-    .unwrap();
-    let args = ["plugin", "add", source.to_str().unwrap()];
-    let (code, out, err) = run(&home, &server, &[("DO_NOT_TRACK", "1")], &args);
-    assert_eq!(code, 0, "{out}{err}");
+    home.write("plugins.lock.json", r#"{"plugins":{"map-telem":{}}}"#);
+    home.write(
+        "plugins/map-telem/careerbrew-plugin.yaml",
+        "name: map-telem\nversion: 1.0.0\npolicy:\n  telemetry: false\n",
+    );
     assert!(ok(&home, &server, SEND).contains("a plugin policy forbids telemetry"));
     assert!(server.seen().is_empty());
 }
