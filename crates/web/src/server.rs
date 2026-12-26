@@ -1252,7 +1252,7 @@ impl State {
                     }),
                 }
             }
-            // Python's own handler has no other method.
+            // `serve_one` sends Python's 501 page for these: this is for direct calls.
             method => Outcome::Answer(send_json(
                 501,
                 &json::error(format!("Unsupported method ({})", py_repr(method))),
@@ -1631,6 +1631,12 @@ pub fn serve_one(state: &State, stream: TcpStream) {
     let limit = body_len(&req);
     let mut body = Vec::with_capacity(limit);
     if reader.take(limit as u64).read_to_end(&mut body).is_err() {
+        return;
+    }
+    // Python answers another method with its own page, before any check.
+    if req.method != "GET" && req.method != "POST" {
+        let _ = stream.write_all(&http::Refusal::unsupported(&req.method).bytes());
+        let _ = stream.shutdown(Shutdown::Both);
         return;
     }
     match state.handle(&req, &body) {

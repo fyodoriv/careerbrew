@@ -207,6 +207,18 @@ fn python_server(home: &Home) -> Server {
 
 /// One request as `rust25.py` builds it: the status and the body.
 fn ask(port: u16, case: &Value) -> (u16, String) {
+    let answer = exchange(port, case);
+    if !answer.starts_with("HTTP/") {
+        // HTTP/0.9: all of it is the body.
+        return (0, answer);
+    }
+    let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    (status, body.to_owned())
+}
+
+/// The whole answer to one case.
+fn exchange(port: u16, case: &Value) -> String {
     let filled = |text: &str| {
         text.replace("{port}", &port.to_string())
             .replace("{token}", TOKEN)
@@ -251,14 +263,41 @@ fn ask(port: u16, case: &Value) -> (u16, String) {
     }
     let mut answer = Vec::new();
     let _ = stream.read_to_end(&mut answer);
-    let answer = String::from_utf8_lossy(&answer).into_owned();
-    if !answer.starts_with("HTTP/") {
-        // HTTP/0.9: all of it is the body.
-        return (0, answer);
-    }
-    let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
-    let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
-    (status, body.to_owned())
+    String::from_utf8_lossy(&answer).into_owned()
+}
+
+/// The reason and headers of one answer, with Python's `normalize` exceptions:
+/// no `Server` or `Date`, and no port. A length is masked where the body holds
+/// a path or a clock of its own home.
+fn head(home: &Home, port: u16, answer: &str) -> (String, Vec<(String, String)>) {
+    let Some((head, body)) = answer
+        .starts_with("HTTP/")
+        .then(|| answer.split_once("\r\n\r\n"))
+        .flatten()
+    else {
+        return (String::new(), Vec::new());
+    };
+    let own = mask(home, body);
+    let varies = own != body
+        || ["<root>", "<repo>", "\"ms\"", "\"slope\"", "\"updated_at\""]
+            .iter()
+            .any(|word| own.contains(word));
+    let mut lines = head.split("\r\n");
+    let reason = lines.next().unwrap().splitn(3, ' ').nth(2).unwrap_or("");
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(name, value)| (name.trim().to_lowercase(), value.trim()))
+        .filter(|(name, _)| name != "server" && name != "date")
+        .map(|(name, value)| {
+            let value = if name == "content-length" && varies {
+                "<masked>".to_owned()
+            } else {
+                portable(home, &value.replace(&port.to_string(), "<port>"))
+            };
+            (name, value)
+        })
+        .collect();
+    (reason.to_owned(), headers)
 }
 
 fn signed(method: &str, path: &str, body: &str) -> Value {
@@ -613,8 +652,29 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
             continue;
         }
         let answered = |home: &Home, port: u16| {
-            let (status, body) = ask(port, case);
-            let body = mask(home, &body);
+            let answer = exchange(port, case);
+            let (reason, mut headers) = head(home, port, &answer);
+            // Python's two header exceptions: the warmer of the two servers
+            // runs on its own.
+            if id == "live-ping" {
+                headers.retain(|(name, _)| name != "content-length");
+            }
+            if id == "feed-asks-empty" || id == "feed-asks-limit" {
+                let cache = headers
+                    .iter()
+                    .find(|(name, _)| name == "x-careerbrew-cache");
+                let cache = cache.map(|(_, value)| value.as_str());
+                assert!(matches!(cache, Some("hit" | "miss")), "{id}: {headers:?}");
+                headers.retain(|(name, _)| name != "x-careerbrew-cache");
+            }
+            let (status, body) = match answer.split_once("\r\n\r\n") {
+                Some((first, body)) if answer.starts_with("HTTP/") => {
+                    let status = first.split(' ').nth(1).unwrap();
+                    (status.parse().unwrap(), body)
+                }
+                _ => (0_u16, answer.as_str()),
+            };
+            let body = mask(home, body);
             let mut body: Value = serde_json::from_str(&body).unwrap_or(Value::String(body));
             mask_minute(&mut body);
             // The warmer's progress is a race between two servers.
@@ -633,7 +693,7 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
                     (name, text.map(|text| mask(home, &text)))
                 })
                 .collect();
-            json!({"status": status, "body": body, "after": after})
+            json!({"status": status, "reason": reason, "headers": headers, "body": body, "after": after})
         };
         let want = oracle::answer(&format!("forwarded/{id}"), case.clone(), || {
             let home = seeded(id);
@@ -643,12 +703,29 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let home = seeded(id);
         let server = native(&home, "off");
         let got = answered(&home, server.1);
-        // An HTML error page carries the server's own words.
-        let page = !want["body"].is_object();
-        let same = got == want
-            || (page && got["status"] == want["status"] && got["after"] == want["after"]);
-        if !same {
+        if got != want {
             wrong.push(format!("{id}: native {got} python {want}"));
+        }
+    }
+    // The other methods Python has no handler for.
+    for method in ["DELETE", "OPTIONS", "HEAD"] {
+        let case = signed(method, "/api/checks", "");
+        let answered = |home: &Home, port: u16| {
+            let answer = exchange(port, &case);
+            let (reason, headers) = head(home, port, &answer);
+            let body = answer.split_once("\r\n\r\n").map(|(_, body)| body);
+            json!({"reason": reason, "headers": headers, "body": body})
+        };
+        let want = oracle::answer(&format!("method/{method}"), case.clone(), || {
+            let home = seeded("forward-put");
+            let server = python_server(&home);
+            answered(&home, server.1)
+        });
+        let home = seeded("forward-put");
+        let server = native(&home, "off");
+        let got = answered(&home, server.1);
+        if got != want {
+            wrong.push(format!("{method}: native {got} python {want}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

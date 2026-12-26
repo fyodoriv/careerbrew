@@ -6,7 +6,8 @@ mod port_home;
 
 use careerbrew_web::http::Request;
 use careerbrew_web::server::Outcome;
-use port_home::{Home, BIN};
+use careerbrew_workexec::watch::LOOP_LOCK;
+use port_home::{Home, Listener, BIN};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -262,10 +263,51 @@ fn the_web_review_answers_and_records_its_row_and_event() {
     assert_eq!(value("prep_score"), 0.75, "{body}");
     assert!(value("practice_pass_rate").is_number(), "{body}");
     assert!(value("loops_sourced").is_number(), "{body}");
-    assert_eq!(lines(&home, "review.jsonl").len(), 1);
-    let events = lines(&home, "logs/events.jsonl");
-    let ran = events.iter().filter(|row| row.contains("review.run"));
-    assert_eq!(ran.count(), 1, "{events:?}");
+    assert_review_saved(&home, &body);
+}
+
+/// The one saved row and event of a review of `REVIEW_FILES`.
+fn assert_review_saved(home: &Home, body: &Value) {
+    // Every metric, its value and its status; None where the home has no data.
+    let measured = [
+        ("score_separation", json!(25.5), "KEEP"),
+        ("readiness", Value::Null, "no-data"),
+        ("retention", Value::Null, "no-data"),
+        ("practice_pass_rate", json!(0.5), "KEEP"),
+        ("promo_coverage", json!(0.75), "WATCH"),
+        ("gap_closure", json!(0.25), "KEEP"),
+        ("estimate_ratio", Value::Null, "no-data"),
+        ("evidence_freshness_days", json!(2.0), "KEEP"),
+        ("loops_sourced", json!(0.5), "WATCH"),
+        ("prep_score", json!(0.75), "WATCH"),
+        ("interview_followup", Value::Null, "no-data"),
+        ("plugin_setup_minutes", Value::Null, "no-data"),
+        ("watcher_cpu_ms", Value::Null, "no-data"),
+        ("suggestion_follow_rate", Value::Null, "no-data"),
+        ("plan_done_rate", Value::Null, "no-data"),
+    ];
+    let values: BTreeMap<&str, &Value> = measured.iter().map(|m| (m.0, &m.1)).collect();
+    let status: BTreeMap<&str, &str> = measured.iter().map(|m| (m.0, m.2)).collect();
+    let rows = lines(home, "review.jsonl");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row: Value = serde_json::from_str(&rows[0]).unwrap();
+    let want = json!({"at": "2026-11-20T10:00:00+00:00", "status": status, "values": values});
+    assert_eq!(row, want);
+    let answered: BTreeMap<&str, &str> = body["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["metric"].as_str().unwrap(), m["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(answered, status, "{body}");
+    let ran: Vec<Value> = lines(home, "logs/events.jsonl")
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|event| event["event"] == "review.run")
+        .collect();
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0]["status"], "ok", "{ran:?}");
+    assert_eq!(ran[0]["pivots"], 0, "{ran:?}");
 }
 
 #[test]
@@ -274,7 +316,8 @@ fn a_review_with_a_gap_list_is_served_and_recorded() {
     let (home, answer) = review(&[("tutor/gap-items.yaml", "items: []\n")]);
     let (status, body) = answer.expect("native");
     assert_eq!(status, 200, "{body}");
-    assert_eq!(lines(&home, "review.jsonl").len(), 1);
+    assert_review_saved(&home, &body);
+    assert_eq!(home.read("tutor/gap-items.yaml"), "items: []\n");
 }
 
 #[test]
@@ -422,14 +465,27 @@ fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
         let case = format!("{control}, running {running}");
         let start = json!({"state": from, "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2, "pid": 999_999_999});
         let home = Home::new(&[("day/watch.json", &start.to_string())]);
-        // A held watcher lock and no loop file: it runs, and gets no signal.
-        let lock = running.then(|| {
-            let file = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
-            file.lock().unwrap();
-            file
+        // A running watcher: its loop names its pid, and both locks are held.
+        let mut live = running.then(|| Listener::new(home.base.join("live")));
+        let locks = live.as_ref().map(|live| {
+            home.write(LOOP_LOCK, &live.0.id().to_string());
+            home.write("day/watch.lock", "");
+            ["day/watch.lock", LOOP_LOCK].map(|name| {
+                let file = std::fs::File::open(home.data.join(name)).unwrap();
+                file.lock().unwrap();
+                file
+            })
         });
         let answer = post(&home, &format!("/api/watch/{control}"), "{}").expect("native");
-        drop(lock);
+        if let Some(live) = live.as_mut() {
+            let signal = match control {
+                "off" => "term",
+                "reload" => "usr2",
+                _ => "usr1",
+            };
+            assert_eq!(live.heard(), format!("{signal}\nend\n"), "{case}");
+        }
+        drop(locks);
         let watcher = json!({"watcher": {"state": to, "reloads": 3, "running": running}});
         assert_eq!(answer, (200, watcher), "{case}");
         let mut stored: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
