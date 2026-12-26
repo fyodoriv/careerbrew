@@ -88,9 +88,10 @@ fn start_shows_overdue_tasks_like_python() {
     assert_same(&h, ARGS, true, "start");
 }
 
-/// A start with an edited settings file, as in daily use.
+/// A settings file that lacks the example's keys starts as Python starts it
+/// (#2631).
 #[test]
-fn start_with_edited_settings_matches_python() {
+fn start_serves_a_partial_settings_file_like_python() {
     strict(NOW);
     let edited = home(
         "rust28h-edited",

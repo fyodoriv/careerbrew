@@ -321,6 +321,46 @@ fn table<'a>(page: &'a Value, title: &str) -> &'a Value {
     found.unwrap_or_else(|| panic!("no table {title}: {tables:?}"))
 }
 
+/// The six public addresses, as recorded-answer files.
+const ADDRESSES: [&str; 6] = [
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_occupation_data.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_job_titles.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_education.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_software_skills.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_knowledge.csv",
+    "www.bankofcanada.ca/valet_observations_group_FX_RATES_DAILY_json",
+];
+
+/// The public files and no other. A request whose path holds more than the
+/// fixed address finds no file. A request whose query holds one of `words`
+/// gets a recorded error.
+fn guarded(home: &mut Home, words: &[&str]) {
+    let all = home.fixtures.clone();
+    home.fixtures = home.path("guarded-fixtures");
+    for address in ADDRESSES {
+        let extension = if address.ends_with(".csv") {
+            "csv"
+        } else {
+            "json"
+        };
+        let file = format!("{address}.{extension}");
+        let to = home.path(&format!("guarded-fixtures/{file}"));
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(all.join(&file), to).unwrap();
+        for word in words {
+            home.write(
+                &format!("guarded-fixtures/{address}@{word}.json"),
+                "{\"__status\": 500}",
+            );
+        }
+    }
+}
+
+/// The names of the public reads that failed.
+fn unread(report: &Value) -> String {
+    report["result"]["unread"].to_string()
+}
+
 fn nothing_private_is_sent() {
     let home = Home::new();
     home.write(
@@ -349,12 +389,27 @@ fn nothing_private_is_sent() {
             assert!(!asked.contains(word), "{word}: {asked}");
         }
     };
-    home.check();
+    let mut home = home;
+    guarded(&mut home, &private);
+    let public = ["O*NET 31.1", "Bank of Canada rates"];
+    let report = home.check();
     clean(&home);
+    for name in public {
+        assert!(!unread(&report).contains(name), "{}", unread(&report));
+    }
     // The page's own numbers stay home too.
     let mine = json!({"pay_floor": "154321", "current_base": "165432"});
-    home.post(&with(question(), "me", mine));
+    let page = home.post(&with(question(), "me", mine));
     clean(&home);
+    let report = home.saved(text_of(&page["report"]["id"]));
+    for name in public {
+        assert!(!unread(&report).contains(name), "{}", unread(&report));
+    }
+    // The guard sees the query: a word the address does hold fails the read.
+    let mut seen = Home::new();
+    guarded(&mut seen, &["recent=1"]);
+    let failed = unread(&seen.check());
+    assert!(failed.contains("Bank of Canada rates"), "{failed}");
     // A profession name that holds a sensitive term starts no reader.
     fs::remove_file(home.path("bin/request.json")).unwrap();
     let to = json!(format!("engineer at {EMPLOYER}"));
@@ -942,6 +997,50 @@ fn sensitive_terms_and_the_saved_files() {
     }
 }
 
+/// A web cell as the page shows it: a link shows its label.
+fn shown_cell(cell: &Value) -> String {
+    let cell = cell.as_array().map_or(cell, |link| &link[0]);
+    cell.as_str()
+        .map_or_else(|| cell.to_string(), str::to_owned)
+}
+
+/// The cell texts of one table of a run page, row by row.
+fn page_rows(html: &str, title: &str) -> Vec<Vec<String>> {
+    let mark = format!(">{title} <span class=\"count\">(");
+    let at = html.find(&mark);
+    let section = &html[at.unwrap_or_else(|| panic!("no table {title}"))..];
+    let section = &section[..section.find("</section>").unwrap()];
+    let Some(body) = section.split("<tbody>").nth(1) else {
+        return Vec::new();
+    };
+    body.split("<tr>")
+        .skip(1)
+        .map(|row| row.split("<td>").skip(1).map(plain).collect())
+        .collect()
+}
+
+/// The text of one cell: no tags, and the entities read back.
+fn plain(cell: &str) -> String {
+    let mut inside = false;
+    let text: String = cell
+        .split("</td>")
+        .next()
+        .unwrap()
+        .chars()
+        .filter(|c| {
+            let tag = inside || *c == '<';
+            inside = tag && *c != '>';
+            !tag
+        })
+        .collect();
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#x27;", "'")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
 fn the_web_page() {
     let home = Home::new();
     assert_eq!(home.view()["report"], Value::Null);
@@ -974,6 +1073,27 @@ fn the_web_page() {
         text_of(&verdict(&saved)["text"]).contains(&estimate),
         "{estimate}"
     );
+
+    // The page's tables, row by row, are the run page's.
+    let (code, out) = home.cli(&["jobs", "profession", "show"]);
+    assert_eq!(code, 0, "{out}");
+    let html = fs::read_to_string(home.path("data/out/reports/latest.html")).unwrap();
+    let mut compared = 0;
+    for table in page["report"]["tables"].as_array().unwrap() {
+        let title = text_of(&table["title"]);
+        if title.starts_with("Sample for ") {
+            continue;
+        }
+        let web: Vec<Vec<String>> = table["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row.as_array().unwrap().iter().map(shown_cell).collect())
+            .collect();
+        assert_eq!(web, page_rows(&html, title), "{title}");
+        compared += web.len();
+    }
+    assert!(compared > 0, "{html}");
 
     // Only the rows the page marked are saved.
     let home = Home::new();

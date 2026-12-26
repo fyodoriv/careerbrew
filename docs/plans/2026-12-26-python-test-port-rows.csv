@@ -92,7 +92,7 @@ tests/unit/test_issue_185_signals.py,covered,171 172 178 179 700 875 907,refuse 
 tests/unit/test_issue_214_why.py,partly,801 844 701,refuse rows: day.log day.send; proof gap,medium
 tests/unit/test_issue_239.py,partly,856 871 172,refuse rows: day.log day.watch; proof gap,medium
 tests/unit/test_issue_336.py,partly,859 172,refuse rows: day.log day.send; proof gap,medium
-tests/unit/test_issue_373.py,covered,171 172 178 179 801 844,refuse rows: day.send day.pm-grade; tests/safety/issue373_server.py imports it; listed in issue373-sources.txt; handed-over send/pm-grade run the cut projection,high
+tests/unit/test_issue_373.py,partly,171 172 178 179 801 844,refuse rows: day.send day.pm-grade; handed-over send/pm-grade run the cut projection,high
 tests/unit/test_issue_721.py,covered,663,refuse rows: jobs.strategy serve; forwarded job search runs Python ranking,medium
 tests/unit/test_issues_43_46.py,covered,171 172 178 179 700 875 907 693,refuse rows: day.log day.inbox day.watch; handed-over log and watcher turns,medium
 tests/unit/test_job_search.py,partly,872,refuse rows: jobs.plan jobs.metric jobs.hours jobs.week jobs.search-start jobs.strategy; proof gap; py web job pages,medium

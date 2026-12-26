@@ -1912,8 +1912,8 @@ fn build_task_plan(
     }
     // Standalone plans do not print project source freshness warnings.
     clock.next_step = false;
-    // Python prints an older task's text that is no date and counts no due day.
-    clock.keeps_due = careerbrew_web::day_views::due_is_no_date;
+    // Python prints any true `due` and counts a day for every ISO form.
+    clock.python_due = true;
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
@@ -2189,7 +2189,7 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
-    today.keeps_due = careerbrew_web::day_views::due_is_no_date;
+    today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,

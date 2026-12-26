@@ -890,17 +890,18 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "settings.yaml 35 b9d1fc057ec69422",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/connectors.yaml 60 ac1dca64a45755dd",
-          "work/feed-rules.yaml 97 6c7cc6e60fb22329",
+          "work/feed-rules.yaml 141 17b9d2a96645becb",
           "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 2309 1e6efe0957d57d2d",
+          "work/feed/events.jsonl 2308 818e291768740251",
           "work/feed/feed-cycle.json 316 21e56c13940881dc",
           "work/feed/originals.jsonl 1702 44d27b02346649f2"
         ],
         "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "ff76b8185a72ae4b3e55a37f0c2dcc8c759b72a974fa8063a8189335b56dd497"
+      "start": "1905f5cc14fbec20418a3a9b5e9cfd0c50a91a16916a7774cacf18b8ab8379dd"
     },
     "a_rules_file_with_a_merge_key_is_served#1": {
       "args": [
@@ -911,8 +912,8 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"connector.run\";items\": 2;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"connector.run\";items\": 1;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -920,13 +921,13 @@
           "settings.yaml 35 b9d1fc057ec69422",
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
           "work/connectors.yaml 60 ac1dca64a45755dd",
-          "work/evidence.jsonl 611 9f0ea0ebbfb488a4",
-          "work/feed-rules.yaml 97 6c7cc6e60fb22329"
+          "work/evidence.jsonl 314 76382df2f5b0a6ab",
+          "work/feed-rules.yaml 141 17b9d2a96645becb"
         ],
-        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "e068a2993b870a6365dd504484cdc3d3e938d4dc9507a83c534145743a03009b"
+      "start": "38cc3917256704090893263c4b91b5ca741324c669f78fcd0e35f4168ed2fff7"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
