@@ -7973,6 +7973,8 @@ accepts the file. Settings reads keep their existing behavior.
 `plugin add` checks when it applies defaults or a company sink revokes a saved
 yes. The setup component checks before applying nonempty plugin defaults.
 Corporate `telemetry on` checks before changing a saved no.
+The settings-write audit remains open (#2201): `plugin refresh`, `plugin update`
+and `split-plugin-evidence` still rewrite settings without this check.
 
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned
