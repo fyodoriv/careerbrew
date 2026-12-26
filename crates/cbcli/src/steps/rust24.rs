@@ -1969,14 +1969,12 @@ fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if !(0.0 < value && value <= 520.0) {
                 let shown = careerbrew_projects::python_g(value);
                 // Python exits without emitting a row for a bad plan slot.
-                // Its web run answers a message exit with code 2.
-                let web = std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui");
                 return Some(Outcome {
                     stdout: String::new(),
                     stderr: format!(
                         "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got {shown})\n"
                     ),
-                    code: if web { 2 } else { 1 },
+                    code: 1,
                     emit_event: false,
                 });
             }

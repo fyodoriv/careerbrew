@@ -748,7 +748,6 @@ __pycache__/
 !/crates/cbcli/tests/port_home/mod.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
-!/crates/cbcli/tests/map_action_parity.rs
 !/crates/cbcli/tests/map_pm_checks.rs
 !/crates/cbcli/tests/map_quiet_asks.rs
 !/crates/cbcli/tests/map_cards.rs
