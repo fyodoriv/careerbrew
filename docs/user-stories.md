@@ -955,7 +955,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given owner-supplied profile values, when I run `data.set` from Actions, then it updates the encrypted profile and hides the values in the result (#412).
   - Given `pm_slack` and a Slack connector with `chat:write`, when I press Send (or `day send --yes`), then the update is posted to that channel or person; without them, Send says exactly what to set. When a destination is set without a Slack connector, the web Send button is disabled and shows `careerbrew connect slack` (`web/e2e/inputs.spec.ts`). `pm_send_via email` opens a mail draft.
   - Given equivalent synthetic Claude and native feed replies, when the CLI ingests each, then facts deduplicate and no payload title prints.
-- **Metric**: CLI commands reachable from all three paths (`test_action_parity.py`). **Target**: every command, or a written terminal-only reason.
+- **Metric**: CLI commands reachable from all three paths (`web_actions.rs`). **Target**: every command, or a written terminal-only reason.
 - **Skill**: `skills/careerbrew-work-companion`
 - **Web views**: Actions, Today
 
