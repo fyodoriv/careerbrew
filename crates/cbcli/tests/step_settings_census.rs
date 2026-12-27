@@ -220,6 +220,39 @@ fn settings_unused_by_the_selected_mode_do_not_stop_the_command() {
     }
 }
 
+#[test]
+fn replacing_a_draft_without_a_session_skips_retention() {
+    strict("2026-12-03T10:00:00");
+    let h = oracle::prepare_setup(&Setup {
+        id: "draft-without-session",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "agent_keep_days: yes\n"),
+        ],
+    });
+    restore(&h);
+    let draft = h.home.join("reply.txt");
+    std::fs::write(&draft, "Draft reply").unwrap();
+    let got = observe_current(
+        &h,
+        &[
+            "draft",
+            "replace",
+            "chat:a1",
+            "--file",
+            draft.to_str().unwrap(),
+        ],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert!(
+        got.stdout.contains("draft saved and read back"),
+        "{}",
+        got.stdout
+    );
+}
+
 // Each row runs the actual consumer, not config show. A zero in a clock
 // field and a zero in a window field need not have the same meaning.
 const READERS: &[(&str, &str)] = &[

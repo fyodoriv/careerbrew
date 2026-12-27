@@ -16284,6 +16284,7 @@ The planner checks membership directly, so keep `work_days` as a list of integer
 Notification status skips project rankings. A notification check reads rankings only when notifications are enabled.
 Day start checks the sign-in command only when a declared step uses a browser.
 The session list displays the saved cap as text. Only its JSON output requires an integer.
+Without `--session`, draft replacement checks the current claim without reading the retention period.
 Wrap minutes use integer conversion, so `3.0` means three minutes.
 An empty Slack destination, including a saved zero, stops the send before a request.
 Empty quiet hours disable the quiet period. An empty standup zone uses local time and an empty window uses the previous day.
