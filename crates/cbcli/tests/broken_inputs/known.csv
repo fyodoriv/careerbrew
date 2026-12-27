@@ -29,7 +29,6 @@ day.plan,records/work/checks.yaml,checks[0].runs[0]: null,py=0 rust=0 output,#22
 day.plan,records/work/checks.yaml,checks[0].runs[0]: number,py=0 rust=0 output,#2217
 day.plan,records/work/checks.yaml,checks[0].runs[0]: text,py=0 rust=0 output,#2217
 day.plan,records/work/checks.yaml,checks[0].runs[0]: zero,py=0 rust=0 output,#2217
-start,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md],#2217
 start,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=1 output+events,#2217
 start,records/day/plan-2026-12-03.json,schedule[0].reason: missing,py=0 rust=0 events+files[records/day/log-2026-12-03.md],#2217
 start,records/goals.yaml,long_term: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md],#2217

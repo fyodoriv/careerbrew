@@ -24,17 +24,6 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
-/// The link's own host, when it and an `allowed_hosts` entry both hold a
-/// character outside host names: `Reading` cannot read such a host itself.
-fn odd_host(reading: &careerbrew_projects::views::Reading, reference: &str) -> Option<String> {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-    let mut entries = reading.allowed_hosts.iter().flatten();
-    if !reference.contains("://") || entries.all(|host| host.chars().all(plain)) {
-        return None;
-    }
-    absorb::refs::python_host(reference).filter(|host| !host.chars().all(plain))
-}
-
 /// One stale source, as `projects.stale_sources` lists it.
 pub(super) struct Stale {
     /// Tenths of a day; None for a source never checked.
@@ -185,24 +174,6 @@ pub(super) fn stale_sources(
     Some(stale)
 }
 
-/// Whether a granted refresh would read a source: one that is stale and was
-/// not checked today.
-pub(super) fn due(
-    ctx: &Ctx,
-    reading: &careerbrew_projects::views::Reading,
-    now: chrono::DateTime<chrono::FixedOffset>,
-    mut every: Records,
-) -> Option<bool> {
-    absorb::normalize_for_add(&mut every, false)?;
-    let today = now.naive_utc().date().to_string();
-    for stale in stale_sources(ctx, reading, now, &every, false)? {
-        if checked_at(&every, &stale)?.get(..10) != Some(today.as_str()) {
-            return Some(true);
-        }
-    }
-    Some(false)
-}
-
 /// `source.get("checked_at")` of the first source of this kind and ref.
 fn checked_at(every: &[(String, Canon)], stale: &Stale) -> Option<String> {
     let record = plain_map(&every.iter().find(|(n, _)| n == &stale.project)?.1)?;
@@ -219,7 +190,7 @@ fn checked_at(every: &[(String, Canon)], stale: &Stale) -> Option<String> {
 }
 
 /// One source, with every decision made that needs no request.
-enum Job {
+pub(super) enum Job {
     /// Read already: a local file.
     Done(Vec<String>),
     Repo(super::super::rust24::RepoTarget),
@@ -241,9 +212,11 @@ fn prepare(
 ) -> Option<Result<Job, String>> {
     use super::super::rust24;
     let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
-    let why = match odd_host(reading, reference) {
-        Some(host) => reading.host_reason(&host, kind),
-        None => reading.unreadable_reason(reference, kind)?,
+    let why = if reference.contains("://") {
+        let host = absorb::refs::python_host(reference)?.to_lowercase();
+        reading.host_reason(&host, kind)
+    } else {
+        String::new()
     };
     if !why.is_empty() {
         return Some(Err(why));
@@ -273,14 +246,6 @@ fn prepare(
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
-            // Python allows and requests such a host by its own rules. A
-            // plain proxy gets none: the address does not encode.
-            None if !absorb::ascii_host(reference)
-                && !careerbrew_sources::transport::Transport::from_env()
-                    .refuses_unsent(reference) =>
-            {
-                None
-            }
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),
@@ -448,26 +413,24 @@ fn propose(
     Some(())
 }
 
-/// Every read of `research.refresh`. None hands the run to Python.
-pub(super) fn plan(
+type Prepared = (Stale, Option<String>, Result<Job, String>);
+
+/// Validate every due read before a watcher turn writes or sends anything.
+pub(super) fn prepare_jobs(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     reading: &careerbrew_projects::views::Reading,
     now: chrono::DateTime<chrono::FixedOffset>,
     read_allowed: bool,
-    loaded: Records,
-) -> Option<Refresh> {
-    let store = vault.store();
-    let mut every = loaded;
-    absorb::normalize_for_add(&mut every, false)?;
-    let stamp = absorb::utc_now(ctx, &store)?;
-    let today = stamp.get(..10)?.to_owned();
+    every: &Records,
+    today: &str,
+) -> Option<Vec<Prepared>> {
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
     let mut checked_sync = false;
-    for stale in stale_sources(ctx, reading, now, &every, false)? {
-        let checked = checked_at(&every, &stale)?;
-        if checked.get(..10) == Some(today.as_str()) {
+    for stale in stale_sources(ctx, reading, now, every, false)? {
+        let checked = checked_at(every, &stale)?;
+        if checked.get(..10) == Some(today) {
             continue;
         }
         let since = Some(checked).filter(|s| !s.is_empty());
@@ -485,7 +448,25 @@ pub(super) fn plan(
         }
         jobs.push((stale, since, job));
     }
-    savable(ctx, &every, &jobs)?;
+    savable(ctx, every, &jobs)?;
+    Some(jobs)
+}
+
+/// Every read of `research.refresh`. None hands the run to Python.
+pub(super) fn plan(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    reading: &careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    read_allowed: bool,
+    loaded: Records,
+) -> Option<Refresh> {
+    let store = vault.store();
+    let mut every = loaded;
+    absorb::normalize_for_add(&mut every, false)?;
+    let stamp = absorb::utc_now(ctx, &store)?;
+    let today = stamp.get(..10)?.to_owned();
+    let jobs = prepare_jobs(ctx, vault, reading, now, read_allowed, &every, &today)?;
     let mut memory = Vec::new();
     let mut synced = false;
     let mut sent = false;

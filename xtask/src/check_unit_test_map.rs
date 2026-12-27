@@ -33,6 +33,7 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
 
     let mut rows = BTreeSet::new();
     let mut covered = BTreeSet::new();
+    let mut retired = BTreeSet::new();
     let mut findings = Vec::new();
     for row in csv.records() {
         let row = row?;
@@ -42,6 +43,9 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
         }
         if &row[1] == "covered" {
             covered.insert(file.to_owned());
+        }
+        if &row[1] == "gone" && file.starts_with("tests/unit/") && file.ends_with(".py") {
+            retired.insert(file.to_owned());
         }
         match (&row[1], row[2].is_empty(), row[3].is_empty()) {
             ("covered" | "partly", false, false) | ("gap" | "gone", true, false) => {}
@@ -57,7 +61,10 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
     for file in files.difference(&rows) {
         findings.push(format!("{file} has no row"));
     }
-    for file in rows.difference(&files) {
+    for file in rows
+        .difference(&files)
+        .filter(|file| !retired.contains(*file))
+    {
         findings.push(format!("{file} is not a Python file under tests/unit"));
     }
     check_proofs(root, &files, &covered, &mut findings)?;
@@ -339,6 +346,13 @@ mod tests {
             errors.contains("test_old.py is not a Python file"),
             "{errors}"
         );
+        git(
+            root,
+            &["rm", "--cached", "--", "tests/unit/test_scratch.py"],
+        );
+        let retired = "tests/unit/test_scratch.py,gone,,Retired after native coverage.\n";
+        fs::write(root.join(MAP), format!("{header}{valid}{retired}")).unwrap();
+        assert_eq!(check(root).unwrap(), 1);
     }
 
     #[test]

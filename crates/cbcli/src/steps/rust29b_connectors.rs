@@ -694,9 +694,6 @@ impl Conn {
                 careerbrew_sources::http::check_host(&url, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
                 let transport = Transport::from_env().within(Duration::from_secs(TIMEOUT_SECONDS));
-                if transport.requires_proxy_handoff() {
-                    return Err(Fail::Refuse);
-                }
                 // A refresh can update the reconnect record or the stored
                 // reference. The caller must not replay this collection.
                 *refreshed = true;
@@ -704,13 +701,10 @@ impl Conn {
                 let token = transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
                 if matches!(transport, Transport::Network { .. }) {
-                    // `get_json` would change such an address on the way.
-                    let got = if careerbrew_sources::http::rewritten(&url) {
-                        transport.get_json_as_urllib(&url, &headers(token), allowed.as_deref())
-                    } else {
-                        transport.get_json(&url, &headers(token), allowed.as_deref())
-                    };
-                    return got.map_err(|error| Fail::Reason(error.message));
+                    // The sign-in and Graph each select a proxy for their own host.
+                    return transport
+                        .get_json_as_urllib(&url, &headers(token), allowed.as_deref())
+                        .map_err(|error| Fail::Reason(error.message));
                 }
                 token
             }
@@ -1231,11 +1225,16 @@ fn this_machine(netloc: &str) -> bool {
     })
 }
 
-/// True for a connector a watcher turn runs: the person's own `github` one,
+/// True for a connector a watcher turn runs: the person's own GitHub or Slack,
 /// with settings read here as Python reads them, so no setting stops the turn
 /// after its first write.
 pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
     let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
+    // Slack uses a fixed endpoint. Only the token reference and optional
+    // search query come from its settings. Resolve the token during collection.
+    if matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "slack") {
+        return origin == "user" && text("token") && opt_str(cfg, "query").is_ok();
+    }
     let api = match get(cfg, "api") {
         None => true,
         Some(Canon::Str(api)) => split_url(api).is_some_and(|parts| {

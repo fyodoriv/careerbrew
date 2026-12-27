@@ -156,6 +156,11 @@ fn planner_policy(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// False after a write or a calendar fetch: Python would repeat it.
+pub fn may_forward() -> bool {
+    !careerbrew_vault::write_mark::started() && !careerbrew_day::meetings::link_was_read()
+}
+
 /// Probe the write locks without creating a file or taking another writer's lock.
 fn lock_ready(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {
@@ -1399,9 +1404,8 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
 pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);
-    let reader = if log { Reader::Log } else { Reader::Planner };
     if let Some(problem) =
-        saved_inputs::tasks(store, root, reader).or_else(|| saved_inputs::goals(store, root))
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
     {
         return Some(damaged_stop(problem));
     }

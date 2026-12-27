@@ -276,7 +276,7 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         assert!(read.stdout.contains(line), "{line}: {read:?}");
     }
 
-    // A served link before a handed-over one: every source is checked before
+    // A served link before a missing local doc: every source is checked before
     // the first request. The recorded answer is a pipe, so a read of it shows.
     let pipes = tempfile::tempdir().unwrap();
     std::fs::create_dir(pipes.path().join("slack.com")).unwrap();
@@ -287,9 +287,12 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         .unwrap();
     assert!(made.success());
     const CHAT: &str = "      - {kind: chat, ref: 'https://chat.example.com/messages/C0SYNTH', checked_at: '2026-11-18T12:00:00+00:00'}\n";
-    const TWICE: &str = "      - {kind: doc, ref: 'https://example.com/a#b#c', checked_at: '2026-11-18T12:00:00+00:00'}\n";
+    const LOCAL_DOC: &str = "      - {kind: doc, ref: 'notes/weekly plan.md', checked_at: '2026-11-18T12:00:00+00:00'}\n";
     // The first run is the control: the served link alone does read the pipe.
-    for (sources, sent) in [(CHAT.to_owned(), true), (format!("{CHAT}{TWICE}"), false)] {
+    for (sources, sent) in [
+        (CHAT.to_owned(), true),
+        (format!("{CHAT}{LOCAL_DOC}"), false),
+    ] {
         std::fs::write(
             answered.data.join("work/projects.yaml"),
             format!("projects:\n  alpha:\n    sources:\n{sources}"),
@@ -496,10 +499,10 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
     assert!(send(&jql).starts_with(&format!("GET {jql} HTTP/1.1\r\n")));
 }
 
-/// A dotted link reaches the service as written. A connector host that only
-/// `urllib` decodes hands the same link over, before any request.
+/// A dotted link reaches the service as written, also at a connector host
+/// that `urllib` decodes.
 #[test]
-fn a_dotted_link_goes_out_as_written_unless_the_api_host_is_odd() {
+fn a_dotted_link_goes_out_as_written_also_to_an_odd_api_host() {
     use std::io::Read;
     strict(NOW);
     let mut h = home("h1835d-since-none", READING, &[PLAIN, ZONE, LINKS]);
@@ -518,29 +521,31 @@ fn a_dotted_link_goes_out_as_written_unless_the_api_host_is_odd() {
         .unwrap();
     };
 
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    jira(&format!(
-        "http://127.0.0.1:{}",
-        listener.local_addr().unwrap().port()
-    ));
-    let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let (mut request, mut byte) = (Vec::new(), [0_u8]);
-        while !request.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).unwrap();
-            request.push(byte[0]);
-        }
-        stream
-            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-            .unwrap();
-        String::from_utf8(request).unwrap()
-    });
-    let got = common::observe_configured(&h, &SINCE, &common::Side::Native, |_| {});
-    assert_eq!(got.code, Some(0), "{got:?}");
-    let request = server.join().unwrap();
-    assert!(request.lines().next().unwrap().contains(link), "{request}");
-
-    jira("https://synthetic%2eexample.com");
-    let got = common::observe_configured(&h, &SINCE, &common::Side::Native, |_| {});
-    assert_eq!(got.code, Some(64), "a host that urllib decodes: {got:?}");
+    // `%6C` is an `l`: the second host is `localhost` once decoded.
+    for host in ["127.0.0.1", "%6Cocalhost"] {
+        let decoded = host.replace("%6C", "l");
+        let listener = std::net::TcpListener::bind(format!("{decoded}:0")).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        jira(&format!("http://{host}:{port}"));
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (mut request, mut byte) = (Vec::new(), [0_u8]);
+            while !request.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        let got = common::observe_configured(&h, &SINCE, &common::Side::Native, |_| {});
+        assert_eq!(got.code, Some(0), "{host}: {got:?}");
+        let request = server.join().unwrap().to_ascii_lowercase();
+        assert!(request.lines().next().unwrap().contains(link), "{request}");
+        let line = format!("host: {decoded}:{port}\r\n");
+        assert!(request.contains(&line), "{host}: {request}");
+    }
 }

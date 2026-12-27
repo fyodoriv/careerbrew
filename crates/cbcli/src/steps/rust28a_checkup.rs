@@ -30,8 +30,7 @@
 //! with a number or null `coverage`, a venv Python built for another CPU
 //! than this binary, a plugin or terms input
 //! `careerbrew_setup::redaction` refuses, a plugin step whose command is
-//! not found, a plugin step to run with a stdout Python would not decode as
-//! UTF-8, a sealed home with no key file, and a clock, zone or data root
+//! not found, a sealed home with no key file, and a clock, zone or data root
 //! Python could read another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
@@ -674,6 +673,7 @@ fn pull_only_row(repo: &Path) -> Option<CheckRow> {
         .filter(|folder| !folder.is_empty())
         .map_or_else(|| repo.to_path_buf(), PathBuf::from);
     let out = std::process::Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(["remote", "get-url", "--push", "origin"])
@@ -757,6 +757,17 @@ fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
+    if !offline {
+        if let Some((name, wrong, fix)) = careerbrew_sources::transport::checkup_proxy_error() {
+            let message = careerbrew_vault::damaged::message("proxy settings", &name, wrong, fix);
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{message}\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+    }
     if !review_clock_ok() {
         return None;
     }
@@ -851,6 +862,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !root_text.is_ascii() {
         return None;
     }
+
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
     let collecting = !offline && !collect_free(&store, ctx, &repo, &plugins);
@@ -1138,8 +1150,12 @@ mod tests {
             stamp(input, 30);
             let stale = web_row(web).unwrap();
             assert!(!stale.ok, "{input}");
-            assert_eq!(stale.fix.contains("npm ci"), input == "package-lock.json");
-            assert!(stale.fix.ends_with("npm run build"));
+            let expected = if input == "package-lock.json" {
+                "cd web && npm ci && npm run build"
+            } else {
+                "cd web && npm run build"
+            };
+            assert_eq!(stale.fix, expected, "{input}");
             stamp("dist/index.html", 30);
             let rebuilt = web_row(web).unwrap();
             assert!(rebuilt.ok, "{input}");

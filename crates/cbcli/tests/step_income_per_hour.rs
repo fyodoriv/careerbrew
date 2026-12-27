@@ -1,5 +1,5 @@
 //! `jobs metric income-per-hour` (#2301) against recorded Python answers: the
-//! income cases of `tests/unit/test_job_search.py`. Synthetic data only.
+//! income cases of job search. Synthetic data only.
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]

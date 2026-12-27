@@ -27,6 +27,8 @@ pub(in crate::steps) struct Inbox {
     fresh: Vec<(String, Pairs)>,
     /// The tasks behind the plan proposals: (item id, task).
     proposed: Vec<(String, Canon)>,
+    /// The class Python's inbox step fails with; nothing is merged then.
+    pub(in crate::steps) failed: Option<&'static str>,
 }
 
 /// The inbox after `_merge`, with what its done-elsewhere check changed.
@@ -50,6 +52,17 @@ fn rows_of(store: &Store<'_>, path: &Path) -> Option<Vec<Value>> {
     let rows = store.read_jsonl(path, false).ok()?;
     let rows = rows.iter().map(careerbrew_setup::value::from_canon);
     Some(rows.collect())
+}
+
+/// The saved notices are no JSON for Python either. Its notify step fails,
+/// and its inbox step when the turn rebuilds; the other steps run. A file
+/// with Python's JSON grammar that Rust cannot hold is not broken.
+pub(in crate::steps) fn broken_notices(store: &Store<'_>, root: &Path) -> bool {
+    let path = root.join("day/notifications.json");
+    let Ok(Some(text)) = store.read_text(&path, None, false) else {
+        return false;
+    };
+    !careerbrew_vault::json_yaml::is_python_json(&text)
 }
 
 /// The feed-rule proposals: from the marks, the dismissed ask notices and
@@ -289,6 +302,16 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     if !plain_or_absent(&lock) || !super::super::rust16::suggestion_rows(store, root)?.is_empty() {
         return None;
     }
+    // `feed_rule_proposals` reads the notices, so `candidates` stops there.
+    if broken_notices(store, root) {
+        return Some(Inbox {
+            lock,
+            path,
+            fresh: Vec::new(),
+            proposed: Vec::new(),
+            failed: Some("JSONDecodeError"),
+        });
+    }
     let rows = careerbrew_day::results::load(root, day).ok()?;
     let mut results = Vec::new();
     for row in &rows {
@@ -445,6 +468,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         path,
         fresh,
         proposed,
+        failed: None,
     };
     inbox.merged(ctx, store)?;
     Some(inbox)

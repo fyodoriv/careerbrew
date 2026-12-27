@@ -508,6 +508,21 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "notices nested deeper than Rust reads",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    format!(
+                        "{{\"items\": [], \"popups\": [], \"x\": {}{}}}",
+                        "[".repeat(130),
+                        "]".repeat(130)
+                    ),
+                ),
+            ],
+        ),
+        (
             "a work start that is not a time",
             vec![
                 ("work/tasks.yaml", open.clone()),
@@ -2299,7 +2314,7 @@ fn a_turn_leaves_a_sealed_file_with_no_key_untouched() {
     assert!(!data.join("day/log-2026-12-03.md").exists());
 }
 
-/// test_hot_reload.py: stored results and a pause survive a code reload. A
+/// Stored results and a pause survive a code reload. A
 /// note written while paused is stored only after resume, each once (#2088).
 #[test]
 fn a_reloaded_paused_watcher_collects_only_after_resume() {
@@ -2371,7 +2386,7 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
     });
 }
 
-/// test_hot_reload.py: a reload signal off hours reloads and runs no cycle.
+/// A reload signal off hours reloads and runs no cycle.
 #[test]
 fn a_reload_signal_off_hours_runs_no_cycle() {
     let home = Home::new();
@@ -2402,7 +2417,7 @@ fn reloaded(home: &Home) -> bool {
         .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
 }
 
-/// test_issue_238.py: a turn learns the sent PM update once, from the
+/// A turn learns the sent PM update once, from the
 /// owner's message in the work feed (#2088).
 #[test]
 fn a_turn_learns_the_sent_update_once() {

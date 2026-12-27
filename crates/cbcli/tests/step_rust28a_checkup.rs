@@ -43,6 +43,36 @@ fn checkup_offline_writes_the_same_page_as_python() {
     assert_same(&h, &["checkup", "--offline"], true, "checkup");
 }
 
+#[test]
+fn checkup_reuses_a_saved_zero_coverage_in_the_next_report() {
+    strict(NOW);
+    let h = home(
+        "checkup-zero-coverage",
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let mut previous_id = serde_json::Value::Null;
+    for expected in [
+        "promo coverage 0% (first run)",
+        "promo coverage 0% (+0 points since last checkup)",
+    ] {
+        let got = observe_current(&h, &["checkup", "--offline"], &Side::Native);
+        assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("out/reports/latest.json")).unwrap())
+                .unwrap();
+        assert_eq!(report["counts"]["checks"], 11, "{report}");
+        let done = report["done"].as_array().unwrap();
+        let blockers = report["blockers"].as_array().unwrap();
+        assert_eq!(done.len() + blockers.len(), 11, "{report}");
+        assert!(done.iter().any(|row| row["label"] == expected), "{report}");
+        assert_ne!(report["id"], previous_id, "{report}");
+        previous_id = report["id"].clone();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("checkup.json")).unwrap()).unwrap();
+        assert_eq!(saved["coverage"].as_f64(), Some(0.0), "{saved}");
+    }
+}
+
 /// A later run with pages off: the step lines and the coverage change
 /// since the saved one.
 #[test]
@@ -599,32 +629,30 @@ fn checkup_reads_odd_names_under_a_utf8_io_encoding() {
     }
 }
 
-/// Native output is UTF-8 regardless of interpreter settings.
+/// Native stdout stays UTF-8 even when Python would escape or reject a name.
 #[test]
-fn checkup_uses_utf8_in_any_locale() {
+fn checkup_ignores_python_stdout_settings() {
     strict(NOW);
-    for (id, value) in [
-        ("rust28a-checkup-io-ascii", "ascii"),
-        ("rust28a-checkup-io-latin", "latin-1"),
-    ] {
-        let mut h = home(
-            id,
-            &[
-                (".plaintext", ""),
-                ("settings.yaml", "timezone: Etc/UTC\n"),
-                ODD_TEXT,
-            ],
-        );
-        with_env(&mut h, "PYTHONIOENCODING", value);
-        with_env(&mut h, "PYTHONUTF8", "0");
-        with_env(&mut h, "LC_ALL", "C");
+    let h = home("checkup-utf8-name", &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/projects.yaml", "projects:\n  café:\n    sources:\n      - {kind: url, ref: 'https://example.com/page'}\n"),
+    ]);
+    for codec in ["ascii:namereplace", "ascii", "latin-1", ""] {
         restore(&h);
         let mut cmd = std::process::Command::new(BIN);
         base(&mut cmd, &h);
-        let out = cmd.args(["checkup", "--offline"]).output().unwrap();
-        assert!(matches!(out.status.code(), Some(0..=2)));
-        let text = String::from_utf8(out.stdout).unwrap();
-        assert!(text.contains("checkup:"), "{text}");
+        let out = cmd
+            .env("PYTHONIOENCODING", codec)
+            .env("PYTHONUTF8", "0")
+            .env("LC_ALL", "C")
+            .args(["checkup", "--offline"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{codec}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(stdout.contains("stalest: café url"), "{codec}: {stdout}");
+        assert!(h.data.join("checkup.json").is_file());
     }
 }
 

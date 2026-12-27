@@ -635,7 +635,7 @@ enum Frame {
 
 #[derive(Default)]
 struct Builder {
-    diagnostic: Option<&'static [&'static str]>,
+    diagnostic: bool,
     stack: Vec<Frame>,
     anchors: HashMap<usize, Canon>,
     docs: Vec<Canon>,
@@ -741,22 +741,15 @@ impl MarkedEventReceiver for Builder {
                     {
                         Ok(Canon::Str(text))
                     }
-                    (Some(tag), _) if self.diagnostic.is_some() && tag.suffix == "binary" => {
+                    (Some(tag), _) if self.diagnostic && tag.suffix == "binary" => {
                         Ok(Canon::List(vec![Canon::Null]))
                     }
                     (Some(_), _) => Err("tags other than !!str are not supported".to_owned()),
                     (None, TScalarStyle::Plain) if self.editing_settings => {
                         resolve_setting(&text, self.settings_allow_float)
                     }
-                    (None, TScalarStyle::Plain) if self.diagnostic.is_some() => {
-                        let keep_spelling = matches!(self.stack.last(),
-                            Some(Frame::Map(_, _, Some(Canon::Str(key))))
-                            if self.diagnostic.is_some_and(|keys| keys.contains(&key.as_str())));
-                        if keep_spelling && text.contains('_') {
-                            Ok(Canon::Str(text))
-                        } else {
-                            Ok(resolve(&text).unwrap_or(Canon::Str(text)))
-                        }
+                    (None, TScalarStyle::Plain) if self.diagnostic => {
+                        Ok(resolve(&text).unwrap_or(Canon::Str(text)))
                     }
                     (None, TScalarStyle::Plain) => resolve(&text),
                     (None, _) => Ok(Canon::Str(text)),
@@ -770,9 +763,7 @@ impl MarkedEventReceiver for Builder {
             Event::MappingStart(anchor, None) => {
                 self.stack.push(Frame::Map(anchor, Vec::new(), None))
             }
-            Event::MappingStart(anchor, Some(tag))
-                if self.diagnostic.is_some() && tag.suffix == "set" =>
-            {
+            Event::MappingStart(anchor, Some(tag)) if self.diagnostic && tag.suffix == "set" => {
                 self.stack
                     .push(Frame::Map(anchor, vec![(Canon::Null, Canon::Null)], None))
             }
@@ -900,10 +891,9 @@ pub fn yaml_read(text: &str) -> Result<Canon, String> {
 /// For schema diagnostics only. Keep invalid dates as text and represent
 /// binary and set tags as nonempty collections so even empty tags stay
 /// distinct from JSON [] and {}. Never plan from or save this tree.
-/// For the listed keys preserve numeric separators that YAML would discard.
-pub fn diagnostic_yaml(text: &str, keep_separators: &'static [&'static str]) -> Option<Canon> {
+pub fn diagnostic_yaml(text: &str) -> Option<Canon> {
     let mut builder = Builder {
-        diagnostic: Some(keep_separators),
+        diagnostic: true,
         ..Builder::default()
     };
     Parser::new_from_str(unmarked(text))

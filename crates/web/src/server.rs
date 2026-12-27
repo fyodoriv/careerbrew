@@ -1168,6 +1168,21 @@ impl State {
 
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
+        careerbrew_day::meetings::forget_link();
+        let outcome = self.handle_once(req, body);
+        if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+            return Outcome::Answer(send_json(400, &json::error(&error), &[]));
+        }
+        match outcome {
+            // Python would fetch the calendar link a second time.
+            Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => Outcome::Answer(
+                send_json(500, &json::error(careerbrew_day::meetings::LINK_STOP), &[]),
+            ),
+            outcome => outcome,
+        }
+    }
+
+    fn handle_once(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
         match req.method.as_str() {
             "GET" if path.starts_with("/api/session") => {
@@ -1181,12 +1196,6 @@ impl State {
                 }
                 if path == crate::profession::PATH {
                     return self.profession_get(t0);
-                }
-                if matches!(path.as_str(), "/api/week" | "/api/today") {
-                    use careerbrew_day::saved_inputs::{tasks, Reader};
-                    if let Some(problem) = tasks(&self.ctx.store(), &self.ctx.root, Reader::Web) {
-                        return Outcome::Answer(send_json(500, &json::error(problem), &[]));
-                    }
                 }
                 let native = match owner("GET", &path) {
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),

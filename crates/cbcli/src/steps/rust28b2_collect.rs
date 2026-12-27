@@ -725,6 +725,7 @@ const NOT_UTF8: &str = "not UTF-8";
 /// failing or missing `git`. None refuses.
 fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
     let output = match Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(args)
@@ -1395,12 +1396,13 @@ pub(super) struct GitRead {
 }
 
 /// `evidence.collect`'s sources where each one is a local git repository, a
-/// `gh` search or a connector the turn runs. Runs `git` only: no `gh` and no
+/// `gh` search or a command or a connector the turn runs. Runs `git` only: no `gh` and no
 /// connector request. Writes nothing. None for any other source, or one this cannot read as
 /// Python does.
 pub(super) fn git_sources(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
+    ready: &dyn Fn() -> Option<()>,
 ) -> Option<GitRead> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let items = evidence_sources(root, store, &plugins)?;
@@ -1421,12 +1423,20 @@ pub(super) fn git_sources(
         .map(|(origin, item)| match get(item, "kind") {
             Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
             Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
+            Some(Canon::Str(kind)) if kind == "command" => {
+                command_source(item, origin, &plugins).map(Want::Command)
+            }
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
     // A `gh` request cannot be taken back, so no plan sends one.
-    read.collects =
-        !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
+    read.collects = !connectors.is_empty()
+        || sources
+            .iter()
+            .any(|wanted| matches!(wanted, Want::Gh(_) | Want::Command(_)));
+    if read.collects {
+        ready()?;
+    }
     // A damaged cache is looked for before the first `git`: every entry must
     // read, and each source's own entry must hold items.
     if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
@@ -1444,7 +1454,8 @@ pub(super) fn git_sources(
             }
         }
     }
-    // Every cache entry is read before the first log.
+    // Every cache entry is read before the first log. An entry's name holds the
+    // commit id, so only `rev-parse` runs before this.
     let entries = sources
         .iter()
         .filter_map(|wanted| match wanted {
@@ -1665,14 +1676,6 @@ fn collect(
         if wanted.iter().any(|want| {
             matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
         }) {
-            return None;
-        }
-        // Outlook signs in with its own client.
-        if wanted
-            .iter()
-            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
-            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
-        {
             return None;
         }
         // Asked before the caller's first request: this run would refuse

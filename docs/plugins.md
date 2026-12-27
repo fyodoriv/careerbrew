@@ -293,14 +293,26 @@ A plugin command reads and records its last checkup with the program that `scrip
 "$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
 ```
 
+When migrating a plugin, change both calls together. Keep the same name,
+repository arguments and state folder so the first native lookup sees the last
+result. Run the lookup before the checks. Record the final result once, even
+when a check fails. This example runs from the plugin checkout.
+
+```sh
+history_bin="$(careerbrew where)/target/release/checkup-runs"
+"$history_bin" last demo .
+# Run the checks and set result to green, degraded or blocked.
+"$history_bin" record demo "$result" .
+```
+
 It works from any folder and needs neither Python nor cargo to run.
+Both commands resolve repository arguments from the caller’s folder and collapse `..` before invoking Git. For example, `scratch/../nested` selects `nested` even if `scratch` does not exist.
 A repo left out means the folder the command runs in.
 Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
-The older `uv run python -m careerbrew.checkup_runs` form, with the same words, still works until the plugin switches. It needs cargo, and its first run and a run after a pull can take minutes. It goes away with the Python package (issue #1986).
 
 ## When Python goes
 
-A plugin may run its own command with a named interpreter, such as `uv run python <plugin script>`.
+A plugin may run its own command with a named interpreter.
 It may not import `careerbrew`: the Python package goes away (issue #1986).
 Call the `careerbrew` command instead.
 Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `"$(careerbrew where)/target/release/checkup-runs"`.
@@ -462,6 +474,9 @@ careerbrew work feed add events.jsonl --plugin acme   # or - to read stdin
 - Ids get the plugin's name as a prefix. One bad line writes nothing. `plugin remove --purge-data` deletes the plugin's events and originals.
 
 ## Standup rows
+
+With saved rows, `work standup --proof FILE` exits 2 for a list instead of a row mapping, an unknown row, a check that is not a mapping, an invalid verdict or a malformed proof list.
+The message names the fix. The saved rows, notes and page stay unchanged.
 
 A plugin that knows the team board (Jira, Linear, a sheet) passes the rows its owner reports on at standup. careerbrew owns the window, the matching, and the page; the plugin keeps no script for them:
 

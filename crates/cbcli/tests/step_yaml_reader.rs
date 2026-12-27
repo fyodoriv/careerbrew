@@ -297,6 +297,65 @@ fn ask_python(texts: &[&str]) -> Value {
     serde_json::from_slice(&done.stdout).unwrap()
 }
 
+/// Keep only one digest per public card. The tutor component test checks
+/// the production loader against these same pinned Python answers.
+#[test]
+fn committed_deck_fields() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/cards");
+    let mut paths: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
+        .collect();
+    paths.sort();
+    let files: Vec<_> = paths
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect();
+    let inputs: Vec<_> = files
+        .iter()
+        .map(|s| careerbrew_day::sha256_hex(s))
+        .collect();
+    let digest = |mut card: Value| {
+        card.sort_all_objects();
+        careerbrew_day::sha256_hex(&card.to_string())
+    };
+    let want = oracle::answer("committed-deck", json!(inputs), || {
+        let texts: Vec<_> = files.iter().map(String::as_str).collect();
+        let answers = ask_python(&texts);
+        let mut hashes = Vec::new();
+        for answer in answers.as_array().unwrap() {
+            assert_eq!(answer["pure"], answer["c"]);
+            let value = Canon::from_json(&answer["c"]["value"]).unwrap();
+            let text = careerbrew_vault::json_yaml::json_write(&value).unwrap();
+            let data: Value = serde_json::from_str(&text).unwrap();
+            hashes.extend(
+                data["cards"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .cloned()
+                    .map(digest),
+            );
+        }
+        json!(hashes)
+    });
+    let mut got = Vec::new();
+    for file in files {
+        let data = careerbrew_setup::value::from_canon(&read(&file).unwrap());
+        got.extend(
+            data["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .cloned()
+                .map(digest),
+        );
+    }
+    assert!(got.len() > 100);
+    assert_eq!(json!(got), want);
+}
+
 /// The recorded answers, one per case, in the order of `CASES`.
 fn recorded() -> Vec<Value> {
     let texts: Vec<&str> = CASES.iter().map(|(_, text)| *text).collect();
@@ -308,7 +367,6 @@ fn recorded() -> Vec<Value> {
 /// A refusal is safe: the caller does not decide for PyYAML.
 const REFUSED: &[&str] = &[
     "two nan keys",
-    "unclosed bracket",
     "bare carriage return",
     "next line character",
     "line separator",
@@ -343,6 +401,9 @@ const REFUSED: &[&str] = &[
 /// Where the two loaders differ, or PyYAML gives a type with no native form,
 /// only a refusal agrees. A refusal of anything else must be listed.
 fn agrees(name: &str, got: &Result<Canon, NoValue>, answer: &Value) -> bool {
+    if name == "unclosed bracket" && !matches!(got, Err(NoValue::Error)) {
+        return false;
+    }
     let refused = matches!(got, Err(NoValue::Refused(_)));
     let (pure, c) = (&answer["pure"], &answer["c"]);
     if pure != c || !pure["other"].is_null() {

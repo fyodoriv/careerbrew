@@ -60,6 +60,81 @@ fn telemetry_send_stops_at_the_first_collector() {
     );
 }
 
+#[test]
+fn collector_and_connector_posts_refuse_a_redirect_outside_allowed_hosts() {
+    use careerbrew_sources::transport::Transport;
+    let target = Fixture::start(vec![Reply::Json(200, b"{}".to_vec())]).unwrap();
+    // The mapped address reaches the same listener but is outside the host list.
+    let destination = target.url().replace("127.0.0.1", "[::ffff:127.0.0.1]");
+    let hosts = ["example.com".to_owned()];
+    assert!(http::check_host(&destination, Some(&hosts)).is_err());
+    let net = Transport::Network { deadline: None };
+    for method in ["collector", "post", "get"] {
+        let first = Fixture::start(vec![Reply::Raw(
+            format!("HTTP/1.1 302 Found\r\nLocation: {destination}\r\nContent-Length: 0\r\n\r\n")
+                .into_bytes(),
+        )])
+        .unwrap();
+        let url = first.url();
+        let allowed = Some(hosts.as_slice());
+        let error = match method {
+            "collector" => net
+                .post_collector(&url, &[], r#"{"batch":[]}"#, allowed)
+                .unwrap_err(),
+            "post" => net
+                .post_json(&url, &[], &serde_json::json!({}), allowed)
+                .unwrap_err(),
+            _ => net.get_json(&url, &[], allowed).unwrap_err(),
+        };
+        assert_eq!(first.seen().len(), 1);
+        assert!(target.seen().is_empty());
+        assert!(
+            error.message.contains("allowed_hosts"),
+            "{method}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn only_an_unsigned_get_can_follow_an_allowed_change_of_origin() {
+    use careerbrew_sources::transport::Transport;
+    let target = Fixture::start(vec![Reply::Json(200, br#"{"ok":true}"#.to_vec())]).unwrap();
+    let redirect = || {
+        Fixture::start(vec![Reply::Raw(
+            format!(
+                "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n",
+                target.url()
+            )
+            .into_bytes(),
+        )])
+        .unwrap()
+    };
+    let net = Transport::Network { deadline: None };
+    let hosts = ["example.com".to_owned()];
+    for name in ["Authorization", "PRIVATE-TOKEN", "Cookie"] {
+        let headers = [(name, "synthetic".to_owned())];
+        for post in [false, true] {
+            let first = redirect();
+            let result = if post {
+                net.post_json(&first.url(), &headers, &serde_json::json!({}), Some(&hosts))
+            } else {
+                net.get_json(&first.url(), &headers, Some(&hosts))
+            };
+            let error = result.unwrap_err();
+            assert!(error.message.contains("carries a token"), "{error:?}");
+            assert_eq!(first.seen().len(), 1);
+            assert!(target.seen().is_empty());
+        }
+    }
+    let first = redirect();
+    assert_eq!(
+        net.get_json(&first.url(), &[], Some(&hosts)).unwrap(),
+        serde_json::json!({"ok":true})
+    );
+    assert_eq!(first.seen().len(), 1);
+    assert_eq!(target.seen().len(), 1);
+}
+
 /// #2375: the preview and the send agree for an IPv6 collector.
 #[test]
 fn telemetry_send_reaches_an_ipv6_loopback_collector() {

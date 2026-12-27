@@ -4,7 +4,6 @@ use careerbrew_web::{http::Request, server::Outcome};
 use port_home::Home;
 use serde_json::{json, Value};
 
-static WEB_HOME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -135,11 +134,11 @@ fn damaged_tasks_and_goals_stop_before_planning() {
             "line 3: topics must be a list of texts (fix: write topics as a list of quoted texts)",
         );
     }
-    for minutes in ["3_0", "'3_0'", "1_000", "'1_000'"] {
+    for minutes in ["'_30'", "'3__0'", "'30_'", "'+_30'"] {
         refuses(GOALS, &format!("queue:\n- kind: custom\n  minutes_per_day: {minutes}\n"), ALL,
-            "line 3: minutes_per_day contains an unsupported underscore (fix: write minutes_per_day: 30)");
+            "line 3: minutes_per_day must be a whole number with underscores only between digits (fix: write minutes_per_day: 30)");
     }
-    for minutes in ["1000001", "'2000000'", "1.0e+19"] {
+    for minutes in ["1000001", "'2000000'", "'1_000_001'", "1.0e+19"] {
         refuses(GOALS, &format!("queue:\n- kind: custom\n  minutes_per_day: {minutes}\n"), ALL,
             "line 3: minutes_per_day must be a whole number from 10 to 600 (fix: write minutes_per_day: 30)");
     }
@@ -168,6 +167,39 @@ fn damaged_tasks_and_goals_stop_before_planning() {
         "queue:\n- {kind: custom, title: First}\n- {title: Later, kind: custom}\n",
     );
     home.ok(NOW, &["day", "plan"]);
+}
+
+#[test]
+fn saved_goal_minutes_size_the_planned_study_blocks() {
+    // Promotion splits the budget equally, with a ten-minute minimum per block.
+    for (minutes, first_end, second_end) in [
+        ("3_0", "10:15", "10:35"),
+        ("'3_0'", "10:15", "10:35"),
+        ("'  +4_0  '", "10:20", "10:45"),
+        ("' -3_0 '", "10:10", "10:25"),
+        ("'1_2_0'", "11:00", "12:05"),
+    ] {
+        let goal = format!("queue:\n- id: g1\n  kind: promotion\n  title: Practice\n  minutes_per_day: {minutes}\n");
+        let home = fixture(GOALS, &goal);
+        home.ok(NOW, &["day", "plan"]);
+        let plan: Value = serde_json::from_str(&home.read("day/plan-2026-12-07.json")).unwrap();
+        let blocks = plan["schedule"].as_array().unwrap();
+        assert_eq!(blocks.len(), 2, "{minutes}: {plan}");
+        assert_eq!(blocks[0]["task"], "goal:promotion");
+        assert_eq!(blocks[1]["task"], "goal:cards");
+        assert_eq!(&blocks[0]["start"].as_str().unwrap()[11..16], "10:00");
+        assert_eq!(
+            &blocks[0]["end"].as_str().unwrap()[11..16],
+            first_end,
+            "{minutes}"
+        );
+        assert_eq!(
+            &blocks[1]["end"].as_str().unwrap()[11..16],
+            second_end,
+            "{minutes}"
+        );
+        assert_eq!(home.read(GOALS), goal);
+    }
 }
 
 #[test]
@@ -228,18 +260,6 @@ fn proposed_ids_are_text_and_unique() {
     );
 }
 
-#[test]
-fn planner_rejects_due_values_the_api_cannot_save() {
-    for due in ["20261340", "true", "1.5", "[2026-12-08]"] {
-        refuses(
-            TASKS,
-            &format!("tasks:\n- id: t001\n  title: Private\n  due: {due}\n"),
-            &["next", "plan"],
-            "line 4: due must be a date (fix: write the date as 2026-12-31)",
-        );
-    }
-}
-
 fn post_task(home: &Home, due: &Value) {
     let body = serde_json::to_vec(&json!({"title":"Example","due": due})).unwrap();
     let request = Request {
@@ -264,7 +284,6 @@ fn post_task(home: &Home, due: &Value) {
 
 #[test]
 fn api_dates_raise_urgency_and_empty_values_leave_the_order_alone() {
-    let _web = WEB_HOME.lock().unwrap();
     for (due, tomorrow) in [
         (json!(20261208), true),
         (json!("20261208"), true),
@@ -315,40 +334,5 @@ fn api_dates_raise_urgency_and_empty_values_leave_the_order_alone() {
             assert_eq!(home.get(NOW, path).unwrap().0, 200, "{path}: {due}");
         }
         assert_eq!(home.read(TASKS), before);
-    }
-}
-
-#[test]
-fn week_and_today_report_damaged_due_without_forwarding() {
-    let _web = WEB_HOME.lock().unwrap();
-    for due in [
-        "!!binary YWJj",
-        "!!set {a: null}",
-        "!!set {}",
-        "[2026-12-08]",
-        "{a: 2026-12-08}",
-        "{1: a, true: b}",
-    ] {
-        let home = fixture(
-            TASKS,
-            &format!("tasks:\n- id: t001\n  title: Private\n  due: {due}\n"),
-        );
-        let before = tree(&home.data);
-        for path in ["/api/week", "/api/today"] {
-            let (status, body) = home.get(NOW, path).expect("no forward");
-            assert_eq!(status, 500, "{path}: {due}");
-            assert_eq!(
-                body,
-                serde_json::json!({"error":"error: work/tasks.yaml, line 4: due must be a date (fix: write the date as 2026-12-31). Nothing was changed."})
-            );
-            assert_eq!(tree(&home.data), before);
-        }
-    }
-    let home = fixture(
-        TASKS,
-        "tasks:\n- id: t001\n  title: Example\n  due: '2026-12-31'\n",
-    );
-    for path in ["/api/week", "/api/today"] {
-        assert_eq!(home.get(NOW, path).unwrap().0, 200);
     }
 }

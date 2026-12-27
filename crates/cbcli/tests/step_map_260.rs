@@ -1,4 +1,4 @@
-//! `tests/unit/test_issue_260.py`: recorded preflight and sign-in cases,
+//! Recorded day-start preflight and sign-in cases,
 //! and the checks of a step's `verify` and the start settings.
 mod common;
 #[path = "common/day_home.rs"]
@@ -107,9 +107,19 @@ fn a_verify_with_a_bare_python_is_refused() {
     for verify in bare {
         let why = check(verify).unwrap_or_default();
         assert!(why.contains("names its interpreter"), "{verify}: {why}");
+        let step = json!({"step": "/t", "verify": verify});
+        let error = careerbrew_workday::steps::entry(&step, "plugin:x").unwrap_err();
+        assert!(
+            error.message.contains("names its interpreter"),
+            "{verify}: {error:?}"
+        );
     }
-    assert_eq!(check(".venv/bin/python -m unittest"), None);
-    assert_eq!(check("uv run python -m unittest"), None);
+    for verify in [".venv/bin/python -m unittest", "uv run python -m unittest"] {
+        assert_eq!(check(verify), None);
+        let step = json!({"step": "/t", "verify": verify});
+        let normalized = careerbrew_workday::steps::entry(&step, "plugin:x").unwrap();
+        assert_eq!(normalized["verify"], verify);
+    }
 }
 
 #[test]

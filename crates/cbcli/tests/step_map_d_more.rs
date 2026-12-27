@@ -477,24 +477,7 @@ fn day_plan_and_day_next_read_every_saved_due_as_python_does() {
     common::strict_here(NOW);
     let home = home_with("odd-due-day", &[("work/tasks.yaml", ODD_DUES)]);
     for args in [["day", "plan"], ["day", "next"]] {
-        // The numeric date is valid. The timestamp on line 7 is not an API date.
-        // Retain the recorded successful Python result as the old behavior.
-        let baseline = oracle::answer(
-            &oracle::next_case(),
-            json!([oracle::start(&home, &args), args[1]]),
-            || {
-                let raw = common::observe(&home, &args, &common::Side::Python);
-                json!({"python": oracle::result(&oracle::job_output(raw))})
-            },
-        );
-        assert_eq!(baseline["python"]["code"], 0);
-        common::restore(&home);
-        let mut cmd = Command::new(port_home::BIN);
-        base(&mut cmd, &home);
-        let stopped = cmd.args(args).output().unwrap();
-        assert_eq!(stopped.status.code(), Some(1));
-        assert!(stopped.stdout.is_empty());
-        assert_eq!(stopped.stderr, b"error: work/tasks.yaml, line 7: due must be a date (fix: write the date as 2026-12-31). Nothing was changed.\n");
+        oracle::job_case(&home, &args, true, args[1]);
     }
 }
 
@@ -535,14 +518,12 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
     let native =
         port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", ODD_DUES)]);
     let (status, week) = native.get(NOW, "/api/week").expect("native Week");
-    assert_eq!(status, 500);
-    assert!(week["error"]
-        .as_str()
-        .unwrap()
-        .contains("work/tasks.yaml, line 13: due"));
+    assert_eq!(status, 200);
+    assert_eq!(week, expected["days"]);
     let (status, today) = native.get(NOW, "/api/today").expect("native Today");
-    assert_eq!(status, 500);
-    assert_eq!(today, week);
+    assert_eq!(status, 200);
+    assert_eq!(today["plan"], expected["plan"]);
+    assert_eq!(today["next"], expected["next"]);
     for block in ["now", "today", "week", "month", "tomorrow"] {
         let (status, got) = native
             .get(NOW, &format!("/api/focus/{block}"))

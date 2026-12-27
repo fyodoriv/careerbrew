@@ -1,4 +1,4 @@
-//! `tests/unit/test_proof_store.py` in native form (#2088 Part A): the durable
+//! Native proof store checks (#2088 Part A): the durable
 //! store of judged proofs (US-129). The expected values are the ones the Python
 //! tests assert. Synthetic data only.
 mod port_home;
@@ -189,6 +189,7 @@ fn a_judge_pass_saves_one_record_with_its_fields_and_snapshot() {
     ] {
         assert_eq!(rec[key], value, "{key}");
     }
+    assert_eq!(rec["sources"].as_array().unwrap().len(), 1);
     let source = &rec["sources"][0];
     assert_eq!(
         (&source["url"], &source["fetched_at"]),
@@ -417,8 +418,7 @@ fn the_use_views_show_only_judged_proofs_in_their_groups() {
     assert_eq!(size(&promo), [("led".into(), 1), ("executed".into(), 2)]);
     assert_eq!(promo["count"], 3);
     let monthly = fx.view(&["monthly", "--month", "2026-11"]);
-    assert_eq!(groups(&monthly).len(), 1);
-    assert_eq!(groups(&monthly)[0].1.len(), 2);
+    assert_eq!(size(&monthly), [("parser".into(), 2)]);
     let linkedin = fx.view(&["linkedin"]);
     let rows = linkedin["groups"][0]["rows"].as_array().unwrap().clone();
     let mut statuses = field(&rows, "status");
@@ -743,6 +743,7 @@ fn the_cli_refuses_with_exit_2_and_the_story() {
     let (code, out, _) = fx.run(&["import", folder.to_str().unwrap()]);
     assert_eq!(code, 2);
     assert!(out.contains("does not exist"), "{out}");
+    assert!(out.contains("(breaks US-129)"), "{out}");
 }
 
 #[test]
@@ -1119,5 +1120,81 @@ fn an_import_keeps_a_plain_text_file_under_the_entrys_own_url() {
     );
     for rec in fx.records() {
         assert_eq!(fx.snapshot(&rec["sources"][0]["snapshot"]), SNAP);
+    }
+}
+
+#[test]
+fn tagged_claims_and_nonfinite_metadata_keep_the_real_proof() {
+    let fx = open();
+    fx.file("cache/index.yaml", "- claim: !!str 123\n");
+    fx.file("cache/rows.jsonl", r#"{"claim":"second","extra":[NaN,Infinity,-Infinity,1e400],"metric":Infinity,"metric_scope":"sample","note":"\ud800"}
+"#);
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 2, "{got}");
+    let records = fx.records();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["claim"], "123");
+    assert_eq!(records[1]["claim"], "second");
+    assert_eq!(records[1]["metric"], "inf");
+}
+
+#[test]
+fn cache_import_preserves_yaml_literals_and_json_snapshot_bytes() {
+    let fx = open();
+    fx.file(
+        "cache/index.yaml",
+        r#"- claim: literal \ud800
+  note: "ignored \ud800"
+- claim: 'single \ud800'
+- claim: "escaped \\ud800"
+- claim: |-
+    block \ud800
+"#,
+    );
+    fx.file("cache/rows.jsonl", r#"{"claim":"pair","url":"https://example.com/pair","snapshot":"\ud83d\ude00","note":"\ud800"}
+{"claim":"invalid","round":NaN}
+{"claim":"structured","url":"https://example.com/object","snapshot":{"nested":[Infinity,-Infinity,NaN]}}
+"#);
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 6, "{got}");
+    assert_eq!(got["skipped"], 1, "{got}");
+    let rows = fx.records();
+    assert_eq!(rows.len(), 6);
+    assert_eq!(rows[0]["claim"], r"literal \ud800");
+    assert_eq!(rows[1]["claim"], r"single \ud800");
+    assert_eq!(rows[2]["claim"], r"escaped \ud800");
+    assert_eq!(rows[3]["claim"], r"block \ud800");
+    for (claim, text) in [
+        ("pair", "😀"),
+        ("structured", r#"{"nested": [Infinity, -Infinity, NaN]}"#),
+    ] {
+        let row = rows.iter().find(|r| r["claim"] == claim).unwrap();
+        assert_eq!(fx.snapshot(&row["sources"][0]["snapshot"]), text);
+    }
+}
+
+#[test]
+fn nested_snapshot_surrogates_keep_the_python_json_bytes() {
+    let fx = open();
+    fx.file(
+        "cache/rows.jsonl",
+        r#"{"claim":"nested","url":"https://example.com/nested","snapshot":{"nested":"\ud800"}}
+{"claim":"mixed","url":"https://example.com/mixed","snapshot":["\uDFFF","\\ud800","\ud83d\ude00"]}
+"#,
+    );
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 2, "{got}");
+    assert_eq!(got["skipped"], 0, "{got}");
+    let rows = fx.records();
+    for (claim, expected) in [
+        ("nested", r#"{"nested": "\ud800"}"#),
+        ("mixed", r#"["\udfff", "\\ud800", "\ud83d\ude00"]"#),
+    ] {
+        let row = rows.iter().find(|r| r["claim"] == claim).unwrap();
+        let saved = fx.snapshot(&row["sources"][0]["snapshot"]);
+        assert_eq!(saved.as_bytes(), expected.as_bytes(), "{claim}");
     }
 }
