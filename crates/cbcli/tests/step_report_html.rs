@@ -524,9 +524,11 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
     assert!(!home.path("repo/unexpected").exists());
     std::fs::remove_file(home.path("repo/target/release/careerbrew-native")).unwrap();
     let missing = render("0", false);
-    assert_eq!(missing.status.code(), Some(127), "{missing:?}");
+    assert!(missing.status.success(), "{missing:?}");
     assert!(String::from_utf8_lossy(&missing.stderr).contains("scripts/native-program.sh"));
-    assert!(home.read("repo/out/copy.html").contains("status-ok"));
+    // The page of an earlier run must not pass for this one.
+    let recovery = home.read("repo/out/copy.html");
+    assert!(recovery.contains("could not start") && !recovery.contains("status-ok"));
     assert!(!home.path("repo/unexpected").exists());
     assert_eq!(home.read("repo/attempts"), "call\ncall\ncall\n");
 }
