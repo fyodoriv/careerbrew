@@ -380,6 +380,20 @@ pub fn json_read(text: &str) -> Result<Canon, String> {
     Ok(value)
 }
 
+/// Read the two lists used by notify.load without descending into unrelated
+/// extension fields that can exceed the general JSON reader's nesting limit.
+pub fn notification_lists(text: &str) -> Option<serde_json::Value> {
+    #[derive(serde::Deserialize)]
+    struct Lists {
+        #[serde(default)]
+        items: Vec<serde_json::Value>,
+        #[serde(default)]
+        popups: Vec<serde_json::Value>,
+    }
+    let lists: Lists = serde_json::from_str(text).ok()?;
+    Some(serde_json::json!({"items":lists.items,"popups":lists.popups}))
+}
+
 /// True when `text` has the grammar `json.loads` reads, whatever its values
 /// are. `json_read` can still refuse it: a lone surrogate or a huge number.
 pub fn is_python_json(text: &str) -> bool {

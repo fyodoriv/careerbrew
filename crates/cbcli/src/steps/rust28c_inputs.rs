@@ -163,8 +163,10 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" if page.is_some() => hashable_tags(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
-                    // The watcher catches promotion errors inside each step.
-                    "at" if watching && matches!(value, Canon::Str(_)) => true,
+                    // Local times are valid here. Each step handles promotion errors.
+                    "at" if watching => {
+                        matches!(value, Canon::Str(at) if careerbrew_web::watch_input::evidence_time(at))
+                    }
                     _ if page.is_some() => evidence_time_reads(&row, || {
                         ladder.get_or_init(|| ladder_competencies(root))
                     }),

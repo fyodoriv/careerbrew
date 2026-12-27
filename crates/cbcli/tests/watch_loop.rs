@@ -342,16 +342,268 @@ fn twenty_turns_with_work_need_no_python() {
     }
 }
 
-/// A valid Zoom connector still needs Python (#1835). The test
-/// interpreter records the handover without contacting a service.
+/// An unquoted date on a completed goal still takes the Python planner.
+/// The interpreter stub records the handover without contacting a service.
 fn handover_files() -> Vec<(&'static str, String)> {
     vec![
         ("work/tasks.yaml", ONE_TASK.to_owned()),
-        (
-            "work/connectors.yaml",
-            "connectors:\n- kind: zoom\n  token: env:CB_SYNTH_ITEM\n".to_owned(),
-        ),
+        ("goals.yaml", "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: 2026-01-05\n".to_owned()),
     ]
+}
+
+const ASSIGNED_JIRA: &str =
+    r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
+
+/// Evidence uses the configured search window and JQL. Assignments use
+/// a separate query for open tickets and must survive either source error.
+#[test]
+fn a_bad_jira_evidence_query_still_proposes_assigned_tickets() {
+    for setting in ["days: 'bad'", "jql: 3"] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write(
+            "work/connectors.yaml",
+            &format!("connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n  {setting}\n"),
+        );
+        let fixtures = home.dir.path().join("replies");
+        let jira = fixtures.join("jira.example.invalid");
+        fs::create_dir_all(&jira).unwrap();
+        fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+        fs::write(jira.join("rest_api_3_search_jql.json"), ASSIGNED_JIRA).unwrap();
+        let output = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{setting}: {output:?}");
+        assert!(home.python_starts().is_empty(), "{setting}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.collect.error" && e["source_kind"] == "jira"),
+            "{setting}: {events:?}"
+        );
+        assert!(events
+            .iter()
+            .any(|e| e["event"] == "work.collect" && e["errors"] == 1));
+        let inbox = fs::read_to_string(home.data().join("day/inbox.json")).unwrap();
+        assert!(inbox.contains("Add a task for SYN-2"), "{setting}: {inbox}");
+    }
+}
+
+#[test]
+fn a_failed_jira_source_does_not_block_github_at_start_or_during_a_turn() {
+    for args in [
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+        &["start", "--no-web", "--no-watch"],
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write("work/connectors.yaml", concat!(
+            "connectors:\n",
+            "- {kind: jira, base_url: 'http://remote.example.invalid', token: 'env:CB_SYNTH_ITEM'}\n",
+            "- {kind: github, api: 'http://[::1]:8123', user: sample, token: 'env:CB_SYNTH_ITEM'}\n",
+        ));
+        let fixtures = home.dir.path().join("replies");
+        for (path, data) in [
+            ("remote.example.invalid/rest_api_3_myself", "{}"),
+            (
+                "remote.example.invalid/rest_api_3_search_jql",
+                ASSIGNED_JIRA,
+            ),
+            (
+                "[::1]:8123/search_issues",
+                r#"{"items":[{"id":7,"title":"Healthy source","created_at":"2026-12-03T08:00:00Z"}]}"#,
+            ),
+        ] {
+            let file = fixtures.join(format!("{path}.json"));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, data).unwrap();
+        }
+        let output = home
+            .command(args)
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        assert!(home.python_starts().is_empty());
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.collect.error" && e["source_kind"] == "jira"),
+            "{events:?}"
+        );
+        assert!(events
+            .iter()
+            .any(|e| e["event"] == "work.collect" && e["errors"] == 1));
+        let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+        assert!(evidence.contains("Healthy source"), "{evidence}");
+        let inbox = fs::read_to_string(home.data().join("day/inbox.json")).unwrap_or_default();
+        assert!(!inbox.contains("SYN-2"), "{args:?}: {inbox}");
+    }
+}
+
+#[test]
+fn invalid_connector_settings_report_the_source_before_any_request() {
+    let (base, received) = collector::collector();
+    for (kind, setting, reason) in [
+        (
+            "jira",
+            format!("base_url: '{base}', email: 7, days: 'bad'"),
+            "days must be",
+        ),
+        (
+            "jira",
+            "base_url: 'http://remote.example.invalid'".into(),
+            "base_url needs HTTPS",
+        ),
+        (
+            "github",
+            "api: 'http://[2001:db8::1]'".into(),
+            "api needs HTTPS",
+        ),
+        ("github", "api: 3".into(), "api must be text"),
+        ("jira", "base_url: 3".into(), "base_url must be text"),
+        (
+            "jira",
+            format!("base_url: '{base}', jql: 3"),
+            "jql must be text",
+        ),
+        ("github", "token: 3".into(), "token must be text"),
+        ("jira", "token: 3".into(), "token must be text"),
+        ("zoom", "token: 3".into(), "token must be text"),
+        ("gdocs", "token: 3".into(), "token must be text"),
+        ("slack", "query: 3".into(), "query must be text"),
+        ("outlook", "api: 3".into(), "api must be text"),
+        ("pagerduty", "api: 3".into(), "api must be text"),
+        (
+            "pagerduty",
+            "days: 0, feed_days: bad".into(),
+            "feed_days must be",
+        ),
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        let token = if setting.starts_with("token:") {
+            ""
+        } else {
+            ", token: 'env:CB_SYNTH_ITEM'"
+        };
+        home.write(
+            "work/connectors.yaml",
+            &format!("connectors:\n- {{kind: {kind}, {setting}{token}}}\n"),
+        );
+        let output = home
+            .command(&["work", "collect"])
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert_eq!(received.try_iter().count(), 0, "{setting}");
+        assert!(home.python_starts().is_empty(), "{setting}");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .contains(&format!("source error {kind}: {reason}")),
+            "{output:?}"
+        );
+    }
+}
+
+/// Every registered reader runs once. Unknown kinds do not become failed sources.
+#[test]
+fn watcher_and_start_collect_the_configured_readers() {
+    for args in [
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+        &["start", "--no-web", "--no-watch"],
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        let configs = [
+            "kind: github, user: 42, days: '30'",
+            "kind: jira, base_url: 'https://tickets.example.invalid', email: 7, days: '10'",
+            "kind: slack",
+            "kind: gdocs",
+            "kind: zoom, days: 40000",
+            "kind: outlook",
+            "kind: pagerduty",
+            "kind: unknown",
+            "kind: github, user: sample, days: 'bad'",
+            "kind: github, user: sample, days: -9223372036854775808",
+        ];
+        let mut sources = "connectors:\n".to_owned();
+        for row in configs {
+            sources.push_str(&format!("- {{{row}, token: 'env:CB_SYNTH_ITEM'}}\n"));
+        }
+        home.write("work/connectors.yaml", &sources);
+        let fixtures = home.dir.path().join("replies");
+        for (path, data) in [
+            ("api.github.com/search_issues", r#"{"items":[]}"#),
+            ("tickets.example.invalid/rest_api_3_myself", "{}"),
+            (
+                "tickets.example.invalid/rest_api_3_search_jql",
+                r#"{"issues":[]}"#,
+            ),
+            ("slack.com/api_search.messages", r#"{"ok":true}"#),
+            ("www.googleapis.com/drive_v3_files", r#"{"files":[]}"#),
+            (
+                "api.zoom.us/v2_users_me_meetings",
+                r#"{"meetings":[{"uuid":"sample","topic":"Synthetic meeting","start_time":"2026-12-03T08:00:00Z"}]}"#,
+            ),
+            (
+                "graph.microsoft.com/v1.0_me_calendarView",
+                r#"{"value":[]}"#,
+            ),
+            ("api.pagerduty.com/users_me", r#"{"user":{"id":"sample"}}"#),
+            (
+                "api.pagerduty.com/users_sample_log_entries",
+                r#"{"log_entries":[],"more":false}"#,
+            ),
+        ] {
+            let file = fixtures.join(format!("{path}.json"));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, data).unwrap();
+        }
+        let output = home
+            .command(args)
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        assert!(home.python_starts().is_empty(), "{args:?}");
+        let events = home.events();
+        let kinds: Vec<_> = events
+            .iter()
+            .filter(|e| e["event"] == "connector.run")
+            .map(|e| e["source_kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "github",
+                "jira",
+                "slack",
+                "gdocs",
+                "zoom",
+                "outlook",
+                "pagerduty"
+            ],
+            "{args:?}"
+        );
+        assert!(events
+            .iter()
+            .any(|row| row["event"] == "work.collect" && row["errors"] == 2));
+        let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+        assert_eq!(evidence.matches("Synthetic meeting").count(), 1, "{args:?}");
+        assert!(!evidence.contains("env:CB_SYNTH_ITEM"));
+    }
 }
 
 /// In New York the UTC note is from yesterday. The unzoned note is local.
@@ -519,14 +771,24 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
-            "a setting of another type",
+            "an evidence time with no zone",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"a\", \"title\": \"t\", \"at\": \"2026-01-05T08:00:00\"}\n".to_owned(),
+                ),
+            ],
+        ),
+        (
+            "an unavailable notifier",
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "notify_backend: toast\n".to_owned()),
             ],
         ),
         (
-            "a notice only Python reads, with pop-ups on",
+            "a sparse notice with pop-ups on",
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "notify_events: true\n".to_owned()),
@@ -613,7 +875,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 ("work/connectors.yaml", "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n  days: '30'\n".to_owned()),
             ],
         ),
-        ("a connector of another kind", handover_files()),
+        ("a goal beside a task", handover_files()),
         (
             "notices with no list",
             vec![
@@ -668,6 +930,27 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         }
         let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
         assert!(out.status.success(), "{name}: {out:?}");
+        if matches!(
+            name,
+            "a connector with no user and no token"
+                | "a github connector with days as text"
+                | "a sparse notice with pop-ups on"
+                | "notices nested deeper than Rust reads"
+                | "an evidence time with no zone"
+                | "an unavailable notifier"
+        ) {
+            assert!(home.python_starts().is_empty(), "{name}");
+            assert_eq!(home.cycles(), 1, "{name}: {out:?}");
+            if name.starts_with("a connector") || name.starts_with("a github") {
+                assert!(
+                    home.events()
+                        .iter()
+                        .any(|row| row["event"] == "work.collect" && row["errors"] == 1),
+                    "{name}"
+                );
+            }
+            continue;
+        }
         if name == "a work start that is not a time" {
             assert_eq!(home.cycles(), 1, "{out:?}");
             assert!(home.python_starts().is_empty());
@@ -2643,9 +2926,14 @@ fn a_work_turn_delivers_a_pop_up() {
         "alerter",
         "echo \"$*\" > \"$HOME/alerter.txt\"\necho @CLOSED",
     );
+    // Python skips a non-executable and accepts relative search entries.
+    let shadow = home.dir.path().join("shadow");
+    fs::create_dir(&shadow).unwrap();
+    fs::write(shadow.join("alerter"), "not executable").unwrap();
     let out = home
         .command(&["__day-watch", "--interval=1", "--turns=1"])
-        .env("PATH", path)
+        .current_dir(home.dir.path())
+        .env("PATH", format!("shadow:{path}"))
         .env("CAREERBREW_NOTIFY", "on")
         .output()
         .unwrap();

@@ -181,7 +181,7 @@ day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row wit
 day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it, other than a note with no title or weekly numbers over rows that all lack a time",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#2771
 day.watch;POST /api/watch/on,"A kept work record has invalid fields, so restore the named file from a backup.",crates/cbcli/src/steps/watch_loop.rs::records_read,state,refuse,
-start;day.watch;POST /api/watch/on,"A watcher turn or start on a broken kept work record, or with pop-ups on in a home whose notices, notifier or PATH only Python reads",crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust14.rs::watch_notify_readable,state,port,#1835
+start;day.watch;POST /api/watch/on,"A watcher turn or start on a broken kept work record, or with pop-ups on in a home whose notices, notifier or PATH only Python reads",crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust14.rs::watch_notify_readable,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,done,#2083
 day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or evidence file is empty,crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
 day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,done,#2588
@@ -977,10 +977,11 @@ start,"A start in a home whose settings hold `stt_command`, which only voice pra
 start;day.watch,"A start, or a watcher turn in a home with work, where every source is a local git repository.",crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1995
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,A watcher turn or start with a connector of another kind than github.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
-start;day.watch,A watcher turn or start with a connector of another kind than github or jira.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
+start;day.watch,A watcher turn or start with a connector of another kind than github or jira.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
 start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
-start;day.watch,"A watcher turn or start with a github or jira connector whose settings are not text, an http address on another host, or a bad or out-of-range days.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1835
-start;day.watch,"A GitHub connector has a non-text user, token or api setting, so restore the source list from a backup.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,refuse,
+start;day.watch,"A watcher turn or start with a github or jira connector whose settings are not text, an http address on another host, or a bad or out-of-range days.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
+start;day.watch,"A watcher turn or start with a plugin connector.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#2666
+start;day.watch,"A connector with an invalid token reference type, query, day count or server address fails alone.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
 start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,"A watcher turn or start with a command source, or a start with a gh source.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
