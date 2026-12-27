@@ -147,7 +147,7 @@ pub fn sources_table(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
 }
 
 pub fn source_problems(sources: &BTreeMap<String, BTreeMap<String, String>>) -> Vec<String> {
-    let locator = Regex::new(r"^(https?://\S+|[A-Z][A-Z0-9]+-\d+|doc-[\w-]+|[\w./-]+@[0-9a-f]{7,40}|[\w.-]*/[\w./-]*|[\w-]+\.\w+)$").expect("locator");
+    let locator = Regex::new(r"^(https?://\S+|[A-Z][A-Z0-9]+-\d+|doc-[\p{L}\p{N}_-]+|[\p{L}\p{N}_./-]+@[0-9a-f]{7,40}|[\p{L}\p{N}_.-]*/[\p{L}\p{N}_./-]*|[\p{L}\p{N}_-]+\.[\p{L}\p{N}_]+)$").expect("locator");
     let read = Regex::new(r"^(\d{4}-\d{2}-\d{2}|[0-9a-f]{7,40})$").expect("read");
     let mut problems = Vec::new();
     if sources.is_empty() {
@@ -208,7 +208,10 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
     problems.extend(source_problems(&sources));
     let mut used = BTreeSet::new();
     let mut seen_acronyms = BTreeSet::new();
-    let acronym = Regex::new(r"\b[A-Z][A-Z0-9]*[A-Z][A-Z0-9]*s?\b").expect("acronym");
+    // Python's `\w` is a letter, a number or `_`; this crate's `\w` also takes
+    // marks, so `\b` would differ after an emoji. Match whole Python words.
+    let word = Regex::new(r"[\p{L}\p{N}_]+").expect("word");
+    let acronym = Regex::new(r"^[A-Z][A-Z0-9]*[A-Z][A-Z0-9]*s?$").expect("acronym");
     let bullets_pattern = bullet_pattern();
     let command = Regex::new(r"`[^`]+`").expect("command");
     for (heading, lines) in &sections {
@@ -343,7 +346,10 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
         if name != "Glossary" {
             for line in lines {
                 let plain = plain(line);
-                for found in acronym.find_iter(&plain) {
+                for found in word
+                    .find_iter(&plain)
+                    .filter(|found| acronym.is_match(found.as_str()))
+                {
                     let value = found.as_str();
                     let key = if value.ends_with('s')
                         && value[..value.len() - 1]

@@ -685,7 +685,15 @@ fn confirmed_rules_only_change_the_named_project() {
         files: &[PLAIN, (FILE, FIRST)],
     });
     let limit = "x".repeat(1000);
+    // Twice as many bytes as characters: the limit counts characters.
+    let accented = "é".repeat(1000);
     for (before, value, expected) in [
+        (
+            FIRST,
+            Some("\u{a0}Règle — café 🚀\u{3000}"),
+            "Règle — café 🚀",
+        ),
+        (NEXT, Some(accented.as_str()), accented.as_str()),
         (FIRST, Some("Synthetic rule"), "Synthetic rule"),
         (NEXT, Some("  New  instruction  "), "New  instruction"),
         (NEXT, None, ""),
@@ -716,7 +724,7 @@ fn confirmed_rules_only_change_the_named_project() {
         assert_eq!(saved["projects"]["alpha"]["standing_rules"], expected);
         assert_eq!(saved["projects"]["beta"]["standing_rules"], "Other");
     }
-    for text in ["multiple\nlines", "non-ASCII é", "one\tline"] {
+    for text in ["multiple\nlines", "two\u{2028}lines", "one\tline"] {
         let args = [
             "work",
             "project",
@@ -1258,7 +1266,7 @@ fn project_update_checks_sealed_and_unsupported_inputs() {
         &["work", "project", "update", "alpha", "approval", "Ready"],
         "sealed project update",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "update", "alpha", "other", "révision"],
         "non-ASCII label",
@@ -5417,7 +5425,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         "ref-control",
         "out-link",
         "out-directory",
-        "non-ascii",
         "cr",
         "vertical-tab",
         "form-feed",
@@ -5464,7 +5471,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
                 }
                 _ => {
                     let split = match case {
-                        "non-ascii" => "é",
                         "cr" => "\r\n",
                         "vertical-tab" => "\x0b",
                         "form-feed" => "\x0c",
@@ -6662,5 +6668,93 @@ fn work_collect_records_a_connector_the_policy_leaves_out() {
             &[("gh", "printf '%s\\n' 'synthetic gh failure' >&2; exit 1")],
         );
         assert_same(&h, &["work", "collect"], true, id);
+    }
+}
+
+/// #2767: a title, a group, and an update outside ASCII stay native.
+#[test]
+fn project_text_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = writers_home("accents");
+    let added = added_as_python(
+        &home,
+        &[
+            "work",
+            "project",
+            "add",
+            "delta",
+            "--title",
+            "\u{a0}Étude — café 🚀 ",
+            "--group",
+            "équipe",
+        ],
+    );
+    assert_eq!(added.0, Some(0), "{added:?}");
+    // 200 characters pass and 201 fail, however many bytes they are.
+    let (fits, long) = ("é".repeat(200), "é".repeat(201));
+    for args in [
+        &["work", "project", "set", "beta", "--title", "Über Beta"][..],
+        &["work", "project", "set", "beta", "--group", "Équipe 東京"],
+        &["work", "project", "set", "beta", "--title", &fits],
+        &["work", "project", "set", "beta", "--title", &long],
+        &["work", "project", "show", "beta"],
+        &["work", "project", "show", "beta", "--json"],
+        &["work", "project", "update", "beta", "team", "Prêt — relu"],
+        &[
+            "work",
+            "project",
+            "update",
+            "beta",
+            "team",
+            "Première ligne\nDeuxième\u{a0}ligne 🚀\n",
+        ],
+    ] {
+        same(&home, args, "project text outside ASCII");
+    }
+}
+
+/// #2767: `--check` reads a document with accents and emoji as Python does.
+/// The selector U+FE0F is not a word character in Python, so the acronym after
+/// it is checked, and a combining accent is not part of a path there.
+#[test]
+fn documents_outside_ascii_are_checked_as_python_checks_them() {
+    strict(NOW);
+    let home = writers_home("accented-documents");
+    for (command, name, heading, locator) in [
+        (
+            "explain",
+            "references/example-careerbrew.md",
+            "## One-minute version\n",
+            "AGENTS.md@c334531 |",
+        ),
+        (
+            "prd",
+            "references/example-prd.md",
+            "## Problem\n",
+            "skills/careerbrew-learn-project/SKILL.md",
+        ),
+    ] {
+        let example = skill_file(name);
+        assert!(example.contains(heading) && example.contains(locator));
+        let doc = example
+            .replace(
+                heading,
+                &format!("{heading}\nRésumé ✔\u{fe0f}QZX — café 東京.\n"),
+            )
+            .replacen(locator, "cafe\u{301}.md |", 1);
+        plant(&home, "draft.md", &doc);
+        let path = home.data.join("draft.md");
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                command,
+                "alpha",
+                "--check",
+                path.to_str().unwrap(),
+            ],
+            command,
+        );
     }
 }

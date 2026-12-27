@@ -1599,3 +1599,102 @@ fn draft_check_is_independent_of_a_plugin_business_grant() {
         "draft check with a plugin grant",
     ));
 }
+
+/// #2767: a no-break space at a line end is trailing space, as in Python.
+#[test]
+fn draft_check_strips_the_spaces_python_strips() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "draft-check-spaces",
+        cli: &[],
+        files: &[
+            ("in/sent.txt", "Merci — café.\nDone 🚀\n"),
+            (
+                "in/spaces.txt",
+                "Merci — café.\u{a0}\u{3000}\nDone 🚀\u{2003}\n\u{a0}\n",
+            ),
+            ("in/other.txt", "Merci — cafe.\nDone 🚀\n"),
+        ],
+    });
+    let sent = path(&home, "in/sent.txt");
+    for name in ["in/spaces.txt", "in/other.txt"] {
+        let read = path(&home, name);
+        check(
+            &home,
+            &["draft", "check", "--sent", &sent, "--read-back", &read],
+            true,
+            name,
+        );
+    }
+}
+
+/// #2767: a project name and a link outside ASCII; the limit counts characters.
+#[test]
+fn work_agent_event_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = work_setup();
+    let (fits, long) = ("é".repeat(80), "é".repeat(81));
+    for (project, url) in [
+        ("Éditeur\u{a0}\u{3000} café 🚀", "https://example.com/é?q=ü"),
+        (fits.as_str(), "https://bücher.example/pull/7"),
+        (long.as_str(), ""),
+        ("", "\u{a0}https://example.com/x\u{a0}"),
+    ] {
+        check(
+            &home,
+            &[
+                "work",
+                "agent",
+                "event",
+                "bot",
+                "x",
+                "--project",
+                project,
+                "--url",
+                url,
+            ],
+            true,
+            "work.agent.event: outside ASCII",
+        );
+    }
+    check(&home, &["work", "agent", "show"], true, "agent show");
+    // `urlsplit` normalizes this sign into two characters: Python decides.
+    check(
+        &home,
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "x",
+            "--url",
+            "https://a\u{2100}b.example/",
+        ],
+        false,
+        "a host Python normalizes",
+    );
+}
+
+/// #2767: a number a person quoted in settings.yaml is a number to Python.
+#[test]
+fn quoted_agent_settings_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "quoted-agent-settings",
+        cli: &[],
+        files: &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nagent_keep_days: \"3\"\nagent_quiet_minutes: \" 7 \"\n",
+            ),
+            ("work/agents/events.jsonl", OLD_AGENTS),
+        ],
+    });
+    for words in [
+        &["work", "agent", "show"][..],
+        &["work", "agent", "show", "--json"],
+        &["work", "agent", "event", "bot", "next"],
+    ] {
+        check(&home, words, true, "quoted settings");
+    }
+}

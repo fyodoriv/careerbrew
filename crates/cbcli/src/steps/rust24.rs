@@ -270,6 +270,12 @@ pub(super) fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
 }
 
+/// One line that Python and Rust read the same: no control character or line
+/// separator. A letter outside ASCII also needs UTF-8 output.
+fn typed_line(text: &str) -> bool {
+    printable(text) || (one_line(text) && super::unowned::utf8_stdout())
+}
+
 fn printable_name(args: &Parsed) -> Option<&str> {
     args.text("name")
         .filter(|name| !name.is_empty() && printable(name))
@@ -638,11 +644,12 @@ fn writer_early_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
 /// `projects.label`'s check of printable ASCII text: the stripped text, or
 /// the error when it is longer than `limit`.
 fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>> {
-    if !printable(text) {
+    if !typed_line(text) {
         return None;
     }
-    let value = text.trim_matches(' ');
-    Some(if value.len() > limit {
+    // `str.strip` and `len`: the same spaces, counted in characters.
+    let value = text.trim();
+    Some(if value.chars().count() > limit {
         Err(format!("{what} is one line of at most {limit} characters"))
     } else {
         Ok(value.to_owned())
@@ -1002,7 +1009,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     // Python refuses a second line with its own sentence.
-    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+    if text.trim().contains('\n') && text.split('\n').all(typed_line) {
         return writer_early_error(ctx, "an update is one line of at most 200 characters");
     }
     let value = match label(text, "an update", 200)? {
@@ -3189,7 +3196,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group].iter().flatten().any(|text| !printable(text)) {
+    if [title, group]
+        .iter()
+        .flatten()
+        .any(|text| !typed_line(text))
+    {
         return None;
     }
     project_write(ctx, |store| {
@@ -3444,17 +3455,14 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
         std::fs::read_to_string(real).ok()?
     };
     // Python splitlines and strip recognize more separators than Rust.
-    if text
-        .bytes()
-        .any(|b| !matches!(b, b'\n' | b'\t' | b' '..=b'~'))
-    {
+    if !text.split(['\n', '\t']).all(typed_line) {
         return None;
     }
     let problems = match doc {
         Document::Explain { short, deep } => careerbrew_learn::explain::check(&text, short, deep),
         Document::Prd(_) => careerbrew_learn::prd::check(&text),
     };
-    if !problems.iter().all(|p| printable(p)) {
+    if !problems.iter().all(|p| typed_line(p)) {
         return None;
     }
     let mut out = String::new();
@@ -4664,8 +4672,11 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         text("event_on"),
     );
     let links = args.list("link");
-    let every_text = [stale, title, group, parent, kind, event_on];
-    if !every_text.iter().all(|t| printable(t)) || !links.iter().all(|t| printable(t)) {
+    let every_text = [stale, parent, kind, event_on];
+    if !every_text.iter().all(|t| printable(t))
+        || ![title, group].iter().all(|t| typed_line(t))
+        || !links.iter().all(|t| printable(t))
+    {
         return None;
     }
     let vault = vault_context()?;
@@ -5193,7 +5204,10 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let proposed = proposed_of(record)?;
-    let group = shown_text(record, "group")?;
+    let group = owner_text(record, "group")?;
+    if !typed_line(&group) {
+        return None;
+    }
     let parent = shown_text(record, "parent")?;
     let links = links_of(&Canon::Map(record.clone()))?;
     if !links.iter().all(|link| printable(link)) {

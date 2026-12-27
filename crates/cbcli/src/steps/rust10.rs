@@ -116,11 +116,10 @@ fn universal_lines(text: String) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// A text `draft check` may compare: Python's `str.rstrip` and Rust's
-/// `trim_end` strip the same characters, and `len` counts the same units.
+/// A text `draft check` may compare: apart from U+001C to U+001F, Python's
+/// `str.rstrip` and Rust's `trim_end` strip the same characters.
 fn comparable(text: &str) -> bool {
-    text.chars()
-        .all(|ch| !('\u{1c}'..='\u{1f}').contains(&ch) && (ch.is_ascii() || !ch.is_whitespace()))
+    !text.chars().any(|ch| ('\u{1c}'..='\u{1f}').contains(&ch))
 }
 
 /// A path whose reading Python does not change (`expanduser`).
@@ -515,14 +514,6 @@ pub(crate) mod work {
         text.trim_matches(' ')
     }
 
-    /// `" ".join(str(value).split())` for printable ASCII.
-    fn one_line(text: &str) -> String {
-        text.split(' ')
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
     // ---- stored values ----
 
     /// Every key is text and none is given twice (Python keeps the last).
@@ -615,6 +606,18 @@ pub(crate) mod work {
             None => Some(default),
             Some(Canon::Int(n)) => n.to_string().parse().ok(),
             Some(_) => None,
+        }
+    }
+
+    /// `int(config.get(key))`: a quoted number is a number too.
+    fn whole_setting(settings: &Pairs, key: &str, default: i64) -> Option<i64> {
+        match get(settings, key) {
+            Some(Canon::Str(text))
+                if !text.trim().is_empty() && text.trim().bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                text.trim().parse().ok()
+            }
+            _ => setting_int(settings, key, default),
         }
     }
 
@@ -1119,7 +1122,7 @@ pub(crate) mod work {
         let settings = read_map_yaml(store, &ctx.root.join("settings.yaml"))?;
         let clock = clock(&settings)?;
         let today = when::strftime(&clock.at, "%Y-%m-%d");
-        let keep_days = setting_int(&settings, "agent_keep_days", 7)?;
+        let keep_days = whole_setting(&settings, "agent_keep_days", 7)?;
         if !(0..=36_500).contains(&keep_days) {
             return None;
         }
@@ -1386,7 +1389,13 @@ pub(crate) mod work {
         let Some(after) = url[colon + 1..].strip_prefix("//") else {
             return Some(false);
         };
-        Some(after.find(['/', '?', '#']).unwrap_or(after.len()) > 0)
+        let host = &after[..after.find(['/', '?', '#']).unwrap_or(after.len())];
+        // `urlsplit` normalizes a host: a sign outside ASCII may become a
+        // delimiter there, a letter or a digit cannot.
+        if !host.chars().all(|c| c.is_ascii() || c.is_alphanumeric()) {
+            return None;
+        }
+        Some(!host.is_empty())
     }
 
     /// The agent log's raw text and its rows with their `at` text.
@@ -1481,9 +1490,13 @@ pub(crate) mod work {
                 return Some(refused);
             }
         }
-        if ![agent, status, project, url, run, session]
-            .iter()
-            .all(|text| plain(text))
+        // A project name and a link may hold any letter or space.
+        if ![agent, status, run, session].iter().all(|text| plain(text))
+            || ![project, url].iter().all(|text| {
+                !text
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+            })
             || !title
                 .chars()
                 .all(|c| !c.is_control() || careerbrew_policy::text::is_space(c))
@@ -1527,7 +1540,9 @@ pub(crate) mod work {
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
-        let (project, url) = (one_line(&project), strip(url));
+        // `" ".join(project.split())` and `url.strip()`.
+        let project = project.split_whitespace().collect::<Vec<_>>().join(" ");
+        let url = url.trim();
         for (label, value) in [("agent", agent), ("run", &run)] {
             if !name_ok(value) {
                 let shown = value.chars().take(60).collect::<String>();
@@ -1545,10 +1560,10 @@ pub(crate) mod work {
                 "the title has {title_len} characters; the limit is 200: keep it to one short line"
             ));
         }
-        if project.len() > 80 {
+        let project_len = project.chars().count();
+        if project_len > 80 {
             return agent_fail(&format!(
-                "the project name has {} characters; the limit is 80",
-                project.len()
+                "the project name has {project_len} characters; the limit is 80"
             ));
         }
         if !url.is_empty() && !url_ok(url)? {
@@ -1814,7 +1829,7 @@ pub(crate) mod work {
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
-        let quiet = setting_int(&b.settings, "agent_quiet_minutes", 60)?;
+        let quiet = whole_setting(&b.settings, "agent_quiet_minutes", 60)?;
         if !(0..=1_000_000).contains(&quiet) {
             return None;
         }
