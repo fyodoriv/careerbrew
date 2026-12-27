@@ -279,6 +279,10 @@ Name every affected suite in the hosted dispatch. If the affected set is
 unclear or the file format changes, dispatch all suites in named batches.
 Review each changed answer before committing.
 
+The `step_rust14` suite replays recorded feed and notification answers.
+For a multiline reply with `NaN`, the recorded answer shows that Python accepted the whole document.
+Native must match that answer or hand over before writing anything.
+
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
 holds `start`, `args`, `label`, `served` and `python`. The latter holds the exit
@@ -583,6 +587,8 @@ For a sealed record or one-line JSON use an item number and key instead. Never s
 The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
 The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI against Python answers recorded at `58dc01c8`.
+For direct-cycle receipts, the matrix accepts the older live-status refusal only for a known fixture, field and mutation with the matching reason and no writes.
+Valid edits still have to match the recorded answer.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
