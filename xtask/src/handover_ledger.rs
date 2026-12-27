@@ -111,16 +111,29 @@ fn open(rows: &[Row]) -> usize {
         .count()
 }
 
+// The sentence is part of the primary key. Accept only the exact replacement
+// for a retired repair instruction, and only once.
+const REPAIR_KEYS: &[(&str, &str, &str)] = &[
+    ("connect;mail.scan;work.collect;work.feed.pull;work.review-ask",
+      "The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy or use the Python command.",
+      "The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy."),
+];
+
 fn compare(rows: &[Row], base: &[Row]) -> Result<usize, String> {
-    let decisions: BTreeMap<_, _> = rows.iter().map(|row| (row.key(), row.decision)).collect();
+    let mut decisions: BTreeMap<_, _> = rows.iter().map(|row| (row.key(), row.decision)).collect();
     for row in base {
-        let Some(decision) = decisions.get(&row.key()) else {
+        let Some(decision) = decisions.remove(&row.key()).or_else(|| {
+            let &(command, _, updated) = REPAIR_KEYS
+                .iter()
+                .find(|&&(command, old, _)| row.key() == (command, old))?;
+            decisions.remove(&(command, updated))
+        }) else {
             return Err(format!(
                 "missing baseline row '{}' / '{}'; keep it and record the closing PR as done",
                 row.command, row.input
             ));
         };
-        if row.decision == Decision::Done && *decision == Decision::Port {
+        if row.decision == Decision::Done && decision == Decision::Port {
             return Err(format!(
                 "reopened port row '{}' / '{}'",
                 row.command, row.input
@@ -364,6 +377,24 @@ mod tests {
             read(text.as_bytes()).err().as_deref(),
             Some("the file must end with a line end")
         );
+    }
+
+    #[test]
+    fn a_repair_may_only_move_to_its_exact_successor_once() {
+        for &(command, old, new) in REPAIR_KEYS {
+            let row = |input: &str| Row {
+                command: command.to_owned(),
+                input: input.to_owned(),
+                source: "setup.rs".into(),
+                class: Class::State,
+                decision: Decision::Refuse,
+                issue: String::new(),
+            };
+            assert_eq!(compare(&[row(new)], &[row(old)]), Ok(0));
+            assert!(compare(&[row("Other repair.")], &[row(old)]).is_err());
+            assert!(compare(&[row(new)], &[row(old), row(new)]).is_err());
+            assert!(compare(&[], &[row(old)]).is_err());
+        }
     }
 
     #[test]
