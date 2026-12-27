@@ -146,3 +146,19 @@ fn a_repair_uses_the_original_settings_and_rechecks_the_saved_file() {
     );
     assert_damage(&h,&["work","agent","show"], "error: settings.yaml, line 1: agent_keep_days must be a whole number from 1 to 90 (fix: careerbrew config set agent_keep_days 7). Nothing was changed.");
 }
+
+#[test]
+fn a_scalar_checkout_cannot_refresh_one_directory_per_letter() {
+    strict("2026-12-03T10:00:00");
+    let h = oracle::prepare_setup(&Setup {
+        id: "scalar-checkout",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "work_checkouts: sample\n"),
+        ],
+    });
+    for args in [&["day", "run", "--json"][..], &["day", "start"]] {
+        assert_damage(&h, args, "error: settings.yaml, line 1: work_checkouts must be a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes (fix: careerbrew config set work_checkouts careerbrew). Nothing was changed.");
+    }
+}

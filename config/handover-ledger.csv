@@ -1148,3 +1148,4 @@ work.live.status;work.feed.cycle,"The feed_tool_sources setting is a scalar, so 
 notify.check;notify.list;notify.status;start;day.watch,"The notify_quiet_hours setting is a number, so use careerbrew config set notify_quiet_hours 19:00-08:00.",crates/cbcli/src/steps/saved_settings.rs::prepare,state,refuse,
 day.start,"The work_signin_probe setting is a number, so clear it with careerbrew config set work_signin_probe ''.",crates/cbcli/src/steps/saved_settings.rs::prepare,state,refuse,
 start,"The web_server setting is a number, so use careerbrew config set web_server native.",crates/cbcli/src/steps/saved_settings.rs::prepare,state,refuse,
+day.start;day.run;day.check;day.update;day.render;day.question.add,"A scalar work_checkouts could refresh a directory per letter, so save a list with careerbrew config set work_checkouts careerbrew.",crates/cbcli/src/steps/saved_settings.rs::prepare,state,refuse,

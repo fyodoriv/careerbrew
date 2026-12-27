@@ -26,7 +26,7 @@ fn inputs(name: &str, args: &Parsed) -> &'static [&'static str] {
         "day.start" => &[STEPS, WRAP, "work_checkouts work_signin_probe run_pages"],
         "day.run" | "day.check" | "day.render" | "day.update" => &[STEPS, WRAP, "work_checkouts run_pages"],
         "day.wrap" => &[WRAP],
-        "day.watch" if args.text("action")==Some("once") => &[PLAN, INBOX, NOTIFY, REPORT, "jobs_scan_daily metrics_share project_memory_sync"],
+        "day.watch" if args.text("action") == Some("once") => &[PLAN, INBOX, NOTIFY, REPORT, "jobs_scan_daily metrics_share project_memory_sync"],
         "start" if args.flag("no_refresh") => &["run_pages start_watch start_web serve_port web_server"],
         "start" => &[PLAN, INBOX, NOTIFY, REPORT, "start_watch start_web serve_port web_server jobs_scan_daily metrics_share project_memory_sync"],
         "notify.check" | "notify.status" | "notify.list" => &[NOTIFY],
@@ -168,7 +168,12 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                     story,
                 ));
             }
-            ("project_priority" | "standup_me" | "work_checkouts", _, Canon::Str(s)) if used => {
+            // Python iterates the characters and can refresh unrelated repositories.
+            ("work_checkouts", _, Canon::Str(s)) if used && !s.is_empty() => {
+                return Err(invalid("a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes", "careerbrew"))
+            }
+            ("work_checkouts", _, Canon::Str(_) | Canon::Null) if used => Some(Canon::List(Vec::new())),
+            ("project_priority" | "standup_me", _, Canon::Str(s)) if used => {
                 Some(Canon::List(
                     s.chars().map(|c| Canon::Str(c.to_string())).collect(),
                 ))

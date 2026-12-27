@@ -16278,3 +16278,7 @@ The inbox skips a missing promotion target. An explicit assessment reports the l
 - **Success**: 0 unnamed handovers and 0 replay differences.
 - **Pivot**: Stop and report the keys if more than 15 command and input pairs remain.
 - **Anchor**: #2767 (2026), config.py at 58dc01c8a3fe.
+
+Save `work_checkouts` as a list with `careerbrew config set work_checkouts careerbrew` or supply comma-separated full paths.
+A single YAML string would treat each character as a checkout path, so the day runner stops before looking up repositories.
+A watcher can rebuild an empty inbox when the connector file has only extra keys.

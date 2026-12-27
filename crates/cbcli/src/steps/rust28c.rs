@@ -3718,7 +3718,8 @@ pub(crate) fn prepare_save(
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let cfg = if !ctx.team_defaults_present() {
-        settings(&store, &ctx.root, false)?
+        // A turn has already checked the delivery settings for sent drafts.
+        settings(&store, &ctx.root, watched)?
     } else if watched {
         planner_settings(ctx, &store, false)?
     } else {
