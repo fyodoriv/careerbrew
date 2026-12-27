@@ -735,3 +735,254 @@ fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
         "{\"id\":\"pr:1\",\"at\":\"2026-10-19T17:00:00-04:00\",\"kind\":\"pr\",\"title\":\"Synthetic shipped work\"}\n");
     assert_eq!(turn("1")["last_suggestion"], "log:");
 }
+
+const SUBJECT: &str = "Zebraquartz technical interview invitation";
+const SENDER: &str = "private-sender@example.invalid";
+const MAIL_NOTICE: &str =
+    "1 new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>";
+
+fn graph_message(provider_id: &str) -> Value {
+    json!({
+        "id": provider_id, "internetMessageId": "shared-interview",
+        "subject": SUBJECT, "receivedDateTime": "2026-10-19T12:30:00Z",
+        "from": {"emailAddress": {"address": SENDER}}
+    })
+}
+
+fn graph_reply(message: &Value) -> (u16, Vec<u8>) {
+    (200, json!({"value":[message]}).to_string().into_bytes())
+}
+
+fn mail_watcher(id: &'static str, accounts: &[(String, &str)]) -> Day {
+    let mut day = Day::new(id);
+    with_env(&mut day.home, "TEST_MAIL_TOKEN", "synthetic-dev-token");
+    day.put("day/watch.json", r#"{"state":"on"}"#);
+    let accounts: Vec<Value> = accounts
+        .iter()
+        .enumerate()
+        .map(|(index, (api, machine))| {
+            json!({"kind":"graph", "name":format!("mailbox-{index}"), "api":api,
+                "machine":machine, "token":"env:TEST_MAIL_TOKEN"})
+        })
+        .collect();
+    day.put("mail.yaml", &json!({"accounts":accounts}).to_string());
+    day
+}
+
+fn mail_notices(day: &Day) -> Vec<String> {
+    use std::process::Stdio;
+    use std::time::Duration;
+    use wait_timeout::ChildExt;
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    base(&mut command, &day.home);
+    let mut child = command
+        .args(["--exact", "capture_mail_watcher_turn", "--nocapture"])
+        .env("WATCH_MAIL_CHILD", "1")
+        .env("CAREERBREW_NOTIFY", "on")
+        .env("CAREERBREW_NATIVE_PYTHON", "off")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(Duration::from_secs(60))
+        .unwrap()
+        .is_none()
+    {
+        child.kill().unwrap();
+        let out = child.wait_with_output().unwrap();
+        panic!("native mail turn timed out: {out:?}");
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("NATIVE_MAIL_TURN_DONE"), "{stdout}");
+    stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("MAIL_NOTICE="))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn capture_mail_watcher_turn() {
+    if std::env::var_os("WATCH_MAIL_CHILD").is_none() {
+        return;
+    }
+    let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
+        let message = args.last()?;
+        assert!(!message.contains(SUBJECT) && !message.contains(SENDER));
+        assert!(!message.contains("Zebraquartz") && !message.contains("example.invalid"));
+        if message.contains("interview email") {
+            println!("\nMAIL_NOTICE={message}");
+        }
+        Some(())
+    });
+    assert_eq!(code, 0);
+    println!("NATIVE_MAIL_TURN_DONE");
+}
+
+fn saved_mail_rows(day: &Day, path: &str) -> Vec<Value> {
+    let path = day.home.data.join(path);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(error) => panic!("{}: {error}", path.display()),
+    }
+}
+
+fn mail_checkpoint(day: &Day) -> Value {
+    let text = std::fs::read_to_string(day.home.data.join("day/cursors.json")).unwrap();
+    let cursors: Value = serde_json::from_str(&text).unwrap();
+    cursors["mail"].clone()
+}
+
+/// Mail throttling uses wall time. Move only its last attempt back to
+/// model an elapsed interval without changing the last successful window.
+fn mail_attempt_is_due(day: &Day) {
+    let text = std::fs::read_to_string(day.home.data.join("day/cursors.json")).unwrap();
+    let mut cursors: Value = serde_json::from_str(&text).unwrap();
+    let earlier = chrono::Local::now().naive_local() - chrono::Duration::minutes(16);
+    cursors["mail"]["at"] = earlier.format("%Y-%m-%dT%H:%M:%S").to_string().into();
+    day.put("day/cursors.json", &cursors.to_string());
+}
+
+#[test]
+fn the_watcher_notifies_once_for_an_interview_in_two_mailboxes() {
+    use careerbrew_voice::http::Fixture;
+    let first = Fixture::start(vec![graph_reply(&graph_message("first-copy")); 3]).unwrap();
+    let second = Fixture::start(vec![graph_reply(&graph_message("second-copy")); 3]).unwrap();
+    let mut day = mail_watcher(
+        "duplicate-watch-mail",
+        &[(first.url(), "any"), (second.url(), "any")],
+    );
+    assert_eq!(mail_notices(&day), [MAIL_NOTICE]);
+    assert_eq!(first.seen().len(), 1);
+    assert_eq!(second.seen().len(), 1);
+    let inbox = saved_mail_rows(&day, "jobs/inbox.jsonl");
+    assert_eq!(inbox.len(), 1, "{inbox:?}");
+    assert_eq!(inbox[0]["id"], "shared-interview");
+    assert_eq!(inbox[0]["subject"], SUBJECT);
+    assert_eq!(inbox[0]["sender_domain"], "example.invalid");
+    let first_day = saved_mail_rows(&day, "day/2026-10-19.jsonl");
+    let row: Vec<_> = first_day
+        .iter()
+        .filter(|r| r["kind"] == "mail-interview")
+        .collect();
+    assert_eq!(row.len(), 1, "{first_day:?}");
+    assert_eq!(row[0]["title"], SUBJECT);
+
+    day.clock("09:10");
+    assert!(mail_notices(&day).is_empty());
+    assert_eq!(first.seen().len(), 1);
+    assert_eq!(second.seen().len(), 1);
+
+    day.stamp("2026-10-20T09:00");
+    mail_attempt_is_due(&day);
+    assert!(mail_notices(&day).is_empty());
+    assert_eq!(first.seen().len(), 2);
+    assert_eq!(second.seen().len(), 2);
+    assert!(saved_mail_rows(&day, "day/2026-10-20.jsonl")
+        .iter()
+        .all(|r| r["kind"] != "mail-interview"));
+    day.run(&["mail", "scan"]);
+    assert_eq!(first.seen().len(), 3);
+    assert_eq!(second.seen().len(), 3);
+    assert_eq!(saved_mail_rows(&day, "jobs/inbox.jsonl"), inbox);
+}
+
+#[test]
+fn the_corporate_watcher_polls_work_mail_and_leaves_the_job_inbox_empty() {
+    use careerbrew_voice::http::Fixture;
+    let work = Fixture::start(vec![graph_reply(&graph_message("work-copy"))]).unwrap();
+    let personal = Fixture::start(vec![graph_reply(&graph_message("personal-copy"))]).unwrap();
+    let day = mail_watcher(
+        "corporate-watch-mail",
+        &[(work.url(), "corporate"), (personal.url(), "personal")],
+    );
+    day.put("machine.yaml", "role: corporate\n");
+    assert!(mail_notices(&day).is_empty());
+    assert_eq!(work.seen().len(), 1);
+    assert!(personal.seen().is_empty());
+    assert_eq!(mail_checkpoint(&day)["ok"], true);
+    assert!(!day.home.data.join("jobs").exists());
+    assert!(saved_mail_rows(&day, "day/2026-10-19.jsonl")
+        .iter()
+        .all(|row| row["kind"] != "mail-interview"));
+}
+
+#[test]
+fn the_watcher_retries_the_last_good_window_after_failure_and_a_cut() {
+    use careerbrew_voice::http::{Fixture, Reply};
+    let mut clipped = graph_message("clipped-copy");
+    clipped["internetMessageId"] = "clipped-interview".into();
+    let cut_page = |value: Value| {
+        let body = json!({
+            "value":value, "@odata.nextLink":"http://127.0.0.1:{port}/next"
+        });
+        Reply::Raw(format!("HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}").into_bytes())
+    };
+    let server = Fixture::start(vec![
+        Reply::from((401, b"{}".to_vec())),
+        cut_page(json!([clipped])),
+        cut_page(json!([])),
+        cut_page(json!([])),
+        cut_page(json!([])),
+        cut_page(json!([])),
+        Reply::from(graph_reply(&graph_message("recovered-copy"))),
+    ])
+    .unwrap();
+    let mut day = mail_watcher("retry-watch-mail", &[(server.url(), "any")]);
+    let earlier = chrono::Local::now().naive_local() - chrono::Duration::days(2);
+    let last_good = earlier.format("%Y-%m-%dT%H:%M:%S").to_string();
+    day.put(
+        "day/cursors.json",
+        &json!({"mail":{"at":last_good,"ok":true}}).to_string(),
+    );
+
+    assert!(mail_notices(&day).is_empty());
+    let failed = mail_checkpoint(&day);
+    assert_eq!(failed["ok"], false);
+    assert_eq!(failed["last_good"], last_good);
+    assert!(saved_mail_rows(&day, "jobs/inbox.jsonl").is_empty());
+
+    day.clock("09:16");
+    mail_attempt_is_due(&day);
+    assert_eq!(mail_notices(&day), [MAIL_NOTICE]);
+    let cutoff = mail_checkpoint(&day);
+    assert_eq!(cutoff["ok"], false);
+    assert_eq!(cutoff["last_good"], last_good);
+    let partial = saved_mail_rows(&day, "jobs/inbox.jsonl");
+    assert_eq!(partial.len(), 1);
+    assert_eq!(partial[0]["id"], "clipped-interview");
+
+    day.clock("09:32");
+    mail_attempt_is_due(&day);
+    assert_eq!(mail_notices(&day), [MAIL_NOTICE]);
+    let recovered = mail_checkpoint(&day);
+    assert_eq!(recovered["ok"], true);
+    let saved = recovered["last_good"].as_str().unwrap();
+    assert!(saved > last_good.as_str(), "{recovered}");
+    assert!(saved <= recovered["at"].as_str().unwrap(), "{recovered}");
+    let inbox = saved_mail_rows(&day, "jobs/inbox.jsonl");
+    assert_eq!(inbox.len(), 2);
+    assert_eq!(inbox[0]["id"], "clipped-interview");
+    assert_eq!(inbox[1]["id"], "shared-interview");
+
+    let seen = server.seen();
+    assert_eq!(seen.len(), 7, "{seen:?}");
+    for (index, since) in [
+        (0, "2026-10-16T13:00:00Z"),
+        (1, "2026-10-16T13:16:00Z"),
+        (6, "2026-10-16T13:32:00Z"),
+    ] {
+        assert!(seen[index].path.contains(since), "{seen:?}");
+    }
+    assert!(
+        seen[2..6].iter().all(|request| request.path == "/next"),
+        "{seen:?}"
+    );
+}

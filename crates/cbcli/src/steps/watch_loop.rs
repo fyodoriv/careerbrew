@@ -376,7 +376,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
                 || refresh::WORK_RECORDS.contains(&rel)
                 || rel == "work/feed/originals.jsonl"
         };
-        return Some(match cycle.run(ctx, &store, &extra) {
+        return Some(match cycle.run_with_notifier(ctx, &store, &extra, notify) {
             Ok(stats) => stats.added as u64,
             Err(step) => {
                 log(&format!(
@@ -391,7 +391,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
-    let stats = match cycle.run(ctx, &store, &extra) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -489,7 +489,7 @@ fn work_turn(
     if today != day {
         return None;
     }
-    let stats = match cycle.run(ctx, &store, &extra) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -1100,7 +1100,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
     run_loop(args, &pop_up)
 }
 
-/// Run one background turn with the redacted plan and suggestion notices sent to a callback
+/// Run one background turn with the redacted mail, plan and suggestion notices sent to a callback
 /// instead of the platform presenter.
 pub fn watch_turn_with_notifier(send: &dyn Fn(&[String]) -> Option<()>) -> i32 {
     run_loop(

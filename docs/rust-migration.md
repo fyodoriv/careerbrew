@@ -57,8 +57,8 @@ Test names below refer to `crates/cbcli/tests`.
 | `test_issue_147.py` | Inbox research and group decisions. `map_issue_147::https_research_keeps_both_ticket_links` and `the_web_app_needs_yes_for_a_group` cover HTTPS and numbered titles. | Remove. Both inputs now have direct checks. |
 | `test_issue_239.py` | The PM draft reads calendar results. `rows_issue_239::a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project` checks the saved local calendar turn. | Remove. The original case used a local ICS file. |
 | `watch_gate_child.py` | No caller remains. `watch_loop::a_scripted_day_starts_python_at_most_once_a_turn` exercises the native watcher. | Remove the unused Python resource probe. |
-| `test_issue_72.py` | `map_72` covers feed marks, evidence and PM privacy. | Retired. |
-| `test_watch_mail_plan.py` | The watcher component covers mail retry and throttle. Native CLI cases cover plan notices, inbox IDs and corporate mail. | Retired. |
+| `test_issue_72.py` | `map_72` covers real collection with owner rules, private busy time, feed marks, evidence, PM drafts, and piped output. | Retired. |
+| `test_watch_mail_plan.py` | `day_rows` covers real watcher polls, both retry paths, corporate exclusion, and private notices. It also checks inbox deduplication across providers, days and manual scans. | Retired. |
 | `test_exercise_complexity.py` | `exercise_growth_rows` and the exercises crate cover grading. | Retired. The learner interpreter remains available. |
 | `conftest.py` | Native tests create their own homes. | Retired with the Python unit suite. |
 | `__init__.py` | The unit folder had an empty Python package marker. | Retired with the Python unit suite. |
