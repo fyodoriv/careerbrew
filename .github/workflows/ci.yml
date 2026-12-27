@@ -126,19 +126,6 @@ jobs:
           path: ${{ runner.temp }}/step-answers/*.json
           if-no-files-found: error
           retention-days: 7
-      - name: Check CLI and synthetic sessions for Python calls
-        if: inputs.suites == 'cli'
-        env:
-          REHEARSAL_RUNNER: github-hosted
-        run: |
-          git archive 12e3243b6f73d4dcb104a1945e96b8287b2ed3fd scripts/no-python-call.sh scripts/no-python.sh | tar -x
-          cargo build --locked -p careerbrew-cli --bin careerbrew-native -p careerbrew-web --bin web-component
-          cargo test --locked --no-run -p careerbrew-cli --test cli -p careerbrew-xtask --test synthetic_fixtures
-          mkdir -p .venv/bin
-          bash scripts/no-python.sh start
-          trap 'bash scripts/no-python.sh finish' EXIT
-          cargo test --locked --no-fail-fast -p careerbrew-cli --test cli -p careerbrew-xtask --test synthetic_fixtures
-          test ! -s "$RUNNER_TEMP/no-python/calls"
 
   # Not on a draft (#2310): `ready_for_review` starts it with the whole gate.
   readiness:

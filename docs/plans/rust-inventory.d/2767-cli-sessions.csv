@@ -1,1 +1,2 @@
 crates/cbcli/tests/common/cli_reference.rs,keep-native,rust-00,Read the pinned parser probes during hosted recording (#2767)
+crates/cbcli/tests/common/oracle/cli.json,keep-native,rust-00,Pinned help pages and argument errors for native CLI replay (#2767)

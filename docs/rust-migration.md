@@ -18,6 +18,8 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
 Replay compares native help, usage errors and query results with those answers.
 Only the checkout path in `where` changes between machines.
+The fixed help mentions the macOS Keychain on every platform.
+The hosted recorder flags that wording in an existing answer as platform-specific, so keep the original artifact for comparison when refreshing it.
 The synthetic sessions run the built native CLI, watcher and web server against isolated encrypted records.
 Build the workspace binaries before running the hosted xtask suite.
 After a clean shutdown, the unbounded watcher prints `{"exit": "ok"}` as the original module did.
