@@ -319,7 +319,7 @@ fn planner_settings(
     let team = layers.is_some();
     for (key, (value, _)) in layers.into_iter().flatten() {
         if key == "work_wrap_minutes"
-            || (web
+            || ((web || day_end)
                 && (UNREAD.contains(&key.as_str())
                     || matches!(key.as_str(), "feed_ask_overdue_hours" | "standup_me")
                     || (key == "pm_report_title" && !grading)))

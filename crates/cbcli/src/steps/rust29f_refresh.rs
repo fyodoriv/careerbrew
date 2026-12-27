@@ -530,7 +530,7 @@ fn regenerate(
 }
 
 /// The kept work records a watcher turn serves: each one absent, or in the
-/// shape Python writes. `watch_loop::records_read` checks them; a caller of
+/// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
 pub(super) const WORK_RECORDS: [&str; 5] = [
     "work/evidence.jsonl",
@@ -610,6 +610,7 @@ pub(super) fn interval_cycle(
     let day = chrono::DateTime::from_timestamp_micros(wall)?
         .date_naive()
         .to_string();
+    // Reject a date change before a source can start git, even with invalid hours.
     let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date, _| {
         (date == day).then_some(())
     })?;
@@ -795,7 +796,7 @@ fn weekly_metrics(ctx: &Ctx) {
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
 /// so a stored pause no longer holds. `watched`: the watcher's turn,
-/// which takes a plugin that `redaction::watch_served` accepts.
+/// which checks company settings with `watcher_plugin`.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
@@ -965,28 +966,12 @@ fn plan_as(
                 manifest.remove("description");
                 manifest.remove("requires");
             }
-            let takes = if watched {
-                careerbrew_setup::redaction::watch_served
-            } else {
-                watcher_plugin
-            };
-            if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
+            if !watcher_plugin(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
             }
         }
-        // The startup log reads all workflow settings. The watched next
-        // step currently accepts only work hours here.
-        let layers = ctx.team_layers()?;
-        if watched
-            && !layers
-                .keys()
-                .all(|name| matches!(name.as_str(), "work_start" | "work_end"))
-        {
-            return None;
-        }
-        if !watched {
-            careerbrew_setup::plugins::effective_policy().ok()?;
-        }
+        ctx.team_layers()?;
+        careerbrew_setup::plugins::effective_policy().ok()?;
     }
     // A home with no work collects no source.
     if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {

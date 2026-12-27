@@ -134,6 +134,13 @@ fn planner_settings(
     grading: bool,
 ) -> Option<careerbrew_day::loader::Cfg> {
     let layers = if ctx.plugins_present() {
+        if !grading {
+            return careerbrew_day::loader::day_planning_settings(
+                store,
+                &ctx.root,
+                Some(ctx.team_layers()?),
+            );
+        }
         Some(ctx.team_layers()?)
     } else {
         None
@@ -1614,7 +1621,7 @@ pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
-    // Check startup settings before the focus inputs used by the turn.
+    // Startup settings take precedence over the focus inputs for this turn.
     startup_problem(store, root)
         .or_else(|| damaged_loop(store, root))
         .or_else(|| {

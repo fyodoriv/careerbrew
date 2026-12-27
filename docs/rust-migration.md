@@ -43,6 +43,35 @@ The driver paths below describe historical recordings. For rust-04 use the check
 - **Pivot**: Investigate any count other than 258 or 1 failed comparison before integration.
 - **Anchor**: issue #2767 (2026)
 
+## Selected company team in a watcher turn (#1835)
+
+- Hypothesis: A saved team selection can shape the watcher plan without starting Python.
+- Measurement: Compare the saved plan, events and exit status in `step_rust29f_changes` with the pinned Python recording.
+- Success: 1 native turn with the selected team's hours and 0 differences.
+- Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
+- Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
+
+The watcher checks the raw plugin defaults and team keys before the settings
+loader can discard an unknown key. It reads hours and promotion settings from
+the selected team. Connector checks still run in the source readers.
+A plugin that sets only `policy.allowed_hosts` also runs natively.
+The watcher saves the reason a link went unread when business reading is off.
+The `checkup_refresh` suite checks that reason for a host containing `~`.
+The day log uses the same reader policy to omit an unlisted host containing `_`.
+A damaged plugin lock stops the turn. If the JSON reader fails, the message
+names the unreadable file. Only a readable lock with a missing or malformed
+plugin map gets the message about the `plugins` key.
+Status also stops because it needs the plugin's redaction terms before printing.
+Restore the lock from a backup before retrying.
+Start and watcher turns check the same policy and named team settings.
+An unmatched team selection leaves the plugin defaults in effect.
+
+[Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
+recorded two identical sets of answers from Python revision `58dc01c8`.
+All 81 tests passed on native replay. The selected team moved the first task
+from the plugin default of 09:00 to 10:30. The unknown-key test kept the
+home unchanged. `damaged_watch` checks the lock error and repair separately.
+
 ## Follow-up audit of native tests (#2276)
 
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
