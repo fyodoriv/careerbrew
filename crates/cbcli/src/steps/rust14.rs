@@ -1661,12 +1661,15 @@ fn last_cycle(last: &Canon) -> Check {
     optional(last, "not_stored", texts)
 }
 
-fn state_record(state: &Canon) -> Check {
+fn state_record(state: &Canon, has_direct_cycle: bool) -> Check {
     optional(state, "running", flag)?;
     optional(state, "cycles", number)?;
     optional(state, "started_at", text_value)?;
     optional(state, "last", last_cycle)?;
-    optional(state, "checked_at", stamp)?;
+    // Without a direct cycle, health treats an unreadable check time as absent.
+    if has_direct_cycle {
+        optional(state, "checked_at", stamp)?;
+    }
     optional(state, "cursors", |rows| map_of(rows, text_value))?;
     optional(state, "validated", |rows| {
         map_of(rows, |receipt| {
@@ -1840,10 +1843,17 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
     let direct = record(root, "work/feed/direct-cycle.json")?;
     let standup = record(root, "work/standup.json")?;
     let state = record(root, "work/live/state.json")?;
+    let has_direct_cycle = !absent(root, "work/feed/direct-cycle.json");
+    if !has_direct_cycle && get(&state, "checked_at").is_some_and(|at| !plain(at)) {
+        return None;
+    }
     let checks = [
         ("work/feed/direct-cycle.json", direct_record(&direct)),
         ("work/standup.json", optional(&standup, "saved_at", stamp)),
-        ("work/live/state.json", state_record(&state)),
+        (
+            "work/live/state.json",
+            state_record(&state, has_direct_cycle),
+        ),
         ("work/live/cycles.jsonl", cycle_rows(root)),
     ];
     Some(

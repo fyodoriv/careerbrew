@@ -26,7 +26,8 @@ The inbox accepts notification settings, and saving a task migrates its old link
 Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
 The standup message gives the repair and the specific reason.
 Outlook can show a device prompt on a pipe only with recorded HTTP responses in a marked test home.
-Live status uses the same receipt checks for file adapters and direct cycles.
+Live status checks the saved receipts for file adapters and direct cycles.
+Without a direct cycle, an unreadable check time gives no evidence of a recent check.
 The CLI names invalid feed filters and source kinds before saving anything.
 The ambiguous `jobs search` command prints both alternatives on standard error.
 Project updates and source checks take the existing project lock before reading the records.

@@ -683,14 +683,14 @@ fn outlook_device(
     }
     let transport = transport::Transport::from_env();
     // A pipe can only display a recorded prompt in a marked test home.
-    if !std::io::stdout().is_terminal()
-        && !(ctx.test_owner() && matches!(transport, transport::Transport::Recorded(_)))
-    {
-        if ctx.test_owner() {
+    if !std::io::stdout().is_terminal() {
+        if !ctx.test_owner() {
+            args.accept(&["no_verify"]); // Nothing to verify.
+            return served(say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal"), 3);
+        }
+        if !matches!(transport, transport::Transport::Recorded(_)) {
             return None;
         }
-        args.accept(&["no_verify"]); // Nothing to verify.
-        return served(say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal"), 3);
     }
     if !policy["secret_backends"].is_null()
         && !policy["secret_backends"]
