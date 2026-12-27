@@ -69,7 +69,9 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if corporate(ctx)? {
+    // Python guards only the personal-only groups: `research` runs on a work
+    // machine too.
+    if corporate(ctx)? && name != "research.stale" {
         return role_error(ctx, name);
     }
     // Read before any write: a refusal here leaves the home as it was.

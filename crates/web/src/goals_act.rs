@@ -444,6 +444,13 @@ pub fn remove_owner_goal(
     Some(line.map(Ok))
 }
 
+/// The saved file is one that `append_owner_goal` can read.
+pub fn long_term_list(ctx: &Context) -> bool {
+    let today = careerbrew_teacher::today(&ctx.root);
+    load(ctx, &ctx.root.join("goals.yaml"), today)
+        .is_some_and(|data| matches!(data.long_term, Canon::List(_)))
+}
+
 /// Append to the same list that the Goals page replaces. The command
 /// counts the requested entries, while the event counts saved entries.
 pub fn append_owner_goal(

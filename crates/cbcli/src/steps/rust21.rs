@@ -116,7 +116,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         return super::said(out, &terms, Said::One);
     }
-    personal(&vault)?;
+    // Python's role guard names `drill`, not `teach`.
+    if name.starts_with("drill.") {
+        personal(&vault)?;
+    }
     let (out, how) = match name {
         "teach.feedback" => (feedback(args, &vault)?, Said::One),
         // One `say` per proposal, and no write.
@@ -384,10 +387,20 @@ fn owner_goal(
         careerbrew_vault::synthetic::key_for_data(&ctx.root, &vault.key_file, false).ok()?;
     }
     if command == "goals.add-long-term" {
+        let text = args.text("text")?;
+        let by = args.text("by").filter(|by| !by.is_empty());
+        let day = by.map(super::rust16::iso_date);
+        // `set_long_term` reads no date of a goal without text.
+        if day == Some(None) && text.split_whitespace().next().is_some() {
+            if !careerbrew_web::goals_act::long_term_list(vault) {
+                return None;
+            }
+            return ctx.python_error(command, "goalerror", "by must be a date like 2026-11-05");
+        }
         return match careerbrew_web::goals_act::append_owner_goal(
             vault,
-            args.text("text")?,
-            args.text("by"),
+            text,
+            day.flatten().as_deref().or(by),
             || {},
             || {
                 #[cfg(test)]
@@ -418,22 +431,32 @@ fn owner_goal(
     if raw.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
     }
+    let title = args.text("title")?;
+    let minutes = args.int("minutes")?;
+    let date = args.text("date").filter(|date| !date.is_empty());
+    // Python saves every form that `date.fromisoformat` takes as one form.
+    let day = date.map(super::rust16::iso_date);
     let goal = serde_json::json!({
-        "title":args.text("title")?,
+        "title":title,
         "kind":args.text("kind")?,
-        "date":args.text("date"),
+        "date":day.clone().flatten(),
         "company":args.text("company"),
         "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
-        "minutes_per_day":args.int("minutes")?,
+        "minutes_per_day":minutes,
     });
-    // GoalError is printed by the owner command before a queue edit.
-    if args
-        .text("date")
-        .is_some_and(|date| !date.is_empty() && super::rust16::iso_date(date).is_none())
-        && !args.text("title")?.trim().is_empty()
-        && (10..=600).contains(&args.int("minutes")?)
-    {
-        return ok("date must be a date like 2026-11-05\n".into(), 1);
+    // GoalError is printed by the owner command before a queue edit, in the
+    // order `goals._clean` reads the fields.
+    let problem = if title.split_whitespace().next().is_none() {
+        Some("give the goal a title")
+    } else if !(10..=600).contains(&minutes) {
+        Some("minutes_per_day must be between 10 and 600")
+    } else if day == Some(None) {
+        Some("date must be a date like 2026-11-05")
+    } else {
+        None
+    };
+    if let Some(problem) = problem {
+        return ok(format!("{problem}\n"), 1);
     }
     if matches!(goal["kind"].as_str(), Some("interview" | "job-search"))
         && matches!(vault.role(), Ok(careerbrew_vault::sync::Role::Corporate))
