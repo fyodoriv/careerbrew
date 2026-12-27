@@ -15046,6 +15046,22 @@ Still on Python: the other connector kinds, a connector from a plugin, a proxy t
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## A watcher turn serves a chosen team and narrows the read grant hand-over (#1835)
+
+The watcher handed every turn to Python in a home with `selected_team` saved, so a team file that sets only work hours was never served.
+The watcher's turn now takes `selected_team`.
+A team file that sets anything besides `work_start` and `work_end` still hands over before any write.
+`careerbrew start` takes the same settings as before.
+
+With the business read grant and a project source due for a read, the turn now hands over only when it rebuilds, or may rebuild with a connector or `gh` source.
+Saved meetings with nothing new and a company change that adds no row no longer hand over.
+
+- Hypothesis: a home with a chosen team or a due project source needs no Python for a watcher turn that Python would not change.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.
+- Success: files and events equal Python's in the 3 synthetic homes (checked today, saved meetings, team file hours).
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ## The start path on 2026-12-26
 
 `start` and one watcher turn ran natively in synthetic `used` and `seeded` census homes, on train BP.
