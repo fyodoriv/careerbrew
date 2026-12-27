@@ -249,7 +249,10 @@ impl ZoneBlocks {
         me: &[String],
     ) -> Result<Option<Vec<Event>>> {
         let unfolded = upper_names(&unfold(source));
-        let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+        let mut calendar =
+            read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+        let components = std::mem::take(&mut calendar.components);
+        walk_calendar(components, &mut calendar.components);
         if !self.blocks_hold(&calendar) {
             return Ok(None);
         }
@@ -903,6 +906,22 @@ pub fn upper_names(unfolded: &str) -> String {
 pub fn is_calendar(source: &str) -> bool {
     let unfolded = upper_names(&unfold(source));
     unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
+}
+
+/// Collect events and their zone definitions in file order, including nested
+/// calendars. Keep the observances inside each zone for the ordered cache.
+fn walk_calendar<'a>(components: Vec<Component<'a>>, found: &mut Vec<Component<'a>>) {
+    for mut component in components {
+        if component.name.as_str() == "VTIMEZONE" {
+            found.push(component);
+            continue;
+        }
+        let children = std::mem::take(&mut component.components);
+        if component.name.as_str() == "VEVENT" {
+            found.push(component);
+        }
+        walk_calendar(children, found);
+    }
 }
 
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {

@@ -41,6 +41,8 @@ fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
         Some(started),
         Fetch::Strict,
         CalendarRead::Plan,
+        false,
+        &Default::default(),
     )
 }
 

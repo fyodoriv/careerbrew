@@ -11909,6 +11909,10 @@ A link is fetched once: when the native program cannot read what it got, it stop
 A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is reported as `ValueError`.
 A Windows zone block that differs from its zone gives the times of its events by its own offsets.
 A 401 or 404 is reported at once, and redirects follow the `urllib` rules.
+A link with a query right after its host, as in `https://calendar.example.com?feed=work`, asks for `/?feed=work`, as `urllib` does.
+The part of a link after `#` is dropped before the policy check and the request.
+A day end claims the day before it reads a link: a feed it cannot read, or one that only Python reads, is then an error row, and a calendar inside a calendar gives its events.
+The same holds after a secret tool gave the link.
 
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
 - **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
@@ -15412,7 +15416,7 @@ The hosted `step_calendar_blocks` and `step_calendar_notes` suites compare the c
 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
-Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
+Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
 
 ## A feed import next to an odd project file (#2496)
@@ -15972,7 +15976,10 @@ For focus and PM commands, a note that matches no ladder competency needs no tim
 - **Pivot**: 1 mismatch means check when Python opens the record and which value it uses.
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
 
-Focus uses the saved plan after work hours when a later meeting leaves free time. It skips the plan when no time remains.
+Focus checks the saved schedule before a subscription request, including after work hours. A local calendar can rule out a free window and skip the plan.
+A null plan is rebuilt. Focus ignores carry_over, requires a task on each row and checks the reason of each task or study block that could be selected. A gate supplies its own reason.
+Study deadlines accept Python ISO timestamps including seconds, fractions and offsets. An invalid deadline closes the study block.
+PM commands skip an older question file if its JSON is valid but the decoder cannot represent its text, such as a closed question with an escaped lone surrogate.
 An active project with an empty source mapping or empty text adds no warnings, even when another project lists sources.
 Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
 Focus, PM grading and sending read links on closed tasks too. A damaged links field stops the command before a write.
