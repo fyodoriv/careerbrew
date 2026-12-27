@@ -7,6 +7,24 @@ use careerbrew_setup::value::{from_canon, to_canon};
 use careerbrew_vault::canon::Canon;
 use serde_json::{Map, Value};
 
+/// JSON edits address text keys only. Never let a YAML key like null
+/// shadow the project named "null". `ordered` copies typed keys from disk.
+pub(crate) fn editable(value: &Canon) -> Value {
+    match value {
+        Canon::Map(pairs) => Value::Object(
+            pairs
+                .iter()
+                .filter_map(|(key, item)| match key {
+                    Canon::Str(name) => Some((name.clone(), editable(item))),
+                    _ => None,
+                })
+                .collect(),
+        ),
+        Canon::List(items) => Value::Array(items.iter().map(editable).collect()),
+        other => from_canon(other),
+    }
+}
+
 /// Python `new_record` and the keys it gets later.
 const RECORD: &[&str] = &[
     "incarnation_id",
@@ -100,7 +118,7 @@ fn order(key: &str, map: &Map<String, Value>) -> Vec<&'static str> {
 
 fn value(old: Option<&Canon>, new: &Value, key: &str) -> Canon {
     // An unchanged value stays as the file holds it.
-    if let Some(old) = old.filter(|old| from_canon(old) == *new) {
+    if let Some(old) = old.filter(|old| editable(old) == *new) {
         return old.clone();
     }
     match new {
@@ -112,7 +130,7 @@ fn value(old: Option<&Canon>, new: &Value, key: &str) -> Canon {
             };
             let before = before
                 .iter()
-                .map(|item| (item, from_canon(item)))
+                .map(|item| (item, editable(item)))
                 .collect::<Vec<_>>();
             // A source is known by its kind and ref.
             let same = |a: &Value, b: &Value| {
@@ -148,7 +166,10 @@ fn ordered<S: AsRef<str>>(
     let mut taken = std::collections::BTreeSet::new();
     if let Some(Canon::Map(pairs)) = old {
         for (key, old) in pairs {
-            let Canon::Str(name) = key else { continue };
+            let Canon::Str(name) = key else {
+                out.push((key.clone(), old.clone()));
+                continue;
+            };
             if let Some(new) = new.get(name) {
                 taken.insert(name.as_str());
                 out.push((key.clone(), value(Some(old), new, &child(name))));

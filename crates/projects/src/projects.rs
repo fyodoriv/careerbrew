@@ -3,7 +3,7 @@
 use crate::{
     chars, field, now, one_line, read_yaml, stamp, text, today, truthy, ProjectError, Result,
 };
-use careerbrew_vault::canon::Canon;
+use careerbrew_vault::{atomic::StoreError, canon::Canon, store::Store};
 use chrono::{NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
@@ -59,6 +59,19 @@ pub fn with_lock<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
     })?
 }
 
+/// Read the same YAML during preflight, promise lookup and ordered rewrites.
+/// Keep the caller's key creation policy, including read-only preflight.
+pub fn read_document(
+    store: &Store,
+    root: &Path,
+    create_key: bool,
+) -> std::result::Result<Canon, StoreError> {
+    let Some(text) = store.read_text(&projects_path(root), None, create_key)? else {
+        return Ok(Canon::Null);
+    };
+    careerbrew_vault::pyyaml_read::read(&text).map_err(|_| StoreError::Codec("yaml"))
+}
+
 pub fn projects_path(root: &Path) -> PathBuf {
     root.join("work/projects.yaml")
 }
@@ -92,9 +105,7 @@ pub(crate) fn load_for_write(root: &Path) -> Result<Value> {
 /// The value every writer of `work/projects.yaml` saves: the order of the
 /// saved file, with new projects (`added`, in order) at the end.
 pub fn file_value(root: &Path, every: &Value, added: &[String]) -> Result<Canon> {
-    let saved = crate::context()?
-        .store()
-        .read_yaml(&projects_path(root), Canon::Null, true)?;
+    let saved = read_document(&crate::context()?.store(), root, true)?;
     Ok(crate::file_order::file_value(&saved, every, added))
 }
 
@@ -712,10 +723,7 @@ pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
 
 /// The project names in the file's own order (`load` sorts them).
 fn file_order(root: &Path) -> Result<Vec<String>> {
-    let file =
-        crate::context()?
-            .store()
-            .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)?;
+    let file = read_document(&crate::context()?.store(), root, true)?;
     let Canon::Map(top) = file else {
         return Ok(Vec::new());
     };
@@ -738,10 +746,7 @@ fn file_order(root: &Path) -> Result<Vec<String>> {
 /// `projects.task_projects`: a task belongs to the first project that links
 /// it in file order, so this reads the file's own order (`load` sorts).
 pub fn task_projects(root: &Path) -> Result<Map<String, Value>> {
-    let file =
-        crate::context()?
-            .store()
-            .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)?;
+    let file = read_document(&crate::context()?.store(), root, true)?;
     let pair = |map: &'_ Canon, key: &str| match map {
         Canon::Map(pairs) => pairs
             .iter()

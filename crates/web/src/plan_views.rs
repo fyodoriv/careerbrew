@@ -475,7 +475,8 @@ pub(crate) type TaskContext = BTreeMap<String, (Vec<Value>, String)>;
 
 pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
     let mut context = BTreeMap::new();
-    for task in careerbrew_projects::priorities::load(root).ok()? {
+    let ctx = careerbrew_projects::context().ok()?;
+    for task in planner::display_rows(&planner::saved_tasks(root, &ctx.store())?) {
         let plain = match task.get("links") {
             None | Some(Value::Null) => true,
             Some(Value::Array(links)) => links.iter().all(|link| {

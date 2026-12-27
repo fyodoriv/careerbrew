@@ -130,13 +130,55 @@ pub fn with_env(home: &mut Home, key: &str, value: &str) {
 /// native client and the Python guard both read it.
 pub const MODEL_SERVERS: &str = "CAREERBREW_MODEL_SERVERS";
 
-/// Use the guard shipped with the interpreter's checkout, including on record.
-pub fn model_guard() -> String {
-    repo()
-        .join("tests/oracles/model_guard")
-        .to_str()
-        .unwrap()
+const ORACLE_PIN: &str = include_str!("../../../../config/step-oracle-pin.txt");
+
+/// The recorder already owns a pinned checkout. Live comparison tests use
+/// its helpers too, without putting a Python module in the working tree.
+fn oracle_helpers() -> PathBuf {
+    if let Some(root) = std::env::var_os("CAREERBREW_STEP_RECORD_ROOT") {
+        return PathBuf::from(root).canonicalize().unwrap();
+    }
+    static HELPERS: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    HELPERS
+        .get_or_init(|| {
+            let temp = tempfile::tempdir().unwrap();
+            for file in [
+                "tests/__init__.py",
+                "tests/oracles/legacy_archive.py",
+                "tests/oracles/model_guard/sitecustomize.py",
+            ] {
+                let output = Command::new("git")
+                    .current_dir(repo())
+                    .args(["show", &format!("{}:{file}", ORACLE_PIN.trim())])
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "missing pinned oracle helper {file}"
+                );
+                let path = temp.path().join(file);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, output.stdout).unwrap();
+            }
+            temp
+        })
+        .path()
         .to_owned()
+}
+
+/// During replay there is no interpreter, so the guard needs no checkout.
+pub fn model_guard() -> String {
+    if !repo().join(".venv/bin/python").is_file()
+        && std::env::var_os("CAREERBREW_STEP_RECORD_ROOT").is_none()
+    {
+        return "/nonexistent/model-guard".to_owned();
+    }
+    let guard = oracle_helpers().join("tests/oracles/model_guard");
+    assert!(
+        guard.join("sitecustomize.py").is_file(),
+        "missing pinned model guard"
+    );
+    guard.to_str().unwrap().to_owned()
 }
 
 pub fn base(cmd: &mut Command, home: &Home) {
@@ -533,8 +575,11 @@ pub fn setup_python(home: &Home) -> Command {
 
 pub fn legacy_archive(home: &Home) -> Command {
     let mut child = setup_python(home);
-    // Python -c searches the command's working directory first.
+    let search = std::env::join_paths([PathBuf::from(model_guard()), oracle_helpers()]).unwrap();
+    // -P makes the pinned package win over tests in the current directory.
+    child.env("PYTHONPATH", search);
     child.args([
+        "-P",
         "-c",
         "from tests.oracles.legacy_archive import create; print(create()[0])",
     ]);

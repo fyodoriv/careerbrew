@@ -146,6 +146,7 @@ pub fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> 
 
 /// What `settings.yaml` sets for these commands: the planner's work hours
 /// and days, and the PM update's title, channel and address.
+#[derive(Clone)]
 pub struct Cfg {
     pub inputs: plan::Inputs,
     pub title: String,
@@ -639,16 +640,18 @@ fn study_blocks(
     Some(out)
 }
 
-/// A kept study block's planned end as local wall-clock microseconds, for the
-/// two forms a plan holds; a time with no zone is local time.
+/// Study deadlines use Python's datetime.fromisoformat. A naive end is local.
 pub fn study_end(root: &Path, end: &str) -> Option<i64> {
-    if let Ok(at) = chrono::DateTime::parse_from_str(end, "%Y-%m-%dT%H:%M%:z") {
-        let local = at.with_timezone(&careerbrew_tutor::local_zone(root));
-        return Some(local.naive_local().and_utc().timestamp_micros());
-    }
-    chrono::NaiveDateTime::parse_from_str(end, "%Y-%m-%dT%H:%M")
-        .ok()
-        .map(|at| at.and_utc().timestamp_micros())
+    let (time, offset) = careerbrew_vault::clock::comparison_time(end)?;
+    let local = match offset {
+        Some(zone) => zone
+            .from_local_datetime(&time)
+            .single()?
+            .with_timezone(&careerbrew_tutor::local_zone(root))
+            .naive_local(),
+        None => time,
+    };
+    Some(local.and_utc().timestamp_micros())
 }
 
 /// Refuses a project field of a type Python would read otherwise.
@@ -794,6 +797,9 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
         plan.outlook_refresh_started.as_deref(),
+        plan.calendar_fetch,
+        plan.calendar_checks_only,
+        &plan.calendar_links,
         plan.calendar_read,
     )
 }
@@ -880,11 +886,16 @@ pub fn planner_with_sources(
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
     // Staged rows come from the same file, so the check covers both.
-    let saved = if files.tasks {
-        plan::saved_texts(root, store)?
+    let document = if !files.tasks {
+        Canon::Null
+    } else if day_plan.python_due {
+        plan::saved_tasks(root, store)?
     } else {
-        Default::default()
+        store
+            .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
+            .ok()?
     };
+    let saved = plan::saved_texts(&document)?;
     let keeps_due: fn(&str) -> bool = if day_plan.python_due {
         |_| true
     } else {
@@ -892,8 +903,7 @@ pub fn planner_with_sources(
     };
     let mut rows = match day_plan.task_rows.as_deref() {
         Some(rows) => rows.to_vec(),
-        None if files.tasks => careerbrew_projects::priorities::load(root).ok()?,
-        None => Vec::new(),
+        None => plan::display_rows(&document),
     };
     if day_plan.python_due {
         saved.read_dues(&mut rows);
@@ -912,8 +922,12 @@ pub fn planner_with_sources(
     if !day_plan.calendar_notes && !inputs.calendar.only_reconnect_notes() {
         return None;
     }
-    inputs.growth =
-        careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
+    inputs.growth = careerbrew_projects::growth::push_with_tasks(
+        root,
+        careerbrew_teacher::today(root),
+        (files.tasks && day_plan.task_rows.is_none()).then_some(rows.as_slice()),
+    )
+    .ok()?;
     // Only the plan commands accept this file (`home`).
     let changed = day_plan
         .projects
@@ -1022,7 +1036,12 @@ pub struct DayPlan {
     pub interview_loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
+    pub calendar_fetch: meetings::Fetch,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// Make every calendar check that can hand over, and ask no calendar.
+    pub calendar_checks_only: bool,
+    /// The secret links this run has looked up.
+    pub calendar_links: meetings::Links,
     /// Read each saved `due` as Python does: any true value is printed, and
     /// every `date.fromisoformat` form counts. False refuses all but
     /// `YYYY-MM-DD` text.
@@ -1046,7 +1065,10 @@ impl DayPlan {
             projects: None,
             interview_loops: None,
             calendar_snapshot: None,
+            calendar_fetch: meetings::Fetch::default(),
             outlook_refresh_started: None,
+            calendar_checks_only: false,
+            calendar_links: Default::default(),
             python_due: false,
         }
     }

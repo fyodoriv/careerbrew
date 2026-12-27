@@ -10,13 +10,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use wait_timeout::ChildExt;
 
-/// The trap for every Python start. The one exception is a learner's own
-/// code in an exercise command: an isolated `-I -c` run or its `-I -m ruff`
-/// review is the learner's Python, not careerbrew's (#2633).
+/// The census submits no learner code. Even an isolated catalog check
+/// runs the app's reference solutions, so no exercise bypasses the trap.
 const BLOCK: &str = r#"#!/bin/sh
-if [ -f "${0%/*}/learner" ]; then
-  case "$1 $2 $3" in "-I -c "* | "-I -m ruff") exec /usr/bin/python3 "$@" ;; esac
-fi
 printf 'blocked Python\n' > "${0%/*}/attempt"
 exit 97
 "#;
@@ -357,12 +353,6 @@ fn stop_web(h: &Home) {
 pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str {
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
-    let learner = bin.join("learner");
-    if name.starts_with("exercises.") {
-        fs::write(&learner, "").unwrap();
-    } else {
-        let _ = fs::remove_file(&learner);
-    }
     common::base(cmd, h);
     // The browser server pins its clock to the minute (#2144).
     let now = if kind == "seeded" {
@@ -383,12 +373,31 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::null());
+    // PythonPractice finds the checkout's .venv before PATH and would
+    // also mistake our executable python3 trap for a practice runtime.
+    // Measure the real command on a machine with neither interpreter.
+    let catalog = name == "exercises.check" && cmd.get_program() == common::BIN;
+    if catalog {
+        cmd.env("CAREERBREW_NATIVE_REPO", &h.home)
+            .env(
+                "CAREERBREW_EXERCISES",
+                common::repo().join("knowledge/exercises"),
+            )
+            .env("PATH", bin.join("no-interpreters"))
+            .stdout(Stdio::piped());
+    }
     let drain = (kind == "tty").then(|| {
         let (mut master, slave) = terminal();
         cmd.stdout(slave);
         std::thread::spawn(move || {
-            // Linux ends a PTY with EIO. No output leaves the process.
-            let _ = io::copy(&mut master, &mut io::sink());
+            // Linux ends a PTY with EIO. Keep only the practice diagnostic.
+            let mut text = Vec::new();
+            if catalog {
+                let _ = io::copy(&mut master, &mut text);
+            } else {
+                let _ = io::copy(&mut master, &mut io::sink());
+            }
+            text
         })
     });
     let free = matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name));
@@ -400,17 +409,25 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         .or(free)
         .unwrap_or(8765);
     let mut child = cmd.spawn().unwrap();
+    let drain = drain.or_else(|| {
+        child.stdout.take().map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut text = Vec::new();
+                io::copy(&mut pipe, &mut text).unwrap();
+                text
+            })
+        })
+    });
     cmd.stdout(Stdio::null());
     // A suspended worker must not spend the whole child budget during
     // one queue pause. Wait for the same process in bounded intervals.
     // `serve` runs until it is stopped: after this long it must answer.
     // `checkup` and `machine ready` scan the whole checkout, and each has
     // reached 30 s on a busy runner. With plugin terms `checkup` takes about
-    // a minute. A full `exercises check` runs every solution.
+    // a minute.
     let limit = match name {
         "serve" => 5,
         "checkup" => 180,
-        "exercises.check" => 300,
         _ => 120,
     };
     let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
@@ -420,9 +437,9 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         let _ = child.kill();
         child.wait().unwrap();
     }
-    if let Some(thread) = drain {
-        thread.join().unwrap();
-    }
+    let output = drain
+        .map(|thread| thread.join().unwrap())
+        .unwrap_or_default();
     stop_web(h);
     if answers && !marker.exists() {
         return "ok";
@@ -431,6 +448,21 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     if marker.exists() {
         fs::remove_file(marker).unwrap();
         return "python-exec";
+    }
+    if catalog {
+        assert_eq!(
+            status.code(),
+            Some(1),
+            "{kind}: expected no practice runtime"
+        );
+        assert_eq!(
+            String::from_utf8(output).unwrap().trim_end(),
+            format!(
+                "error: {}",
+                careerbrew_exercises::runner::NO_PRACTICE_PYTHON
+            ),
+            "{kind}"
+        );
     }
     match status.code() {
         Some(careerbrew_cli::UNSUPPORTED) => "exit-64",

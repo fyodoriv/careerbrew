@@ -47,6 +47,8 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
     settings_for_turn(store, false)
 }
 
+/// `turn_settings` where `--interval` decides the wait, so a work hour that
+/// is any text passes.
 fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
@@ -127,8 +129,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
         "notify_events" => matches!(value, Canon::Bool(_)),
-        "notify_backend" => matches!(value, Canon::Str(v)
-            if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
+        "notify_backend" => matches!(value, Canon::Str(_)),
         _ => true,
     }
 }
@@ -406,7 +407,8 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
 
 /// Keep Python-only interpretations separate from damage. A plugin may
 /// omit the timestamp entirely, or supply a local time with no zone.
-pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+/// Return whether promotion scoring will raise TypeError on these rows.
+pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
     ["machine.yaml", "work/team.yaml"]
@@ -419,26 +421,27 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     refresh::mail_last_good(&cursors)
         .is_none_or(|at| refresh::mail_time_error(at).is_some())
         .then_some(())?;
-    if root.join("work/evidence.jsonl").exists() {
+    let promo_failed = if root.join("work/evidence.jsonl").exists() {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
         rows.iter()
             .all(|row| match field(row, "at") {
                 None => true,
-                Some(Canon::Str(at)) => {
-                    at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some()
-                }
+                Some(Canon::Str(at)) => careerbrew_web::watch_input::evidence_time(at),
                 _ => false,
             })
             .then_some(())?;
-    }
+        crate::steps::rust28c::promo_time_error(&rows, root)
+    } else {
+        false
+    };
     if root.join("work/feed-rules.yaml").exists() {
         careerbrew_feed::feed::rules(root).ok()?;
     }
     crate::steps::rust19ops::watch_scan_readable(ctx, store).then_some(())?;
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
+    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(promo_failed)
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -455,7 +458,7 @@ fn work_turn(
     let root = ctx.root.as_path();
     let store = vault.store();
     unedited(&store, root, examples, false, |_| turn_settings(&store))?;
-    read_as_python(ctx, &store)?;
+    let promo_failed = read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
         watch_extra(root, examples, rel)
@@ -472,11 +475,11 @@ fn work_turn(
         .failure()
         .is_none()
     {
-        if !planned {
+        if !planned && !promo_failed {
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
-        crate::steps::rust28c::next_step(ctx, &extra, false)?;
+        crate::steps::rust28c::next_step(ctx, &extra, false, promo_failed)?;
     }
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
@@ -499,10 +502,12 @@ fn work_turn(
     }
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
-    if !planned && plan_work(ctx, &store, today, &learned).is_none() {
+    // The evidence source may have added a matching note since preflight.
+    let promo_failed = crate::steps::rust28c::watch_promo_fails(&store, root);
+    if !planned && !promo_failed && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned, notify).is_none() {
+    if suggest(ctx, &store, &learned, notify, promo_failed).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -540,9 +545,10 @@ fn suggest(
     store: &Store<'_>,
     extra: &dyn Fn(&str) -> bool,
     notify: SuggestionNotifier<'_>,
+    promo_failed: bool,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true, promo_failed)?;
     let Some(nudge) = nudge else {
         return Some(());
     };
@@ -1204,6 +1210,11 @@ fn watch(
     if root.is_dir() {
         update_state(&store, root, vec![("pid", Canon::Null)]).ok_or(STATE)?;
         emit_status(root, "day.watch.stop", "ok");
+    }
+    // The standalone watcher reports clean shutdown. Bounded turns only
+    // print diagnostics, and a closed log must not turn success into failure.
+    if turns.is_none() {
+        log(r#"{"exit": "ok"}"#);
     }
     Ok(0)
 }

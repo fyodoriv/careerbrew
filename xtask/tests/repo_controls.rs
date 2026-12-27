@@ -1265,7 +1265,7 @@ fn only_step_recording_and_the_release_program_can_upload() {
         .starts_with("actions/upload-artifact@"));
     assert_eq!(
         upload["if"].as_str(),
-        Some("steps.record.outputs.changed == 'true'")
+        Some("always() && steps.record.outputs.changed == 'true'")
     );
     assert_eq!(
         upload["with"]["path"].as_str(),
@@ -1278,6 +1278,13 @@ fn oracle_pin(script: &str, reader: &str) -> Result<(), &'static str> {
         .lines()
         .filter_map(|line| line.trim().strip_prefix("pin="));
     let pin = assignments.next().ok_or("missing recorder pin")?;
+    let file;
+    let pin = if pin == "$(<config/step-oracle-pin.txt)" {
+        file = fs::read_to_string(root().join("config/step-oracle-pin.txt")).unwrap();
+        file.trim_end_matches('\n')
+    } else {
+        pin
+    };
     if assignments.next().is_some()
         || pin.len() != 40
         || !pin.bytes().all(|b| b.is_ascii_hexdigit())

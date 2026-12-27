@@ -367,6 +367,7 @@ __pycache__/
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
 !/crates/cbcli/tests/rows_2088_profession.rs
+!/crates/cbcli/tests/rows_2088_component_answers.rs
 !/crates/cbcli/tests/rows_2088_web_component.rs
 !/crates/cbcli/tests/rows_2088_work_lanes.rs
 !/crates/cbcli/tests/rows_teacher.rs
@@ -403,6 +404,7 @@ __pycache__/
 !/crates/cbcli/tests/broken_inputs.rs
 !/crates/cbcli/tests/broken_inputs/
 /crates/cbcli/tests/broken_inputs/*
+!/crates/cbcli/tests/broken_inputs/answers.json
 !/crates/cbcli/tests/broken_inputs/known.csv
 !/crates/cbcli/tests/broken_inputs/samples.json
 !/crates/cbcli/tests/web_backend.rs

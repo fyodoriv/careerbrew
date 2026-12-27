@@ -1,6 +1,6 @@
 //! A first `day end` without Python against what the pinned Python prints,
 //! writes and logs for the same synthetic home (#1401). Record
-//! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
+//! `fixtures/day_end.json` again with the hosted `oracle-drivers` recording.
 //! The other Python answers are in `common/oracle/day_end.json`.
 mod common;
 #[path = "common/oracle.rs"]
@@ -459,7 +459,6 @@ fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
-    // "an edit history that is a folder" is found by the draft, inside the day log save.
     let draft = "day/pm-2026-11-05.md";
     let cases: [(&str, &str, &[u8]); 5] = [
         ("a damaged loop store", "day/loops.json", b"{"),
@@ -542,4 +541,356 @@ fn a_second_day_end_at_the_same_time_says_already_ended() {
     let ends = events(&root);
     let ends = ends.iter().filter(|row| row["event"] == "workday.end");
     assert_eq!(ends.count(), 1);
+}
+
+fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(value) = ready() {
+            return value;
+        }
+        assert!(started.elapsed().as_secs() < 60, "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+const SIGN_IN: &str = r#"{"access_token":"synthetic-access","expires_in":3600}"#;
+
+/// The "new" case with a device sign-in for its calendar: the home, the
+/// recorded answers and the path of the sign-in answer.
+fn signed_in_home(base: &Path) -> (Value, PathBuf, PathBuf, PathBuf) {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["name"] == "new").unwrap();
+    let root = home_of(case, base);
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    )
+    .unwrap();
+    let http = base.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+    let login = http.join("login.microsoftonline.com");
+    std::fs::create_dir_all(&login).unwrap();
+    let sign_in = login.join("organizations_oauth2_v2.0_token.json");
+    (case.clone(), root, http, sign_in)
+}
+
+fn signed_in(root: &Path, base: &Path, case: &Value, http: &Path) -> Command {
+    let mut command = native(root, base, case);
+    command
+        .env("CAREERBREW_HTTP_FIXTURES", http)
+        .env("SYNTHETIC_OUTLOOK", "synthetic");
+    command
+}
+
+/// The sign-in answer is a pipe, so the run that holds the day stays inside its
+/// first calendar request until the other run has ended.
+#[test]
+fn the_run_that_loses_the_claim_asks_no_calendar() {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::process::Stdio;
+
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root, http, pipe) = signed_in_home(&base);
+    let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    // SAFETY: `name` is a path that ends in NUL and lives through the call.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let start = || {
+        signed_in(&root, &base, &case, &http)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    // Opening the pipe to write works only while a run reads it.
+    let asked = || {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&pipe)
+            .ok()
+    };
+
+    let mut first = start();
+    let mut held = until("the first run asks no calendar", &asked);
+    let mut second = start();
+    until("the second run waits for the calendar", || {
+        second.try_wait().unwrap()
+    });
+    let second = second.wait_with_output().unwrap();
+    let said = String::from_utf8(second.stdout).unwrap();
+    assert_eq!(second.status.code(), Some(0), "{said}");
+    assert!(said.contains("end of day: already ended at"), "{said}");
+
+    // Later requests of the first run read a file, not the pipe.
+    let next = base.join("sign-in.json");
+    std::fs::write(&next, SIGN_IN).unwrap();
+    std::fs::rename(&next, &pipe).unwrap();
+    held.write_all(SIGN_IN.as_bytes()).unwrap();
+    drop(held);
+    until("the first run does not end", || first.try_wait().unwrap());
+    let first = first.wait_with_output().unwrap();
+    let said = String::from_utf8(first.stdout).unwrap();
+    assert_eq!(first.status.code(), Some(0), "{said}");
+    assert!(said.contains("end of day: PM draft ready"), "{said}");
+}
+
+/// The day file's `end`, or null when the day is not claimed.
+fn claimed_end(root: &Path, day: &str) -> Value {
+    let work = std::fs::read(root.join(format!("day/work-{day}.json")));
+    work.map_or(Value::Null, |bytes| {
+        serde_json::from_slice::<Value>(&bytes).unwrap()["end"].clone()
+    })
+}
+
+fn said(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+}
+
+/// A closed promise with a source that is not an object stops the PM draft.
+/// It is found before the claim and before any request.
+#[test]
+fn a_draft_that_only_python_reads_hands_over_before_the_claim() {
+    const PROJECTS: &str = "projects:\n  p: {title: P, kind: promise, state: archived, \
+        archived_at: '2026-01-01', promise: {closed: done}, sources: [3]}\n";
+    for fresh in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (case, root, http, sign_in) = signed_in_home(&base);
+        std::fs::write(sign_in, SIGN_IN).unwrap();
+        std::fs::write(root.join("work/projects.yaml"), PROJECTS).unwrap();
+        let mut command = signed_in(&root, &base, &case, &http);
+        if fresh {
+            std::fs::remove_file(root.join(".plaintext")).unwrap();
+            std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+            command.env_remove("CAREERBREW_ENCRYPT");
+        }
+        let out = command.output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{fresh}: {}", said(&out));
+        let day = &str_of(&case["now"])[..10];
+        assert_eq!(claimed_end(&root, day), Value::Null, "{fresh}");
+        assert!(!base.join("backup.key").exists(), "{fresh}");
+    }
+}
+
+/// Python reads a calendar inside a calendar, so it does not stop the end. The
+/// step suite `step_calendar_notes` compares the answer with Python's.
+#[test]
+fn a_calendar_inside_a_calendar_does_not_stop_the_end() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root, http, _) = signed_in_home(&base);
+    std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(
+        root.join("day/calendars.yaml"),
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_FEED'}\n",
+    )
+    .unwrap();
+    let feed = http.join("calendar.example.com");
+    std::fs::create_dir_all(&feed).unwrap();
+    std::fs::write(
+        feed.join("feed.ics.xml"),
+        "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n",
+    )
+    .unwrap();
+    let out = signed_in(&root, &base, &case, &http)
+        .env("SYNTHETIC_FEED", "https://calendar.example.com/feed.ics")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+    let day = &str_of(&case["now"])[..10];
+    let end = claimed_end(&root, day);
+    assert_eq!(end["by"], "owner");
+    assert_eq!(end["at"], format!("{day}T17:40-05:00"), "{end}");
+}
+
+/// The proxy route of every subscription is checked before the claim and
+/// before the first request.
+#[test]
+fn a_subscription_behind_a_proxy_hands_over_before_any_write_or_request() {
+    for direct in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (case, root, _, _) = signed_in_home(&base);
+        std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+        // A request for the direct feed would reach this listener.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let first = if direct {
+            "- {kind: ics, url: 'env:SYNTHETIC_DIRECT'}\n"
+        } else {
+            // A fresh encrypted home: no plain mark and no key yet.
+            std::fs::remove_file(root.join(".plaintext")).unwrap();
+            ""
+        };
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(
+            root.join("day/calendars.yaml"),
+            format!("calendars:\n{first}- {{kind: ics, url: 'env:SYNTHETIC_FEED'}}\n"),
+        )
+        .unwrap();
+        let mut command = native(&root, &base, &case);
+        command
+            .env(
+                "SYNTHETIC_DIRECT",
+                format!("https://127.0.0.1:{port}/a.ics"),
+            )
+            .env("SYNTHETIC_FEED", "https://calendar.example.com/b.ics")
+            .env("HTTPS_PROXY", "http://127.0.0.1:9")
+            .env("NO_PROXY", "127.0.0.1");
+        if !direct {
+            command.env_remove("CAREERBREW_ENCRYPT");
+        }
+        let out = command.output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{direct}: {}", said(&out));
+        let day = &str_of(&case["now"])[..10];
+        assert_eq!(claimed_end(&root, day), Value::Null, "{direct}");
+        assert!(!base.join("backup.key").exists(), "{direct}");
+        assert!(server.accept().is_err(), "{direct}: a feed was asked");
+    }
+}
+
+/// The "new" case with one `op://` calendar link. The stand-in `op` logs each
+/// start and answers with a local calendar file.
+fn op_calendar_home(base: &Path) -> (Value, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let (case, root, _, _) = signed_in_home(base);
+    std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(
+        root.join("day/calendars.yaml"),
+        "calendars:\n- {kind: ics, url: 'op://synthetic/calendar/url'}\n",
+    )
+    .unwrap();
+    let feed = base.join("feed.ics");
+    std::fs::write(&feed, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").unwrap();
+    std::fs::create_dir_all(base.join("bin")).unwrap();
+    let op = base.join("bin/op");
+    std::fs::write(
+        &op,
+        format!(
+            "#!/bin/sh\necho \"$2\" >> '{}'\necho 'file://{}'\n",
+            base.join("op.log").display(),
+            feed.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(op, std::fs::Permissions::from_mode(0o700)).unwrap();
+    (case, root)
+}
+
+fn op_starts(base: &Path) -> usize {
+    std::fs::read_to_string(base.join("op.log")).map_or(0, |log| log.lines().count())
+}
+
+fn with_op(mut command: Command, base: &Path) -> Command {
+    command.env(
+        "PATH",
+        format!("{}:/usr/bin:/bin", base.join("bin").display()),
+    );
+    command
+}
+
+/// A proxy can decline a link's host, so the command hands over before the
+/// secret tool starts. Without one, the link is looked up once.
+#[test]
+fn a_secret_tool_link_is_looked_up_once_and_never_before_a_proxy_hand_over() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root) = op_calendar_home(&base);
+    let out = with_op(native(&root, &base, &case), &base)
+        .env("HTTPS_PROXY", "http://127.0.0.1:9")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64), "{}", said(&out));
+    assert_eq!(op_starts(&base), 0);
+    let day = &str_of(&case["now"])[..10];
+    assert_eq!(claimed_end(&root, day), Value::Null);
+
+    let out = with_op(native(&root, &base, &case), &base)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+    assert_eq!(op_starts(&base), 1);
+    assert_eq!(claimed_end(&root, day)["by"], "owner");
+}
+
+/// A watcher pass that ends the day checks readiness and then ends it. Both
+/// use the one lookup, and a proxy hands over before any.
+#[test]
+fn an_end_by_clock_looks_a_secret_tool_link_up_once() {
+    for proxy in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (case, root) = op_calendar_home(&base);
+        let now = str_of(&case["now"]);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command
+            .args(["day", "loop", "pass", "--json"])
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .env_clear()
+            .env("HOME", &base)
+            .env("CAREERBREW_HOME", &root)
+            .env("CAREERBREW_NOW", now)
+            .env("CAREERBREW_ENCRYPT", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1");
+        if proxy {
+            command.env("HTTPS_PROXY", "http://127.0.0.1:9");
+        }
+        let out = with_op(command, &base).output().unwrap();
+        let end = claimed_end(&root, &now[..10]);
+        if proxy {
+            assert_eq!(out.status.code(), Some(64), "{}", said(&out));
+            assert_eq!(end, Value::Null);
+            assert_eq!(op_starts(&base), 0);
+        } else {
+            assert_eq!(end["by"], "clock", "{}", said(&out));
+            assert_eq!(op_starts(&base), 1);
+        }
+    }
+}
+
+/// The secret tool already ran, so a link it gives that is no address is a
+/// calendar error like in Python, and the end goes on. No second lookup.
+#[test]
+fn a_secret_tool_link_that_is_no_address_is_a_calendar_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root) = op_calendar_home(&base);
+    std::fs::write(
+        base.join("bin/op"),
+        format!(
+            "#!/bin/sh\necho \"$2\" >> '{}'\necho 'synthetic-not-a-link'\n",
+            base.join("op.log").display()
+        ),
+    )
+    .unwrap();
+    let out = with_op(native(&root, &base, &case), &base)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+    assert_eq!(op_starts(&base), 1);
+    let day = &str_of(&case["now"])[..10];
+    assert_eq!(claimed_end(&root, day)["by"], "owner");
+    let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+    let errors = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "calendar.error")
+        .map(|row| (row["source_kind"].clone(), row["error"].clone()))
+        .collect::<Vec<_>>();
+    assert!(!errors.is_empty(), "{}", said(&out));
+    for (kind, error) in errors {
+        assert_eq!((str_of(&kind), str_of(&error)), ("ics", "valueerror"));
+    }
 }

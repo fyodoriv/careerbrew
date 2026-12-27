@@ -5,7 +5,8 @@ mod port_home;
 
 use careerbrew_web::http::Request;
 use careerbrew_web::server::Outcome;
-use port_home::{Home, BIN};
+use careerbrew_workexec::watch::LOOP_LOCK;
+use port_home::{Home, Listener, BIN};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -103,6 +104,26 @@ fn a_refused_teach_step_is_400_and_writes_nothing() {
         assert_eq!(answer.0, 400, "{name}: {}", answer.1);
         assert_eq!(done(), before, "{name}");
     }
+}
+
+/// `files` of a folder and of each folder in it, lock files too.
+fn tree(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let entries = std::fs::read_dir(home.data.join(&folder));
+        for entry in entries.into_iter().flatten() {
+            let entry = entry.unwrap();
+            if entry.path().is_dir() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                folders.push(format!("{folder}/{name}"));
+            }
+        }
+        for (name, bytes) in files(home, &folder) {
+            found.insert(format!("{folder}/{name}"), bytes);
+        }
+    }
+    found
 }
 
 /// `files` without the lock files, which a refused step may leave.
@@ -249,7 +270,7 @@ fn the_web_review_answers_and_records_its_row_and_event() {
     let (home, answer) = review(&[]);
     let (status, body) = answer.expect("native");
     assert_eq!(status, 200, "{body}");
-    check_review(&home, &body);
+    assert_review_saved(&home, &body);
 }
 
 fn records(home: &Home, name: &str) -> Vec<Value> {
@@ -259,13 +280,10 @@ fn records(home: &Home, name: &str) -> Vec<Value> {
         .collect()
 }
 
-fn check_review(home: &Home, body: &Value) {
-    let saved = records(home, "review.jsonl");
-    assert_eq!(saved.len(), 1);
-    let metrics = body["metrics"].as_array().unwrap();
-    // The tracker maps Interview to onsite. One of two target companies
-    // has a sourced loop. Both prep runs count, including the hidden file.
-    let expected = [
+/// The one saved row and event of a review of `REVIEW_FILES`.
+fn assert_review_saved(home: &Home, body: &Value) {
+    // Every metric, its value and its status; None where the home has no data.
+    let measured = [
         ("score_separation", json!(25.5), "KEEP"),
         ("readiness", Value::Null, "no-data"),
         ("retention", Value::Null, "no-data"),
@@ -282,24 +300,28 @@ fn check_review(home: &Home, body: &Value) {
         ("suggestion_follow_rate", Value::Null, "no-data"),
         ("plan_done_rate", Value::Null, "no-data"),
     ];
-    assert_eq!(metrics.len(), expected.len());
-    for key in ["values", "status"] {
-        assert_eq!(saved[0][key].as_object().unwrap().len(), expected.len());
-    }
-    for (row, (name, value, status)) in metrics.iter().zip(expected) {
-        assert_eq!(row["metric"], name);
-        assert_eq!(row["value"], value, "{name}");
-        assert_eq!(row["status"], status, "{name}");
-        assert_eq!(saved[0]["values"].get(name), Some(&value));
-        assert_eq!(saved[0]["status"][name], status);
-    }
-    let events = records(home, "logs/events.jsonl");
-    let ran: Vec<_> = events
+    let values: BTreeMap<&str, &Value> = measured.iter().map(|m| (m.0, &m.1)).collect();
+    let status: BTreeMap<&str, &str> = measured.iter().map(|m| (m.0, m.2)).collect();
+    // The tracker maps Interview to onsite. One of two target companies
+    // has a sourced loop. Both prep runs count, including the hidden file.
+    let rows = records(home, "review.jsonl");
+    let want = json!({"at": "2026-11-20T10:00:00+00:00", "status": status, "values": values});
+    assert_eq!(rows, [want]);
+    let answered: Vec<Value> = body["metrics"]
+        .as_array()
+        .unwrap()
         .iter()
-        .filter(|row| row["event"] == "review.run")
+        .map(|m| json!([m["metric"], m["value"], m["status"]]))
         .collect();
-    assert_eq!(ran.len(), 1);
-    assert_eq!(ran[0]["status"], "ok");
+    let shown: Vec<Value> = measured.iter().map(|m| json!([m.0, m.1, m.2])).collect();
+    assert_eq!(answered, shown, "{body}");
+    let ran: Vec<Value> = records(home, "logs/events.jsonl")
+        .into_iter()
+        .filter(|event| event["event"] == "review.run")
+        .collect();
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0]["status"], "ok", "{ran:?}");
+    assert_eq!(ran[0]["pivots"], 0, "{ran:?}");
 }
 
 #[test]
@@ -308,7 +330,8 @@ fn a_review_with_a_gap_list_is_served_and_recorded() {
     let (home, answer) = review(&[("tutor/gap-items.yaml", "items: []\n")]);
     let (status, body) = answer.expect("native");
     assert_eq!(status, 200, "{body}");
-    check_review(&home, &body);
+    assert_review_saved(&home, &body);
+    assert_eq!(home.read("tutor/gap-items.yaml"), "items: []\n");
 }
 
 #[test]
@@ -367,7 +390,9 @@ fn a_teach_step_rust_is_not_sure_of_is_not_answered_and_writes_nothing() {
         json!({"step": {"kind": "goal", "started": "2026-11-20T08:00:00z"}, "result": {}}),
     ] {
         let home = Home::new(&[]);
-        let done = || ["", "teach", "tutor", "jobs"].map(|folder| files_only(&home, folder));
+        let done = || {
+            ["", "teach", "tutor", "tutor/decks", "jobs"].map(|folder| files_only(&home, folder))
+        };
         let before = done();
         let answer = post(&home, "/api/teach/complete", &body.to_string());
         assert_ne!(answer.map(|answer| answer.0), Some(200), "{body}");
@@ -454,14 +479,27 @@ fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
         let case = format!("{control}, running {running}");
         let start = json!({"state": from, "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2, "pid": 999_999_999});
         let home = Home::new(&[("day/watch.json", &start.to_string())]);
-        // A held watcher lock and no loop file: it runs, and gets no signal.
-        let lock = running.then(|| {
-            let file = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
-            file.lock().unwrap();
-            file
+        // A running watcher: its loop names its pid, and both locks are held.
+        let mut live = running.then(|| Listener::new(home.base.join("live")));
+        let locks = live.as_ref().map(|live| {
+            home.write(LOOP_LOCK, &live.0.id().to_string());
+            home.write("day/watch.lock", "");
+            ["day/watch.lock", LOOP_LOCK].map(|name| {
+                let file = std::fs::File::open(home.data.join(name)).unwrap();
+                file.lock().unwrap();
+                file
+            })
         });
         let answer = post(&home, &format!("/api/watch/{control}"), "{}").expect("native");
-        drop(lock);
+        if let Some(live) = live.as_mut() {
+            let signal = match control {
+                "off" => "term",
+                "reload" => "usr2",
+                _ => "usr1",
+            };
+            assert_eq!(live.heard(), format!("{signal}\nend\n"), "{case}");
+        }
+        drop(locks);
         let watcher = json!({"watcher": {"state": to, "reloads": 3, "running": running}});
         assert_eq!(answer, (200, watcher), "{case}");
         let mut stored: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
@@ -475,10 +513,10 @@ fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
 
 /// A home with the recorded standup rows, and `extra` written over them.
 fn standup(extra: &[(&str, &str)]) -> Home {
-    fixture_home("standup-rows", extra)
+    standup_case("standup-rows", extra)
 }
 
-fn fixture_home(id: &str, extra: &[(&str, &str)]) -> Home {
+fn standup_case(id: &str, extra: &[(&str, &str)]) -> Home {
     let cases: Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/web/rust25-cases.json"
     ))
@@ -537,12 +575,13 @@ fn the_standup_window_starts_at_the_new_local_time_on_a_clock_change_day() {
     let _held = env();
     let actions = commit("in", "SRCH-12 after standup", "2026-11-01T15:30:00+00:00")
         + &commit("out", "SRCH-12 before standup", "2026-11-01T14:30:00+00:00");
-    let settings = "timezone: America/New_York\nstandup_days: [6]\n";
+    // No cache warmer: it can write in work/ while the tree is compared.
+    let settings = "timezone: America/New_York\nstandup_days: [6]\nweb_cache_seconds: 0\n";
     let home = standup(&[
         ("settings.yaml", settings),
         ("work/evidence.jsonl", &actions),
     ]);
-    let work = || files_only(&home, "work");
+    let work = || tree(&home, "work");
     let before = work();
     let answer = home.get("2026-11-02T18:00:00+00:00", "/api/standup");
     let (status, body) = answer.expect("native");
@@ -745,10 +784,40 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
     );
 }
 
-/// The status of each GET from one `serve` process: some views run the CLI
-/// beside the server, which an in-process front does not have.
-fn with_server<T>(home: &Home, run: impl FnOnce(u32, u16, &str) -> T) -> T {
-    let token = "synthetic-served-token";
+const TOKEN: &str = "synthetic-served-token";
+
+/// One `serve` process on a free port, stopped on drop. Some views run the
+/// CLI beside the server, which an in-process front does not have.
+struct Served(std::process::Child, u16);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Served {
+    /// The whole answer to one request with `token`.
+    fn ask(&self, method: &str, path: &str, token: &str, body: &str) -> String {
+        let port = self.1;
+        let length = if body.is_empty() {
+            String::new()
+        } else {
+            format!("Content-Length: {}\r\n", body.len())
+        };
+        let request = format!(
+            "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\n{length}\r\n{body}"
+        );
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        String::from_utf8_lossy(&answer).into_owned()
+    }
+}
+
+fn serve(home: &Home) -> Served {
     let mut child = Command::new(BIN)
         .args(["serve", "--port", "0"])
         .env_clear()
@@ -758,7 +827,7 @@ fn with_server<T>(home: &Home, run: impl FnOnce(u32, u16, &str) -> T) -> T {
         .env("CAREERBREW_HOME", &home.data)
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_NOW", NOW)
-        .env("CAREERBREW_SERVE_TOKEN", token)
+        .env("CAREERBREW_SERVE_TOKEN", TOKEN)
         .env("CAREERBREW_MODEL_SERVERS", "")
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("DO_NOT_TRACK", "1")
@@ -766,40 +835,30 @@ fn with_server<T>(home: &Home, run: impl FnOnce(u32, u16, &str) -> T) -> T {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
-    out.read_line(&mut line).unwrap();
-    let port = line.split_once("http://127.0.0.1:").and_then(|(_, rest)| {
-        let port = rest.split('/').next()?;
-        port.parse::<u16>().ok()
-    });
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run(child.id(), port.expect("serve port"), token)
-    }));
-    let _ = child.kill();
-    let _ = child.wait();
-    result.unwrap_or_else(|error| std::panic::resume_unwind(error))
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let port = line
+        .split_once("http://127.0.0.1:")
+        .and_then(|(_, rest)| rest.split('/').next()?.parse().ok())
+        .unwrap_or_else(|| panic!("no port in {line:?}"));
+    Served(child, port)
 }
 
+/// `run` gets the process number, the port and the token of one server.
+fn with_server<T>(home: &Home, run: impl FnOnce(u32, u16, &str) -> T) -> T {
+    let server = serve(home);
+    run(server.0.id(), server.1, TOKEN)
+}
+
+/// The answer to each GET from one `serve` process.
 fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
-    with_server(home, |_, port, token| {
-        paths
+    let server = serve(home);
+    paths
         .iter()
-        .map(|path| {
-            let read = || {
-                let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
-                let request = format!(
-                    "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\n\r\n"
-                );
-                stream.write_all(request.as_bytes()).ok()?;
-                let mut answer = Vec::new();
-                stream.read_to_end(&mut answer).ok()?;
-                Some(String::from_utf8_lossy(&answer).into_owned())
-            };
-            ((*path).to_owned(), read().unwrap_or_default())
-        })
+        .map(|path| ((*path).to_owned(), server.ask("GET", path, TOKEN, "")))
         .collect()
-    })
 }
 
 #[test]
@@ -914,7 +973,7 @@ fn local_drill_and_standup_keep_the_planted_words_in_their_fields() {
     assert_eq!(status, 200);
     assert_eq!(answer["transcript"], text);
     for id in ["standup-notes", "standup-proofs"] {
-        let home = fixture_home(id, &[("sensitive-terms.txt", "search\n")]);
+        let home = standup_case(id, &[("sensitive-terms.txt", "search\n")]);
         let (raw, body) = view(&home, "/api/standup");
         assert!(body["rows"]
             .as_array()
@@ -947,7 +1006,7 @@ const APPROVAL: &str = r#"[{"id":"ap1","title":"Send the draft","detail":"","by"
 const JOB: &str = r#"{"tiers":{"practice":[{"posting_id":"100","company":"Example Widgets","role":"Engineer","url":"https://jobs.example.com/100","fit":1e-05}]}}"#;
 
 fn study_home(kind: &str) -> Home {
-    let home = fixture_home("teach-exercise", &[]);
+    let home = standup_case("teach-exercise", &[]);
     if kind != "exercise" {
         home.write("teach/state.json", "{}");
     }
@@ -1389,7 +1448,7 @@ fn a_good_learned_review_saves_the_returned_whole_day_interval() {
 #[test]
 fn prep_counts_and_ranked_draft_saves_are_native() {
     let _held = env();
-    let home = fixture_home("work-projects-prep", &[]);
+    let home = standup_case("work-projects-prep", &[]);
     let (_, body) = view(&home, "/api/work/projects");
     assert_eq!(body["projects"][0]["prep"]["total"], 4);
     let cases: Value = serde_json::from_str(include_str!(
@@ -1460,10 +1519,11 @@ fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
             ],
             http09: false,
         };
-        assert!(matches!(
-            state.handle(&request, body.as_bytes()),
-            Outcome::Forward(_)
-        ));
+        // The server answers these itself. The relay below stays for the rest.
+        let Outcome::Answer(direct) = state.handle(&request, body.as_bytes()) else {
+            panic!("{method} {declared} was handed over");
+        };
+        assert_eq!(direct.status, status, "{method} {declared}");
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let answer = format!("HTTP/1.0 {status} Error\r\nContent-Length: 0\r\n\r\n");
@@ -1489,7 +1549,9 @@ fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
 #[test]
 fn losing_the_answering_address_before_either_probe_spares_the_process() {
     use std::os::unix::fs::PermissionsExt;
-    for present in [0, 1] {
+    // Pass web_ready and the locked build check. Lose the address after
+    // the trial or at either check in stop_answering.
+    for present in [2, 3, 4] {
         let home = Home::new(&[]);
         with_server(&home, |pid, port, token| {
             home.write("settings.yaml", &format!("serve_port: {port}\n"));
@@ -1521,7 +1583,8 @@ echo {pid}
             );
             assert_ne!(code, 0, "{out} {err}");
             assert!(
-                format!("{out}{err}").contains("keeps running"),
+                format!("{out}{err}")
+                    .contains("cannot be proven yours and stopped, so it keeps running"),
                 "{out} {err}"
             );
             assert_eq!(
@@ -1593,5 +1656,154 @@ fn a_web_event_carries_the_project_version_whatever_the_environment_says() {
             careerbrew_vault::events::project_version(),
             "{row}"
         );
+    }
+}
+
+/// The status and the `X-Careerbrew-Cache` header of one request.
+fn cached(server: &Served, path: &str, token: &str, body: &str) -> (u16, Option<String>) {
+    let method = if body.is_empty() { "GET" } else { "POST" };
+    let answer = server.ask(method, path, token, body);
+    let head = answer.split("\r\n\r\n").next().unwrap_or_default();
+    let status = head.split(' ').nth(1).and_then(|code| code.parse().ok());
+    let cache = head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        name.eq_ignore_ascii_case("x-careerbrew-cache")
+            .then(|| value.to_owned())
+    });
+    (status.unwrap_or_default(), cache)
+}
+
+#[test]
+fn the_serve_cache_warms_and_checks_its_inputs_and_the_token() {
+    let home = Home::new(&[]);
+    let server = serve(&home);
+    let ask = |path: &str, body: &str| cached(&server, path, TOKEN, body);
+    let wrong = |path: &str, body: &str| cached(&server, path, "wrong-token", body);
+    let kept = |status: u16, cache: &str| (status, Some(cache.to_owned()));
+    // Only the warmer asks the plain view before this.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let warm = || server.ask("GET", "/api/ping", TOKEN, "");
+    while !warm().contains("\"warm\": \"done\"") {
+        assert!(std::time::Instant::now() < deadline, "{}", warm());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(ask("/api/feed/asks", ""), kept(200, "hit"));
+    let view = "/api/feed/asks?limit=5";
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(wrong(view, ""), (401, None));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "miss"));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "hit"));
+    let unknown = r#"{"key":"no_such_setting","value":"1"}"#;
+    assert_eq!(wrong("/api/config", unknown), (401, None));
+    let timing = r#"{"saves":"pm_update","step":"copy","seconds":2}"#;
+    assert_eq!(ask("/api/timing", timing), (200, None));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    assert_eq!(ask("/api/config", unknown), (400, None));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "miss"));
+    assert_eq!(ask("/api/work/projects", ""), kept(200, "hit"));
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    home.write("synthetic-cache-input.txt", "changed");
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(ask(view, ""), kept(200, "hit"));
+    let off = r#"{"key":"web_cache_seconds","value":"0"}"#;
+    assert_eq!(ask("/api/config", off), (200, None));
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+    assert_eq!(ask(view, ""), kept(200, "miss"));
+}
+
+/// The body bytes of one POST or GET, as the front sends them.
+fn sent(home: &Home, now: &str, method: &str, target: &str, body: &str) -> (u16, String) {
+    let request = Request {
+        method: method.into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+            ("Content-Length".into(), body.len().to_string()),
+        ],
+        http09: false,
+    };
+    match home.front(now).handle(&request, body.as_bytes()) {
+        Outcome::Answer(response) => (
+            response.status,
+            String::from_utf8_lossy(&response.body).into_owned(),
+        ),
+        Outcome::Forward(_) => panic!("{target} is not served"),
+    }
+}
+
+#[test]
+fn a_good_review_of_a_learned_card_gets_an_interval_python_gives() {
+    let _held = env();
+    // What py-fsrs gave for this card and clock, over 5000 draws.
+    let python: Vec<String> = [
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26",
+        "2026-12-27",
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-01",
+        "2027-01-02",
+    ]
+    .map(|day| format!("{day}T10:00:00+00:00"))
+    .into();
+    let home = Home::new(&[
+        (
+            "tutor/decks/mine.yaml",
+            "cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n",
+        ),
+        (
+            "tutor/card-state.json",
+            r#"{"c1": {"card_id": 1, "state": 2, "step": null, "stability": 12.0, "difficulty": 5.0, "due": "2026-11-20T09:00:00+00:00", "last_review": "2026-11-08T09:00:00+00:00"}}"#,
+        ),
+    ]);
+    let now = "2026-11-20T10:00:00+00:00";
+    let (status, body) = sent(
+        &home,
+        now,
+        "POST",
+        "/api/cards/c1/review",
+        r#"{"rating":"good"}"#,
+    );
+    assert_eq!(status, 200, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    let due = body["review"]["due"].as_str().unwrap().to_owned();
+    assert!(python.contains(&due), "{due}");
+}
+
+/// Python redacts neither the drill routes nor the standup, so a planted term
+/// changes no byte. The pinned web replay holds the bytes themselves.
+#[test]
+fn a_planted_term_changes_no_byte_of_the_drill_and_standup_answers() {
+    let _held = env();
+    let terms = [("sensitive-terms.txt", "sorted\npointers\nsearch\n")];
+    let typed = r#"{"item": "arrays-two-pointers-1", "text": "I assume the array is sorted. Two pointers beat brute force."}"#;
+    for (method, target, body) in [
+        ("GET", "/api/drill", ""),
+        ("POST", "/api/drill/voice", typed),
+    ] {
+        let plain = sent(&Home::new(&[]), NOW, method, target, body);
+        let planted = sent(&Home::new(&terms), NOW, method, target, body);
+        assert_eq!(planted.0, 200, "{target}: {}", planted.1);
+        assert_eq!(planted, plain, "{target}");
+        assert!(planted.1.contains("sorted"), "{target}");
+    }
+    // The page path names the home folder, which differs per run.
+    let standup = |home: Home| {
+        let (status, body) = sent(&home, NOW, "GET", "/api/standup", "");
+        let data = home.data.to_string_lossy().into_owned();
+        (status, body.replace(&data, "<data>"))
+    };
+    for case in ["standup-notes", "standup-proofs"] {
+        let plain = standup(standup_case(case, &[]));
+        let planted = standup(standup_case(case, &terms));
+        assert_eq!(planted.0, 200, "{case}: {}", planted.1);
+        assert_eq!(planted, plain, "{case}");
+        assert!(planted.1.contains("Faster search"), "{case}");
     }
 }

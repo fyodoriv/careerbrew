@@ -66,7 +66,6 @@ const SOURCES: [(&str, i64); 6] = [
 /// The settings keys a served `settings.yaml` may hold: the ones a turn
 /// reads as Python does, and the ones no turn reads.
 pub(super) const GAP_KEYS: &[&str] = &[
-    "selected_team",
     "ladder",
     "target_level",
     "timezone",
@@ -77,6 +76,8 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "web_server",
     "work_start",
     "work_end",
+    // The watcher's turn alone takes it: `watch_loop::watched_settings`.
+    "selected_team",
     "watch_interval_s",
     "watch_weekends",
     "jobs_scan_daily",
@@ -217,7 +218,7 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
-    backend: &'static str,
+    backend: String,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
 }
@@ -339,28 +340,6 @@ fn which(name: &str) -> Option<PathBuf> {
             std::fs::metadata(full)
                 .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
         })
-}
-
-/// `notify.backend()[0]` with the default `notify_backend: auto`.
-fn backend(store: &Store<'_>) -> Option<&'static str> {
-    if std::env::var("CAREERBREW_NOTIFY").as_deref() == Ok("off") {
-        return Some("none");
-    }
-    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
-    let want = match crate::steps::rust28a::field(&settings, "notify_backend") {
-        Some(Canon::Str(want)) => want.as_str(),
-        _ => "auto",
-    };
-    for kind in ["alerter", "terminal-notifier"] {
-        if (want == "auto" || want == kind) && which(kind).is_some() {
-            return Some(kind);
-        }
-    }
-    let plain = want == "auto" || want == "osascript";
-    if plain && cfg!(target_os = "macos") && which("osascript").is_some() {
-        return Some("osascript");
-    }
-    Some("none")
 }
 
 /// `watch.notify` shows a pop-up only on macOS with notifications on.
@@ -1140,8 +1119,7 @@ fn plan_as(
                 source_errors.push(("calendar", class));
                 MeetingPlan::default()
             }
-            WatchSource::Empty if quiet || !watched => MeetingPlan::default(),
-            WatchSource::Local | WatchSource::Linked if quiet => return None,
+            WatchSource::Empty if !watched => MeetingPlan::default(),
             WatchSource::Local | WatchSource::Linked | WatchSource::Empty => {
                 meetings(ctx, store, day)?
             }
@@ -1218,7 +1196,8 @@ fn plan_as(
     };
     let projects = projects_ready(ctx, store, root)?;
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-    let backend = backend(store)?;
+    // Resolve the same notifier as delivery before any source can start Git.
+    let (backend, _, _) = careerbrew_live::notify::backend(root).ok()?;
     // A home with no work and saved evidence or a feed hands over.
     let sourced = !quiet && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
@@ -1626,7 +1605,9 @@ impl Refresh {
                     fresh.as_ref()
                 }
             };
+            let promo_failed = crate::steps::rust28c::watch_promo_fails(store, root);
             let written = match inbox {
+                Some(inbox) if promo_failed && inbox.failed.is_none() => Err("TypeError"),
                 // The plan already knows that Python's inbox step fails.
                 Some(inbox) => match inbox.failed {
                     Some(class) => Err(class),
@@ -1638,10 +1619,12 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
-                step_failed(root, "log", "ValueError");
-            } else if let Some(class) = self.calendar_error {
+            if let Some(class) = self.calendar_error {
                 step_failed(root, "log", class);
+            } else if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
+                step_failed(root, "log", "ValueError");
+            } else if promo_failed {
+                step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
                 let saved = crate::steps::rust28c::daylog::save_for_watch_why(
@@ -1715,7 +1698,7 @@ impl Refresh {
                     ("held", canon_int(0)),
                     ("new", canon_int(0)),
                     ("sent", canon_int(0)),
-                    ("source_kind", key(self.backend)),
+                    ("source_kind", key(&self.backend)),
                     ("status", key("off")),
                 ],
             );

@@ -121,27 +121,14 @@ fn an_unknown_flag_prints_argparses_usage_error() {
     }
 }
 
-fn help_probe(home: &Path, script: &str) -> Command {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut cmd = Command::new(root.join(".venv/bin/python"));
-    cmd.current_dir(&root)
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", home)
-        .env("CAREERBREW_HOME", home)
-        .env("CAREERBREW_NATIVE_BIN", BIN)
-        .env("CAREERBREW_EVENTS", "on")
-        // The hand-over count would land under HOME (#1682).
-        .env("XDG_STATE_HOME", "/dev/null")
-        .env("DO_NOT_TRACK", "1")
-        .env("COLUMNS", "80")
-        .env("LINES", "24")
-        .args(["-I", "-B", "-c", script]);
-    cmd
-}
+#[path = "common/cli_reference.rs"]
+mod cli_reference;
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 #[test]
-fn native_help_matches_every_live_parser_page() {
+fn native_help_matches_every_pinned_parser_page() {
     use careerbrew_cli::{events::Caps, registry::Registry, run, Env};
     let home = tempfile::tempdir().unwrap();
     let reg = Registry::load().unwrap();
@@ -155,29 +142,14 @@ fn native_help_matches_every_live_parser_page() {
         },
     };
     assert!(reg.help.len() >= 334);
-    // Have argparse itself resolve each abbreviated option, including
-    // options on group parsers which are absent from the action rows.
-    let output = help_probe(
+    let paths: Vec<_> = reg.help.iter().map(|(path, _)| path.as_str()).collect();
+    let output = cli_reference::parser(
         home.path(),
-        r#"
-import sys
-from careerbrew.cli import build_parser
-parser = build_parser()
-for path in sys.argv[1:]:
-    try:
-        parser.parse_args([*path.split(), "--he"])
-    except SystemExit as e:
-        if e.code != 0:
-            raise
-    else:
-        raise RuntimeError("help ran no parser exit")
-"#,
-    )
-    .args(reg.help.iter().map(|(p, _)| p))
-    .output()
-    .unwrap();
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    assert!(output.stderr.is_empty());
+        "native_help_matches_every_live_parser_page",
+        &paths,
+        None,
+        "",
+    );
     let mut expected = String::new();
     for (path, page) in &reg.help {
         expected.push_str(page);
@@ -191,7 +163,7 @@ for path in sys.argv[1:]:
             argv.pop();
         }
     }
-    assert_eq!(text(&output.stdout), expected);
+    assert_eq!(output, expected);
     assert!(files(home.path()).is_empty());
 }
 
@@ -211,40 +183,32 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
         })
         .collect();
     assert!(pages.len() >= 53);
-    let script = r#"
-import sys
-from careerbrew import console
-for path in sys.argv[1:]:
-    sys.argv = ["careerbrew", *path.split(), "--help"]
-    try:
-        result = console.main()
-    except SystemExit as exc:
-        result = exc.code
-    if result:
-        sys.exit(result)
-print("careerbrew.cli" in sys.modules, file=sys.stderr)
-"#;
-    let out = help_probe(home.path(), script)
-        .args(pages.iter().map(|(p, _)| p))
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert_eq!(out.stderr, b"False\n");
+    let probe = "console_help_uses_the_catalog_for_root_and_groups_with_rollback";
+    let paths: Vec<_> = pages.iter().map(|(path, _)| path.as_str()).collect();
+    let out = cli_reference::parser(home.path(), probe, &paths, None, "False\n");
+    for (path, page) in &pages {
+        let mut args: Vec<_> = path.split_whitespace().collect();
+        args.push("--help");
+        let actual = native(home.path(), &args);
+        assert_eq!(actual.status.code(), Some(0));
+        assert!(actual.stderr.is_empty());
+        assert_eq!(text(&actual.stdout), page);
+    }
     let expected: String = pages.iter().map(|(_, page)| page.as_str()).collect();
-    assert_eq!(text(&out.stdout), expected);
+    assert_eq!(out, expected);
     for (key, value) in [
         ("COLUMNS", "120"),
         ("CAREERBREW_ROUTE_ACTIONS", "python"),
         ("CAREERBREW_NATIVE", "off"),
     ] {
-        let out = help_probe(home.path(), script)
-            .env(key, value)
-            .arg("work priority")
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{}", text(&out.stderr));
-        assert_eq!(out.stderr, b"True\n");
-        assert!(text(&out.stdout).starts_with("usage: careerbrew work priority"));
+        let out = cli_reference::parser(
+            home.path(),
+            probe,
+            &["work priority"],
+            Some((key, value)),
+            "True\n",
+        );
+        assert!(out.starts_with("usage: careerbrew work priority"));
     }
     assert!(files(home.path()).is_empty());
 }
@@ -508,32 +472,14 @@ fn bare_commands_report_every_required_argument_like_argparse() {
             .env("LINES", "24");
     };
 
-    // Parse in one reference process. Never call the selected handlers.
-    let mut oracle = Command::new(root.join(".venv/bin/python"));
-    env(&mut oracle);
-    let out = oracle
-        .args([
-            "-I",
-            "-B",
-            "-c",
-            r#"
-import contextlib, io, json, sys
-from careerbrew.cli import build_parser
-parser = build_parser()
-for name in sys.argv[1:]:
-    with contextlib.redirect_stderr(io.StringIO()) as error:
-        try:
-            parser.parse_args(name.split("."))
-        except SystemExit as exc:
-            print(json.dumps([exc.code, error.getvalue()]))
-"#,
-        ])
-        .args(&names)
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(out.stderr.is_empty());
-    let expected: Vec<(i32, String)> = text(&out.stdout)
+    let out = cli_reference::parser(
+        home.path(),
+        "bare_commands_report_every_required_argument_like_argparse",
+        &names,
+        None,
+        "",
+    );
+    let expected: Vec<(i32, String)> = out
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
@@ -677,20 +623,6 @@ fn agent_discovery_keeps_operational_commands_and_skips_web_mirrors() {
     assert!(!names.contains(&"config.show"));
 }
 
-mod common;
-
-// Observe the remaining Python entry point while it owns fallback dispatch.
-// All expectations live here so the probes can leave with the shim.
-fn console_probe(home: &common::Home, code: &str, args: &[&str]) -> Output {
-    let mut cmd = Command::new(common::repo().join(".venv/bin/python"));
-    common::base(&mut cmd, home);
-    cmd.env("CAREERBREW_NATIVE", "off")
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .unwrap()
-}
-
 fn query_home() -> common::Home {
     common::prepare_setup(&common::Setup {
         id: "console-queries",
@@ -706,13 +638,8 @@ fn console_queries_match_without_loading_the_cli_or_writing_events() {
     let version = format!("careerbrew {}\n", careerbrew_cli::events::version());
     let location = format!("{}\n", root.display());
     for (arg, want) in [("--version", &version), ("where", &location)] {
-        let expected = common::python(&home, &[arg])
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        assert_eq!(expected.status.code(), Some(0));
-        assert_eq!(text(&expected.stdout), want);
-        assert!(expected.stderr.is_empty());
+        let expected = cli_reference::console(&home, "module", &[arg], 0);
+        assert_eq!(&expected, want);
         let mut cmd = Command::new(BIN);
         common::base(&mut cmd, &home);
         let actual = cmd
@@ -721,27 +648,13 @@ fn console_queries_match_without_loading_the_cli_or_writing_events() {
             .arg(arg)
             .output()
             .unwrap();
-        assert_eq!(actual, expected);
-        let probe = console_probe(
-            &home,
-            r#"import sys
-from careerbrew import console
-rc = console.main()
-print('careerbrew.cli' in sys.modules)
-raise SystemExit(rc)"#,
-            &[arg],
-        );
-        assert_eq!(probe.status.code(), Some(0));
-        assert_eq!(text(&probe.stdout), format!("{want}False\n"));
-        assert!(probe.stderr.is_empty());
+        assert_eq!(actual.status.code(), Some(0));
+        assert_eq!(text(&actual.stdout), expected);
+        assert!(actual.stderr.is_empty());
+        let probe = cli_reference::console(&home, "imports", &[arg], 0);
+        assert_eq!(probe, format!("{want}False\n"));
     }
-    let argparse = console_probe(
-        &home,
-        "from careerbrew import cli; cli.main(['--version'])",
-        &[],
-    );
-    assert_eq!(argparse.status.code(), Some(0));
-    assert_eq!(text(&argparse.stdout), version);
+    assert_eq!(cli_reference::console(&home, "version", &[], 0), version);
     assert!(!home.data.exists(), "queries must not create a data root");
 }
 
@@ -785,22 +698,8 @@ fn extra_arguments_and_python_rollback_reach_the_dispatcher() {
         &["actions"],
         &[],
     ] {
-        let probe = console_probe(
-            &home,
-            r#"import json, sys
-from careerbrew import cli, console
-def observe(argv=None):
-    print(json.dumps(sys.argv[1:]))
-    return 7
-cli.main = observe
-raise SystemExit(console.main())"#,
-            args,
-        );
-        assert_eq!(probe.status.code(), Some(7));
-        assert_eq!(
-            serde_json::from_slice::<Vec<String>>(&probe.stdout).unwrap(),
-            args
-        );
+        let probe = cli_reference::console(&home, "dispatch", args, 7);
+        assert_eq!(serde_json::from_str::<Vec<String>>(&probe).unwrap(), args);
         if !args.is_empty() && args != ["actions"] {
             common::assert_refused(&home, args, "no partial query");
         }
@@ -809,7 +708,7 @@ raise SystemExit(console.main())"#,
 
 #[test]
 fn package_lock_telemetry_and_release_use_the_project_version() {
-    let root = common::repo();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
     let vault: toml::Table = toml::from_str(&read("crates/vault/Cargo.toml")).unwrap();
     assert_eq!(
@@ -837,7 +736,7 @@ fn package_lock_telemetry_and_release_use_the_project_version() {
         std::fs::copy(root.join(path), tmp.path().join(path)).unwrap();
     }
     for value in ["1.2", "v1.2.3", "1.2.3-rc1", "", version] {
-        let out = Command::new("bash")
+        let out = Command::new("/bin/bash")
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .current_dir(tmp.path())
@@ -872,49 +771,15 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
             .env("LINES", "24");
     };
 
-    // Generate both orders from the live parser, without invoking handlers.
-    let mut python = Command::new(root.join(".venv/bin/python"));
-    isolated(&mut python);
-    let out = python
-        .args([
-            "-I",
-            "-B",
-            "-c",
-            r#"
-import contextlib, io, itertools, json
-from careerbrew import actions, cli
-parser = cli.build_parser()
-for path, leaf in actions._leaves(parser):
-    base = [*path, *(a.dest for a in leaf._actions if not a.option_strings and a.required)]
-    for group in leaf._mutually_exclusive_groups:
-        options = []
-        for action in group._group_actions:
-            words = [action.option_strings[0]]
-            if action.nargs != 0:
-                words.append(str(next(iter(action.choices))) if action.choices else "1")
-            options.append(words)
-        cases = [base + a + b for a,b in itertools.permutations(options,2)]
-        if group.required:
-            cases.append(base)
-        if tuple(path) == ("day", "wrap"):
-            cases.append(base + ["--at=16:30", "--hold"])
-        elif tuple(path) == ("work", "project", "list"):
-            cases.extend([base + ["--all", "--active", "--all"], base + ["--status=all", "--active"]])
-        elif tuple(path) == ("work", "project", "rules-set"):
-            cases.append(base + ["--yes"])
-        for words in cases:
-            with contextlib.redirect_stderr(io.StringIO()) as err:
-                try:
-                    parser.parse_args(words)
-                except SystemExit as e:
-                    print(json.dumps([words, e.code, err.getvalue()]))
-"#,
-        ])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", text(&out.stderr));
+    let out = cli_reference::parser(
+        home.path(),
+        "option_groups_reject_every_ordered_conflict_before_dispatch",
+        &[],
+        None,
+        "",
+    );
     let mut cases = 0;
-    for line in text(&out.stdout).lines() {
+    for line in out.lines() {
         let (argv, code, err): (Vec<String>, i32, String) = serde_json::from_str(line).unwrap();
         assert_eq!(code, 2);
         let mut native = Command::new(BIN);

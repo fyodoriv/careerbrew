@@ -239,14 +239,6 @@ const INFINITE_IMPACT: (&str, &str) = (
   impact: .inf
 ",
 );
-const HUGE_IMPACT: (&str, &str) = (
-    "work/tasks.yaml",
-    "tasks:
-- id: t001
-  title: Ship the synthetic billing export
-  impact: '1e16'
-",
-);
 
 #[test]
 fn scores_written_by_work_task_are_valid() {
@@ -290,29 +282,45 @@ fn scores_written_by_work_task_are_valid() {
 }
 
 #[test]
-fn unsupported_score_representations_hand_over_before_writes() {
+fn saved_large_scores_match_python() {
     strict("2026-11-30T10:00:00");
-    let home = common::prepare_setup(&Setup {
-        id: "large-text-scores",
-        cli: &[],
-        files: &[PLAIN, SETTINGS, HUGE_IMPACT],
-    });
-    for field in [
-        "impact: '1e16'",
-        "urgency: '1e15'",
-        "impact: 999999999999999999999999",
-    ] {
-        common::restore(&home);
-        std::fs::write(
-            home.data.join(HUGE_IMPACT.0),
-            HUGE_IMPACT.1.replace("impact: '1e16'", field),
-        )
-        .unwrap();
-        let before = common::data_tree(&home.data);
-        let seen = common::observe_current(&home, &["work", "focus"], &common::Side::Native);
-        assert_eq!(seen.code, Some(64), "{field}");
-        assert!(seen.stdout.is_empty());
-        assert_eq!(common::data_tree(&home.data), before);
+    const fn files(tasks: &'static str) -> [(&'static str, &'static str); 3] {
+        [PLAIN, SETTINGS, ("work/tasks.yaml", tasks)]
+    }
+    type Case = (&'static str, [(&'static str, &'static str); 3]);
+    const CASES: &[Case] = &[
+        (
+            "long-impact",
+            files("tasks:\n- {id: t001, title: Large integer, impact: 999999999999999999999999}\n"),
+        ),
+        (
+            "decimal-impact",
+            files("tasks:\n- {id: t001, title: Decimal boundary, impact: 1000000000000000.5}\n"),
+        ),
+        (
+            "text-impact",
+            files("tasks:\n- {id: t001, title: Text exponent, impact: '1e16'}\n"),
+        ),
+        (
+            "text-urgency",
+            files("tasks:\n- {id: t001, title: Negative urgency, urgency: '-1e15'}\n"),
+        ),
+        (
+            "decimal-exponent",
+            files("tasks:\n- {id: t001, title: Decimal exponent, impact: -1.25e+20}\n"),
+        ),
+    ];
+    for (id, files) in CASES {
+        for args in ALL {
+            let home = prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files,
+            });
+            let want = oracle::control(&home, args);
+            let got = common::observe(&home, args, &common::Side::Native);
+            assert_eq!(got, want, "{id} {args:?}");
+        }
     }
 }
 

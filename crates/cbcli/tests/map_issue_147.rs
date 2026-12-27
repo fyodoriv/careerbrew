@@ -104,6 +104,16 @@ fn titles(home: &Home, status: &str) -> Vec<String> {
 
 /// The web app's group decision: the status and the body.
 fn post(home: &Home, now: &str, path: &str, body: &Value) -> (u16, Value) {
+    post_with(home, now, path, body, &[])
+}
+
+fn post_with(
+    home: &Home,
+    now: &str,
+    path: &str,
+    body: &Value,
+    envs: &[(&str, &str)],
+) -> (u16, Value) {
     use std::io::Write;
     let mut child = Command::new(port_home::BIN)
         .args(["__web-inbox", path])
@@ -114,6 +124,7 @@ fn post(home: &Home, now: &str, path: &str, body: &Value) -> (u16, Value) {
         .env("CAREERBREW_NOW", now)
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("DO_NOT_TRACK", "1")
+        .envs(envs.iter().copied())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()
@@ -332,7 +343,7 @@ fn a_research_proposal_names_the_ticket_its_parent_and_links() {
 }
 
 #[test]
-fn alike_research_proposals_form_one_group() {
+fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
     let home = researched();
     let shown = cycle(&home, JIRA_NOW);
     let groups: Vec<&Value> = shown["groups"]
@@ -360,6 +371,137 @@ fn alike_research_proposals_form_one_group() {
     for row in shown["inbox"].as_array().unwrap() {
         if row["kind"] == "source" {
             assert_eq!(row["group"], group["id"], "{row}");
+        }
+    }
+
+    // The business-data grant of this home does not hand the decision over.
+    let id = group["id"].as_str().unwrap();
+    let (status, body) = post(
+        &home,
+        JIRA_NOW,
+        &format!("/api/inbox-group/{id}/accept"),
+        &json!({"yes":true,"ids":group["ids"]}),
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["result"],
+        json!({"group":id,"action":"accept","kind":"source","decided":3,"failed":[],"left":0})
+    );
+    let refs = sources(&home);
+    for key in ["PROJ-101", "PROJ-102", "PROJ-103"] {
+        assert!(refs.iter().any(|found| found == key), "{refs:?}");
+    }
+    assert!(proposals(&view(&home, JIRA_NOW), "source").is_empty());
+}
+
+/// The refs that project `syn-onboarding` follows.
+fn sources(home: &Home) -> Vec<String> {
+    let ledger = home.read("work/projects.yaml");
+    let ledger = careerbrew_vault::json_yaml::yaml_read(&ledger).unwrap();
+    let ledger = careerbrew_setup::value::from_canon(&ledger);
+    ledger["projects"]["syn-onboarding"]["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|source| source["ref"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn one_research_proposal_is_decided_on_the_web_with_the_business_grant() {
+    let home = researched();
+    let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+    let id = |key: &str| {
+        let row = rows.iter().find(|row| row["data"]["ref"] == key).unwrap();
+        row["id"].as_str().unwrap().to_owned()
+    };
+    for (key, action, status) in [
+        ("PROJ-101", "accept", "accepted"),
+        ("PROJ-102", "dismiss", "dismissed"),
+    ] {
+        let path = format!("/api/inbox/{}/{action}", id(key));
+        let (code, body) = post(&home, JIRA_NOW, &path, &json!({}));
+        assert_eq!(code, 200, "{body}");
+        assert_eq!(body["item"]["status"], status, "{body}");
+    }
+    let refs = sources(&home);
+    assert!(refs.iter().any(|found| found == "PROJ-101"), "{refs:?}");
+    assert!(!refs.iter().any(|found| found == "PROJ-102"), "{refs:?}");
+}
+
+/// A feed that is one event with no calendar around it.
+const LONE_EVENT: &str = "BEGIN:VEVENT\r\nUID:lone\r\nDTSTART:20261007T130000Z\r\n\
+    DTEND:20261007T140000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\n";
+
+/// A calendar server on this machine, and the count of its requests.
+fn feed(text: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let requests = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = requests.clone();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len(),
+            );
+        }
+    });
+    (format!("http://{address}/lone.ics"), requests)
+}
+
+/// A repeating meeting that starts in one zone and ends in UTC.
+const TWO_ZONES: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:zones\r\n\
+    DTSTART;TZID=America/Toronto:20261007T090000\r\nDTEND:20261007T140000Z\r\n\
+    RRULE:FREQ=DAILY\r\nSUMMARY:Synthetic sync\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+/// An event that lasts more than a year, from later today, and an ordinary one.
+const OVER_A_YEAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:long\r\n\
+    DTSTART:20261007T130000Z\r\nDTEND:20271201T140000Z\r\nSUMMARY:Synthetic leave\r\n\
+    END:VEVENT\r\nBEGIN:VEVENT\r\nUID:short\r\nDTSTART:20261007T110000Z\r\n\
+    DTEND:20261007T113000Z\r\nSUMMARY:Synthetic check\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+/// A lone event with a property line after it, which only Python reads.
+const AFTER_EVENT: &str = "BEGIN:VEVENT\r\nUID:after\r\nDTSTART:20261007T130000Z\r\n\
+    DTEND:20261007T140000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nX-AFTER:1\r\n";
+
+#[test]
+fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
+    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, AFTER_EVENT] {
+        let home = researched();
+        let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+        let id = rows[0]["id"].as_str().unwrap();
+        let (url, requests) = feed(text);
+        home.write(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        );
+        // `post_with` fails on a hand-over, which would make Python fetch again.
+        let (code, body) = post_with(
+            &home,
+            JIRA_NOW,
+            &format!("/api/inbox/{id}/accept"),
+            &json!({}),
+            &[("SYNTHETIC_ICS", &url)],
+        );
+        assert_eq!(code, 200, "{text}: {body}");
+        assert_eq!(body["item"]["status"], "accepted", "{body}");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let kept = rows[0]["data"]["ref"].as_str().unwrap();
+        let refs = sources(&home);
+        assert!(refs.iter().any(|found| found == kept), "{refs:?}");
+        if text == OVER_A_YEAR {
+            let plan = home.read("day/plan-2026-10-07.json");
+            assert!(plan.contains("Synthetic leave"), "{plan}");
+            assert!(plan.contains("Synthetic check"), "{plan}");
         }
     }
 }

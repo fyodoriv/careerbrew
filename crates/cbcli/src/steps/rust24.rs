@@ -414,6 +414,14 @@ pub(super) fn read_map(store: &Store, path: &Path) -> Option<Pairs> {
     }
 }
 
+pub(super) fn project_map(store: &Store, root: &Path) -> Option<Pairs> {
+    match careerbrew_projects::projects::read_document(store, root, false).ok()? {
+        value @ Canon::Map(_) => plain_map(&value).cloned(),
+        other if !truthy(&other) => Some(Vec::new()),
+        _ => None,
+    }
+}
+
 /// `paths.sub(...)`: Python makes the parent folders. None when a part
 /// exists as anything but a folder.
 pub(super) fn make_dirs(root: &Path, parts: &[&str]) -> Option<()> {
@@ -525,7 +533,7 @@ pub(super) fn zone_safe(settings: &Pairs) -> bool {
 /// `projects._load()`: `(store.read_yaml(path(), {}) or {}).get("projects",
 /// {}) or {}` as (name, record) pairs; None for any other shape or error.
 pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, Canon)>> {
-    let top = read_map(store, &root.join("work").join("projects.yaml"))?;
+    let top = project_map(store, root)?;
     project_pairs(&top)
 }
 
@@ -752,7 +760,7 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
-    let top = read_map(&store, &ctx.root.join("work/projects.yaml"))?;
+    let top = project_map(&store, &ctx.root)?;
     if let Some(records) = get(&top, "projects").filter(|v| truthy(v)) {
         let hosts = policy.get("allowed_hosts")?;
         // Null permits every host. An empty list permits only loopback.
