@@ -118,8 +118,18 @@ pub fn today() -> chrono::NaiveDate {
 pub fn read_yaml(root: &Path, relative: &str, default: Value) -> Result<Value> {
     let context = context()?;
     let store = context.store();
-    let path = root.join(relative);
-    let value = store.read_yaml(&path, careerbrew_setup::value::to_canon(&default), true)?;
+    if relative == "work/projects.yaml" {
+        let document = projects::read_document(&store, root, true)?;
+        if document == careerbrew_vault::canon::Canon::Null {
+            return Ok(default);
+        }
+        return Ok(file_order::editable(&document));
+    }
+    let value = store.read_yaml(
+        &root.join(relative),
+        careerbrew_setup::value::to_canon(&default),
+        true,
+    )?;
     Ok(careerbrew_setup::value::from_canon(&value))
 }
 

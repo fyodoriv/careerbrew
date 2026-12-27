@@ -1370,15 +1370,13 @@ pub(super) mod populated {
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<std::result::Result<bool, Outcome>> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
-        let path = ctx.root.join("work/projects.yaml");
-        let (problem, fix) = match context.store().read_text(&path, None, false) {
-            Ok(text) => {
-                // A readable file may use YAML forms only PyYAML understands (#2381).
-                if let Some(text) = text {
-                    careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-                }
-                return Some(Ok(allowed));
-            }
+        let (problem, fix) = match careerbrew_projects::projects::read_document(
+            &context.store(),
+            &ctx.root,
+            false,
+        ) {
+            Ok(_) => return Some(Ok(allowed)),
+            Err(StoreError::Codec("yaml")) => return None,
             Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => (
                 "no permission to read it",
                 "run chmod u+r work/projects.yaml in the data folder",
@@ -1416,9 +1414,10 @@ pub(super) mod populated {
         if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).ok()? {
             return None;
         }
-        let path = ctx.root.join("work/projects.yaml");
         let context = careerbrew_feed::context().ok()?;
-        let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+        let value =
+            careerbrew_projects::projects::read_document(&context.store(), &ctx.root, false)
+                .ok()?;
         if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
             return None;
         }
@@ -1523,8 +1522,13 @@ pub(super) mod populated {
                 rust14::read_yaml(root, path)?;
             }
         }
-        if needs_projects {
-            rust14::read_yaml(root, "work/projects.yaml")?;
+        if needs_projects
+            && !matches!(
+                careerbrew_projects::projects::read_document(&context.store(), root, false).ok()?,
+                Canon::Map(_) | Canon::Null
+            )
+        {
+            return None;
         }
         match feed::rules(root) {
             Ok(_) => {}

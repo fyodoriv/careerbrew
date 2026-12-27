@@ -473,8 +473,9 @@ impl Builder {
             }
         };
         self.declare(anchor.as_ref());
-        // The two loaders differ on a tag with nothing after it.
-        if tag.is_some() && text.is_empty() {
+        // The loaders differ on a tag with no value. Empty quotes supply
+        // a scalar, so let its tag constructor decide what it means.
+        if tag.is_some() && text.is_empty() && style == ScalarStyle::Plain {
             return self.fail(NoValue::Refused("a tag with no value"));
         }
         // Inside brackets PyYAML takes these as markers, not as text.

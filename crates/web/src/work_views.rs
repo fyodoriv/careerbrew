@@ -110,7 +110,9 @@ pub(crate) fn read_stored(ctx: &Context, rel: &str, yaml: bool) -> Option<Canon>
         Ok(_) => {}
     }
     let store = ctx.store();
-    if yaml {
+    if yaml && rel == "work/projects.yaml" {
+        careerbrew_projects::projects::read_document(&store, &ctx.root, true).ok()
+    } else if yaml {
         store.read_yaml(&path, Canon::Null, true).ok()
     } else {
         store.read_json(&path, Canon::Null, true).ok()
