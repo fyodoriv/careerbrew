@@ -122,6 +122,7 @@ const WALKS: &[&str] = &[
     "src/careerbrew/learn/project.py",
     // Archives one pinned old commit without private data.
     "scripts/step-oracle.sh",
+    "scripts/record-driver-fixtures.sh",
     // Walks only Playwright's output of a failed run.
     "scripts/visual-pictures.sh",
     // Greps every tracked file for sensitive terms: a note never turns a clean
