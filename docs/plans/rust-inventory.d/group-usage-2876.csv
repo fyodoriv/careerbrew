@@ -1,0 +1,1 @@
+crates/cbcli/tests/group_usage.rs,keep-native,rust-00,Command group usage and parser diagnostics against the pinned CLI
