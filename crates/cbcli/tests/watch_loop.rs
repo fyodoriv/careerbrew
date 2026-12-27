@@ -380,6 +380,27 @@ const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
 #[test]
+fn fractional_cursors_keep_the_fresh_source_and_poll_the_due_one() {
+    for (fresh, due) in [("mail", "feed"), ("feed", "mail")] {
+        let home = Home::new();
+        let later = "2099-12-03T08:00:00.123456";
+        let earlier = "2020-12-03T08:00:00.5";
+        let saved =
+            serde_json::json!({(fresh):{"at":later,"ok":true}, (due):{"at":earlier,"ok":true}});
+        home.write("day/cursors.json", &saved.to_string());
+        let turn = home.run(&["day", "watch", "once"]);
+        assert!(turn.status.success(), "{turn:?}");
+        assert!(home.python_starts().is_empty());
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        assert_eq!(cursors[fresh], saved[fresh]);
+        assert_eq!(cursors[due]["ok"], true);
+        assert_ne!(cursors[due]["at"], earlier);
+    }
+}
+
+#[test]
 fn one_bad_slack_feed_leaves_the_other_reader_running() {
     for (field, days, after) in [
         ("token: 3", "'7'", "2026-11-25"),

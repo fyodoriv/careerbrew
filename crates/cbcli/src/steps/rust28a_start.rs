@@ -621,7 +621,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Some(refresh::plan(ctx, &store, &vault, watching)?)
         };
         let goal = match cycle.as_mut() {
-            Some(plan) => plan.goal.take(),
+            Some(plan) => plan.page_goal(&store, &root)?,
             None => refresh::stored_goal(&store, &root)?,
         };
         Some((saved, cycle, goal))
