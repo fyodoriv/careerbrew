@@ -1537,8 +1537,8 @@ mod learnw {
     use crate::args::{Parsed, Value as Arg};
     use crate::{events, Outcome};
     use careerbrew_learn::project as lp;
-    use std::io::Write;
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::{ErrorKind, Write};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::{Component, Path, PathBuf};
 
     const BLOOM: &[&str] = &[
@@ -1668,11 +1668,6 @@ mod learnw {
             code: 2,
             emit_event: false,
         })
-    }
-
-    /// Text whose Python `repr` is the text in single quotes.
-    fn repr_plain(text: &str) -> bool {
-        text.chars().all(|c| (' '..='~').contains(&c)) && !text.contains(['\'', '\\'])
     }
 
     /// `paths.data_root()` and `paths.sub`: the root (mode 0700), then each
@@ -1940,17 +1935,15 @@ mod learnw {
             .rev()
             .find(|c| str_of(c, "id") == Some(concept));
         let Some(row) = row else {
-            if !repr_plain(concept) || !repr_plain(project) {
-                return None;
-            }
             touch_dirs(root, std::slice::from_ref(&folder))?;
             return fail(
                 ctx,
                 "learn.answer",
                 "keyerror",
-                &format!(
-                    "'unknown concept {concept} in {project}; see `careerbrew learn status {project}`'"
-                ),
+                // `str(KeyError)` is the message's repr.
+                &careerbrew_policy::approvals::py_repr(&format!(
+                    "unknown concept {concept} in {project}; see `careerbrew learn status {project}`"
+                )),
             );
         };
         let section = str_of(row, "section")?.to_owned();
@@ -2082,6 +2075,60 @@ mod learnw {
         hash: String,
     }
 
+    /// `Path(text).expanduser()` as text. None for `~name`, which Python
+    /// reads from the password database.
+    fn source_path(text: &str) -> Option<String> {
+        let path = super::super::rust28b2_indie::py_path(text);
+        let full = events::expand_user(&path, std::env::var("HOME").ok())?;
+        Some(super::super::rust28b2_indie::py_path(&full))
+    }
+
+    /// The folder entry `path` names, with the folder's links resolved.
+    fn entry(path: &Path) -> Option<PathBuf> {
+        let folder = match path.parent()? {
+            up if up.as_os_str().is_empty() => Path::new("."),
+            up => up,
+        };
+        Some(std::fs::canonicalize(folder).ok()?.join(path.file_name()?))
+    }
+
+    /// Device, inode and link count of the file `path` names. A link is
+    /// itself.
+    fn identity(path: &Path) -> Option<(u64, u64, u64)> {
+        let meta = std::fs::symlink_metadata(path).ok()?;
+        Some((meta.dev(), meta.ino(), meta.nlink()))
+    }
+
+    /// True when two names with these identities are one folder entry, so
+    /// that two spellings (letter case on a Mac volume) count as one. None
+    /// for one file with several links: a second spelling and a second link
+    /// look the same.
+    fn one_entry(at: (u64, u64, u64), gone: (u64, u64, u64)) -> Option<bool> {
+        if (at.0, at.1) != (gone.0, gone.1) {
+            return Some(false);
+        }
+        (gone.2 == 1).then_some(true)
+    }
+
+    /// True when `--consume` of the entry `gone` leaves no file at `path`:
+    /// `path` is that entry, or a link that leads through it. None when the
+    /// identity of the files cannot tell.
+    fn removed_by(path: &str, gone: &str) -> Option<bool> {
+        let gone = Path::new(gone);
+        let (name, kept) = (entry(gone)?, identity(gone)?);
+        let mut at = PathBuf::from(path);
+        for _ in 0..40 {
+            if entry(&at).is_some_and(|found| found == name) || one_entry(identity(&at)?, kept)? {
+                return Some(true);
+            }
+            let (Ok(next), Some(up)) = (std::fs::read_link(&at), at.parent()) else {
+                return Some(false);
+            };
+            at = up.join(next);
+        }
+        Some(false)
+    }
+
     fn start(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let project = args.text("project")?;
         if !args.list("repo").is_empty() {
@@ -2099,7 +2146,10 @@ mod learnw {
         let folder = root.join("learn").join(&slug);
         let manifest = read_map(&folder.join("manifest.json"))?;
         let mut specs: Vec<Spec> = Vec::new();
-        for kind in ["doc", "web", "context", "file"] {
+        // Python stages the sources one by one, so a missing file stops it
+        // after the earlier sources are written and consumed.
+        let mut missing: Option<String> = None;
+        'sources: for kind in ["doc", "web", "context", "file"] {
             for spec in args.list(kind) {
                 let split = if kind == "web" {
                     spec.rsplit_once(':')
@@ -2108,39 +2158,47 @@ mod learnw {
                 };
                 // A bad spec is a `ValueError` with its repr: Python.
                 let (label, path) = split?;
-                if label.is_empty() || path.is_empty() || !plain_text(label) || !plain_path(path) {
+                if label.is_empty() || path.is_empty() || !plain_text(label) || !plain_text(path) {
                     return None;
                 }
-                let meta = std::fs::metadata(path).ok()?;
-                if !meta.is_file() {
-                    return None;
+                let path = source_path(path)?;
+                let is_file = match std::fs::metadata(&path) {
+                    Ok(meta) => meta.is_file(),
+                    Err(error) => match error.kind() {
+                        ErrorKind::NotFound | ErrorKind::NotADirectory => false,
+                        _ => return None,
+                    },
+                };
+                let mut consumed = false;
+                if consume && is_file {
+                    for earlier in &specs {
+                        consumed |= removed_by(&path, &earlier.src)?;
+                    }
                 }
-                let text = String::from_utf8(std::fs::read(path).ok()?).ok()?;
-                let name = Path::new(path).file_name()?.to_str()?;
+                if !is_file || consumed {
+                    missing = Some(format!("no file {path} for --{kind} {label}"));
+                    break 'sources;
+                }
+                let text = String::from_utf8(std::fs::read(&path).ok()?).ok()?;
+                let name = Path::new(&path).file_name()?.to_str()?;
                 let tail = lp::slug(label);
                 let ext = match suffix(name) {
                     "" => ".md",
                     other => other,
                 };
                 let key = format!("{kind}:{tail}");
-                if specs
-                    .iter()
-                    .any(|known| known.key == key || known.src == *path)
-                {
-                    return None;
-                }
                 specs.push(Spec {
                     kind,
                     label: label.to_owned(),
                     file: format!("inputs/{kind}/{tail}{ext}"),
                     key,
-                    src: path.to_owned(),
+                    src: path,
                     hash: careerbrew_day::sha256_hex(&text),
                     text,
                 });
             }
         }
-        if specs.is_empty() && manifest.is_empty() {
+        if specs.is_empty() && missing.is_none() && manifest.is_empty() {
             touch_dirs(root, std::slice::from_ref(&folder))?;
             return fail(
                 ctx,
@@ -2158,7 +2216,8 @@ mod learnw {
             }
             new.push((key.to_owned(), Canon::Map(source.to_vec())));
         }
-        let old_keys: Vec<String> = new.iter().map(|(k, _)| k.clone()).collect();
+        // A key given twice is compared with the stored source both times.
+        let old = new.clone();
         let mut stale: Vec<String> = Vec::new();
         match get(&manifest, "stale") {
             None => {}
@@ -2178,8 +2237,9 @@ mod learnw {
         let mut writes: Vec<(&Spec, bool)> = Vec::new();
         for spec in &specs {
             let at = new.iter().position(|(k, _)| *k == spec.key);
-            let same = at.is_some_and(|i| {
-                pairs(&new[i].1)
+            let stored = old.iter().find(|(k, _)| *k == spec.key);
+            let same = stored.is_some_and(|(_, source)| {
+                pairs(source)
                     .and_then(|p| get(p, "hash"))
                     .is_some_and(|h| matches!(h, Canon::Str(t) if *t == spec.hash))
             });
@@ -2190,7 +2250,7 @@ mod learnw {
             }
             writes.push((spec, same));
             let entry = if same {
-                let mut kept = pairs(&new[at?].1)?.to_vec();
+                let mut kept = pairs(&stored?.1)?.to_vec();
                 match kept
                     .iter_mut()
                     .find(|(k, _)| matches!(k, Canon::Str(n) if n == "staged_at"))
@@ -2215,7 +2275,7 @@ mod learnw {
             }
         }
         for key in &changed {
-            if old_keys.contains(key) && !stale.contains(key) {
+            if old.iter().any(|(k, _)| k == key) && !stale.contains(key) {
                 stale.push(key.clone());
             }
         }
@@ -2242,6 +2302,12 @@ mod learnw {
         if !tidy(&record) {
             return None;
         }
+        if let Some(message) = &missing {
+            if writes.is_empty() {
+                touch_dirs(root, std::slice::from_ref(&folder))?;
+                return fail(ctx, "learn.start", "filenotfounderror", message);
+            }
+        }
         let context = context()?;
         let store = context.store();
         // Even a source whose hash is unchanged must be readable before
@@ -2263,9 +2329,10 @@ mod learnw {
                 return fail(ctx, "learn.start", "oserror", "could not save the source");
             }
         }
-        if store
-            .write_json(&folder.join("manifest.json"), &record)
-            .is_err()
+        if missing.is_none()
+            && store
+                .write_json(&folder.join("manifest.json"), &record)
+                .is_err()
         {
             return fail(ctx, "learn.start", "oserror", "could not save the manifest");
         }
@@ -2275,6 +2342,9 @@ mod learnw {
                     return fail(ctx, "learn.start", "oserror", "could not remove the source");
                 }
             }
+        }
+        if let Some(message) = &missing {
+            return fail(ctx, "learn.start", "filenotfounderror", message);
         }
         emit(
             ctx,
@@ -2529,13 +2599,29 @@ mod learnw {
         if !plain_text(project) || file.is_empty() {
             return None;
         }
-        let meta = std::fs::metadata(file).ok()?;
-        if !meta.is_file() {
-            return None;
+        // `Path(a.file)`: no `~` expansion.
+        let file = super::super::rust28b2_indie::py_path(file);
+        match std::fs::metadata(&file) {
+            Ok(meta) if meta.is_file() => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                let shown = careerbrew_policy::approvals::py_repr(&file);
+                return ctx.python_error(
+                    "learn.tour",
+                    "filenotfounderror",
+                    &format!("[Errno 2] No such file or directory: {shown}"),
+                );
+            }
+            _ => return None,
         }
-        let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-        if text.contains('\r') || text.starts_with('\u{feff}') {
-            return None;
+        let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+        // `read_text` reads universal newlines.
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        if text.starts_with('\u{feff}') {
+            return ctx.python_error(
+                "learn.tour",
+                "jsondecodeerror",
+                "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)",
+            );
         }
         if crate::steps::no_json_at_start(&text) {
             return ctx.python_error(
@@ -2605,7 +2691,7 @@ mod learnw {
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume && std::fs::remove_file(file).is_err() {
+        if consume && std::fs::remove_file(&file).is_err() {
             return fail(ctx, "learn.tour", "oserror", "could not remove the source");
         }
         done(format!(
@@ -2923,6 +3009,32 @@ mod learnw {
             )]),
             i32::from(!passed),
         )
+    }
+
+    #[cfg(test)]
+    mod identity_tests {
+        use super::{identity, one_entry, removed_by};
+
+        #[test]
+        fn a_source_is_known_by_its_file_identity() {
+            let dir = tempfile::tempdir().unwrap();
+            let at = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+            std::fs::write(at("n.md"), "a").unwrap();
+            std::fs::write(at("other.md"), "a").unwrap();
+            std::os::unix::fs::symlink("n.md", at("link.md")).unwrap();
+            let one = identity(at("n.md").as_ref()).unwrap();
+            // A second spelling of a file with one link, as on a Mac volume.
+            assert_eq!(one_entry(one, one), Some(true));
+            assert_eq!(removed_by(&at("n.md"), &at("n.md")), Some(true));
+            assert_eq!(removed_by(&at("link.md"), &at("n.md")), Some(true));
+            assert_eq!(removed_by(&at("other.md"), &at("n.md")), Some(false));
+            // Only where the volume ignores letter case.
+            if std::path::Path::new(&at("N.md")).exists() {
+                assert_eq!(removed_by(&at("N.md"), &at("n.md")), Some(true));
+            }
+            std::fs::hard_link(at("n.md"), at("hard.md")).unwrap();
+            assert_eq!(removed_by(&at("hard.md"), &at("n.md")), None);
+        }
     }
 }
 /// `2026W47`, `2026-W47` or either with a day: the ISO week forms.

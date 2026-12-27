@@ -1010,9 +1010,6 @@ pub(crate) mod work {
             .find(|s| text(s, "id") == Some(target))
             .or_else(|| open.iter().find(|s| text(s, "project") == Some(target)))?;
         let (id, project, day) = (text(s, "id")?, text(s, "project")?, text(s, "day")?);
-        if !plain(id) || !plain(project) {
-            return None;
-        }
         if day != today {
             return Some(Live::Refused(format!(
                 "session {id} was opened on {day}: end it (careerbrew work session end {id}) and open today's"
@@ -1171,7 +1168,7 @@ pub(crate) mod work {
             Err(_) if for_draft => return None,
             Err(message) => return session_error(&message),
         };
-        if !plain(session) {
+        if session.is_ascii() && !plain(session) {
             return None;
         }
         let vault = vault()?;
@@ -1193,7 +1190,11 @@ pub(crate) mod work {
             return damaged_sessions(&store, &path);
         };
         if !names_open_session(&st, session) {
-            let message = super::super::rust15::no_session(session)?;
+            let message = if session.is_ascii() {
+                super::super::rust15::no_session(session)?
+            } else {
+                super::super::rust15::no_session_text(&cut_repr(session, 64, ctx)?)
+            };
             if for_draft {
                 return session_error(&message);
             }
@@ -1239,9 +1240,6 @@ pub(crate) mod work {
             if text(c, "session") != Some(sid.as_str()) {
                 let owner = text(c, "session")?;
                 let hhmm = text(c, "until")?.get(11..16)?;
-                if !plain(owner) {
-                    return None;
-                }
                 let resource = if show_work_records(ctx, false)? {
                     res.clone()
                 } else {
@@ -1463,9 +1461,7 @@ pub(crate) mod work {
         if names_open_session(&st, target) {
             return None;
         }
-        let shown: String = target.chars().take(64).collect();
-        let message =
-            super::super::rust15::no_session_text(&careerbrew_policy::approvals::py_repr(&shown));
+        let message = super::super::rust15::no_session_text(&cut_repr(target, 64, ctx)?);
         served(format!("error: {message} (breaks US-107)\n"), 2)
     }
 
@@ -1475,6 +1471,81 @@ pub(crate) mod work {
             matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
                 && [text(s, "id"), text(s, "project")].contains(&Some(target)))
         })
+    }
+
+    /// The `repr` of a value cut to `limit` characters. A private term is
+    /// hidden in the whole value before a cut can split it.
+    fn cut_repr(value: &str, limit: usize, ctx: &Ctx) -> Option<String> {
+        let whole = if value.chars().count() > limit {
+            careerbrew_policy::outputs::redact(value, &ctx.say_terms()?)
+        } else {
+            value.to_owned()
+        };
+        let shown: String = whole.chars().take(limit).collect();
+        Some(careerbrew_policy::approvals::py_repr(&shown))
+    }
+
+    /// An agent, run or session outside ASCII: Python's refusal, in its order
+    /// (`cmd_work_agent`, then `agents._check`), with no write. `Ok` holds the
+    /// agent, run and session to go on with: the names without the space around
+    /// them, and the session id that a project name stands for.
+    fn foreign_names(
+        agent: &str,
+        run: &str,
+        session: &str,
+        project: &str,
+        status: &str,
+        ctx: &Ctx,
+    ) -> Option<Result<(String, String, String), Outcome>> {
+        if [agent, run, session].iter().all(|text| text.is_ascii())
+            || !["running", "done", "failed"].contains(&status)
+        {
+            return Some(Ok((agent.to_owned(), run.to_owned(), session.to_owned())));
+        }
+        let (mut run, mut session) = (run.to_owned(), session.to_owned());
+        if !session.is_empty() {
+            if let Some(refused) = no_such_session(&session, ctx) {
+                return Some(Err(refused));
+            }
+            let vault = vault()?;
+            let store = vault.store();
+            let b = base(&store, ctx)?;
+            let path = ctx.root.join(SESSIONS);
+            if !record_state::usable(&ctx.root, &path) {
+                return None;
+            }
+            let (_, st) = load_sessions(&store, &path)?;
+            match live(&session, &st, &b.today, &store, &ctx.root)? {
+                Live::Refused(message) => {
+                    let text = format!("error: {message} (breaks US-107)\n");
+                    return Some(Err(served(text, 2)?));
+                }
+                Live::MissingProject(_) => return None,
+                Live::Session(s) => {
+                    let (id, own) = (text(&s, "id")?, text(&s, "project")?);
+                    if (!run.is_empty() && run != id) || (!project.is_empty() && project != own) {
+                        let message =
+                            "--session sets the run and the project: leave out --run and --project";
+                        return Some(Err(agent_fail(message)?));
+                    }
+                    (run, session) = (id.to_owned(), id.to_owned());
+                }
+            }
+        }
+        // Python's `str.strip` takes every Unicode space.
+        let agent = careerbrew_policy::text::strip(agent);
+        // An empty run stays empty: the agent stands in for it later.
+        let named = !run.is_empty();
+        let run = careerbrew_policy::text::strip(if named { &run } else { agent });
+        for (label, value) in [("agent", agent), ("run", run)] {
+            if !name_ok(value) {
+                let shown = cut_repr(value, 60, ctx)?;
+                let message = format!("bad {label} name {shown}: use 1 to 60 letters, digits, and _ . : / - (for example review-bot)");
+                return Some(Err(agent_fail(&message)?));
+            }
+        }
+        let run = if named { run } else { "" };
+        Some(Ok((agent.to_owned(), run.to_owned(), session)))
     }
 
     pub(super) fn agent_event(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -1490,6 +1561,11 @@ pub(crate) mod work {
             given("run"),
             given("session"),
         );
+        let checked = match foreign_names(agent, run, session, project, status, ctx)? {
+            Ok(names) => names,
+            Err(refused) => return Some(refused),
+        };
+        let (agent, run, session) = (checked.0.as_str(), checked.1.as_str(), checked.2.as_str());
         if !session.is_empty() && ["running", "done", "failed"].contains(&status) {
             if let Some(refused) = no_such_session(session, ctx) {
                 return Some(refused);
@@ -1946,8 +2022,19 @@ pub(crate) mod work {
     }
 
     /// `drafts.check_target(raw)`: the stripped target, or its error. None
-    /// when the error's `repr` could differ (a quote or a backslash).
-    fn check_target(raw: &str) -> Option<Target> {
+    /// when an ASCII error's `repr` could differ (a quote or a backslash).
+    fn check_target(raw: &str, ctx: &Ctx) -> Option<Target> {
+        if !raw.is_ascii() {
+            let target = raw.trim_matches(careerbrew_policy::text::is_space);
+            if target_ok(target) {
+                return Some(Target::Ok(target.to_owned()));
+            }
+            let shown = cut_repr(target, 40, ctx)?;
+            return Some(Target::Bad(draft_fail(
+                &format!("draft target {shown}: use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -)"),
+                2,
+            )));
+        }
         if !plain(raw) {
             return None;
         }
@@ -1979,7 +2066,7 @@ pub(crate) mod work {
             return None;
         }
         let raw = args.text("target")?;
-        let target = match check_target(raw)? {
+        let target = match check_target(raw, ctx)? {
             Target::Ok(target) => target,
             Target::Bad(outcome) => return outcome,
         };
@@ -2019,7 +2106,7 @@ pub(crate) mod work {
                 return draft_fail(&format!("could not read {name}: FileNotFoundError"), 2);
             }
         };
-        let target = match check_target(args.text("target")?)? {
+        let target = match check_target(args.text("target")?, ctx)? {
             Target::Ok(target) => target,
             Target::Bad(outcome) => return outcome,
         };
@@ -2051,9 +2138,6 @@ pub(crate) mod work {
             if let Some(Canon::Map(c)) = held {
                 let session = text(c, "session")?;
                 let hhmm = text(c, "until")?.get(11..16)?;
-                if !plain(session) {
-                    return None;
-                }
                 let resource = if show_work_records(ctx, false)? {
                     res.as_str()
                 } else {

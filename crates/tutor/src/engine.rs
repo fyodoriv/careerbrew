@@ -156,14 +156,14 @@ pub fn topic_order(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<
     Ok(topics)
 }
 
-/// The keys of item `id` in the order its file writes them. Python's dict
-/// keeps that order; `Value` does not.
-pub fn item_keys(
+/// Item `id` as its file writes it. Python's dict keeps the order of its
+/// keys and of a nested map's; `Value` does not.
+pub fn item_row(
     root: &Path,
     repo_root: &Path,
     plugin: &Resources,
     id: &str,
-) -> Result<Vec<String>> {
+) -> Result<Vec<(Canon, Canon)>> {
     let mut files = vec![repo_root.join("knowledge/topics.yaml")];
     files.extend(plugin.iter().map(|(_, path)| path.clone()).filter(|path| {
         matches!(
@@ -174,7 +174,7 @@ pub fn item_keys(
     files.push(root.join(gap_items_path()));
     let context = crate::context()?;
     let store = context.store();
-    let mut keys = Vec::new();
+    let mut item = Vec::new();
     for path in files {
         let data = store.read_yaml(&path, Canon::Map(Vec::new()), true)?;
         let Canon::Map(top) = &data else { continue };
@@ -192,17 +192,11 @@ pub fn item_keys(
                     && text(Some(&careerbrew_setup::value::from_canon(value))) == id
             });
             if found {
-                keys = pairs
-                    .iter()
-                    .filter_map(|(key, _)| match key {
-                        Canon::Str(key) => Some(key.clone()),
-                        _ => None,
-                    })
-                    .collect();
+                item = pairs.clone();
             }
         }
     }
-    Ok(keys)
+    Ok(item)
 }
 
 /// The items, and their ids in the order Python's dict keeps them.
