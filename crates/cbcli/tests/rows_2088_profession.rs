@@ -1444,8 +1444,17 @@ fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
             let connection = rustls::ServerConnection::new(tls.clone()).unwrap();
             let mut stream = rustls::StreamOwned::new(connection, socket);
             let request = head(&mut stream);
-            // The HTTP proxy receives an absolute request target.
-            let url = request.split_whitespace().nth(1).unwrap();
+            // A tunnel can carry a path or the full proxy request target.
+            let mut words = request.split_whitespace();
+            assert_eq!(words.next(), Some("GET"));
+            let raw = words.next().unwrap();
+            let address;
+            let url = if raw.starts_with('/') {
+                address = format!("https://{host}{raw}");
+                &address
+            } else {
+                raw
+            };
             let target = careerbrew_sources::http::parse_url(url).unwrap();
             assert_eq!(target.scheme, "https");
             assert_eq!(target.host, host);
