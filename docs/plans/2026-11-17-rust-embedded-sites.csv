@@ -43,6 +43,11 @@ agent-skill,skills/careerbrew-work-plan/SKILL.md,skills/careerbrew-work-plan/SKI
 cargo-bin,crates/cbcli/Cargo.toml,careerbrew-native,rust-26
 cargo-bin,crates/cbcli/Cargo.toml,careerbrew-sponsors-count,rust-26
 cargo-bin,crates/cbcli/Cargo.toml,review-github-inventory,rust-26
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0},rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #2,rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #3,rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #4,rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #5,rust-27
 embedded,hooks/block-local-tests.sh,# `python -c` code that names pytest counts as `pytest`. Quoted words that,rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
