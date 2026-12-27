@@ -1589,7 +1589,7 @@ pub(super) mod populated {
     }
 
     /// The configured sources with a feed reader, in Python's order.
-    fn feed_sources(ctx: &Ctx) -> Option<Vec<Value>> {
+    fn feed_sources(ctx: &Ctx, turn: bool) -> Option<Vec<Value>> {
         let root = &ctx.root;
         let mut configs = Vec::new();
         for (file, key) in [
@@ -1599,8 +1599,10 @@ pub(super) mod populated {
             let map = rust18::peek_map_yaml(&root.join(file))?;
             if let Some(rows) = map.get(key) {
                 for row in rows.as_array()? {
-                    match row.get("kind")?.as_str()? {
-                        "slack" | "pagerduty" | "outlook" => {
+                    // The evidence step owns malformed kinds in a turn.
+                    match row.get("kind").and_then(Value::as_str) {
+                        None if !turn => return None,
+                        Some("slack" | "pagerduty" | "outlook") => {
                             let mut cfg = row.clone();
                             cfg["origin"] = Value::from("user");
                             configs.push(cfg);
@@ -1619,10 +1621,11 @@ pub(super) mod populated {
             for (origin, row) in
                 super::super::rust28b2_collect::plugin_sources(&vault.store(), &plugins)?
             {
-                if matches!(
-                    rust14::string(&row, "kind")?,
-                    "slack" | "pagerduty" | "outlook"
-                ) {
+                let kind = rust14::string(&row, "kind");
+                if kind.is_none() && !turn {
+                    return None;
+                }
+                if matches!(kind, Some("slack" | "pagerduty" | "outlook")) {
                     let mut row = careerbrew_setup::value::from_canon(&row);
                     row["origin"] = Value::from(origin);
                     configs.push(row);
@@ -1664,7 +1667,7 @@ pub(super) mod populated {
     /// The feed sources of a watcher turn, checked before its first write.
     /// The turn's own `memory` step matches the project priorities.
     pub(crate) fn turn_sources(ctx: &Ctx) -> Option<Vec<Value>> {
-        let configs = feed_sources(ctx)?;
+        let configs = feed_sources(ctx, true)?;
         if !configs.is_empty() {
             readable(&configs)?;
             ready_with_plugins(ctx, true, true, true)?;
@@ -1685,7 +1688,7 @@ pub(super) mod populated {
 
     pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
         let root = &ctx.root;
-        let configs = feed_sources(ctx)?;
+        let configs = feed_sources(ctx, false)?;
         // Python reads only the kinds with a feed reader: a git or a command
         // source beside them does not matter (#1995).
         if configs.is_empty() {

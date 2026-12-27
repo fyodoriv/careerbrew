@@ -849,34 +849,28 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
 }
 
 #[test]
-fn a_missing_python_refuses_the_hand_over() {
+fn start_skips_unregistered_sources_without_python() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // The gh preflight needs a text author before it can run a command.
         files: &[
             ZONE,
             PLAIN,
-            ("work/sources.yaml", "sources: [{kind: gh, author: []}]\n"),
+            (
+                "work/sources.yaml",
+                "sources: [{kind: sample-unsupported}]\n",
+            ),
         ],
     });
-    let before = data_tree(&h.data);
     let mut cmd = Command::new(BIN);
-    cmd.args(["start", "--no-watch"]);
+    cmd.args(["start", "--no-watch", "--no-web"]);
     base(&mut cmd, &h);
     let out = cmd
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(64), "start");
-    assert!(out.stdout.is_empty(), "start");
-    assert!(String::from_utf8(out.stderr)
-        .unwrap()
-        .ends_with("native: unsupported start\n"));
-    // An empty `day` folder holds no data and may stay behind.
-    let mut after = data_tree(&h.data);
-    after.retain(|(path, _)| *path != h.data.join("day"));
-    assert_eq!(after, before);
+    assert!(out.status.success(), "{out:?}");
+    assert!(h.data.join("day/cursors.json").is_file());
 }
 
 /// `serve` execs the named front in place: it keeps the binary's pid, so the

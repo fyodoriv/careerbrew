@@ -460,16 +460,6 @@ pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
     ))
 }
 
-fn valid_authors(value: &Canon) -> bool {
-    match value {
-        Canon::Null | Canon::Bool(false) | Canon::Str(_) | Canon::List(_) => true,
-        Canon::Int(n) => n.to_string() == "0",
-        Canon::Float(n) => *n == 0.0,
-        Canon::Map(pairs) => pairs.iter().all(|(key, _)| matches!(key, Canon::Str(_))),
-        _ => false,
-    }
-}
-
 /// Only the user's source lists. Plugin configuration has its own loader.
 fn sources(store: &Store, root: &Path) -> Option<String> {
     for (name, field) in [
@@ -488,9 +478,9 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
                 RESTORE,
             ));
         };
-        let items = match get(&saved, field) {
+        match get(&saved, field) {
             None if matches!(saved, Canon::Null | Canon::Map(_)) => continue,
-            Some(Canon::List(items)) => items,
+            Some(Canon::List(_)) => continue,
             _ => {
                 return Some(file.invalid(
                     &[field],
@@ -501,20 +491,6 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
                 ))
             }
         };
-        for (i, item) in items.iter().enumerate() {
-            let Some(Canon::Str(kind)) = get(item, "kind") else {
-                continue;
-            };
-            if kind == "git" && get(item, "authors").is_some_and(|v| !valid_authors(v)) {
-                return Some(file.invalid(
-                    &[field, &i.to_string(), "authors"],
-                    i,
-                    "authors",
-                    "authors must be text, a list or a mapping with text keys",
-                    RESTORE,
-                ));
-            }
-        }
     }
     None
 }

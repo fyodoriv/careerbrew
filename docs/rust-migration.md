@@ -14629,12 +14629,14 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
 A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
 A `~user` that the machine does not know fails that source.
-`authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
+An invalid Git author field, including a map with a non-text key, fails only that repository.
+The watcher sends a GitHub search limit as one text argument. For example, `limit: []` sends `[]`.
+If the tool rejects the limit, the watcher logs a source error and still saves evidence from later sources.
+A damaged source list stops startup before any command or request.
 A start or a watcher turn also runs your own GitHub connector natively.
 A configured source counts as work, so a watcher turn in a home with a source and no task, goal or project takes the work turn.
-Any other source or connector still uses Python.
-Every source is checked before git runs, so such a home hands over with no git call.
-Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
+The watcher checks the configuration before it starts a source. It runs permitted commands and Git repositories in the order listed.
+A failed command or an unreadable or unwritable Git cache logs a source error. The watcher continues with the next source and saves the day plan.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
@@ -15434,18 +15436,24 @@ file means no sources. The run summary and terminal use the same
 privacy terms as the open command. An unregistered source kind is skipped.
 A missing connector token fails that source and keeps the other results.
 
-The general startup row stays open. The probes use the native binary with
-Python unavailable and check that a handover leaves all data untouched.
+The startup row for #1835 in `config/handover-ledger.csv` is now `done`.
+Its input describes the former handover. Native startup can save the day
+plan even when an evidence source fails.
 
-| Startup input | Recorded diagnostic |
-| --- | --- |
-| An unrecognized key in `settings.yaml` | `handler` |
-| A list instead of a text source kind in `work/sources.yaml` | `handler` |
-| An unrecognized key in the selected plugin team | `team` |
-
-Source preflight also leaves a damaged Git cache or a list in the
-`gh` author field to Python before starting Git. Remote mail and
-calendar collection have a separate ledger row.
+Startup ignores extra settings and still applies the selected team's
+workflow keys. The saved settings stay intact. Evidence collection skips
+unregistered scalar source kinds. Feed polling leaves malformed kinds to
+the evidence step in both user and plugin sources. A missing kind, a list or map used as a
+kind, or a non-text gh author fails the evidence step. Startup saves its
+first error class in the cursor and continues planning. Other configured
+sources still run and keep their cache writes.
+Unlike Python, a native turn records a missing source kind or a non-iterable
+cache value as an evidence error and continues with the later sources.
+A repository whose cache cannot be read or saved contributes no evidence
+rows and records a collection error.
+An unrelated cache file has no effect. A cache value that cannot be
+iterated fails the evidence step and leaves the day plan available.
+Remote mail and calendar collection have a separate ledger row.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.

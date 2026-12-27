@@ -46,7 +46,7 @@ pub(in crate::steps) fn evidence_source(
 ) -> Option<usize> {
     let source = evidence::plan(ctx, store, day)?;
     between();
-    let new = source.collect(ctx, store)?;
+    let (new, _) = source.collect(ctx, store)?;
     source.append(ctx, store, &day.to_string())?;
     Some(new)
 }
@@ -520,7 +520,7 @@ fn regenerate(
     for _ in 0..90 {
         when = when.succ_opt()?;
     }
-    let fresh = match crate::steps::rust13::top_gap_with(ctx, at, GAP_KEYS)? {
+    let fresh = match crate::steps::rust13::top_gap_with(ctx, at)? {
         None => None,
         Some(gap) => Some(crate::steps::rust13::goal_item(gap, when.to_string())?),
     };
@@ -568,7 +568,7 @@ pub(super) fn plan_work(
         if calendar_ok && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
             return None;
         }
-        let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+        let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
         if pops_up() && which("osascript").is_none() {
             return None;
         }
@@ -608,7 +608,7 @@ pub(super) fn interval_cycle(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Refresh> {
-    let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+    let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
     if pops_up() && which("osascript").is_none() {
         return None;
     }
@@ -1449,23 +1449,29 @@ impl Refresh {
                 "evidence" => {
                     if self.evidence.collects() {
                         // The step logs its own rows.
-                        crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
+                        failed = crate::steps::rust28b2_collect::collect_turn(ctx)
+                            .ok_or("refresh")?
+                            .map(str::to_owned);
+                    } else if let Some(class) = self.evidence.interrupted(ctx, store) {
+                        failed = Some(class.to_owned());
                     } else {
-                        let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
+                        let (new, errors) = self.evidence.collect(ctx, store).ok_or("refresh")?;
                         emit_fields(
                             root,
                             "work.collect",
                             &[
-                                ("errors", canon_int(self.evidence.failed())),
+                                ("errors", canon_int(errors)),
                                 ("new", canon_int(new)),
                                 ("status", key("ok")),
                             ],
                         );
                     }
-                    added += self
-                        .evidence
-                        .append(ctx, store, &self.day)
-                        .ok_or("refresh")?;
+                    if failed.is_none() {
+                        added += self
+                            .evidence
+                            .append(ctx, store, &self.day)
+                            .ok_or("refresh")?;
+                    }
                 }
                 "memory" => {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
@@ -1630,7 +1636,7 @@ impl Refresh {
                     Some(&work.inbox)
                 }
                 _ => {
-                    fresh = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS);
+                    fresh = crate::steps::rust13::watch::plan(ctx, store);
                     fresh.as_ref()
                 }
             };

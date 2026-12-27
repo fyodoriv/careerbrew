@@ -464,15 +464,13 @@ fn refresh_refuses_damaged_records_while_status_still_answers() {
 }
 
 #[test]
-fn sources_are_checked_before_any_command_or_request() {
-    for authors in ["3", "true", "2026-12-31", "{3: private}"] {
-        check_turn(
-            "work/sources.yaml",
-            &format!("sources:\n- kind: git\n  path: .\n  authors: {authors}\n"),
-            "line 4",
-            "authors must be text, a list or a mapping with text keys",
-        );
-    }
+fn source_lists_are_checked_before_any_command_or_request() {
+    check_turn(
+        "work/sources.yaml",
+        "sources: 3\n",
+        "line 1",
+        "sources must be a list",
+    );
 }
 
 #[test]
