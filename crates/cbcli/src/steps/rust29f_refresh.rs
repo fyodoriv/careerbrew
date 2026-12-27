@@ -76,6 +76,8 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "web_server",
     "work_start",
     "work_end",
+    // The watcher's turn alone takes it: `watch_loop::watched_settings`.
+    "selected_team",
     "watch_interval_s",
     "watch_weekends",
     "jobs_scan_daily",
