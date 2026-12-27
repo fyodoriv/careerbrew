@@ -14486,10 +14486,10 @@ Where Python stops with a traceback, the command says so in one sentence:
 - the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
 Native stops before writing on the following damaged inputs (#2380).
-For a project file, distinguish a syntax error from a valid form the feed reader cannot load.
-Check for duplicate anchors before import, even when the storage reader accepts the project file.
-An open sequence or mapping at the end of the YAML stream is damaged.
-Other uncertain forms still go to Python before any write.
+Feed import and promise tracking read project YAML with the same PyYAML-compatible reader (#2381).
+Merge keys, tags and aliases can supply existing promises.
+Duplicate anchors, missing aliases and unclosed collections stop import before any write.
+The error names the project file, the location and how to restore it.
 
 - **Hypothesis**: Checking a rejected project file with the shared YAML reader prevents partial feed imports.
 - **Measurement**: Run `gh workflow run ci.yml --ref fix/2380-input-forms -f part=native-cli -f suites=step_input_forms` and compare the home before and after the refusal.

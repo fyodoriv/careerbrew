@@ -1063,7 +1063,7 @@ start,A start with a refresh in a home with a configured connector,crates/cbcli/
 start,A start with a refresh in a used home with your own github connector whose settings are text,crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,done,#2381
 work.feed.add,"The work project file has invalid YAML, so restore work/projects.yaml from a backup.",crates/cbcli/src/steps/rust13.rs::run,state,refuse,
-work.feed.add,"The work project file uses valid YAML that the feed reader cannot load when checking promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2381
+work.feed.add,"The work project file uses valid YAML that the feed reader cannot load when checking promises.",crates/cbcli/src/steps/rust13.rs::run,state,done,#2381
 work.feed.add,"On a terminal, the work project file holds a list or a bare value, or cannot be opened. Python prints the added line first, and then stops unless the value is empty, such as [] or false or 0.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,done,#2496
 work.feed.add,"On a terminal, the work project file cannot be opened and is no folder, such as one with no read permission. Python prints the added line first, and then stops if the project memory sync is on.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,done,#2496
 work.feed.add,"On a terminal, work/projects.yaml gives permission denied; native refuses before the first write with the sync on, and saves the events with the sync off.",crates/cbcli/src/steps/rust09.rs::closed_projects,state,done,#2496

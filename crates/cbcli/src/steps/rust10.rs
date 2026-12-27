@@ -1016,7 +1016,7 @@ pub(crate) mod work {
             )));
         }
         // `projects.quiet(project)`: the project's record and its quiet date.
-        let top = read_map_yaml(store, &root.join("work").join("projects.yaml"))?;
+        let top = super::super::rust24::project_map(store, root)?;
         let projects = match get(&top, "projects") {
             None => Vec::new(),
             Some(value) if !truthy(value) => Vec::new(),

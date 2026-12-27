@@ -119,7 +119,15 @@ pub fn read_yaml(root: &Path, relative: &str, default: Value) -> Result<Value> {
     let context = context()?;
     let store = context.store();
     let path = root.join(relative);
-    let value = store.read_yaml(&path, careerbrew_setup::value::to_canon(&default), true)?;
+    let value = if relative == "work/projects.yaml" {
+        let document = projects::read_document(&store, root, true)?;
+        if document == careerbrew_vault::canon::Canon::Null {
+            return Ok(default);
+        }
+        document
+    } else {
+        store.read_yaml(&path, careerbrew_setup::value::to_canon(&default), true)?
+    };
     Ok(careerbrew_setup::value::from_canon(&value))
 }
 
