@@ -368,6 +368,35 @@ pub(super) fn plugin_ladders_ok() -> bool {
     })
 }
 
+/// The PM draft reads one object per nonblank line. Check the whole history
+/// before claiming the day, refreshing a calendar or showing the draft.
+pub(super) fn pm_edit_stop(root: &Path) -> Option<Option<Outcome>> {
+    use careerbrew_day::pm_learn::HISTORY;
+    use careerbrew_policy::text::{splitlines, strip};
+    use careerbrew_vault::{damaged, json_yaml};
+
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let stop = |line: usize, problem: &str| {
+        Some(Some(crate::steps::rust28c::damaged_stop(damaged::message(
+            HISTORY,
+            &format!("line {line}"),
+            problem,
+            "restore the PM edit history from a backup",
+        ))))
+    };
+    let history = match vault.store().read_text(&root.join(HISTORY), None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Some(None),
+        Err(_) => return stop(1, "cannot read the PM edit history"),
+    };
+    for (index, line) in splitlines(&history).into_iter().enumerate() {
+        if !strip(line).is_empty() && !matches!(json_yaml::json_read(line), Ok(Canon::Map(_))) {
+            return stop(index + 1, "a PM edit must be a JSON object");
+        }
+    }
+    Some(None)
+}
+
 /// `taken` is set when another run claimed the end after this one looked: the
 /// caller then answers as for an ended day.
 pub(super) fn first_end(
@@ -413,6 +442,9 @@ pub(in crate::steps) fn clock_end_ready(
     schedule: careerbrew_workexec::end::Schedule,
     links: Links,
 ) -> Option<Outcome> {
+    if let Some(stop) = pm_edit_stop(&ctx.root)? {
+        return Some(stop);
+    }
     run_end(ctx, pages, false, EndBy::Check(schedule), links)
 }
 
