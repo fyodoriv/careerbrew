@@ -518,20 +518,34 @@ pub fn read_team_settings(root: &Path, rel: &str) -> Option<Vec<(Canon, Canon)>>
     {
         return None;
     }
-    let Some(Canon::Map(teams)) = std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| careerbrew_vault::pyyaml_read::read(&text).ok())
-    else {
-        return None;
+    parse_teams(&std::fs::read_to_string(file).ok()?).ok()
+}
+
+/// A line number means the file needs repair. No number means the reader
+/// cannot tell whether Python would accept it.
+fn parse_teams(text: &str) -> std::result::Result<Vec<(Canon, Canon)>, Option<usize>> {
+    use careerbrew_vault::{damaged, json_yaml, pyyaml_read};
+    let teams = match pyyaml_read::read(text) {
+        Ok(Canon::Map(teams)) => teams,
+        Ok(_) => return Err(Some(1)),
+        Err(pyyaml_read::NoValue::Refused(_)) => return Err(None),
+        Err(pyyaml_read::NoValue::Error) => {
+            let line = json_yaml::yaml_error_line(text).unwrap_or(1);
+            return Err(Some(line.clamp(1, text.lines().count().max(1))));
+        }
     };
-    let name = |key: &Canon| matches!(key, Canon::Str(text) if !text.trim().is_empty());
-    teams
-        .iter()
-        .all(|(team, defaults)| {
-            name(team)
-                && matches!(defaults, Canon::Map(settings) if settings.iter().all(|(key, _)| name(key)))
-        })
-        .then_some(teams)
+    for (team, defaults) in &teams {
+        let Canon::Str(key) = team else {
+            return Err(Some(1));
+        };
+        let named = |field: &Canon| matches!(field, Canon::Str(s) if !s.trim().is_empty());
+        if !named(team)
+            || !matches!(defaults, Canon::Map(pairs) if pairs.iter().all(|(k,_)| named(k)))
+        {
+            return Err(Some(damaged::line_of(text, "yaml", &[key]).unwrap_or(1)));
+        }
+    }
+    Ok(teams)
 }
 
 /// Probe only the facts the pure manifest decision consumes.
@@ -814,6 +828,63 @@ fn read_manifest(ctx: &Context, root: &Path, create_key: bool) -> Result<Value> 
     Ok(value::from_canon(&later_aliases(manifest)))
 }
 
+/// Check team files before startup reads plugin policy or creates any files.
+/// Use only validated relative paths and schema names in the diagnostic.
+pub fn team_file_problem(ctx: &Context, selected: Option<&str>) -> Option<String> {
+    use careerbrew_vault::damaged;
+    let lock = read_installation(ctx, false).ok()?;
+    let plugins = ctx.root.join("plugins");
+    for name in lock_entries(&lock).ok()?.keys() {
+        let root = plugins.join(name);
+        if !valid_name(name) || !inside(&root, &plugins) {
+            continue;
+        }
+        let manifest = read_manifest(ctx, &root, false).ok()?;
+        let Some(rel) = manifest.get("team_settings").and_then(Value::as_str) else {
+            continue;
+        };
+        let path = root.join(rel);
+        if rel.is_empty()
+            || rel.chars().any(char::is_control)
+            || Path::new(rel).is_absolute()
+            || has_parent(Path::new(rel))
+            || !inside(&path, &root)
+        {
+            continue;
+        }
+        let text = path
+            .is_file()
+            .then(|| std::fs::read_to_string(&path).ok())
+            .flatten();
+        let (line, wrong) = match text.as_deref().map(parse_teams) {
+            Some(Ok(teams)) => {
+                let Some(team) = selected else { continue };
+                let Some((_, settings)) = teams
+                    .iter()
+                    .find(|(k, _)| matches!(k, Canon::Str(name) if name==team))
+                else {
+                    continue;
+                };
+                let Some(key) = crate::team_settings::invalid_key(settings) else {
+                    continue;
+                };
+                let line = damaged::line_of(text.as_deref()?, "yaml", &[team, key]).unwrap_or(1);
+                (line, format!("invalid team setting {key}"))
+            }
+            Some(Err(None)) => continue,
+            Some(Err(Some(line))) => (line, "invalid team_settings mapping".to_owned()),
+            None => (1, "cannot read team_settings".to_owned()),
+        };
+        return Some(damaged::message(
+            &format!("plugins/{name}/{rel}"),
+            &format!("line {line}"),
+            &wrong,
+            "restore the team file from a backup",
+        ));
+    }
+    None
+}
+
 /// An installed manifest that the validator refuses.
 pub struct RefusedManifest {
     /// The list field at fault, when one is. Never its value.
@@ -822,7 +893,7 @@ pub struct RefusedManifest {
 
 /// The first refused manifest, read without a key, folder or mode change.
 pub fn refused_manifest(ctx: &Context) -> Option<RefusedManifest> {
-    let lock = read_lock(ctx, false).ok()?;
+    let lock = read_installation(ctx, false).ok()?;
     for name in lock_entries(&lock).ok()?.keys() {
         let root = ctx.root.join("plugins").join(name);
         let manifest = read_manifest(ctx, &root, false).ok()?;
@@ -1213,6 +1284,22 @@ fn read_lock(ctx: &Context, create_key: bool) -> Result<Value> {
     Ok(value::from_canon(&value))
 }
 
+/// Installation checks only read plugin entries. Writers need the full lock.
+fn read_installation(ctx: &Context, create_key: bool) -> Result<Value> {
+    let Some(text) = ctx
+        .store()
+        .read_text(&lock_path(&ctx.root), None, create_key)?
+    else {
+        return Ok(json!({"plugins": {}}));
+    };
+    use careerbrew_vault::json_yaml;
+    match json_yaml::json_read(&text) {
+        Ok(lock) => Ok(value::from_canon(&lock)),
+        Err(_) => json_yaml::plugin_map(&text)
+            .ok_or_else(|| careerbrew_vault::atomic::StoreError::Codec("json").into()),
+    }
+}
+
 /// Check every entry before any caller uses plugin metadata.
 pub fn lock_entries(lock: &Value) -> Result<&Map<String, Value>> {
     let entries = lock
@@ -1233,7 +1320,7 @@ pub fn lock(ctx: &Context) -> Result<Value> {
 
 /// Check installation metadata without creating a key or plugin directory.
 pub fn incomplete_installation(ctx: &Context) -> Result<bool> {
-    let lock = read_lock(ctx, false)?;
+    let lock = read_installation(ctx, false)?;
     let root = ctx.root.join("plugins");
     Ok(lock_entries(&lock)?
         .keys()
@@ -1666,7 +1753,7 @@ pub fn installed_with_check(check: bool) -> Result<Vec<Installed>> {
 
 /// The plugins of one data root.
 pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
-    let lock = read_lock(ctx, true)?;
+    let lock = read_installation(ctx, true)?;
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = ctx.root.join("plugins").join(name);

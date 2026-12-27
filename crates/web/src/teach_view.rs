@@ -370,6 +370,10 @@ pub fn practice_runner(repo: &Path) -> Option<PythonPractice> {
     PythonPractice::find(repo)
 }
 
+/// A server-instance hook for a fixture runner. The route owns each runner
+/// for just one request.
+pub type PracticeRunnerFactory = fn() -> Box<dyn Runner>;
+
 /// The teacher that runs a submitted solution.
 pub fn practice_ctx(
     vault: &Context,
@@ -535,6 +539,16 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
 /// `POST /api/teach/complete`. None, before any write, hands the request to
 /// Python. A failure after that is an error answer: a step is never run twice.
 pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -> Option<Answer> {
+    complete_with_practice(vault, repo, public, body, None)
+}
+
+pub(crate) fn complete_with_practice(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    body: &Value,
+    practice: Option<PracticeRunnerFactory>,
+) -> Option<Answer> {
     let (step, result) = (&body["step"], &body["result"]);
     if !step.is_object() || !result.is_object() {
         return None;
@@ -547,17 +561,19 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
     let since = Instant::now();
     // Every file the next step reads must be one Rust reads.
     read(vault, repo.clone(), public.clone())?.ok()?;
-    let runner = match practice_runner(&repo) {
-        Some(runner) => runner,
-        None if step["kind"] == "exercise" => {
-            return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
-        }
-        // No other step starts it.
-        None => PythonPractice {
-            interpreter: "python3".into(),
+    let runner: Box<dyn Runner> = match practice {
+        Some(make_runner) => make_runner(),
+        None => match practice_runner(&repo) {
+            Some(runner) => Box::new(runner),
+            None if step["kind"] == "exercise" => {
+                return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
+            }
+            // No other step starts it.
+            None => Box::new(PythonPractice {
+                interpreter: "python3".into(),
+            }),
         },
     };
-    let runner = Box::new(runner);
     let ctx = teacher_ctx(vault, repo, public, runner);
     if !ready(&ctx, step, result)? {
         return None;

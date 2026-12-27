@@ -1308,7 +1308,14 @@ fn oracle_pins_match_each_reader() {
         ("step", "crates/cbcli/tests/common/oracle.rs"),
         ("release", "xtask/tests/support/release_oracle.rs"),
     ] {
-        let script = fs::read_to_string(root().join(format!("scripts/{name}-oracle.sh"))).unwrap();
+        let mut script =
+            fs::read_to_string(root().join(format!("scripts/{name}-oracle.sh"))).unwrap();
+        if name == "step" {
+            const PIN_INPUT: &str = "pin=$(<config/step-oracle-pin.txt)";
+            assert!(script.lines().any(|line| line == PIN_INPUT));
+            let pin = fs::read_to_string(root().join("config/step-oracle-pin.txt")).unwrap();
+            script = script.replace(PIN_INPUT, &format!("pin={}", pin.trim()));
+        }
         let reader = fs::read_to_string(root().join(path)).unwrap();
         oracle_pin(&script, &reader).unwrap_or_else(|err| panic!("{name}: {err}"));
         let changed = format!("pin={}", "0".repeat(40));

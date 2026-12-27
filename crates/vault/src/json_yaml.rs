@@ -380,6 +380,20 @@ pub fn json_read(text: &str) -> Result<Canon, String> {
     Ok(value)
 }
 
+/// Read only the plugin map when unrelated fields exceed the JSON depth limit.
+/// Never use this projection to rewrite the lock.
+pub fn plugin_map(text: &str) -> Option<serde_json::Value> {
+    #[derive(serde::Deserialize)]
+    struct Lock {
+        plugins: serde_json::Map<String, serde_json::Value>,
+    }
+    if !text.trim_start().starts_with('{') {
+        return None;
+    }
+    let lock: Lock = serde_json::from_str(text).ok()?;
+    Some(serde_json::json!({"plugins": lock.plugins}))
+}
+
 /// Read the two lists used by notify.load without descending into unrelated
 /// extension fields that can exceed the general JSON reader's nesting limit.
 pub fn notification_lists(text: &str) -> Option<serde_json::Value> {

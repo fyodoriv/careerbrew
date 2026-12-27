@@ -395,7 +395,10 @@ fn located(
         .map_or(url.as_str(), |(before, _)| before);
     let url = url.replacen("webcal://", "https://", 1);
     let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
-        return kept.then(|| Located::Read(Err(refused_link(&url, allowed))));
+        // A missing scheme is a source error even before a secret tool runs.
+        // Other schemes may still need Python's URL handlers.
+        return (kept || !url.contains(':'))
+            .then(|| Located::Read(Err(refused_link(&url, allowed))));
     };
     if network.proxied(&parsed.host) {
         return None;

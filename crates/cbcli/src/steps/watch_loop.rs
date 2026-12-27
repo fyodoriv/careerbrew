@@ -59,7 +59,6 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
             return false;
         };
         let typed = match name.as_str() {
-            "selected_team" => matches!(value, Canon::Str(_) | Canon::Null),
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
@@ -72,6 +71,7 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
             }
             "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
             "pm_email" => matches!(value, Canon::Str(_)),
+            "selected_team" => matches!(value, Canon::Str(_) | Canon::Null),
             "run_pages" => matches!(value, Canon::Bool(_)),
             "work_steps" => matches!(value, Canon::List(items) if items
                 .iter()

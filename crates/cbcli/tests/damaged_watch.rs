@@ -337,6 +337,13 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
     if file == "plugins.lock.json" {
         assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
+        // Only the plugin map matters to the watcher. Preserve other fields.
+        let extra = format!("{}0{}", "[".repeat(130), "]".repeat(130));
+        let lock = format!(r#"{{"plugins":{{}},"extra":{extra}}}"#);
+        h.write(file, &lock);
+        assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
+        assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
+        assert_eq!(h.read(file), lock);
     }
 }
 

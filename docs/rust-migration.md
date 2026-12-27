@@ -65,6 +65,10 @@ The day log uses the same reader policy to omit an unlisted host containing `_`.
 A damaged plugin lock stops the turn and identifies the plugins key.
 Status also stops because it needs the plugin's redaction terms before printing.
 Restore the lock from a backup before retrying.
+The watcher reads the plugin map even if unrelated lock fields exceed the
+JSON nesting limit. Status and once leave those fields intact.
+Start and watcher turns check the same policy and named team settings.
+An unmatched team selection leaves the plugin defaults in effect.
 
 [Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
 recorded two identical sets of answers from Python revision `58dc01c8`.
@@ -88,7 +92,9 @@ The linked calendar case in `step_rust29f_changes` checks both sources in one
 turn. If a proxy may apply, the watcher hands over before reading the
 subscription URL from the keychain. A due linked calendar can add meetings
 even when today's log exists. The watcher checks the possible rebuild before
-fetching the calendar. A new meeting triggers the native research refresh
+fetching the calendar. A subscription address without a scheme records a
+calendar error and keeps meetings from the other sources.
+A new meeting triggers the native research refresh
 before the inbox and log are rebuilt. The regression checks that a due
 document gets a new status and a fresh document keeps its last check.
 The structure check accepts a leading byte-order mark on calendar exports.
@@ -221,7 +227,7 @@ with placeholders for values that each run makes new.
 ### Record day start, work day and plugin init suites (#2247)
 
 `step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
-The cases that cannot be recorded stay live in `day_start_live`; `work_day_live` and `plugin_init_live` check saved facts (below).
+`day_start_live` replays the agent report and sealed update cases with checkout paths normalized. `work_day_live` and `plugin_init_live` check saved facts (below).
 `plugin_init_native` holds the Linux cases that need no Python.
 `step_rust16` still starts Python. `step_rust24` follows below.
 
@@ -238,7 +244,7 @@ The cases that cannot be recorded stay live in `day_start_live`; `work_day_live`
 ### Record the project and telemetry suite (#2247)
 
 `step_rust24` replays recorded answers.
-The web version token comes from file inodes and write times, so that case stays live in `step_rust24_live`.
+`step_rust24_live` checks the web version token against the synthetic files' own metadata.
 The signals reset dates its two planted files from today, so the signature leaves their content out.
 
 **Hypothesis.** The recorder keeps the same proof for this suite.
@@ -725,7 +731,7 @@ Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
 
 - The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
-- `crates/cbcli/tests/focus_saved_shapes.rs` compares each shape with Python.
+- `crates/cbcli/tests/focus_saved_shapes.rs` replays pinned answers for each shape. Grade and send stop before writing when a closed task has damaged links.
 - A refusal prints its own line, not Python's error text.
 - Python may save some files before it stops; native stops before its first write.
 
@@ -4324,6 +4330,9 @@ outside the native parser still go to Python.
     and transfers the completed count at the pass boundary. After cycles,
     Rust reads the wall clock again and runs only the clock step in Python
     when a transition is due. The pass lock stays held through that step.
+  - #2767 checks resumed runs in native code. A resume starts at the saved
+    pass count, reads the current settings, and respects an existing end
+    marker. The clock proofs check the wrap and end written by the CLI.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -6565,7 +6574,7 @@ Before replacing the project file, the editor takes the same lock as the Rust wr
 A stale edit exits 1. Closing the editor removes its plaintext copy.
 The lock file stays in place so two writers cannot lock different inodes.
 Both web readers ignore the empty lock and count a nonempty file as a change.
-The [live regression](../crates/cbcli/tests/step_rust24_live.rs) compares the Python and Rust tokens on the same files.
+The [native regression](../crates/cbcli/tests/step_rust24_live.rs) checks the token against the project file's metadata and includes a project lock only when it has content.
 A denied native save reports `permissionerror` and exits 2, even when the old and requested text match.
 
 #### Confirmed project removal (#1576, #303)
@@ -15292,7 +15301,31 @@ Still on Python: the other connector kinds, a proxy that only Python can use, an
 The watcher handed every turn to Python in a home with `selected_team` saved, so a team file that sets only work hours was never served.
 The watcher's turn now takes `selected_team`.
 A team file that sets anything besides `work_start` and `work_end` still hands over before any write.
-`careerbrew start` takes the same settings as before.
+Startup also reads a chosen team. Personal hours override the team hours,
+which override the plugin defaults. With no matching team the defaults
+still apply. A damaged team file stops startup before any write and
+names the file, line and repair.
+
+The startup probes in `step_rust29f_used` set `CAREERBREW_NATIVE_REASON=1`.
+They check the selected team with a local ladder, a roster, a personal
+machine, work hours, a promotion target and an empty source list.
+Startup reads only the sources list in a source file. A comment-only
+file means no sources. The run summary and terminal use the same
+privacy terms as the open command. An unregistered source kind is skipped.
+A missing connector token fails that source and keeps the other results.
+
+The general startup row stays open. The probes use the native binary with
+Python unavailable and check that a handover leaves all data untouched.
+
+| Startup input | Recorded diagnostic |
+| --- | --- |
+| An unrecognized key in `settings.yaml` | `handler` |
+| A list instead of a text source kind in `work/sources.yaml` | `handler` |
+| An unrecognized key in the selected plugin team | `team` |
+
+Source preflight also leaves a damaged Git cache or a list in the
+`gh` author field to Python before starting Git. Remote mail and
+calendar collection have a separate ledger row.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.
@@ -15741,7 +15774,8 @@ including when the last item is `NaN`.
 
 `step_rust16` compared 149 cases with live Python on each run.
 141 cases now replay recorded Python answers and start no Python.
-The native watch loop cases run in `step_rust16`. The day-end case that prints a file write time stays live in `rust16_live`.
+`step_rust16` checks clock changes during a watch pass, including wrap-up, a change to a daylight-saving zone, and ending a day with a configured cycle.
+`rust16_live` checks native resume and replays the growth answer at day end. It checks the saved update minute against the log mtime before masking that minute.
 1 promise lock case runs the native binary only, on Linux, in `rust16_native`.
 The replay seals a recorded plugin lock again, with a stand-in path of the same length, because the lock size follows the checkout path.
 The `day question recheck` setup records its day files, because native refuses that setup.
