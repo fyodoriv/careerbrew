@@ -408,7 +408,6 @@ fn wrapper_stops_on_a_failed_stage() {
     }
 }
 
-const UV: &str = "echo '17 tests collected'";
 // The real `agreement` refuses without a data folder (run 51269193397 gave no label count).
 const EVALS: &str = r#"case "${1:-}" in agreement) [ -n "${CAREERBREW_HOME:-}" ] || exit 1; echo '0/20 labels';; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#;
 const SCAN: &str = "echo 'privacy scan: 9 file(s), 0 finding(s)'";
@@ -424,7 +423,6 @@ fn hosted() -> tempfile::TempDir {
         "bin/uname",
         r#"case "$1" in -s) echo Linux;; -m) echo fixture;; esac"#,
     );
-    stub(root, "bin/uv", UV);
     stub(root, "evals/run.sh", EVALS);
     stub(root, "scripts/leak-check.sh", SCAN);
     fs::write(
@@ -492,10 +490,6 @@ fn a_hosted_run_without_an_e2e_time_is_refused() {
 fn a_failed_command_gives_no_number() {
     let agreement_fails = r#"case "${1:-}" in agreement) echo '0/20 labels'; exit 1;; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#;
     for (file, script) in [
-        (
-            "bin/uv",
-            "echo '17 tests collected, 1 error'; exit 2".to_owned(),
-        ),
         ("evals/run.sh", format!("{EVALS}; exit 1")),
         ("evals/run.sh", agreement_fails.to_owned()),
         ("scripts/leak-check.sh", format!("{SCAN}; exit 1")),
