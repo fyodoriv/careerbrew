@@ -2721,24 +2721,16 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         if lacks {
             break;
         }
-        // Python takes the `str` of a number. Rust holds the number as the
-        // line writes it, so only the form that Python prints is served.
-        for key in ["id", "at", "title"] {
-            match row.get(key)? {
-                Value::String(_) => {}
-                Value::Number(number) if printed_alike(&number.to_string()) => {}
-                _ if key == "at" => {
-                    return refuse(
-                        "key at is not an ISO time",
-                        "write at as 2026-10-21T14:03:00Z",
-                    )
-                }
-                _ => {
-                    return refuse(
-                        &format!("key {key} needs text"),
-                        &format!("write {key} as a quoted string"),
-                    )
-                }
+        // Feed cleaning renders IDs and titles as Python text. Only the
+        // timestamp must still parse as a time.
+        match row.get("at")? {
+            Value::String(_) => {}
+            Value::Number(number) if printed_alike(&number.to_string()) => {}
+            _ => {
+                return refuse(
+                    "key at is not an ISO time",
+                    "write at as 2026-10-21T14:03:00Z",
+                )
             }
         }
         for key in [

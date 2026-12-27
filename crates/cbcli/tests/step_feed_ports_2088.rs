@@ -167,24 +167,26 @@ fn a_bad_source_before_a_bad_time_is_python_s_to_name() {
     common::assert_refused_unwritten(&h, &args, "bad source and time");
 }
 
-/// Python prints these another way than the line writes them.
+/// Python shortens the displayed text but keeps the typed original.
 #[test]
-fn a_value_that_python_prints_otherwise_hands_over_unwritten() {
+fn feed_ids_and_titles_match_python_without_changing_originals() {
     for (case, id) in [
         ("yes", "true"),
         ("list", "[\"a\"]"),
+        ("nested", "{\"a\":[true, null, 1.50]}"),
         ("zeros", "1.50"),
         ("power", "1E3"),
     ] {
-        let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n");
+        let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n{{\"id\":\"other\",\"at\":\"2026-10-21T11:00:00Z\",\"title\":{id}}}\n");
         let h = home(
-            &format!("2088-handover-{case}"),
+            &format!("2088-spelling-{case}"),
             &[("in/events.jsonl", Box::leak(line.into_boxed_str()))],
         );
         let file = h.data.join("in/events.jsonl");
-        common::assert_refused_unwritten(
+        assert_same(
             &h,
             &["work", "feed", "add", file.to_str().unwrap()],
+            true,
             case,
         );
     }
