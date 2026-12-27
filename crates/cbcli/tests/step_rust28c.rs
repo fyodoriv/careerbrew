@@ -767,6 +767,18 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
         });
         let want = observe(&home, args, &Side::Native);
         assert_eq!(oracle::result(&want), reply);
+        if args == ["work", "focus"] {
+            // Neither an empty collection nor a reference source adds a
+            // warning. Keep the recorded calendar answer after the fetch.
+            restore(&home);
+            std::fs::create_dir_all(home.data.join("work")).unwrap();
+            std::fs::write(home.data.join("work/projects.yaml"),
+                "projects:\n  empty: {title: Empty, tasks: [], sources: {}}\n  notes:\n    title: Notes\n    tasks: []\n    sources: [{kind: memory, ref: note.md, reference: true}]\n").unwrap();
+            let mixed = observe_current(&home, args, &Side::Native);
+            assert_eq!(mixed.code, want.code);
+            assert_eq!(mixed.stdout, want.stdout);
+            assert_eq!(mixed.events, want.events);
+        }
         if args[1] == "plan" {
             assert!(want.stdout.contains(": 1 meeting(s),"), "{want:?}");
         }
@@ -1375,6 +1387,7 @@ const TASKS: &str = "tasks:
 /// Called from the one test above: `strict` sets the clock for the whole
 /// test binary.
 fn a_home_with_tasks_is_served_for_work_focus() {
+    late_focus_uses_the_plan_before_an_evening_meeting();
     // Monday in work hours, near the end, after them, before them, a
     // Saturday, and a Friday (the week runs past the weekend).
     for now in [
@@ -1464,6 +1477,31 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     for args in [&["day", "next"], &["work", "focus"]] {
         assert!(assert_same(&home, args, true, "rust28c-812-urgent"));
     }
+}
+
+fn late_focus_uses_the_plan_before_an_evening_meeting() {
+    strict("2026-11-30T18:00:00");
+    const PLAN: &str = r#"{"schedule":[{"task":"t002","title":"Second"}]}"#;
+    let home = prepare_setup(&Setup {
+        id: "focus-evening-meeting",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nwork_end: '17:00'\n"),
+            ("work/tasks.yaml", "tasks:\n- {id: t001, title: First, estimate_h: 0.5}\n- {id: t002, title: Second, estimate_h: 0.5}\n"),
+            ("day/plan-2026-11-30.json", PLAN),
+            ("day/calendars.yaml", "calendars: [{kind: ics, path: ~/sample.ics}]\n"),
+        ],
+    });
+    std::fs::write(home._dir.path().join("snap/home/sample.ics"),
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\nDTSTART:20261130T190000Z\nDTEND:20261130T200000Z\nSUMMARY:Synthetic sync\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    let result = observe(&home, &["work", "focus"], &Side::Native);
+    assert_eq!(result.code, Some(0), "{result:?}");
+    assert!(result.stdout.starts_with("Right now: t002\n"), "{result:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("day/plan-2026-11-30.json")).unwrap(),
+        PLAN
+    );
 }
 
 fn plugin_grant_shows_focus_and_plan_titles() {
