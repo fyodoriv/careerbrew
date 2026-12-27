@@ -294,7 +294,7 @@ jobs:
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
             rust_group: workspace-libs
             skip_release: true
-          # native-cli is three jobs (#2061): the replay without Python, and two nextest shares.
+          # Full CLI coverage includes the replay, both shares and the settings census.
           - name: native-cli-replay
             select: native-cli
             steps: ""
@@ -310,6 +310,11 @@ jobs:
             steps: rust-test
             rust_group: cli-nextest
             shard: 2/2
+            skip_release: true
+          - name: native-cli-census
+            select: native-cli
+            steps: rust-test
+            rust_group: cli-census
             skip_release: true
           - name: xtask
             steps: rust-test
