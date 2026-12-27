@@ -8,6 +8,37 @@
         "body": {
           "error": "bad request: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "101"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "0ec243236dbbfec189c54423fb4eec5aef9e0c0d6c1ddcc82c5d2e58cb44503d"
@@ -18,6 +49,37 @@
         "body": {
           "error": "Only base64 data is allowed"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "40"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "0ff8a7de10ea557be7acfa7ff12cb5b7698c195d31092a4a55278fd252c43d15"
@@ -28,6 +90,37 @@
         "body": {
           "error": "the request body must be a JSON object"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "51"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "004ce36f732f55e1c2e677bc211675531e1cf14476d6e859ed99c3e81d6d83f4"
@@ -50,6 +143,37 @@
           "exit": 0,
           "output": "web_cache_seconds = 45 (saved to settings.yaml)\n"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "172"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "c308f85205e0b3f5a2cb63b191e22ef00ff05db7cadabebebde1eb53104d9ace"
@@ -72,6 +196,37 @@
           "exit": 0,
           "output": "web_cache_seconds = 50 (saved to settings.yaml)\n"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "172"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "7f44d94fc6e1f267344fef4b9fcfedc79a5538155ae5e57307d5cc9f6adfd4aa"
@@ -93,6 +248,37 @@
           "exit": 0,
           "output": "web_cache_seconds back to its default\n"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "160"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "f947b25f8e737384e22b026226d22827a1df5662ea8e6e8e800d339287c1e1af"
@@ -103,6 +289,37 @@
         "body": {
           "error": "no such Dashboard block (one of now, today, week, month, quarter, year, company, tomorrow, stale)"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "110"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Not Found",
         "status": 404
       },
       "start": "1385904ecb50a7b7fd1ff1af9f0cbbf07c30476eb92ff0e7d4b1fb7d80f73c80"
@@ -113,6 +330,37 @@
         "body": {
           "error": "no such Dashboard block (one of now, today, week, month, quarter, year, company, tomorrow, stale)"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "110"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Not Found",
         "status": 404
       },
       "start": "bf2c28a45f7446b63a42fa706642ee4685d9c0c0fd186dafccd03fff39078d58"
@@ -123,6 +371,37 @@
         "body": {
           "error": "no such Dashboard block (one of now, today, week, month, quarter, year, company, tomorrow, stale)"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "110"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Not Found",
         "status": 404
       },
       "start": "32ea8ed37b846ab54044ba80094ec283a1379e8dd0fa3631365ae84a371f683e"
@@ -133,6 +412,37 @@
         "body": {
           "error": "bad request: invalid literal for int() with base 10: 'abc'"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "71"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "2da9af9c55e2fee360cd92891d55c0b04a79ce045895c259aa0d0b329fa40c1c"
@@ -143,6 +453,37 @@
         "body": {
           "error": "the request body must be a JSON object"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "51"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "8cf05ce45e652660f9223f1348786af41e0b6f19d2328eb86d0ff87588df3882"
@@ -153,6 +494,37 @@
         "body": {
           "error": "Content-Length must be 0 to 64000"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "46"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "89a81ebd79713b5c7cf57f08e8ec8d986ce2e25910d059cec30e28887d159402"
@@ -163,6 +535,37 @@
         "body": {
           "error": "no such endpoint"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "29"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Not Found",
         "status": 404
       },
       "start": "e5d3ba8c2a60068ec991926ccdfd5751cc9c30cc97c2a15cd57d07a27c1fbb5f"
@@ -171,6 +574,21 @@
       "answer": {
         "after": {},
         "body": "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        <p>Error code: 501</p>\n        <p>Message: Unsupported method ('PUT').</p>\n        <p>Error code explanation: 501 - Server does not support this operation.</p>\n    </body>\n</html>\n",
+        "headers": [
+          [
+            "connection",
+            "close"
+          ],
+          [
+            "content-type",
+            "text/html;charset=utf-8"
+          ],
+          [
+            "content-length",
+            "356"
+          ]
+        ],
+        "reason": "Unsupported method ('PUT')",
         "status": 501
       },
       "start": "713fd9705865b62ff24d3a7cc45c6a0005c8f32624fa31c9ab416e8b860443b3"
@@ -181,6 +599,37 @@
         "body": {
           "error": "bad request: invalid literal for int() with base 10: 'abc'"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "71"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "f8ae9bb7b363555c986f8f451bf4862814a28ffc5d4f82071e77602293398a1f"
@@ -250,6 +699,37 @@
             "topics": []
           }
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "841"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "a0c89227c056d7c7de61628ee199e17f844e61b0fdeee63377e832eed92321a4"
@@ -334,6 +814,37 @@
             "topics": []
           }
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "1069"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "fe3eb23ce918f48e64f0c041b0983a2330273f5c1b7fe53d0e5f3bba1a2e6635"
@@ -420,6 +931,37 @@
             "topics": []
           }
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "1224"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "2a98d76e26b7246d6bc559fbd7899246cc501ce692523914c3b74e17ad60e261"
@@ -430,6 +972,8 @@
         "body": {
           "error": "bad request: invalid literal for int() with base 10: 'abc'"
         },
+        "headers": [],
+        "reason": "",
         "status": 0
       },
       "start": "b89aae80d5003d2d752528b29667d244098e46edb794f39da121d0349db4459f"
@@ -440,6 +984,33 @@
         "body": {
           "ok": true
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "36bcaeae627d6d89f39466352f45382178782fa2d7f35ad09b77a631bf10c04a"
@@ -453,6 +1024,37 @@
         "body": {
           "error": "send {day: YYYY-MM-DD, text: ...}"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "46"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "5013ae9ed8001bc4a59f80c6834fc08e3f3fecadb8409145b3e64cd0a233f56a"
@@ -466,6 +1068,37 @@
         "body": {
           "error": "1 line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number:\n  #12](https://example.com/12)"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "154"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "7671d5792d0d9276af92c77499f3ab804eeec9073dfbb5da33acabaf489bb778"
@@ -479,6 +1112,37 @@
         "body": {
           "error": "1 line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number:\n  - fixed #١٢"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "147"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "ca34312619a2bc210e23b17dba0378060a548c315e65465112c5ea4a8c74870f"
@@ -493,6 +1157,37 @@
           "edited": true,
           "saved": true
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "31"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "c4d630c63e2beeba4545eccc7c982a712c78bc9ba1506fe3c1d59a771dbcdff9"
@@ -506,6 +1201,37 @@
         "body": {
           "error": "1 line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number:\n  - fixed #12"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "137"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "4efa4044d7746b564a4ccb25fe8bc3818a13357075151b38f7857c0b71538fcf"
@@ -516,6 +1242,37 @@
         "body": {
           "error": "the request body must be a JSON object"
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "51"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "Bad Request",
         "status": 400
       },
       "start": "4268ed1239c9163b2493eb9114af7b3d4775d5dc3e5673145073a9904909330d"
@@ -581,9 +1338,110 @@
             }
           ]
         },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "content-length",
+            "1064"
+          ],
+          [
+            "x-careerbrew-cache",
+            "miss"
+          ],
+          [
+            "x-content-type-options",
+            "nosniff"
+          ],
+          [
+            "referrer-policy",
+            "no-referrer"
+          ],
+          [
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          ],
+          [
+            "cross-origin-resource-policy",
+            "same-origin"
+          ],
+          [
+            "cache-control",
+            "no-store"
+          ]
+        ],
+        "reason": "OK",
         "status": 200
       },
       "start": "e68516433ed4ca17e507043904c510569c0e6ff7af85a7f8cb759b8bdf8cd89f"
+    },
+    "method/DELETE": {
+      "answer": {
+        "body": "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        <p>Error code: 501</p>\n        <p>Message: Unsupported method ('DELETE').</p>\n        <p>Error code explanation: 501 - Server does not support this operation.</p>\n    </body>\n</html>\n",
+        "headers": [
+          [
+            "connection",
+            "close"
+          ],
+          [
+            "content-type",
+            "text/html;charset=utf-8"
+          ],
+          [
+            "content-length",
+            "359"
+          ]
+        ],
+        "reason": "Unsupported method ('DELETE')",
+        "status": "501"
+      },
+      "start": "d60dddc652b8540dd94decee0ae712a8f80b0612c8db9d78c0cacb94a2c7b270"
+    },
+    "method/HEAD": {
+      "answer": {
+        "body": "",
+        "headers": [
+          [
+            "connection",
+            "close"
+          ],
+          [
+            "content-type",
+            "text/html;charset=utf-8"
+          ],
+          [
+            "content-length",
+            "357"
+          ]
+        ],
+        "reason": "Unsupported method ('HEAD')",
+        "status": "501"
+      },
+      "start": "82afe278f69a026d1965bd80eecda2e7041ca6b5ae40d54b6f376a19f8a4f6f2"
+    },
+    "method/OPTIONS": {
+      "answer": {
+        "body": "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        <p>Error code: 501</p>\n        <p>Message: Unsupported method ('OPTIONS').</p>\n        <p>Error code explanation: 501 - Server does not support this operation.</p>\n    </body>\n</html>\n",
+        "headers": [
+          [
+            "connection",
+            "close"
+          ],
+          [
+            "content-type",
+            "text/html;charset=utf-8"
+          ],
+          [
+            "content-length",
+            "360"
+          ]
+        ],
+        "reason": "Unsupported method ('OPTIONS')",
+        "status": "501"
+      },
+      "start": "e574e5673dbd14c90fe2f3926d3671d10d7f5bc2116a74b0179bf6eccbb5a824"
     },
     "teach-bytes/approve": {
       "answer": "{\"step\": {\"kind\": \"approve\", \"title\": \"Approve or reject: Send the draft\", \"why\": \"An agent is waiting for your decision.\", \"started\": \"<started>\", \"approval\": {\"id\": \"ap1\", \"title\": \"Send the draft\", \"detail\": \"\", \"by\": \"agent\", \"at\": \"2026-11-20T08:00:00+00:00\", \"status\": \"pending\", \"note\": \"\"}}, \"summary\": {\"steps\": 0, \"minutes\": 0, \"by_kind\": {}, \"mistake_repeat_rate\": null}, \"rules_version\": \"9a7c5856\"}",
@@ -12220,8 +13078,8 @@
                 "default": 300,
                 "help": "web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off",
                 "key": "web_cache_seconds",
-                "source": "default",
-                "value": 300
+                "source": "settings.yaml",
+                "value": 0
               },
               {
                 "default": 30,
@@ -20530,6 +21388,82 @@
         }
       },
       "start": "3af165b2f774e1b3412ead887049fbe862bb063e04230399c540dc074d5a6dd5"
+    },
+    "wire/drill-planted": {
+      "answer": [
+        {
+          "body": "{\"item\": {\"id\": \"arrays-two-pointers-1\", \"topic\": \"data structures\", \"round\": \"coding\", \"rubric\": \"coding\", \"teach\": \"Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\", \"prompt\": \"Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\", \"origin\": \"base\", \"mode\": \"learn\"}, \"criteria\": [{\"id\": \"clarify\", \"text\": \"Asked clarifying questions or stated assumptions and edge cases before coding\"}, {\"id\": \"approach\", \"text\": \"Explained a brute-force idea and an improved approach before coding\"}, {\"id\": \"correct\", \"text\": \"Final code is correct on normal and edge cases\"}, {\"id\": \"complexity\", \"text\": \"Stated correct time and space complexity\"}, {\"id\": \"test\", \"text\": \"Walked through at least one test case by hand\"}], \"stt\": false}",
+          "status": 200
+        },
+        {
+          "body": "{\"transcript\": \"I assume the array is sorted. Two pointers beat brute force.\", \"source\": \"typed\", \"item\": \"arrays-two-pointers-1\", \"met\": [\"clarify\", \"approach\"], \"missed\": [\"correct\", \"complexity\", \"test\"], \"seconds\": null, \"recorded\": false, \"feedback\": [\"Practice: Final code is correct on normal and edge cases\", \"Practice: Stated correct time and space complexity\", \"Practice: Walked through at least one test case by hand\"]}",
+          "status": 200
+        }
+      ],
+      "start": "296425d40f7bf2c760ce228575a195fb14c4bd6421164e063e19db2e0bd59463"
+    },
+    "wire/standup-clock-change": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-01T10:00:00-05:00\", \"end\": \"2026-11-02T13:00:00-05:00\", \"tz\": \"America/New_York\", \"since\": \"Sun Nov 01, 10:00\", \"until\": \"Mon Nov 02, 13:00\", \"days\": [6], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Sun Nov 01\"}, \"rows\": [], \"groups\": [], \"hidden\": 4, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T09:30:00+00:00\", \"updated\": \"updated Fri Nov 20, 04:30\", \"counts\": {\"actions\": 0, \"rows\": 4, \"shown\": 0, \"yours\": 0, \"matched\": 0, \"hidden\": 4, \"on_rows\": 0, \"by_group\": [], \"talked\": 0, \"extra\": 0, \"gated\": false, \"passed\": 0, \"failed\": 0}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-02T18:00:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": null, \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"unknown\", \"checked_at\": null, \"age_seconds\": null, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "668e735cee4105e38e1dc0ecf7d0b204db6387065788cd42a6a21d4cebdad01f"
+    },
+    "wire/standup-fraction": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-19T10:00:00+00:00\", \"end\": \"2026-11-20T10:00:00.123456+00:00\", \"tz\": \"UTC\", \"since\": \"Thu Nov 19, 10:00\", \"until\": \"Fri Nov 20, 10:00\", \"days\": [0, 1, 2, 3, 4], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Thu Nov 19\"}, \"rows\": [{\"title\": \"Faster search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"SRCH-12\"], \"url\": \"https://tracker.example.com/SRCH-12\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Rank results (1 commit).\", \"talking_points\": [\"Rank results (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"SRCH-12 rank results\", \"at\": \"2026-11-20T10:00:00.123456+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"at-the-end\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Fri Nov 20, 10:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}], \"proofs\": []}], \"groups\": [{\"label\": \"Other work\", \"never_rows\": false, \"talking_point\": \"Ack the billing alert (1 incident).\", \"talking_points\": [\"Ack the billing alert (1 incident).\"], \"actions\": [{\"title\": \"Ack the billing alert\", \"at\": \"2026-11-20T07:00:00+00:00\", \"kinds\": [\"pagerduty\"], \"ids\": [\"pagerduty:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 07:00\", \"nouns\": [\"incident\"], \"via\": \"\", \"extra\": false}]}], \"hidden\": 3, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T02:00:00+00:00\", \"updated\": \"updated 02:00\", \"counts\": {\"actions\": 2, \"rows\": 4, \"shown\": 1, \"yours\": 1, \"matched\": 0, \"hidden\": 3, \"on_rows\": 1, \"by_group\": [[\"Other work\", 1]], \"talked\": 0, \"extra\": 0, \"gated\": false, \"passed\": 0, \"failed\": 0}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T10:00:00.123456+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": null, \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"due\", \"checked_at\": \"2026-11-20T02:00:00+00:00\", \"age_seconds\": 28800.123456, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "469494f30c4a863dc916b700bd4572d205548f8b32591bcc6c5d482c12463398"
+    },
+    "wire/standup-local-date": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-18T10:00:00-05:00\", \"end\": \"2026-11-19T21:30:00-05:00\", \"tz\": \"America/New_York\", \"since\": \"Wed Nov 18, 10:00\", \"until\": \"Thu Nov 19, 21:30\", \"days\": [0, 1, 2, 3, 4], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Wed Nov 18\"}, \"rows\": [{\"title\": \"Faster search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"SRCH-12\"], \"url\": \"https://tracker.example.com/SRCH-12\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Rank results (1 commit).\", \"talking_points\": [\"Rank results (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"SRCH-12 rank results\", \"at\": \"2026-11-19T21:30:00-05:00\", \"kinds\": [\"commit\"], \"ids\": [\"at-the-end\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 21:30\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}], \"proofs\": []}], \"groups\": [], \"hidden\": 3, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T02:00:00+00:00\", \"updated\": \"updated 21:00\", \"counts\": {\"actions\": 1, \"rows\": 4, \"shown\": 1, \"yours\": 1, \"matched\": 0, \"hidden\": 3, \"on_rows\": 1, \"by_group\": [], \"talked\": 0, \"extra\": 0, \"gated\": false, \"passed\": 0, \"failed\": 0}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T02:30:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": \"2026-11-20T03:00:01+00:00\", \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"current\", \"checked_at\": \"2026-11-20T02:00:00+00:00\", \"age_seconds\": 1800.0, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "dee6fa4ab72fc44697bd0b82c500df568b424b6c3c7057ad1f347a36a62e96eb"
+    },
+    "wire/standup-notes": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-19T10:00:00+00:00\", \"end\": \"2026-11-20T10:00:00+00:00\", \"tz\": \"UTC\", \"since\": \"Thu Nov 19, 10:00\", \"until\": \"Fri Nov 20, 10:00\", \"days\": [0, 1, 2, 3, 4], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Thu Nov 19\"}, \"rows\": [{\"title\": \"Faster search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"SRCH-12\"], \"url\": \"https://tracker.example.com/SRCH-12\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Design sync, cover paging, and 2 more (1 PR, 2 commits, 1 meeting).\", \"talking_points\": [\"Design sync (1 meeting).\", \"Cover paging (1 commit).\", \"Decode UTF-8 names in the parser, a title that is long enough to be\\u2026 (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"Design sync on SRCH-12\", \"at\": \"2026-11-20T08:30:00+00:00\", \"kinds\": [\"meeting\"], \"ids\": [], \"repo\": \"\", \"url\": \"https://docs.example.com/sync\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"extra\": true, \"when\": \"Fri Nov 20, 08:30\", \"nouns\": [\"meeting\"], \"via\": \"an agent\"}, {\"title\": \"test: cover SRCH-12 paging\", \"at\": \"2026-11-19T18:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:search:ghi\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 18:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}, {\"title\": \"fix: decode UTF-8 names in the SRCH-12 parser, a title that is long enough to be cut off by the limit of seventy characters\", \"at\": \"2026-11-19T17:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:search:def\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 17:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}, {\"title\": \"Cache the index\", \"at\": \"2026-11-19T16:00:00+00:00\", \"kinds\": [\"pr\", \"commit\"], \"ids\": [\"github:pr:acme/search#7\", \"git:search:abc\"], \"repo\": \"acme/search\", \"url\": \"https://git.example.com/acme/search/pull/7\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 16:00\", \"nouns\": [\"PR\", \"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}], \"proofs\": []}, {\"title\": \"Billing cleanup\", \"status\": \"\", \"owner\": \"Alex\", \"keys\": [], \"url\": \"\", \"project\": \"\", \"mine\": false, \"talking_point\": \"Fix invoice rounding (1 commit).\", \"talking_points\": [\"Fix invoice rounding (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"Fix invoice rounding\", \"at\": \"2026-11-19T19:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:billing:1\"], \"repo\": \"billing\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Thu Nov 19, 19:00\", \"nouns\": [\"commit\"], \"via\": \"repo billing\", \"extra\": false}], \"proofs\": []}, {\"title\": \"Talked row\", \"status\": \"\", \"owner\": \"Sam\", \"keys\": [], \"url\": \"\", \"project\": \"Atlas\", \"mine\": false, \"talking_point\": \"Waiting on a review Ships next week\", \"talking_points\": [\"Waiting on a review\", \"Ships next week\"], \"agent_written\": true, \"actions\": [], \"proofs\": []}], \"groups\": [{\"label\": \"Reviews\", \"never_rows\": true, \"talking_point\": \"Review the runbook (1 note).\", \"talking_points\": [\"Review the runbook (1 note).\"], \"actions\": [{\"title\": \"Review the OPS-3 runbook\", \"at\": \"2026-11-19T21:00:00+00:00\", \"kinds\": [\"note\"], \"ids\": [\"note:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [\"OPS-3\"], \"when\": \"Thu Nov 19, 21:00\", \"nouns\": [\"note\"], \"via\": \"word \\\"review\\\"\", \"extra\": false}]}, {\"label\": \"Upkeep\", \"never_rows\": false, \"talking_point\": \"Bump tools (1 commit).\", \"talking_points\": [\"Bump tools (1 commit).\"], \"actions\": [{\"title\": \"chore: bump tools for\", \"at\": \"2026-11-19T20:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:tools:1\"], \"repo\": \"acme/tools\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Thu Nov 19, 20:00\", \"nouns\": [\"commit\"], \"via\": \"repo acme/tools\", \"extra\": false}]}, {\"label\": \"Other work\", \"never_rows\": false, \"talking_point\": \"Answered a question and ack the billing alert (1 note, 1 incident, 1 thread).\", \"talking_points\": [\"Answered a question (1 thread).\", \"1 note.\", \"Ack the billing alert (1 incident).\"], \"actions\": [{\"title\": \"Answered a question\", \"at\": \"2026-11-20T08:40:00+00:00\", \"kinds\": [\"thread\"], \"ids\": [], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"extra\": true, \"when\": \"Fri Nov 20, 08:40\", \"nouns\": [\"thread\"], \"via\": \"\"}, {\"title\": \"(#4)\", \"at\": \"2026-11-20T08:00:00+00:00\", \"kinds\": [\"note\"], \"ids\": [\"note:2\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 08:00\", \"nouns\": [\"note\"], \"via\": \"\", \"extra\": false}, {\"title\": \"Ack the billing alert\", \"at\": \"2026-11-20T07:00:00+00:00\", \"kinds\": [\"pagerduty\"], \"ids\": [\"pagerduty:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 07:00\", \"nouns\": [\"incident\"], \"via\": \"\", \"extra\": false}]}], \"hidden\": 1, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T09:30:00+00:00\", \"updated\": \"updated 09:30\", \"counts\": {\"actions\": 10, \"rows\": 4, \"shown\": 3, \"yours\": 1, \"matched\": 2, \"hidden\": 1, \"on_rows\": 5, \"by_group\": [[\"Reviews\", 1], [\"Upkeep\", 1], [\"Other work\", 3]], \"talked\": 1, \"extra\": 2, \"gated\": false, \"passed\": 0, \"failed\": 0}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T10:00:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": \"2026-11-20T10:30:01+00:00\", \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"current\", \"checked_at\": \"2026-11-20T09:30:00+00:00\", \"age_seconds\": 1800.0, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "047d8b5903e0fdce3d04fda2e7c29b23b1b99618d101d817a7414054ffcb034a"
+    },
+    "wire/standup-plugin": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-19T10:00:00+00:00\", \"end\": \"2026-11-20T10:00:00+00:00\", \"tz\": \"UTC\", \"since\": \"Thu Nov 19, 10:00\", \"until\": \"Fri Nov 20, 10:00\", \"days\": [0, 1, 2, 3, 4], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Thu Nov 19\"}, \"rows\": [{\"title\": \"Faster search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"SRCH-12\"], \"url\": \"https://tracker.example.com/SRCH-12\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Cover paging, decode UTF-8 names in the parser, a title that is long enough to be\\u2026, and 1 more (1 PR, 2 commits).\", \"talking_points\": [\"Cover paging (1 commit).\", \"Decode UTF-8 names in the parser, a title that is long enough to be\\u2026 (1 commit).\", \"Cache the index (1 PR).\"], \"agent_written\": false, \"actions\": [{\"title\": \"test: cover SRCH-12 paging\", \"at\": \"2026-11-19T18:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:search:ghi\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 18:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}, {\"title\": \"fix: decode UTF-8 names in the SRCH-12 parser, a title that is long enough to be cut off by the limit of seventy characters\", \"at\": \"2026-11-19T17:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:search:def\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 17:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}, {\"title\": \"Cache the index\", \"at\": \"2026-11-19T16:00:00+00:00\", \"kinds\": [\"pr\", \"commit\"], \"ids\": [\"github:pr:acme/search#7\", \"git:search:abc\"], \"repo\": \"acme/search\", \"url\": \"https://git.example.com/acme/search/pull/7\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 16:00\", \"nouns\": [\"PR\", \"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}], \"proofs\": []}, {\"title\": \"Billing cleanup\", \"status\": \"\", \"owner\": \"Alex\", \"keys\": [], \"url\": \"\", \"project\": \"\", \"mine\": false, \"talking_point\": \"Fix invoice rounding (1 commit).\", \"talking_points\": [\"Fix invoice rounding (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"Fix invoice rounding\", \"at\": \"2026-11-19T19:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:billing:1\"], \"repo\": \"billing\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Thu Nov 19, 19:00\", \"nouns\": [\"commit\"], \"via\": \"repo billing\", \"extra\": false}], \"proofs\": []}], \"groups\": [{\"label\": \"Reviews\", \"never_rows\": true, \"talking_point\": \"Review the runbook (1 note).\", \"talking_points\": [\"Review the runbook (1 note).\"], \"actions\": [{\"title\": \"Review the OPS-3 runbook\", \"at\": \"2026-11-19T21:00:00+00:00\", \"kinds\": [\"note\"], \"ids\": [\"note:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [\"OPS-3\"], \"when\": \"Thu Nov 19, 21:00\", \"nouns\": [\"note\"], \"via\": \"word \\\"review\\\"\", \"extra\": false}]}, {\"label\": \"Upkeep\", \"never_rows\": false, \"talking_point\": \"Bump tools (1 commit).\", \"talking_points\": [\"Bump tools (1 commit).\"], \"actions\": [{\"title\": \"chore: bump tools for\", \"at\": \"2026-11-19T20:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:tools:1\"], \"repo\": \"acme/tools\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Thu Nov 19, 20:00\", \"nouns\": [\"commit\"], \"via\": \"repo acme/tools\", \"extra\": false}]}, {\"label\": \"Other work\", \"never_rows\": false, \"talking_point\": \"Ack the billing alert (1 note, 1 incident).\", \"talking_points\": [\"1 note.\", \"Ack the billing alert (1 incident).\"], \"actions\": [{\"title\": \"(#4)\", \"at\": \"2026-11-20T08:00:00+00:00\", \"kinds\": [\"note\"], \"ids\": [\"note:2\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 08:00\", \"nouns\": [\"note\"], \"via\": \"\", \"extra\": false}, {\"title\": \"Ack the billing alert\", \"at\": \"2026-11-20T07:00:00+00:00\", \"kinds\": [\"pagerduty\"], \"ids\": [\"pagerduty:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 07:00\", \"nouns\": [\"incident\"], \"via\": \"\", \"extra\": false}]}], \"hidden\": 2, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T09:30:00+00:00\", \"updated\": \"updated 09:30\", \"counts\": {\"actions\": 8, \"rows\": 4, \"shown\": 2, \"yours\": 1, \"matched\": 1, \"hidden\": 2, \"on_rows\": 4, \"by_group\": [[\"Reviews\", 1], [\"Upkeep\", 1], [\"Other work\", 2]], \"talked\": 0, \"extra\": 0, \"gated\": false, \"passed\": 0, \"failed\": 0}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T10:00:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": \"2026-11-20T10:30:01+00:00\", \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"current\", \"checked_at\": \"2026-11-20T09:30:00+00:00\", \"age_seconds\": 1800.0, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "caef6f3f381842068f534fdd99ae3e77ee24b9aca8c913cc1ef97bf25efd14a2"
+    },
+    "wire/standup-proofs": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-19T10:00:00+00:00\", \"end\": \"2026-11-20T10:00:00+00:00\", \"tz\": \"UTC\", \"since\": \"Thu Nov 19, 10:00\", \"until\": \"Fri Nov 20, 10:00\", \"days\": [0, 1, 2, 3, 4], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Thu Nov 19\"}, \"rows\": [{\"title\": \"Faster search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"SRCH-12\"], \"url\": \"https://tracker.example.com/SRCH-12\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Design sync, cover paging, and 2 more (1 PR, 2 commits, 1 meeting).\", \"talking_points\": [\"Design sync (1 meeting).\", \"Cover paging (1 commit).\", \"Decode UTF-8 names in the parser, a title that is long enough to be\\u2026 (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"Design sync on SRCH-12\", \"at\": \"2026-11-20T08:30:00+00:00\", \"kinds\": [\"meeting\"], \"ids\": [], \"repo\": \"\", \"url\": \"https://docs.example.com/sync\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"extra\": true, \"when\": \"Fri Nov 20, 08:30\", \"nouns\": [\"meeting\"], \"via\": \"an agent\"}, {\"title\": \"test: cover SRCH-12 paging\", \"at\": \"2026-11-19T18:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:search:ghi\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 18:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}, {\"title\": \"fix: decode UTF-8 names in the SRCH-12 parser, a title that is long enough to be cut off by the limit of seventy characters\", \"at\": \"2026-11-19T17:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:search:def\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 17:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}, {\"title\": \"Cache the index\", \"at\": \"2026-11-19T16:00:00+00:00\", \"kinds\": [\"pr\", \"commit\"], \"ids\": [\"github:pr:acme/search#7\", \"git:search:abc\"], \"repo\": \"acme/search\", \"url\": \"https://git.example.com/acme/search/pull/7\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Thu Nov 19, 16:00\", \"nouns\": [\"PR\", \"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}], \"proofs\": [{\"source\": \"tracker\", \"url\": \"https://tracker.example.com/1\", \"checked_at\": \"2026-11-20T09:40:00+00:00\", \"quote\": \"Done\", \"when\": \"Fri Nov 20, 09:40\"}]}, {\"title\": \"Quiet row\", \"status\": \"\", \"owner\": \"\", \"keys\": [], \"url\": \"\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Checked live in 1 source: see the proof below.\", \"talking_points\": [\"Checked live in 1 source: see the proof below.\"], \"agent_written\": false, \"actions\": [], \"proofs\": [{\"source\": \"tracker\", \"url\": \"https://tracker.example.com/1\", \"checked_at\": \"2026-11-20T09:50:00+00:00\", \"quote\": \"Done\", \"when\": \"Fri Nov 20, 09:50\"}]}], \"groups\": [{\"label\": \"Reviews\", \"never_rows\": true, \"talking_point\": \"Review the runbook (1 note).\", \"talking_points\": [\"Review the runbook (1 note).\"], \"actions\": [{\"title\": \"Review the OPS-3 runbook\", \"at\": \"2026-11-19T21:00:00+00:00\", \"kinds\": [\"note\"], \"ids\": [\"note:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [\"OPS-3\"], \"when\": \"Thu Nov 19, 21:00\", \"nouns\": [\"note\"], \"via\": \"word \\\"review\\\"\", \"extra\": false}]}, {\"label\": \"Upkeep\", \"never_rows\": false, \"talking_point\": \"Bump tools (1 commit).\", \"talking_points\": [\"Bump tools (1 commit).\"], \"actions\": [{\"title\": \"chore: bump tools for\", \"at\": \"2026-11-19T20:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"git:tools:1\"], \"repo\": \"acme/tools\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Thu Nov 19, 20:00\", \"nouns\": [\"commit\"], \"via\": \"repo acme/tools\", \"extra\": false}]}, {\"label\": \"Other work\", \"never_rows\": false, \"talking_point\": \"Answered a question and ack the billing alert (1 note, 1 incident, 1 thread).\", \"talking_points\": [\"Answered a question (1 thread).\", \"1 note.\", \"Ack the billing alert (1 incident).\"], \"actions\": [{\"title\": \"Answered a question\", \"at\": \"2026-11-20T08:40:00+00:00\", \"kinds\": [\"thread\"], \"ids\": [], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"extra\": true, \"when\": \"Fri Nov 20, 08:40\", \"nouns\": [\"thread\"], \"via\": \"\"}, {\"title\": \"(#4)\", \"at\": \"2026-11-20T08:00:00+00:00\", \"kinds\": [\"note\"], \"ids\": [\"note:2\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 08:00\", \"nouns\": [\"note\"], \"via\": \"\", \"extra\": false}, {\"title\": \"Ack the billing alert\", \"at\": \"2026-11-20T07:00:00+00:00\", \"kinds\": [\"pagerduty\"], \"ids\": [\"pagerduty:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 07:00\", \"nouns\": [\"incident\"], \"via\": \"\", \"extra\": false}]}], \"hidden\": 0, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T09:30:00+00:00\", \"updated\": \"updated 09:30\", \"counts\": {\"actions\": 10, \"rows\": 4, \"shown\": 2, \"yours\": 2, \"matched\": 0, \"hidden\": 0, \"on_rows\": 4, \"by_group\": [[\"Reviews\", 1], [\"Upkeep\", 1], [\"Other work\", 3]], \"talked\": 0, \"extra\": 2, \"gated\": true, \"passed\": 2, \"failed\": 2}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T10:00:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": \"2026-11-20T10:30:01+00:00\", \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"current\", \"checked_at\": \"2026-11-20T09:30:00+00:00\", \"age_seconds\": 1800.0, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "98d2da5caa7a98b58e41120060a97b1ec8ac7dcef21dae96d800a27d57760668"
+    },
+    "wire/standup-whole": {
+      "answer": [
+        {
+          "body": "{\"window\": {\"start\": \"2026-11-19T10:00:00+00:00\", \"end\": \"2026-11-20T10:00:00+00:00\", \"tz\": \"UTC\", \"since\": \"Thu Nov 19, 10:00\", \"until\": \"Fri Nov 20, 10:00\", \"days\": [0, 1, 2, 3, 4], \"time\": \"10:00\", \"minutes\": 15, \"mode\": \"previous-day\", \"compares\": \"Thu Nov 19\"}, \"rows\": [{\"title\": \"Faster search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"SRCH-12\"], \"url\": \"https://tracker.example.com/SRCH-12\", \"project\": \"\", \"mine\": true, \"talking_point\": \"Rank results (1 commit).\", \"talking_points\": [\"Rank results (1 commit).\"], \"agent_written\": false, \"actions\": [{\"title\": \"SRCH-12 rank results\", \"at\": \"2026-11-20T10:00:00+00:00\", \"kinds\": [\"commit\"], \"ids\": [\"at-the-end\"], \"repo\": \"acme/search\", \"url\": \"\", \"project\": \"\", \"keys\": [\"SRCH-12\"], \"when\": \"Fri Nov 20, 10:00\", \"nouns\": [\"commit\"], \"via\": \"ticket SRCH-12\", \"extra\": false}], \"proofs\": []}], \"groups\": [{\"label\": \"Other work\", \"never_rows\": false, \"talking_point\": \"Ack the billing alert (1 incident).\", \"talking_points\": [\"Ack the billing alert (1 incident).\"], \"actions\": [{\"title\": \"Ack the billing alert\", \"at\": \"2026-11-20T07:00:00+00:00\", \"kinds\": [\"pagerduty\"], \"ids\": [\"pagerduty:1\"], \"repo\": \"\", \"url\": \"\", \"project\": \"\", \"keys\": [], \"when\": \"Fri Nov 20, 07:00\", \"nouns\": [\"incident\"], \"via\": \"\", \"extra\": false}]}], \"hidden\": 3, \"has_rows\": true, \"cleared\": false, \"saved_at\": \"2026-11-20T02:00:00+00:00\", \"updated\": \"updated 02:00\", \"counts\": {\"actions\": 2, \"rows\": 4, \"shown\": 1, \"yours\": 1, \"matched\": 0, \"hidden\": 3, \"on_rows\": 1, \"by_group\": [[\"Other work\", 1]], \"talked\": 0, \"extra\": 0, \"gated\": false, \"passed\": 0, \"failed\": 0}, \"page\": \"<root>/data/out/standup.html\", \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T10:00:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": null, \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"due\", \"checked_at\": \"2026-11-20T02:00:00+00:00\", \"age_seconds\": 28800.0, \"max_age_minutes\": 60}}}",
+          "status": 200
+        }
+      ],
+      "start": "1276af5caba6aa1477c394fae55f72ebf593b00e2397f15939d6192c96417fba"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
