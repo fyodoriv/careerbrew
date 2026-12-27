@@ -10761,7 +10761,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/http/weworkremotely.com/` (1): `categories_remote-programming-jobs.rss.xml`
 - `tests/fixtures/http/www.googleapis.com/` (3): `drive_v3_files.json`, `drive_v3_files_doc-prd-1.json`, `drive_v3_files_doc-prd-1_comments.json`
 - CLI handlers it ports out of `cli.py` (1): `cmd_connect`
-- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_connect_wizard.py`, `test_issue_199.py`
+- Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_issue_199.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
 
 #### rust-09: Port projects, priorities and promises (9 files)
@@ -10946,7 +10946,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/` (3): `interview.py`, `prep.py`, `research.py`
 - `src/careerbrew/jobs/` (2): `__init__.py`, `strategy.py` (the boards, criteria, Want scores and LinkedIn alerts left on 2026-12-03: career-ops covers them)
 - CLI handlers it ports out of `cli.py` (12): `cmd_interview`, `cmd_interview_patterns`, `cmd_jobs_choose`, `cmd_jobs_interview_gaps`, `cmd_jobs_log`, `cmd_jobs_strategy`, `cmd_jobs_unchoose`, `cmd_mail_scan`, `cmd_prep_check`, `cmd_prep_story`, `cmd_research_page`, `cmd_research_stale`
-- Assertions it ports (10 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-15-machines-sync.sh`, `us-17-interview.sh`, `us-21-mail.sh`, `us-26-sources.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-48-job-choice.sh`, `test_mail_linkedin.py`, `test_watch_mail_plan.py`
+- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-15-machines-sync.sh`, `us-17-interview.sh`, `us-21-mail.sh`, `us-26-sources.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-48-job-choice.sh`, `test_watch_mail_plan.py`
 
 #### rust-20: Port flashcards, FSRS and Notion import (12 files)
 
@@ -11008,7 +11008,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (12 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_268.py`, `test_issue_406.py`, `test_notion_import.py`, `test_run_pages.py`, `test_server.py`
+- Assertions it ports (11 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_268.py`, `test_issue_406.py`, `test_run_pages.py`, `test_server.py`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11038,7 +11038,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (35): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_connect_wizard.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_199.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_259.py`, `test_issue_266.py`, `test_issue_268.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_mail_linkedin.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_notion_import.py`, `test_plugins_privacy.py`, `test_pm_sent_reconciliation.py`, `test_run_pages.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `test_workday.py`, `watch_gate_child.py`
+  - `tests/unit/` (32): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_199.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_259.py`, `test_issue_266.py`, `test_issue_268.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_plugins_privacy.py`, `test_pm_sent_reconciliation.py`, `test_run_pages.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `test_workday.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -15650,4 +15650,19 @@ The remaining checkup wrapper tests check argument forwarding, the working folde
 - **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_jobs_levels port_slack_threads step_map_b2_inputs"`. Check the destination request count and retained queue offset.
 - **Success**: 36 functions accounted for, 0 forbidden requests and 0 failed tests.
 - **Pivot**: Keep the affected suite if 1 forbidden request occurs or 1 behavior lacks proof.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+## Connector, import and mail retirement (#2276)
+
+- **Hypothesis**: The native suites catch lost review history, incorrect connector writes and misclassified mail after three Python suites retire.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="connect_prompts gains_connect_proofs step_map_a6 step_map_b2_remaining"` and compare the removed functions against the proof table.
+- **Success**: 26 functions accounted for, 3 files retired and 0 failed focused tests.
+- **Pivot**: Keep a suite if 1 observable behavior lacks proof or 1 focused test fails.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: A corporate scan ignores personal IMAP even when all three providers are configured.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_map_b2_remaining`
+- **Success**: 0 IMAP connections on a corporate scan and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
