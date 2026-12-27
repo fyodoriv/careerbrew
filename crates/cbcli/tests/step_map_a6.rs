@@ -1,5 +1,5 @@
 //! Recorded scenarios for project imports,
-//! work-day timing (#263), `test_issue_268.py` and Notion imports.
+//! work-day timing (#263), sent promises (#268) and Notion imports.
 //! Project records hold a random
 //! `incarnation_id`, so a chain compares its output, events, file names and
 //! the project records without that field.
