@@ -183,6 +183,11 @@ fn main() {
         outcome.code == careerbrew_cli::UNSUPPORTED && get("CAREERBREW_NATIVE_HANDOFF").is_some();
     if !quiet {
         let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
+        if outcome.code == careerbrew_cli::UNSUPPORTED
+            && get("CAREERBREW_FROM_LAUNCHER").as_deref() == Some("1")
+        {
+            eprintln!("To switch back, run scripts/install-launcher.sh --python");
+        }
     }
     if outcome.emit_event {
         let ms = started.elapsed().as_millis() as u64;

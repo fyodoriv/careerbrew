@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # US-29: a second person at the same company (another team) installs careerbrew on a personal and a corporate machine.
 source "$(dirname "$0")/lib.sh"
+# Run each install through the same Rust binary as the story commands.
+export CAREERBREW_BIN="$NATIVE" CAREERBREW_NATIVE_REPO="$ROOT"
 cp -R "$FIX/plugin-acme" "$SCRATCH/company-plugin"
 cp -R "$FIX/plugin-acme-platform" "$SCRATCH/team-plugin"
 # Person A (already a user): personal machine with the company plugin

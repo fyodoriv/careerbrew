@@ -788,10 +788,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut repairs: Vec<(String, bool, String)> = Vec::new();
     if !refused {
         let python_project = repo.join("pyproject.toml").is_file();
-        let mut launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
-        if !python_project {
-            launcher.push("--native".into());
-        }
+        let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
         let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
         // A machine without uv runs no Python: the program repairs itself
         // (#2251). So does one with a released program and no `.venv` (#2482).

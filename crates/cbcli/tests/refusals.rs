@@ -642,3 +642,37 @@ fn a_dot_step_in_a_home_path_is_served() {
         assert_eq!(run(args, "/."), run(args, ""), "{args:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn default_launcher_names_the_rollback_and_counts_one_refusal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let release = root.join("target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    std::os::unix::fs::symlink(
+        env!("CARGO_BIN_EXE_careerbrew-native"),
+        release.join("careerbrew-native"),
+    )
+    .unwrap();
+    let run = |file: &std::path::Path, args: &[&str]| {
+        Command::new(file)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", "/usr/bin:/bin")
+            .env("CAREERBREW_HOME", root.join("data"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-launcher.sh");
+    assert!(run(&script, &[root.to_str().unwrap()]).status.success());
+    let launcher = root.join(".local/bin/careerbrew");
+    let out = run(&launcher, &["SYNTHCANARY"]);
+    assert_eq!(out.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
+    let report = run(&launcher, &["__handovers"]);
+    assert!(report.status.success());
+    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 1 calls stayed native in the last 7 days; 1 went to Python.\n    1  other\n");
+}
