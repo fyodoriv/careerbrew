@@ -14,7 +14,7 @@ pub struct StandupCfg {
     pub hh: u32,
     pub mm: u32,
     pub minutes: i64,
-    pub mode: &'static str,
+    pub mode: String,
     pub tz: String,
     pub proof_minutes: i64,
     pub me: Vec<String>,
@@ -87,12 +87,10 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
     let mode = if falsy("standup_window") {
         "previous-day"
     } else {
-        match settings.get("standup_window")?.as_str()? {
-            "previous-day" => "previous-day",
-            "since-last" => "since-last",
-            _ => return None,
-        }
-    };
+        // Only previous-day excludes today's meeting. The report shows the original label.
+        settings.get("standup_window")?.as_str()?
+    }
+    .to_owned();
     let proof_minutes = match settings.get("standup_proof_minutes") {
         None => 60,
         Some(v) => v.as_i64()?,

@@ -137,6 +137,8 @@ fn damaged(h: &Home, args: &[&str], file: &str, line: usize, wrong: &str, repair
     assert!(result.stdout.is_empty());
     let detail = if line == 0 {
         format!("item 1, key {wrong}: cannot open the sealed record (fix: restore the file and its matching key from a backup)")
+    } else if file == "settings.yaml" {
+        format!("line {line}: {wrong} (fix: careerbrew config set work_days 0,1,2,3,4)")
     } else {
         format!("line {line}: {wrong} (fix: restore it from a backup)")
     };
@@ -801,7 +803,7 @@ fn a_start_with_daily_settings_matches_python() {
         START,
         ODD_SETTINGS.0,
         1,
-        "work_days must be a list of weekday numbers",
+        "work_days must be weekday numbers 0-6 (Monday=0), comma-separated, for example 0,1,2,3,4",
         "{}\n",
     );
 }

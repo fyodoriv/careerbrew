@@ -168,12 +168,7 @@ fn a_missing_selected_team_uses_pythons_defaults() {
     let settings = "timezone: America/New_York\nselected_team: nosuch\n";
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
     for args in READS {
-        if matches!(args[1], "history" | "pm-grade" | "send") {
-            oracle::assert_same(&h, args, true, "saved team is missing");
-        } else {
-            oracle::require_refusal(&h, args, "saved team is missing");
-            common::assert_refused_unwritten(&h, args, "saved team is missing");
-        }
+        oracle::assert_same(&h, args, true, "saved team is missing");
     }
 }
 

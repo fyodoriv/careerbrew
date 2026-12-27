@@ -490,6 +490,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let port = match super::field(&saved_settings, "serve_port") {
         _ if !want_web => super::DEFAULT_PORT,
         None => super::DEFAULT_PORT,
+        // A running server is reused even when a hand-edited preferred
+        // port falls outside the range accepted by config set.
+        Some(Canon::Int(n)) => i64::from(n.to_string().parse::<u16>().ok()?),
         Some(value) => super::port_number(value)?,
     };
     // Planning may create the work folder. Check a missing launcher first,
@@ -733,8 +736,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // (the plan the rebuild kept, its events).
     let wrote = match &cycle {
         None => saved.write(ctx),
-        Some(_) => super::super::rust28c::prepare_save(ctx, false, &extra)
-            .and_then(|again| again.write(ctx)),
+        Some(_) => super::super::rust28c::prepare_save(ctx, false, &|rel| {
+            rel == careerbrew_day::meetings::FILE || extra(rel)
+        })
+        .and_then(|again| again.write(ctx)),
     };
     if wrote.is_none() {
         return crash(ctx, "day-log");
@@ -949,7 +954,7 @@ fn begin(
     }
     // The first token is written under `day/web.lock`, by the start itself.
     if ready.web {
-        match super::start_url(ctx) {
+        match super::start_url(ctx, ready.port) {
             Ok((_, url)) => {
                 if let Some(terms) = &ready.link_terms {
                     let line = format!("web app: {url}");

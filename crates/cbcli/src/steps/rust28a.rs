@@ -406,7 +406,7 @@ pub(super) fn open_notification_view(ctx: &Ctx, view: &str) -> bool {
 /// would start a second server.
 fn started(ctx: &Ctx, view: &str) -> Option<Result<(i64, String), String>> {
     let mut failed = None;
-    if let Some(found) = running_url(ctx, view, &mut failed, false) {
+    if let Some(found) = running_url(ctx, view, &mut failed, None) {
         return Some(Ok(found));
     }
     Some(Err(failed?))
@@ -434,9 +434,9 @@ pub(super) fn server_pairs(state: Canon) -> Option<Vec<(Canon, Canon)>> {
 }
 
 /// Err holds the error to print; with none, Python runs the command.
-pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
+pub(super) fn start_url(ctx: &Ctx, port: i64) -> Result<(i64, String), Option<String>> {
     let mut failed = None;
-    running_url(ctx, "", &mut failed, true).ok_or(failed)
+    running_url(ctx, "", &mut failed, Some(port)).ok_or(failed)
 }
 
 /// Reuse the tracked server or start one under `day/web.lock`. `failed` says
@@ -446,12 +446,12 @@ fn running_url(
     ctx: &Ctx,
     view: &str,
     failed: &mut Option<String>,
-    starting: bool,
+    startup_port: Option<i64>,
 ) -> Option<(i64, String)> {
     // Another writer can leave a token file readable (#2063).
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
-    let port = serve_port(&vault)?;
+    let port = startup_port.or_else(|| serve_port(&vault))?;
     // Every refusal that can be known comes before the first write. A token
     // that must be settled first is written under the lock, then checked.
     let settle = token::stored_token(&vault).is_none();
@@ -468,7 +468,7 @@ fn running_url(
         .ok()?;
     let _held = Held::exclusive(fh)?;
     if settle {
-        if !starting && token_broken(&vault, &ctx.root) {
+        if startup_port.is_none() && token_broken(&vault, &ctx.root) {
             return None;
         }
         settle_token(&vault, ctx, port, failed)?;

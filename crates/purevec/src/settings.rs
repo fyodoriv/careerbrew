@@ -22,6 +22,42 @@ enum D {
     Strs(&'static [&'static str]),
 }
 
+/// Saved value shape and the bounds used by config set.
+pub enum SettingType {
+    Text,
+    Number {
+        low: i128,
+        high: i128,
+        example: i128,
+    },
+    Flag,
+    List,
+}
+
+pub fn setting_type(key: &str) -> Option<SettingType> {
+    if key
+        .strip_prefix("time_baseline_")
+        .is_some_and(|action| BASELINE_ACTIONS.contains(&action))
+    {
+        return Some(SettingType::Number {
+            low: 0,
+            high: 600,
+            example: 0,
+        });
+    }
+    let (_, default, parser, _) = DEFAULTS.iter().find(|row| row.0 == key)?;
+    Some(match (default, parser) {
+        (D::Int(example), P::Int(low, high)) => SettingType::Number {
+            low: *low,
+            high: *high,
+            example: *example,
+        },
+        (D::Bool(_), _) => SettingType::Flag,
+        (D::Ints(_) | D::Strs(_), _) => SettingType::List,
+        _ => SettingType::Text,
+    })
+}
+
 /// A validator.
 enum P {
     Text,

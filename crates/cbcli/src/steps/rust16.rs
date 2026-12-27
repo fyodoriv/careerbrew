@@ -589,7 +589,10 @@ pub(crate) fn fail(message: &str, story: &str) -> Outcome {
 // ---------- day wrap ----------
 
 pub(super) fn wrap_clock_form(text: &str) -> bool {
-    clock_form(text) || (text.len() == 2 && digits(text.as_bytes()) && text <= "23")
+    matches!(
+        careerbrew_workexec::parse_iso(&format!("2000-01-01T{text}")),
+        Some(careerbrew_workexec::Stamp::Naive(_))
+    )
 }
 
 fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> {
@@ -4065,7 +4068,7 @@ fn local_offset_all_day(root: &Path, pin: &str) -> bool {
 
 /// Both commands use Store for plans, a naive clock pin or no pin,
 /// and only settings the planner reads the same way.
-fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
+fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use: only the
     // local one names the same times (#2450).
@@ -4083,7 +4086,7 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
         for (key, value) in map {
             match key.as_str() {
                 "timezone" => {}
-                "ladder" | "target_level" | "selected_team" if promotion => {}
+
                 "work_start" | "work_end" => {
                     let text = value.as_str()?;
                     if !clock_form(text) {
@@ -4096,17 +4099,12 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
                     }
                 }
                 "run_pages" => run_pages_off = !value.as_bool()?,
-                _ if super::rust15::initial_setting_ok(key, value) => {}
-                _ => return None,
+                // No tasks to rank or messages to send in an empty plan.
+                _ => {}
             }
         }
     }
-    let init_ok = match promotion {
-        // Its ladder and level are its own. The time zone rule still holds.
-        true => super::rust15::init_zone_ok(&settings),
-        false => super::rust15::init_settings_ok(&settings),
-    };
-    if !init_ok {
+    if !super::rust15::init_zone_ok(&settings) {
         return None;
     }
     let at = careerbrew_workday::now();
@@ -4209,7 +4207,7 @@ pub(super) fn prepare_promotion_plan(
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<(std::path::PathBuf, String)> {
     let original_pin = careerbrew_vault::clock::read().ok();
-    let plan = plan_ctx(ctx, true);
+    let plan = plan_ctx(ctx);
     restore_now(original_pin.as_deref());
     let plan = plan?;
     let rel = format!("day/plan-{}.json", plan.today);
@@ -4313,7 +4311,7 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
             })
         })
         || super::rust18::peek_map_yaml(&ctx.root.join("settings.yaml")).is_some_and(|settings| {
-            ["ladder", "target_level"].iter().any(|&key| {
+            settings.get("work_days").is_some() || ["ladder", "target_level"].iter().any(|&key| {
                 settings
                     .get(key)
                     .is_some_and(|value| !super::rust15::initial_setting_ok(key, value))
@@ -4359,7 +4357,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     {
         return super::rust28c::task_next(ctx);
     }
-    let plan = plan_ctx(ctx, false)?;
+    let plan = plan_ctx(ctx)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
     let end = plan.midnight() + plan.end;
@@ -4501,7 +4499,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         }
         return Some(plan_output(ctx, started, line));
     }
-    let plan = plan_ctx(ctx, false)?;
+    let plan = plan_ctx(ctx)?;
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
