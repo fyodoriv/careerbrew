@@ -185,3 +185,73 @@ fn all_short_orders_match_the_pinned_parser() {
         failures.join("\n")
     );
 }
+
+// The batch probe splits on dots and calls parse_args directly. These cases
+// need intact decimals and cli.main's own treatment of unknown arguments.
+#[test]
+fn negative_choices_and_protected_values() {
+    let home = oracle::prepare_setup(&common::Setup {
+        id: "protected",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let mut cases = Vec::new();
+    for prefix in [
+        None,
+        Some("--no-web"),
+        Some("--no-watch"),
+        Some("--no-refresh"),
+    ] {
+        for number in ["-1", "-1.5"] {
+            cases.push((
+                prefix
+                    .into_iter()
+                    .chain(["day", number])
+                    .collect::<Vec<_>>(),
+                "other",
+            ));
+        }
+    }
+    let marker = "--name=syntheticprobe";
+    cases.extend([
+        (vec![marker, "data", "set", "profile.yaml"], "other"),
+        (vec!["data", marker, "set", "profile.yaml"], "other"),
+        (
+            vec!["data", marker, "set", "profile.yaml", "--unknown"],
+            "other",
+        ),
+        (
+            vec!["data", "set", "profile.yaml", "--unknown=syntheticprobe"],
+            "data.set",
+        ),
+        (
+            vec!["day", "history", "--days=syntheticprobe"],
+            "day.history",
+        ),
+        (
+            vec!["telemetry", "users", "--days=syntheticprobe"],
+            "telemetry.users",
+        ),
+    ]);
+    let expected = oracle::answer("protected", json!(cases), || {
+        cases
+            .iter()
+            .map(|(args, _)| invoke(&home, args, true, false))
+            .collect::<Value>()
+    });
+    let answers = expected.as_array().unwrap();
+    assert_eq!(answers.len(), cases.len());
+    for ((args, key), want) in cases.iter().zip(answers) {
+        let mut cmd = Command::new(common::BIN);
+        common::base(&mut cmd, &home);
+        let out = common::parser_output(&home, cmd.args(args), true, &[*key]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            !err.contains("syntheticprobe"),
+            "argument value appeared on stderr"
+        );
+        assert_eq!(&digest(2, "", &err), want, "{args:?}");
+    }
+}
