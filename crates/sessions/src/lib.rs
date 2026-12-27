@@ -95,7 +95,13 @@ pub fn write_text(root: &Path, relative: &str, text: &str) -> Result<()> {
 
 pub fn setting(root: &Path, key: &str, default: i64) -> Result<i64> {
     let settings = careerbrew_projects::read_yaml(root, "settings.yaml", serde_json::json!({}))?;
-    Ok(settings.get(key).and_then(Value::as_i64).unwrap_or(default))
+    // Python reads `int(config.get(key))`, so a quoted number counts.
+    let number = |value: &Value| {
+        value
+            .as_i64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+    };
+    Ok(settings.get(key).and_then(number).unwrap_or(default))
 }
 
 pub fn set_setting(root: &Path, key: &str, value: i64) -> Result<()> {

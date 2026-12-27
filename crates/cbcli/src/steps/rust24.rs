@@ -83,7 +83,7 @@
 //!
 //! The settings helpers (`settings_op` to `written_yaml`) are private copies
 //! of the ones in `rust05.rs`, which keeps them private.
-use super::rust05::{edit_setting, editable_settings, set_plan, SetPlan};
+use super::rust05::{edit_setting_checked, editable_settings, set_plan, SetPlan};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::handover::blame;
@@ -268,6 +268,12 @@ pub(super) fn said(stdout: String, code: i32) -> Option<Outcome> {
 /// Python's `str.strip` and `len` read it as Rust does.
 pub(super) fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
+}
+
+/// One line that Python and Rust read the same: no control character or line
+/// separator. A letter outside ASCII also needs UTF-8 output.
+fn typed_line(text: &str) -> bool {
+    printable(text) || (one_line(text) && super::unowned::utf8_stdout())
 }
 
 fn printable_name(args: &Parsed) -> Option<&str> {
@@ -638,11 +644,12 @@ fn writer_early_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
 /// `projects.label`'s check of printable ASCII text: the stripped text, or
 /// the error when it is longer than `limit`.
 fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>> {
-    if !printable(text) {
+    if !typed_line(text) {
         return None;
     }
-    let value = text.trim_matches(' ');
-    Some(if value.len() > limit {
+    // `str.strip` and `len`: the same spaces, counted in characters.
+    let value = text.trim();
+    Some(if value.chars().count() > limit {
         Err(format!("{what} is one line of at most {limit} characters"))
     } else {
         Ok(value.to_owned())
@@ -1002,7 +1009,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     // Python refuses a second line with its own sentence.
-    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+    if text.trim().contains('\n') && text.split('\n').all(typed_line) {
         return writer_early_error(ctx, "an update is one line of at most 200 characters");
     }
     let value = match label(text, "an update", 200)? {
@@ -1034,7 +1041,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     save_yaml(&every)?;
     store.prepare_write_key().ok()?;
-    let stamp = under_lock(ctx, || {
+    let (stamp, saved) = under_lock(ctx, || {
         if load_projects(&store, &ctx.root)? != every {
             return None;
         }
@@ -1051,11 +1058,14 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "updates",
             Canon::List(updates),
         );
-        store
-            .write_text(&ctx.root.join("work/projects.yaml"), &save_yaml(&every)?)
-            .ok()?;
-        Some(stamp)
+        let file = ctx.root.join("work/projects.yaml");
+        Some((stamp, save_confirmed(&store, &file, &save_yaml(&every)?)))
     })??;
+    match saved {
+        Saved::Yes => {}
+        Saved::Denied => return denied(ctx),
+        Saved::Unknown => return project_error(ctx, UNCONFIRMED),
+    }
     emit(
         ctx,
         "work.project",
@@ -2246,6 +2256,47 @@ enum Change {
     },
 }
 
+enum Saved {
+    Yes,
+    Denied,
+    Unknown,
+}
+
+/// Saves the records under the caller's lock. A trace receipt can fail after
+/// the atomic rename, so a failed write is checked against the committed text:
+/// a write never goes to Python, which would save it again.
+fn save_confirmed(store: &Store, file: &std::path::Path, yaml: &str) -> Saved {
+    // Only create a key under the lock.
+    let Err(error) = store
+        .prepare_write_key()
+        .and_then(|()| store.write_text(file, yaml))
+    else {
+        return Saved::Yes;
+    };
+    if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        return Saved::Denied;
+    }
+    let committed = store.read_text(file, None, false).ok().flatten();
+    if committed.as_deref() == Some(yaml) {
+        Saved::Yes
+    } else {
+        Saved::Unknown
+    }
+}
+
+const UNCONFIRMED: &str =
+    "could not confirm the project write; check work project show before trying again";
+
+fn denied(ctx: &Ctx) -> Option<Outcome> {
+    cli_error(
+        ctx,
+        "work.project",
+        "permissionerror",
+        "permission denied saving work/projects.yaml",
+    )
+}
+
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
@@ -2294,37 +2345,16 @@ fn project_write_event(
                         .into(),
                 ));
             }
-            // Only create a key under the lock. A trace receipt can fail
-            // after the atomic rename. Check the committed text under this
-            // same lock and never ask the launcher to repeat a write.
-            if let Err(error) = store
-                .prepare_write_key()
-                .and_then(|()| store.write_text(&file, yaml))
-            {
-                if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
-                {
-                    return Some(Change::PermissionDenied);
-                }
-                if store
-                    .read_text(&file, None, false)
-                    .ok()
-                    .flatten()
-                    .as_deref()
-                    != Some(yaml.as_str())
-                {
-                    return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
-                }
+            match save_confirmed(&store, &file, yaml) {
+                Saved::Yes => {}
+                Saved::Denied => return Some(Change::PermissionDenied),
+                Saved::Unknown => return Some(Change::Error(UNCONFIRMED.into())),
             }
         }
         Some(again)
     })??;
     match done {
-        Change::PermissionDenied => cli_error(
-            ctx,
-            "work.project",
-            "permissionerror",
-            "permission denied saving work/projects.yaml",
-        ),
+        Change::PermissionDenied => denied(ctx),
         Change::Error(message) => project_error(ctx, &message),
         Change::Save { out, event, .. } => {
             if let Some(fields) = event {
@@ -3189,7 +3219,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group].iter().flatten().any(|text| !printable(text)) {
+    if [title, group]
+        .iter()
+        .flatten()
+        .any(|text| !typed_line(text))
+    {
         return None;
     }
     project_write(ctx, |store| {
@@ -3292,7 +3326,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         "quiet until must be a date like 2026-11-03, or none".into(),
                     ));
                 };
-                if !previous.is_empty() && !super::rust28absorb::valid_day(&previous) {
+                let saved = super::rust16::iso_date(&previous);
+                if !previous.is_empty() && saved.is_none() {
                     return Some(Change::Error(
                         "saved quiet date is invalid; set it again with --quiet-until".into(),
                     ));
@@ -3300,7 +3335,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let today = careerbrew_teacher::now_local(&ctx.root)
                     .date_naive()
                     .to_string();
-                if previous.is_empty() || previous <= today {
+                if saved.is_none_or(|day| day <= today) {
                     put(record, "quiet_generation", Canon::Str(generation.clone()));
                 }
                 pop(record, "quiet_resumed");
@@ -3316,7 +3351,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         };
         let parent = shown("parent")?;
-        let group = shown("group")?;
+        // The owner types a group in any language.
+        let group = match get(record, "group") {
+            Some(Canon::Str(text)) if !text.is_empty() && typed_line(text) => text.clone(),
+            _ => shown("group")?,
+        };
         let links = match get(record, "links") {
             Some(Canon::List(items)) => items
                 .iter()
@@ -3444,17 +3483,14 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
         std::fs::read_to_string(real).ok()?
     };
     // Python splitlines and strip recognize more separators than Rust.
-    if text
-        .bytes()
-        .any(|b| !matches!(b, b'\n' | b'\t' | b' '..=b'~'))
-    {
+    if !text.split(['\n', '\t']).all(typed_line) {
         return None;
     }
     let problems = match doc {
         Document::Explain { short, deep } => careerbrew_learn::explain::check(&text, short, deep),
         Document::Prd(_) => careerbrew_learn::prd::check(&text),
     };
-    if !problems.iter().all(|p| printable(p)) {
+    if !problems.iter().all(|p| typed_line(p)) {
         return None;
     }
     let mut out = String::new();
@@ -3697,7 +3733,8 @@ fn checklist(ctx: &Ctx) -> Option<Outcome> {
 fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let action = args.text("action")?;
     let raw = args.text("minutes")?;
-    if !printable(action) || !printable(raw) {
+    // `int()` reads any decimal digit; an error echoes the text.
+    if !printable(action) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
         return None;
     }
     let key = format!("time_baseline_{action}");
@@ -3723,8 +3760,24 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
         return Some(super::rust05::settings_refusal(message));
     }
-    let before = editable_settings(&ctx.root, &store)?;
-    edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
+    let saved = edit_setting_checked(&ctx.root, &store, None, &key, Some(value.clone()))?;
+    // The receipt of a write can fail after the file changed: a failed save
+    // is checked on disk and never goes to Python, which would save again.
+    let committed = || {
+        editable_settings(&ctx.root, &store).is_some_and(|items| {
+            items.iter().any(|(name, stored)| {
+                matches!(name, Canon::Str(name) if *name == key) && *stored == value
+            })
+        })
+    };
+    if saved.is_err() && !committed() {
+        return cli_error(
+            ctx,
+            "time.baseline",
+            "oserror",
+            super::rust05::SETTING_RETRY,
+        );
+    }
     emit(ctx, "config.set", &[("status", "ok")]);
     said(line, 0)
 }
@@ -4664,8 +4717,11 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         text("event_on"),
     );
     let links = args.list("link");
-    let every_text = [stale, title, group, parent, kind, event_on];
-    if !every_text.iter().all(|t| printable(t)) || !links.iter().all(|t| printable(t)) {
+    let every_text = [stale, parent, kind, event_on];
+    if !every_text.iter().all(|t| printable(t))
+        || ![title, group].iter().all(|t| typed_line(t))
+        || !links.iter().all(|t| printable(t))
+    {
         return None;
     }
     let vault = vault_context()?;
@@ -5193,7 +5249,10 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let proposed = proposed_of(record)?;
-    let group = shown_text(record, "group")?;
+    let group = owner_text(record, "group")?;
+    if !typed_line(&group) {
+        return None;
+    }
     let parent = shown_text(record, "parent")?;
     let links = links_of(&Canon::Map(record.clone()))?;
     if !links.iter().all(|link| printable(link)) {

@@ -562,13 +562,19 @@ pub fn list_cli(root: &Path, include_ended: bool, as_json: bool, show: bool) -> 
 }
 
 pub fn listing_text(rows: &[Value], cap: impl std::fmt::Display, show: bool) -> String {
-    if rows.is_empty() {
-        return "no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>\n".into();
-    }
-    let mut output = rows
+    listing_says(rows, &cap.to_string(), show)
         .iter()
-        .map(|row| session_line(row, show) + "\n")
-        .collect::<String>();
+        .map(|say| format!("{say}\n"))
+        .collect()
+}
+
+/// The texts `session list` says, one per row. A row can hold line breaks, so
+/// private terms are hidden in each complete text. `cap` is the saved value.
+pub fn listing_says(rows: &[Value], cap: &str, show: bool) -> Vec<String> {
+    if rows.is_empty() {
+        return vec!["no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>".into()];
+    }
+    let mut says: Vec<String> = rows.iter().map(|row| session_line(row, show)).collect();
     let live = rows
         .iter()
         .filter(|row| text(field(row, "state")) == "live")
@@ -577,13 +583,14 @@ pub fn listing_text(rows: &[Value], cap: impl std::fmt::Display, show: bool) -> 
         .iter()
         .filter(|row| text(field(row, "state")) == "stale")
         .count();
-    output.push_str(&format!("sessions: {live} of {cap} live"));
-    if stale > 0 {
-        output.push_str(&format!(", {stale} left from an earlier day"));
-    }
-    output.push('\n');
+    let left = if stale > 0 {
+        format!(", {stale} left from an earlier day")
+    } else {
+        String::new()
+    };
+    says.push(format!("sessions: {live} of {cap} live{left}"));
     if !show {
-        output.push_str("projects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
+        says.push("projects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data".into());
     }
-    output
+    says
 }

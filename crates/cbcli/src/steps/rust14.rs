@@ -81,8 +81,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notify.status" => (notify_status(ctx)?, Said::Unknown),
         "notify.act" => (notify_act(args, ctx, started)?, Said::One),
         // The JSON forms are plain `print` calls: not redacted.
-        "work.session.list" if json => return session_list(args, ctx),
-        "work.session.list" => (session_list(args, ctx)?, Said::Lines),
+        // Hides the terms itself: one complete text per session.
+        "work.session.list" => return session_list(args, ctx, &terms),
         "work.session.end" => {
             let out = session_end(args, ctx)?;
             if json && out.code <= 1 {
@@ -2228,15 +2228,21 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     Some(written > wrap)
 }
 
-/// A setting Python reads with `int(config.get(key))`: absent or an int.
+/// A setting Python reads with `int(config.get(key))`: absent, an int, or a
+/// quoted number.
 fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
     match get(settings, key) {
         None => Some(default),
+        Some(Canon::Str(text))
+            if !text.trim().is_empty() && text.trim().bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            text.trim().parse().ok()
+        }
         value => int(value),
     }
 }
 
-fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
     let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
@@ -2331,7 +2337,10 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Some(value) if !rows.is_empty() => careerbrew_day::py_str_ordered(value)?,
             _ => "3".to_owned(),
         };
-        careerbrew_workday::work_session::listing_text(&rows, cap, show)
+        careerbrew_workday::work_session::listing_says(&rows, &cap, show)
+            .iter()
+            .map(|say| super::say_text(say, terms))
+            .collect()
     };
     Some(Outcome {
         stdout,

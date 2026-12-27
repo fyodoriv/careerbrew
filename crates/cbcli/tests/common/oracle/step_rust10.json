@@ -82,6 +82,77 @@
       "served": true,
       "start": "6c2edcd5154a46a77c3436c49ea09354017f92f8d4c7a9382f7008bb4067409e"
     },
+    "a_saved_agent_log_is_checked_before_the_lock#1": {
+      "args": [
+        "work",
+        "agent",
+        "show"
+      ],
+      "label": "a nonbreaking space in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/events.jsonl 159 ffa2a855494b00e1"
+        ],
+        "stdout": "1 run(s): 0 running, 1 quiet, 0 done, 0 failed\n  quiet    bot (r-1)  Éditeur café 🚀  1 event(s), last 2026-11-19T12:00:00+00:00\ntitles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "2c3f598689c4d4f1eb2a96bdf8fb0fd5a3f03dc13ad7863f64703eb97c0e88ad"
+    },
+    "a_saved_agent_log_is_checked_before_the_lock#2": {
+      "args": [
+        "work",
+        "agent",
+        "show",
+        "--json"
+      ],
+      "label": "a nonbreaking space in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/events.jsonl 159 ffa2a855494b00e1"
+        ],
+        "stdout": "{\"counts\": {\"running\": 0, \"quiet\": 1, \"done\": 0, \"failed\": 0}, \"runs\": [{\"agent\": \"bot\", \"run\": \"r-1\", \"project\": \"\\u00c9diteur\\u00a0caf\\u00e9 \\ud83d\\ude80\", \"status\": \"quiet\", \"at\": \"2026-11-19T12:00:00+00:00\", \"started_at\": \"2026-11-19T12:00:00+00:00\", \"events\": 1}]}\n"
+      },
+      "served": true,
+      "start": "e68c2e3c40de32e780a07ba4a9b4c257ea7f19275debff720389a4435f48ad0a"
+    },
+    "a_saved_agent_log_is_checked_before_the_lock#3": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "next"
+      ],
+      "label": "a nonbreaking space in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 509"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "275b386d58d03641f9cf4fffd9fb7af02c676409b5cbabb6079317ba98bbaeaf"
+    },
     "draft_check_is_independent_of_a_plugin_business_grant#1": {
       "args": [
         "draft",
@@ -393,6 +464,56 @@
       },
       "served": true,
       "start": "8e35740e10ec61373f11ae30ee68ae66522d418bfc9a0aab3af061951a6ef1a9"
+    },
+    "draft_check_strips_the_spaces_python_strips#0": {
+      "args": [
+        "draft",
+        "check",
+        "--sent",
+        "<root>/live/data/in/sent.txt",
+        "--read-back",
+        "<root>/live/data/in/spaces.txt"
+      ],
+      "label": "in/spaces.txt",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/other.txt 26 ab27c70f43babdb9",
+          "in/sent.txt 27 e466d6949912fdf8",
+          "in/spaces.txt 38 0424c6b1a891054c"
+        ],
+        "stdout": "draft check: the read-back matches (20 characters)\n"
+      },
+      "served": true,
+      "start": "2fafd258f195c5b267783862f2975f3eda3b80a0823130ae4766a9cd01b32418"
+    },
+    "draft_check_strips_the_spaces_python_strips#1": {
+      "args": [
+        "draft",
+        "check",
+        "--sent",
+        "<root>/live/data/in/sent.txt",
+        "--read-back",
+        "<root>/live/data/in/other.txt"
+      ],
+      "label": "in/other.txt",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/other.txt 26 ab27c70f43babdb9",
+          "in/sent.txt 27 e466d6949912fdf8",
+          "in/spaces.txt 38 0424c6b1a891054c"
+        ],
+        "stdout": "error: the read-back differs at line 1 (20 vs 20 characters): the chat tool kept other text (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "472b7c614a2bc8afea36ac0e883185198a38fef05b4bcecfb9a551858771c018"
     },
     "draft_fit_matches_python#0": {
       "args": [
@@ -2567,6 +2688,122 @@
       "served": true,
       "start": "f703195c366fd16a25b8e9b7ca98d9df4b0c926e2c97da566d3f236c1ad784e5"
     },
+    "quoted_agent_settings_match_python#0": {
+      "args": [
+        "work",
+        "agent",
+        "show"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 90 296d30f2598546e9",
+          "work/agents/events.jsonl 408 6d8a06b0a8481972",
+          "work/sessions.json 197 7bee414bc3323195"
+        ],
+        "stdout": "2 run(s): 0 running, 2 quiet, 0 done, 0 failed\n  quiet    bot (sess-live)  synth  1 event(s), last 2026-11-20T08:50:00+00:00\n  quiet    bot (r-1)  synth  1 event(s), last 2026-11-19T12:00:00+00:00\ntitles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "f3e7b6314587c5b4cefe75782fb011e7211967ce5677b2290aa10e40984cc33b"
+    },
+    "quoted_agent_settings_match_python#1": {
+      "args": [
+        "work",
+        "agent",
+        "show",
+        "--json"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 90 296d30f2598546e9",
+          "work/agents/events.jsonl 408 6d8a06b0a8481972",
+          "work/sessions.json 197 7bee414bc3323195"
+        ],
+        "stdout": "{\"counts\": {\"running\": 0, \"quiet\": 2, \"done\": 0, \"failed\": 0}, \"runs\": [{\"agent\": \"bot\", \"run\": \"sess-live\", \"project\": \"synth\", \"status\": \"quiet\", \"at\": \"2026-11-20T08:50:00+00:00\", \"started_at\": \"2026-11-20T08:50:00+00:00\", \"events\": 1}, {\"agent\": \"bot\", \"run\": \"r-1\", \"project\": \"synth\", \"status\": \"quiet\", \"at\": \"2026-11-19T12:00:00+00:00\", \"started_at\": \"2026-11-19T12:00:00+00:00\", \"events\": 1}]}\n"
+      },
+      "served": true,
+      "start": "81dad83e9f7993d38a4aa9eca2e556ee417577d195d957a0f92d5337ae847420"
+    },
+    "quoted_agent_settings_match_python#2": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "next"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 90 296d30f2598546e9",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 637",
+          "work/sessions.json 197 7bee414bc3323195"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "81e068f17ed9343dc4d8dd5ad5ddde59f5ea68cb489df17ddde0c59339d9c050"
+    },
+    "quoted_agent_settings_match_python#3": {
+      "args": [
+        "work",
+        "session",
+        "list"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 90 296d30f2598546e9",
+          "work/agents/events.jsonl 408 6d8a06b0a8481972",
+          "work/sessions.json 197 7bee414bc3323195"
+        ],
+        "stdout": "  live   sess-live  last event quiet at 08:50, 0 claim(s), 0 open question(s), handoff not yet\nsessions: 1 of  2  live\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "b9686e6db06652edd2d11278b68042dc1ac3b966c0f453e7af807020fd832d31"
+    },
+    "quoted_agent_settings_match_python#4": {
+      "args": [
+        "work",
+        "session",
+        "list",
+        "--json"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 90 296d30f2598546e9",
+          "work/agents/events.jsonl 408 6d8a06b0a8481972",
+          "work/sessions.json 197 7bee414bc3323195"
+        ],
+        "stdout": "{\"cap\": 2, \"sessions\": [{\"id\": \"sess-live\", \"project\": \"e8c3e4fa\", \"day\": \"2026-11-20\", \"started\": \"2026-11-20T08:00:00+00:00\", \"ended\": \"\", \"state\": \"live\", \"questions\": 0, \"has_handoff\": false, \"wrap_requested_at\": \"\", \"handoff_at\": \"\", \"attention\": \"soon\", \"activity\": {\"status\": \"quiet\", \"at\": \"2026-11-20T08:50:00+00:00\", \"events\": 1}, \"claims\": 0}]}\n"
+      },
+      "served": true,
+      "start": "4bb8a337265f20bcea867ddbb50bd931581398f809dd680f5658e246a2918567"
+    },
     "research_page_reads_a_recorded_page#0": {
       "args": [
         "research",
@@ -2704,6 +2941,36 @@
         }
       },
       "start": "4fd0722333822e6c75a5dc779e7af8b47173968b5289479f1086ea653d01a001"
+    },
+    "setup/a_saved_agent_log_is_checked_before_the_lock#0": {
+      "answer": {
+        "files": {
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "timezone: America/New_York\n"
+          },
+          "work/agents/events.jsonl": {
+            "sealed": false,
+            "text": "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"Éditeur café 🚀\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"relu : prêt\", \"url\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "timezone",
+              "America/New_York"
+            ]
+          ],
+          "start": "7e25b1e0e3b38110b198a903d60f9ddfde1ae18dfe671d12ccc05d599e8bb28b"
+        }
+      },
+      "start": "191b64c67562a787a3c9ac46991e4ff94078782b5cc34ac21d91f4440860ca2c"
     },
     "setup/draft_check_is_independent_of_a_plugin_business_grant#0": {
       "answer": {
@@ -3071,6 +3338,138 @@
         }
       },
       "start": "1f481dd91f97a060e2fb3750d331b78063065405b4c66b116014f44b1261c24f"
+    },
+    "setup/work_agent_event_outside_ascii_matches_python#0": {
+      "answer": {
+        "files": {
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/.loops.json.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/loops.json": {
+            "sealed": true,
+            "text": "{\n  \"inputs\": {},\n  \"loops\": [\n    {\n      \"day\": \"2026-11-20\",\n      \"id\": \"sess-1\",\n      \"kind\": \"session\",\n      \"session_record\": \"00000000000040008000000000001389\",\n      \"started\": \"2026-11-20T09:00-05:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-11-20\",\n      \"id\": \"sess-2\",\n      \"kind\": \"session\",\n      \"session_record\": \"00000000000040008000000000001771\",\n      \"started\": \"2026-11-20T09:00-05:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-11-20\",\n      \"id\": \"sess-3\",\n      \"kind\": \"session\",\n      \"session_record\": \"00000000000040008000000000001b59\",\n      \"started\": \"2026-11-20T09:00-05:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    }\n  ],\n  \"passes\": []\n}"
+          },
+          "machine.yaml": {
+            "sealed": true,
+            "text": "role: personal\nlabel: personal\n"
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "timezone: America/New_York\n"
+          },
+          "work/.projects.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.sessions.json.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/agents/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/agents/events.jsonl": {
+            "sealed": true,
+            "text": "{\"agent\": \"bot\", \"at\": \"2026-11-20T14:00:00+00:00\", \"project\": \"\", \"run\": \"bot\", \"status\": \"running\", \"title\": \"started the review\", \"url\": \"\"}\n"
+          },
+          "work/projects.yaml": {
+            "sealed": true,
+            "text": "projects:\n  synth:\n    incarnation_id: 000000000000400080000000000007d1\n    created_at: '2026-11-20T14:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  calm:\n    incarnation_id: 00000000000040008000000000000bb9\n    created_at: '2026-11-20T14:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    quiet_generation: 00000000000040008000000000001f41\n    quiet_until: '2026-12-01'\n  other:\n    incarnation_id: 00000000000040008000000000000fa1\n    created_at: '2026-11-20T14:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n"
+          },
+          "work/sessions.json": {
+            "sealed": true,
+            "text": "{\n  \"claims\": [\n    {\n      \"at\": \"2026-11-20T09:00:00-05:00\",\n      \"resource\": \"file:notes.md\",\n      \"session\": \"sess-1\",\n      \"until\": \"2026-11-20T09:30:00-05:00\"\n    }\n  ],\n  \"quiet_receipts\": {},\n  \"sessions\": [\n    {\n      \"day\": \"2026-11-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-1\",\n      \"opening_brief\": \"\",\n      \"project\": \"synth\",\n      \"project_incarnation\": \"000000000000400080000000000007d1\",\n      \"record_id\": \"00000000000040008000000000001389\",\n      \"started\": \"2026-11-20T09:00:00-05:00\"\n    },\n    {\n      \"day\": \"2026-11-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-2\",\n      \"opening_brief\": \"\",\n      \"project\": \"calm\",\n      \"project_incarnation\": \"00000000000040008000000000000bb9\",\n      \"record_id\": \"00000000000040008000000000001771\",\n      \"started\": \"2026-11-20T09:00:00-05:00\"\n    },\n    {\n      \"day\": \"2026-11-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-3\",\n      \"opening_brief\": \"\",\n      \"project\": \"other\",\n      \"project_incarnation\": \"00000000000040008000000000000fa1\",\n      \"record_id\": \"00000000000040008000000000001b59\",\n      \"started\": \"2026-11-20T09:00:00-05:00\"\n    }\n  ]\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "machine",
+              "set",
+              "personal"
+            ],
+            [
+              "config",
+              "set",
+              "timezone",
+              "America/New_York"
+            ],
+            [
+              "work",
+              "project",
+              "add",
+              "synth"
+            ],
+            [
+              "work",
+              "project",
+              "add",
+              "calm"
+            ],
+            [
+              "work",
+              "project",
+              "add",
+              "other"
+            ],
+            [
+              "work",
+              "session",
+              "open",
+              "synth",
+              "--id",
+              "sess-1"
+            ],
+            [
+              "work",
+              "session",
+              "open",
+              "calm",
+              "--id",
+              "sess-2"
+            ],
+            [
+              "work",
+              "session",
+              "open",
+              "other",
+              "--id",
+              "sess-3"
+            ],
+            [
+              "work",
+              "project",
+              "set",
+              "calm",
+              "--quiet-until",
+              "2026-12-01"
+            ],
+            [
+              "work",
+              "claim",
+              "take",
+              "file:notes.md",
+              "--session",
+              "sess-1"
+            ],
+            [
+              "work",
+              "agent",
+              "event",
+              "bot",
+              "started the review"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "eccc09908fb678f03dcf2f8c3eedf5aebe358417a7a67db6165b60694df5dfaf"
     },
     "setup/work_claim_list_and_agent_show_match_python#0": {
       "answer": {
@@ -4679,6 +5078,187 @@
       },
       "served": true,
       "start": "f436f9136195bbd3ccab46baaea791f40783426722e57ff30189a51f81b67433"
+    },
+    "work_agent_event_outside_ascii_matches_python#1": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--project",
+        "Éditeur 　 café 🚀",
+        "--url",
+        "https://example.com/é?q=ü"
+      ],
+      "label": "work.agent.event: outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/loops.json 1065",
+          "machine.yaml 125",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 553",
+          "work/projects.yaml 913",
+          "work/sessions.json 1873"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "d52e582f034840301ea6bbe9904d0308600c89dab74ecfbcc440185f2b1ce9c0"
+    },
+    "work_agent_event_outside_ascii_matches_python#2": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--project",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "--url",
+        "https://bücher.example/pull/7"
+      ],
+      "label": "work.agent.event: outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/loops.json 1065",
+          "machine.yaml 125",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 1149",
+          "work/projects.yaml 913",
+          "work/sessions.json 1873"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "97d1042ef2edecb34b450e2a63ffa54e9d1bee1f31ee22cee63ed715239fcc0d"
+    },
+    "work_agent_event_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--project",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "--url",
+        ""
+      ],
+      "label": "work.agent.event: outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/loops.json 1065",
+          "machine.yaml 125",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 297",
+          "work/projects.yaml 913",
+          "work/sessions.json 1873"
+        ],
+        "stdout": "error: the project name has 81 characters; the limit is 80 (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "59ecc48fcfa5bb5b19fd6c724f9dcf3ac4535c48a0e2d3769cf16f7d7097af84"
+    },
+    "work_agent_event_outside_ascii_matches_python#4": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--project",
+        "",
+        "--url",
+        " https://example.com/x "
+      ],
+      "label": "work.agent.event: outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/loops.json 1065",
+          "machine.yaml 125",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 489",
+          "work/projects.yaml 913",
+          "work/sessions.json 1873"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "80dade69804b93428ff710ee70c4f7e0ceba5e68fca801ae7da1ba8c7b530529"
+    },
+    "work_agent_event_outside_ascii_matches_python#5": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--url",
+        "https://a℀b.example/"
+      ],
+      "label": "a host Python normalizes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/loops.json 1065",
+          "machine.yaml 125",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 297",
+          "work/projects.yaml 913",
+          "work/sessions.json 1873"
+        ],
+        "stdout": "error: netloc 'a℀b.example' contains invalid characters under NFKC normalization\n"
+      },
+      "served": false,
+      "start": "a9687059a39b5ca0d05219489e6e941410219574a6d584cfd1fbd4be2543bc56"
     },
     "work_claim_list_and_agent_show_match_python#10": {
       "args": [
