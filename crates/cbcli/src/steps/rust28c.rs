@@ -369,7 +369,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || personal_machine(rel)
             // The focus page opens neither.
             || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
-            || (!focus && session_record(ctx, &store, rel))
+            || (!focus && session_record(ctx, rel))
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
             || (sender && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
@@ -768,7 +768,7 @@ fn send_saved_day(
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
                 || personal_machine(rel)
-                || session_record(ctx, &store.store(), rel)
+                || session_record(ctx, rel)
         },
         |log| {
             let settings = pm_report::Settings {
@@ -914,7 +914,6 @@ fn grade_saved_day(
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
@@ -945,7 +944,7 @@ fn grade_saved_day(
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
                 || personal_machine(rel)
-                || session_record(ctx, &context.store(), rel)
+                || session_record(ctx, rel)
         },
         |logged| {
             let settings = pm_report::Settings {
@@ -2083,23 +2082,15 @@ pub(super) fn personal_machine(rel: &str) -> bool {
     rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
 }
 
-/// The session records the PM update opens to mark a promise as covered. Its
-/// lines do not name that mark, so a record Python can read leaves them as
-/// they are. A record it cannot read stops it, so that one is Python's.
-fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
+/// PM updates use sessions and open questions to mark promises as covered.
+/// The input check reports damaged records before this file filter runs.
+fn session_record(ctx: &Ctx, rel: &str) -> bool {
     if rel == "work/sessions.json" {
         return super::rust15::sessions_ok(&ctx.root);
     }
+    // The PM input check reads the question window oldest first. Other
+    // dated work records do not participate in this update.
     dated(rel, "day/work-")
-        && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
-            serde_json::from_str::<Value>(text).is_ok_and(|data| {
-                rows(&data, "questions").iter().all(|q| {
-                    !careerbrew_day::truthy(q.get("id"))
-                        || (!q["id"].is_array() && !q["id"].is_object())
-                })
-            })
-        })
-        .is_ok()
 }
 
 /// Saved records that do not participate in planning or picking a next task.

@@ -128,14 +128,95 @@ fn unreadable_session_records_are_refused() {
                 r#"{"questions":[{"id":[]},{"id":{}}]}"#
             };
             std::fs::write(home.data.join(rel), repaired).unwrap();
-            let answer = observe_current(&home,args,&Side::Native);
-            if args[1] == "send" {
-                assert_eq!(answer.code, Some(2), "{id}");
-                assert!(answer.stdout.contains("not sent: add --yes"), "{id}");
-            } else {
-                assert_eq!(answer.code, Some(0), "{id}");
-            }
+            assert_pm_recovered(&home,args,id);
         }
+    }
+}
+
+fn assert_pm_recovered(home: &Home, args: &[&str], id: &str) {
+    let answer = observe_current(home, args, &Side::Native);
+    if args[1] == "send" {
+        assert_eq!(answer.code, Some(2), "{id}");
+        assert!(answer.stdout.contains("not sent: add --yes"), "{id}");
+    } else {
+        assert_eq!(answer.code, Some(0), "{id}");
+    }
+}
+
+fn session_identities_are_checked() {
+    use serde_json::json;
+    strict("2026-11-30T10:00:00");
+    let rel = "work/sessions.json";
+    let home = prepare_setup(&Setup {
+        id: "pm-identities",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
+    });
+    let first = json!({"id":"s1","project":"p","day":"2026-11-30",
+        "started":"2026-11-30T09:00:00+00:00","ended":"",
+        "record_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "project_incarnation":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"});
+    let mut second = first.clone();
+    second["id"] = json!("s2");
+    second["record_id"] = json!("cccccccccccccccccccccccccccccccc");
+    for args in [&["day", "pm-grade"][..], &["day", "send"]] {
+        restore(&home);
+        let save = |row: &serde_json::Value| {
+            std::fs::write(
+                home.data.join(rel),
+                json!({"sessions":[first,row]}).to_string(),
+            )
+            .unwrap()
+        };
+        for (key, value) in [
+            ("project_incarnation", None),
+            ("record_id", None),
+            ("record_id", Some(first["record_id"].clone())),
+            ("record_id", Some(json!("invalid"))),
+            ("record_id", Some(json!(null))),
+        ] {
+            let mut broken = second.clone();
+            if let Some(v) = value {
+                broken[key] = v;
+            } else {
+                broken.as_object_mut().unwrap().remove(key);
+            }
+            save(&broken);
+            assert_damage(&home,args,&format!("error: {rel}, item 2, key {key}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+        }
+        save(&second);
+        assert_pm_recovered(&home, args, rel);
+    }
+}
+
+fn carried_questions_are_checked_oldest_first() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "pm-carried",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/work-2026-11-15.json", "{"),
+            (
+                "day/work-2026-11-16.json",
+                r#"{"questions":[{"id":[]},{"id":[1]}]}"#,
+            ),
+            (
+                "day/work-2026-11-29.json",
+                r#"{"questions":[{"id":{"nested":1}}]}"#,
+            ),
+            ("day/work-2026-11-30.json", r#"{"questions":[{"id":[1]}]}"#),
+            ("day/work-2026-12-01.json", "{"),
+        ],
+    });
+    for args in [&["day", "pm-grade"][..], &["day", "send"]] {
+        restore(&home);
+        for (day, item) in [(16, 2), (29, 1), (30, 1)] {
+            let rel = format!("day/work-2026-11-{day}.json");
+            assert_damage(&home,args,&format!("error: {rel}, item {item}, key id: invalid id (fix: restore it from a backup). Nothing was changed."));
+            std::fs::write(home.data.join(rel), "{}").unwrap();
+        }
+        assert_pm_recovered(&home, args, "pm-carried");
     }
 }
 
@@ -262,6 +343,7 @@ fn damaged_records_of_the_focus_family_are_refused() {
                 "note-title" => ("title", "line 1"),
                 "note-tags" => ("tags", "line 1"),
                 "plan-folder" if args[0] == "work" => ("schedule", "item 1, key schedule"),
+                "work-folder" if args[0] == "day" => ("work", "item 1, key work"),
                 "plan-step" => ("title", "item 1, key title"),
                 "tasks-folder" => ("tasks", "item 1, key tasks"),
                 "task-link" | "task-links" => ("links", "line 1"),
@@ -964,6 +1046,8 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     day_start_and_run_read_the_search_and_the_queue_as_python_does();
     the_used_home_is_served();
     unreadable_session_records_are_refused();
+    session_identities_are_checked();
+    carried_questions_are_checked_oldest_first();
     broken_files_python_reads_are_refused();
     broken_records_behind_a_goal_are_refused();
     damaged_records_of_the_focus_family_are_refused();
