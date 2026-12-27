@@ -212,7 +212,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     })
                 })?,
                 &terms,
-                Said::Lines,
+                Said::One,
             )
         }
         _ => None,

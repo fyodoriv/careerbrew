@@ -16354,3 +16354,15 @@ Startup-only cases use help in this table and start in controlled homes in `star
 Negative integers and decimals such as `day -1.5` are positional choices.
 The parser hides unknown option values for `data set` even before the last command word.
 The `day history` and `telemetry users` diagnostics also omit an invalid `--days` value.
+
+## Private terms are hidden before a cut or a split (#2895)
+
+Native differs from Python on purpose here, and only when a saved term is hit.
+
+- Python cuts a value, or splits it into lines, and hides the terms after that.
+  A part of a term can stay: its first word at a cut, or both halves around a line break.
+- Native hides the terms in the complete text first (`careerbrew_policy::outputs::cut` and `cut_at_word`).
+  The command then prints or saves that text.
+- A saved standup row, note or day log changes only when a term lies on the cut.
+- Line output is hidden as one text, not line by line.
+- For all other text the bytes are the same as Python's.

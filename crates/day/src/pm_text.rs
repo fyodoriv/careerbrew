@@ -67,6 +67,11 @@ impl Ticket {
 /// `_plain(title, limit, ticket)`: no commit prefix, task id, ticket key or
 /// PR number; a lower-case start.
 pub fn plain(title: &str, limit: usize, ticket: &Ticket) -> String {
+    plain_hiding(title, limit, ticket, &[])
+}
+
+/// `plain`, with a saved term on the cut hidden whole.
+pub fn plain_hiding(title: &str, limit: usize, ticket: &Ticket, terms: &[String]) -> String {
     const EDGE: &str = " :-,;.";
     let key = format!(r"(?:#\d+|{})", ticket.source);
     let commit = Re::new(
@@ -89,9 +94,7 @@ pub fn plain(title: &str, limit: usize, ticket: &Ticket) -> String {
         t = py::strip_chars(&tail.sub(&t, ""), EDGE).to_owned();
     }
     if py::len(&t) > limit {
-        let cut = py::take(&t, limit);
-        let cut = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
-        t = format!("{}…", cut.trim_end_matches(|c| EDGE.contains(c)));
+        t = careerbrew_policy::outputs::cut_at_word(&t, limit, EDGE, terms);
     }
     let mut chars = t.chars();
     match (chars.next(), chars.next()) {

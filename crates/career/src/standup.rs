@@ -156,6 +156,11 @@ fn clean(s: &str, n: usize) -> String {
         .take(n)
         .collect()
 }
+/// `clean`, with a saved term on the cut hidden whole.
+fn hidden(s: &str, n: usize, terms: &[String]) -> String {
+    let joined = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    careerbrew_policy::outputs::cut(&joined, n, terms)
+}
 fn words(v: &Value) -> Option<Vec<String>> {
     let mut result = Vec::new();
     let values = if v.is_string() {
@@ -435,6 +440,7 @@ fn collect(
     ranked: &[Value],
     evidence: &[Value],
     feed: &[Value],
+    terms: &[String],
 ) -> Option<Vec<Action>> {
     let mut personal = BTreeSet::new();
     let slack = Regex::new(r"^slack:[^:]+:(\d+\.\d+)$").ok()?;
@@ -500,7 +506,7 @@ fn collect(
             } else {
                 "item"
             };
-            let title = clean(field(&r["title"])?, 200);
+            let title = hidden(field(&r["title"])?, 200, terms);
             let url = field(&r["url"])?;
             let repo = if from_feed || !truthy(r.get("repo")) {
                 project_priority::repo_of(id, url)
@@ -583,10 +589,12 @@ struct Speech {
     number: Regex,
     empty: Regex,
     tail: Regex,
+    terms: Vec<String>,
 }
 impl Speech {
-    fn new() -> Option<Self> {
+    fn new(terms: &[String]) -> Option<Self> {
         Some(Self{
+            terms: terms.to_vec(),
             prefix:Regex::new(r"(?i)^(?:feat|fix|docs|chore|refactor|tests?|perf|build|ci|style|revert)(?:\([^)]*\))?!?:\s*").ok()?,
             number:Regex::new(r"#\d+\b").ok()?,
             empty:Regex::new(r"[(\[][\s,:;]*[)\]]").ok()?,
@@ -606,13 +614,7 @@ impl Speech {
         }
         let mut title = phrase.to_owned();
         if phrase.chars().count() > 70 {
-            let head: String = phrase.chars().take(70).collect();
-            title = head
-                .rsplit_once(' ')
-                .map_or(head.as_str(), |(s, _)| s)
-                .trim_end_matches(trim)
-                .to_owned()
-                + "…";
+            title = careerbrew_policy::outputs::cut_at_word(phrase, 70, " :-,;.", &self.terms);
         }
         let mut chars = title.chars();
         match (chars.next(), chars.next()) {
@@ -787,6 +789,8 @@ pub struct Inputs<'a> {
     pub feed: &'a [Value],
     pub ranked: &'a [Value],
     pub me: &'a [String],
+    /// The saved terms, hidden before a value is cut.
+    pub terms: &'a [String],
 }
 
 /// Check whether newly stored events match saved standup rows.
@@ -839,6 +843,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         feed,
         ranked,
         me,
+        terms,
     } = input;
     let rows = list(&saved["rows"])?;
     let groups = list(&saved["groups"])?;
@@ -851,7 +856,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
     let mut early = vec![];
     let mut late = vec![];
     for (i, row) in rows.iter().enumerate() {
-        let title = clean(row["title"].as_str()?, 200);
+        let title = hidden(row["title"].as_str()?, 200, terms);
         if title.is_empty() || row.get("mine").is_some_and(|v| !v.is_boolean()) {
             return None;
         }
@@ -860,7 +865,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
     }
     let mut labels = BTreeSet::from(["other work".to_string()]);
     for g in groups {
-        let label = clean(g["label"].as_str()?, 60);
+        let label = hidden(g["label"].as_str()?, 60, terms);
         if label.is_empty() || !labels.insert(label.to_lowercase()) {
             return None;
         }
@@ -910,7 +915,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         t.keys.extend(tickets.keys(&t.title));
     }
 
-    let mut actions = collect(w, &tickets, ranked, evidence, feed)?;
+    let mut actions = collect(w, &tickets, ranked, evidence, feed, terms)?;
     let mut report = Report {
         actions: actions.len(),
         gated: notes["proof"].is_object(),
@@ -964,7 +969,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         action.via = via;
         targets[i].actions.push(action);
     }
-    let speech = Speech::new()?;
+    let speech = Speech::new(terms)?;
     for (i, t) in targets.iter_mut().enumerate() {
         let done = &mut t.actions;
         done.sort_by_key(|a| std::cmp::Reverse(when::iso(&when::into(&a.at, w.zone))));
@@ -1037,7 +1042,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
                 if n == 1 { "" } else { "s" }
             ));
         }
-        let owner = clean(field(&row["owner"])?, 120);
+        let owner = hidden(field(&row["owner"])?, 120, terms);
         let mine = flag(&row["mine"])?
             || owner.eq_ignore_ascii_case("me")
             || me
@@ -1053,7 +1058,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         } else {
             &owner
         };
-        let status = clean(field(&row["status"])?, 60);
+        let status = hidden(field(&row["status"])?, 60, terms);
         let status = if status.is_empty() {
             "not given"
         } else {
@@ -1081,7 +1086,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             "actions": done.iter().map(|a| action_json(a, w)).collect::<Vec<_>>(),
             "proofs": checked,
         }));
-        let heading = link(&clean(field(&row["url"])?, 500), &t.title);
+        let heading = link(&hidden(field(&row["url"])?, 500, terms), &t.title);
         let actions = if done.is_empty() && report.gated {
             String::new()
         } else {
@@ -1095,7 +1100,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
 
 /// Normalize the input in memory. The CLI checks the whole report before
 /// saving either record. Invalid inputs go to Python for its diagnostics.
-pub fn parse_rows(data: &Value, stamp: &str) -> Option<Value> {
+pub fn parse_rows(data: &Value, stamp: &str, terms: &[String]) -> Option<Value> {
     use serde_json::json;
     let rows = if data.is_array() {
         data.as_array()?
@@ -1113,22 +1118,22 @@ pub fn parse_rows(data: &Value, stamp: &str) -> Option<Value> {
         repos.extend(words(&v["repo"])?);
         let mut out = json!({"project":project(&v["project"]),"keys":target.keys,"repos":repos,"aliases":words(&v["aliases"])?});
         if group {
-            out["label"] = clean(v["label"].as_str()?, 60).into();
+            out["label"] = hidden(v["label"].as_str()?, 60, terms).into();
             out["never_rows"] = match v.get("never_rows") {
                 None => false,
                 Some(x) => x.as_bool()?,
             }
             .into();
         } else {
-            out["title"] = clean(v["title"].as_str()?, 200).into();
-            out["status"] = clean(field(&v["status"])?, 60).into();
-            out["owner"] = clean(field(&v["owner"])?, 120).into();
+            out["title"] = hidden(v["title"].as_str()?, 200, terms).into();
+            out["status"] = hidden(field(&v["status"])?, 60, terms).into();
+            out["owner"] = hidden(field(&v["owner"])?, 120, terms).into();
             out["mine"] = match v.get("mine") {
                 None => false,
                 Some(x) => x.as_bool()?,
             }
             .into();
-            let url = clean(field(&v["url"])?, 500);
+            let url = hidden(field(&v["url"])?, 500, terms);
             out["url"] = if http(&url) { url } else { String::new() }.into();
         }
         Some(out)
@@ -1184,7 +1189,7 @@ const PROOF_FIX: &str = r#"fix: for example {"Order export": {"verdict": "pass",
 
 /// Diagnose a single submitted check. Multiple keys may have lost their
 /// input order, so leave their first error to the original reader.
-pub fn proof_error(saved: &Value, data: &Value) -> Option<String> {
+pub fn proof_error(saved: &Value, data: &Value, terms: &[String]) -> Option<String> {
     let rows = saved["rows"].as_array()?;
     let Some(checks) = data.as_object() else {
         return Some(format!(
@@ -1195,8 +1200,8 @@ pub fn proof_error(saved: &Value, data: &Value) -> Option<String> {
         return None;
     }
     let (name, check) = checks.iter().next()?;
-    let title = clean(name, 200);
-    let label = crate::py::repr(&title.chars().take(60).collect::<String>());
+    let title = hidden(name, 200, terms);
+    let label = crate::py::repr(&careerbrew_policy::outputs::cut(&title, 60, terms));
     let mut known = false;
     for row in rows {
         known |= clean(row["title"].as_str()?, 200) == title;
@@ -1226,7 +1231,7 @@ pub fn proof_error(saved: &Value, data: &Value) -> Option<String> {
     None
 }
 
-fn parse_check(value: &Value) -> Option<Value> {
+fn parse_check(value: &Value, terms: &[String]) -> Option<Value> {
     use serde_json::json;
     let verdict = clean(value["verdict"].as_str()?, 10).to_lowercase();
     if !matches!(verdict.as_str(), "pass" | "fail") {
@@ -1238,14 +1243,16 @@ fn parse_check(value: &Value) -> Option<Value> {
         if proofs.len() == PROOF_LIMIT {
             return None;
         }
-        proofs.push(json!({"source":clean(field(&p["source"])?,60),"url":clean(field(&p["url"])?,500),"checked_at":clean(field(&p["checked_at"])?,40),"quote":clean(field(&p["quote"])?,500)}));
+        proofs.push(json!({"source":hidden(field(&p["source"])?,60,terms),"url":hidden(field(&p["url"])?,500,terms),"checked_at":hidden(field(&p["checked_at"])?,40,terms),"quote":hidden(field(&p["quote"])?,500,terms)}));
     }
-    Some(json!({"verdict":verdict,"proofs":proofs,"reason":clean(field(&value["reason"])?,300)}))
+    Some(
+        json!({"verdict":verdict,"proofs":proofs,"reason":hidden(field(&value["reason"])?,300,terms)}),
+    )
 }
 
 /// Match notes against the same whitespace-folded names used when saving them.
-pub fn known_row(saved: &Value, name: &str) -> Option<bool> {
-    let name = clean(name, 200);
+pub fn known_row(saved: &Value, name: &str, terms: &[String]) -> Option<bool> {
+    let name = hidden(name, 200, terms);
     Some(
         saved["rows"]
             .as_array()?
@@ -1254,19 +1261,19 @@ pub fn known_row(saved: &Value, name: &str) -> Option<bool> {
     )
 }
 
-fn action_text(value: &Value, limit: usize) -> Option<String> {
+fn action_text(value: &Value, limit: usize, terms: &[String]) -> Option<String> {
     if value.is_null() {
         return Some(String::new());
     }
     // A container's JSON spelling is not its Python spelling.
     let text = crate::stored::py_text(&careerbrew_setup::value::to_canon(value))?;
-    Some(clean(&text, limit))
+    Some(hidden(&text, limit, terms))
 }
 
 /// Python checks the raw row for truth before folding whitespace.
-pub fn action_row(action: &Value) -> Option<Option<String>> {
+pub fn action_row(action: &Value, terms: &[String]) -> Option<Option<String>> {
     if truthy(action.get("row")) {
-        Some(Some(action_text(&action["row"], 200)?))
+        Some(Some(action_text(&action["row"], 200, terms)?))
     } else {
         Some(None)
     }
@@ -1278,6 +1285,7 @@ pub fn parse_notes(
     current: &Value,
     inputs: &Value,
     stamp: &str,
+    terms: &[String],
 ) -> Option<Value> {
     use serde_json::json;
     let titles = saved["rows"]
@@ -1298,7 +1306,7 @@ pub fn parse_notes(
         if let Some(data) = inputs.get(key) {
             let mut map = serde_json::Map::new();
             for (name, value) in data.as_object()? {
-                let title = clean(name, 200);
+                let title = hidden(name, 200, terms);
                 if !titles.contains(&title) || map.contains_key(&title) {
                     return None;
                 }
@@ -1307,7 +1315,7 @@ pub fn parse_notes(
                     if key == "talk" {
                         parse_talk(value).ok()?
                     } else {
-                        parse_check(value)?
+                        parse_check(value, terms)?
                     },
                 );
             }
@@ -1317,11 +1325,11 @@ pub fn parse_notes(
     if let Some(data) = inputs.get("extra") {
         let mut extras = vec![];
         for x in data.get("extra").unwrap_or(data).as_array()? {
-            let title = action_text(&x["title"], 200)?;
-            let kind = action_text(&x["kind"], 30)?.to_lowercase();
+            let title = action_text(&x["title"], 200, terms)?;
+            let kind = action_text(&x["kind"], 30, terms)?.to_lowercase();
             let stamp = w.stamp(x["at"].as_str()?)?;
-            let row = action_row(x)?;
-            let url = action_text(&x["url"], 500)?;
+            let row = action_row(x, terms)?;
+            let url = action_text(&x["url"], 500, terms)?;
             if title.is_empty()
                 || kind.is_empty()
                 || !w.contains(&stamp)

@@ -486,7 +486,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
+    let log = day_log(
+        &planner,
+        &day_plan,
+        &parts,
+        home.questions.as_deref()?,
+        &terms,
+    );
     let saved = store
         .read_text(&ctx.root.join(&draft_rel), None, false)
         .ok()?
@@ -947,7 +953,7 @@ fn finish_grade(
     if args.flag("json") {
         return Some(out);
     }
-    super::said(out, terms, super::Said::Lines)
+    super::said(out, terms, super::Said::One)
 }
 
 fn grade_saved_day(
@@ -1191,7 +1197,7 @@ fn send_failed(
         }
     };
     let out = super::rust14::cli_error(ctx, "day.send", class, &message);
-    super::said(out, terms, super::Said::Lines)
+    super::said(out, terms, super::Said::One)
 }
 
 fn done(stdout: String, code: i32, emit_event: bool) -> Outcome {
@@ -3281,6 +3287,7 @@ fn day_log(
     day_plan: &DayPlan,
     parts: &focus::Build,
     questions: &[String],
+    terms: &[String],
 ) -> DayLog {
     let day = day_plan.day;
     let workday = |d: &Day| planner.inputs.workday(d.0);
@@ -3376,7 +3383,7 @@ fn day_log(
         .chain(planned)
         .map(|&ri| task(ri))
         .filter(|t| !late_ids.contains(&t.id.as_str()))
-        .map(|t| plain(&t.title))
+        .map(|t| plain(&t.title, terms))
         .filter(|p| !p.is_empty())
         .collect();
     next.sort_by_key(|t| starts_review(t));
@@ -3385,7 +3392,7 @@ fn day_log(
         .map(|t| {
             format!(
                 "{} (due {})",
-                plain(&t.title),
+                plain(&t.title, terms),
                 t.due.as_deref().unwrap_or_default()
             )
         })
@@ -3445,7 +3452,7 @@ fn few(items: &[String]) -> String {
 /// `_plain(title)` for a title `plain_tasks` passed: no commit prefix,
 /// task id, ticket key or PR number can be in it, so only the spacing, the
 /// trailing marks and words, the length and the first letter change.
-fn plain(title: &str) -> String {
+fn plain(title: &str, terms: &[String]) -> String {
     let marks = |c: char| " :-,;.".contains(c);
     let mut t = title
         .split_whitespace()
@@ -3460,9 +3467,7 @@ fn plain(title: &str) -> String {
         t = t[..pos].trim_matches(marks).to_string();
     }
     if t.chars().count() > 70 {
-        let head: String = t.chars().take(70).collect();
-        let cut = head.rsplit_once(' ').map_or(head.as_str(), |(a, _)| a);
-        t = format!("{}…", cut.trim_end_matches(marks));
+        t = careerbrew_policy::outputs::cut_at_word(&t, 70, " :-,;.", terms);
     }
     let mut chars = t.chars();
     match (chars.next(), chars.next()) {
@@ -3753,7 +3758,14 @@ pub(crate) fn prepare_save(
     home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
+    let terms = ctx.say_terms().unwrap_or_default();
+    let log = day_log(
+        &planner,
+        &day_plan,
+        &parts,
+        home.questions.as_deref()?,
+        &terms,
+    );
     Some(SavedLog {
         calendar: planner.inputs.calendar,
         day_plan,

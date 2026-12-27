@@ -76,9 +76,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(result);
     }
     let how = match name {
-        "report.latest" | "report.list" if !args.flag("json") && result.code == 0 => {
-            super::Said::Lines
-        }
         "data.show" if args.flag("keys") && result.code == 0 => super::Said::Lines,
         "review" => super::Said::Lines,
         _ => super::Said::One,

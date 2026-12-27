@@ -287,7 +287,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             let arguments = json!({
                 "jobFamilySlug": family, "locationSlug": location, "companySlugs": batch,
             });
-            call(&arguments, &token, allowed.as_deref()).map_err(|message| {
+            call(&arguments, &token, allowed.as_deref(), terms).map_err(|message| {
                 why = Some(message);
                 StoreError::Codec("levels")
             })
@@ -426,6 +426,7 @@ fn call(
     arguments: &Value,
     token: &str,
     allowed: Option<&[String]>,
+    terms: &[String],
 ) -> Result<(Canon, bool), String> {
     http::check_host(ENDPOINT, allowed).map_err(|error| error.message)?;
     let transport = Transport::from_env();
@@ -460,7 +461,7 @@ fn call(
             .map_err(refused)?;
         String::from_utf8_lossy(&bytes).into_owned()
     };
-    parse(&text).map(|(value, held)| (to_canon(&value), held))
+    parse(&text, terms).map(|(value, held)| (to_canon(&value), held))
 }
 
 fn refused(error: SourceError) -> String {
@@ -478,7 +479,7 @@ fn refused(error: SourceError) -> String {
 }
 
 /// The tool's JSON result from an event stream or a plain JSON-RPC reply.
-fn parse(text: &str) -> Result<(Value, bool), String> {
+fn parse(text: &str, terms: &[String]) -> Result<(Value, bool), String> {
     let cut = |_| "levels.fyi sent a reply that was cut short or is not JSON".to_owned();
     let messages: Vec<(Value, bool)> = if text.trim().starts_with('{') {
         vec![held::json(text.trim()).map_err(cut)?]
@@ -492,7 +493,7 @@ fn parse(text: &str) -> Result<(Value, bool), String> {
         .iter()
         .find(|(m, _)| m.get("result").is_some() || m.get("error").is_some())
         .ok_or("levels.fyi sent no JSON-RPC reply")?;
-    let clip = |text: &str| text.chars().take(200).collect::<String>();
+    let clip = |text: &str| careerbrew_policy::outputs::cut(text, 200, terms);
     if let Some(error) = reply.get("error") {
         let why = error
             .get("message")

@@ -96,9 +96,10 @@ fn report(input: Value, evidence: &[Value]) -> Option<standup::Report> {
     let saved = standup::parse_rows(
         &json!([{"title":"Order export","owner":"me","aliases":["Order export"]}]),
         AT,
+        &[],
     )
     .unwrap();
-    let notes = standup::parse_notes(&window, &saved, &Value::Null, &input, AT)?;
+    let notes = standup::parse_notes(&window, &saved, &Value::Null, &input, AT, &[])?;
     standup::build(
         &window,
         standup::Inputs {
@@ -108,6 +109,7 @@ fn report(input: Value, evidence: &[Value]) -> Option<standup::Report> {
             feed: &[],
             ranked: &[],
             me: &[],
+            terms: &[],
         },
     )
 }
@@ -266,8 +268,8 @@ fn monday(
         minutes: 60,
     };
     let stamp = "2026-10-19T09:00:00-04:00";
-    let saved = standup::parse_rows(&saved, stamp).unwrap();
-    let notes = standup::parse_notes(&window, &saved, &Value::Null, &notes, stamp).unwrap();
+    let saved = standup::parse_rows(&saved, stamp, &[]).unwrap();
+    let notes = standup::parse_notes(&window, &saved, &Value::Null, &notes, stamp, &[]).unwrap();
     let inputs = standup::Inputs {
         saved: &saved,
         notes: &notes,
@@ -275,6 +277,7 @@ fn monday(
         feed: &[],
         ranked: &[],
         me,
+        terms: &[],
     };
     standup::build(&window, inputs).unwrap()
 }
@@ -399,11 +402,11 @@ fn passing_one_input_keeps_the_other_in_the_same_window() {
     let saved = json!({"rows": [{"title": "Order export"}]});
     let talk = json!({"talk": {"Order export": "Said on the call."}});
     let extra = json!({"extra": [{"title": "Ledger sync", "at": "2026-10-16T14:00:00", "kind": "meeting"}]});
-    let first = standup::parse_notes(&now, &saved, &Value::Null, &talk, stamp).unwrap();
-    let both = standup::parse_notes(&now, &saved, &first, &extra, stamp).unwrap();
+    let first = standup::parse_notes(&now, &saved, &Value::Null, &talk, stamp, &[]).unwrap();
+    let both = standup::parse_notes(&now, &saved, &first, &extra, stamp, &[]).unwrap();
     assert_eq!(both["talk"]["Order export"], "Said on the call.");
     assert_eq!(both["extra"][0]["title"], "Ledger sync");
     let later = json!({"talk": {}});
-    let new = standup::parse_notes(&next, &saved, &both, &later, stamp).unwrap();
+    let new = standup::parse_notes(&next, &saved, &both, &later, stamp, &[]).unwrap();
     assert_eq!(new["extra"], json!([]), "a new window starts empty");
 }

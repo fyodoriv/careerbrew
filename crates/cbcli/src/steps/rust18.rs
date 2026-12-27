@@ -1242,7 +1242,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             let message = "no rows to report on yet (fix: pass them with --rows first)";
             return Some(standup_refusal(ctx, terms, "standuperror", message));
         }
-        if let Some((message, rows)) = empty_note_refusal(ctx, input) {
+        if let Some((message, rows)) = empty_note_refusal(ctx, terms, input) {
             // Python saves the rows before it reads the notes.
             match rows.map(|rows| save_rows(ctx, &rows)) {
                 None | Some(Some(true)) => {
@@ -1256,7 +1256,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             match standup_report(args, ctx, terms, input) {
                 Some((stdout, code, _)) => (stdout, code),
                 None if !careerbrew_vault::write_mark::started() => {
-                    if let Some(message) = note_refusal(ctx, input) {
+                    if let Some(message) = note_refusal(ctx, terms, input) {
                         return Some(standup_refusal(ctx, terms, "standuperror", &message));
                     }
                     return standup_handover(args, ctx, terms, &read, rewind);
@@ -1415,7 +1415,11 @@ fn universal_text(bytes: &[u8]) -> Option<String> {
 /// Python refuses an empty note, such as the second read of a pipe. This is
 /// that refusal, when the inputs before it pass, and the rows that Python
 /// saves first.
-fn empty_note_refusal(ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<(&'static str, Option<Value>)> {
+fn empty_note_refusal(
+    ctx: &Ctx,
+    terms: &[String],
+    stdin: &[(&str, &[u8])],
+) -> Option<(&'static str, Option<Value>)> {
     if !stdin.iter().any(|(_, bytes)| bytes.is_empty()) {
         return None;
     }
@@ -1434,7 +1438,7 @@ fn empty_note_refusal(ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<(&'static st
     let mut rows = None;
     for (key, empty, text) in texts {
         if empty && key != "rows" {
-            standup::parse_notes(&w.range, &saved, &current, &earlier, &stamp)?;
+            standup::parse_notes(&w.range, &saved, &current, &earlier, &stamp, terms)?;
             let message = match key {
                 "talk" => {
                     r#"talk is a mapping of row title to talking point (fix: for example {"Order export": "Shipped the API. Next: the CSV format."})"#
@@ -1454,7 +1458,7 @@ fn empty_note_refusal(ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<(&'static st
         }
         let data = careerbrew_setup::value::from_canon(&data);
         if key == "rows" {
-            saved = standup::parse_rows(&data, &stamp)?;
+            saved = standup::parse_rows(&data, &stamp, terms)?;
             rows = Some(saved.clone());
         } else {
             earlier[key] = data;
@@ -1489,7 +1493,7 @@ fn save_rows(ctx: &Ctx, saved: &Value) -> Option<bool> {
 /// Python's `FIX` hint for a refused `--rows` input.
 const ROWS_FIX: &str = r#"fix: pass a JSON list of rows, each with a title, for example [{"title": "Order export", "status": "In review", "owner": "me", "keys": ["PROJ-12"]}]"#;
 
-fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
+fn note_refusal(ctx: &Ctx, terms: &[String], inputs: &[(&str, &[u8])]) -> Option<String> {
     // With --rows Python saves the rows first. Only diagnose standalone notes.
     let [(key @ ("proof" | "talk" | "extra"), bytes)] = inputs else {
         return None;
@@ -1502,7 +1506,7 @@ fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
         careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null).ok()?;
     let value = careerbrew_setup::value::from_canon(&data);
     let fix = match *key {
-        "proof" => return standup::proof_error(&saved, &value),
+        "proof" => return standup::proof_error(&saved, &value, terms),
         "talk" => {
             // Use the submitted order. A row must exist before its bullets matter.
             let Canon::Map(entries) = &data else {
@@ -1511,7 +1515,7 @@ fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
             let mut error = None;
             for (name, points) in entries {
                 let Canon::Str(name) = name else { return None };
-                if !standup::known_row(&saved, name)? {
+                if !standup::known_row(&saved, name, terms)? {
                     error = Some("the talking point's row is not a row you report on (fix: use a row title passed with --rows)");
                     break;
                 }
@@ -1527,8 +1531,8 @@ fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
         "extra" => {
             let actions = value.get("extra").unwrap_or(&value).as_array()?;
             actions.iter().find_map(|action| {
-                let row = standup::action_row(action)??;
-                (!standup::known_row(&saved, &row)?).then_some(())
+                let row = standup::action_row(action, terms)??;
+                (!standup::known_row(&saved, &row, terms)?).then_some(())
             })?;
             "the action's row is not a row you report on"
         }
@@ -1581,7 +1585,11 @@ fn rows_message(text: &str) -> Option<String> {
         groups => groups.as_array()?.as_slice(),
     };
     let parsed = |rows: Value, groups: Value| {
-        standup::parse_rows(&serde_json::json!({"rows": rows, "groups": groups}), "")
+        standup::parse_rows(
+            &serde_json::json!({"rows": rows, "groups": groups}),
+            "",
+            &[],
+        )
     };
     let blank = |v: &Value| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty());
     for (n, row) in (1..).zip(rows) {
@@ -1809,7 +1817,7 @@ fn standup_report(
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let rows_path = ctx.root.join("work/standup.json");
     let saved = match inputs.get("rows") {
-        Some(data) => standup::parse_rows(data, &stamp)
+        Some(data) => standup::parse_rows(data, &stamp, terms)
             .or_else(|| crate::handover::blame("The --rows input cannot be used"))?,
         None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
     };
@@ -1833,7 +1841,7 @@ fn standup_report(
         return None;
     }
     let notes = if save_notes {
-        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)
+        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp, terms)
             .or_else(|| crate::handover::blame("A standup note needs repair"))?
     } else if current["window"] == window {
         current.clone()
@@ -1991,7 +1999,7 @@ fn standup_report(
         // them, so a space left at a cut is gone there.
         let clean = |text: &str, limit: usize| -> String {
             let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            words.chars().take(limit).collect()
+            careerbrew_policy::outputs::cut(&words, limit, terms)
         };
         for row in &shown_rows {
             let status = match clean(row["status"].as_str()?, 60).as_str() {
