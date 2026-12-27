@@ -3862,6 +3862,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             stamped: true,
             pages_off: !pages,
             growth: true,
+            records: true,
             kept_plans: true,
             ..Opts::default()
         },

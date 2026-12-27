@@ -2446,10 +2446,15 @@ fn plugin_steps_leave_live_link_checks_available() {
 #[test]
 fn live_feed_records_allow_the_work_day_to_continue() {
     strict(NOW);
-    let home=prepare_setup(&Setup{
-        id:"live-feed-work-day",
-        cli:&[],
-        files: &[(".plaintext",""), ("settings.yaml","timezone: Etc/UTC\nlive_source_max_age_minutes: 10080\nfeed_tool_sources: ['mcp__chat__*=chat']\nrun_pages: false\n"), ("work/live/state.json","{}")],
+    const LIVE: &str = "timezone: Etc/UTC\nlive_source_max_age_minutes: 10080\nfeed_tool_sources: ['mcp__chat__*=chat']\nrun_pages: false\n";
+    let home = prepare_setup(&Setup {
+        id: "live-feed-work-day",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", LIVE),
+            ("work/live/state.json", "{}"),
+        ],
     });
     for args in [
         &["day", "check"][..],

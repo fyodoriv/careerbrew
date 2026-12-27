@@ -203,9 +203,18 @@ fn live_records_and_pm_edits_do_not_block_the_plan() {
 #[test]
 fn an_unavailable_growth_report_leaves_the_plan_intact() {
     strict(NOW);
-    let mut home = run_home("growth-missing", &[PLAIN,NO_STEPS,CORPORATE,
-        ("goals.yaml","queue: [{id: grow1, title: Learn, kind: grow, topics: [testing], minutes_per_day: 30}]\n"),
-        ("metrics.jsonl","{}\n")]);
+    const GOAL: &str =
+        "queue: [{id: grow1, title: Learn, kind: grow, topics: [testing], minutes_per_day: 30}]\n";
+    let mut home = run_home(
+        "growth-missing",
+        &[
+            PLAIN,
+            NO_STEPS,
+            CORPORATE,
+            ("goals.yaml", GOAL),
+            ("metrics.jsonl", "{}\n"),
+        ],
+    );
     with_env(
         &mut home,
         "CAREERBREW_NATIVE_BIN",
@@ -221,7 +230,8 @@ fn an_unavailable_growth_report_leaves_the_plan_intact() {
 #[test]
 fn a_dependency_loop_names_both_steps() {
     strict(NOW);
-    let home=run_home("cycle", &[PLAIN, ("settings.yaml","timezone: Etc/UTC\nwork_steps: [{step: /x, scope: a, after: /y}, {step: /y, scope: b, after: /x}]\n")]);
+    const CYCLE: &str = "timezone: Etc/UTC\nwork_steps: [{step: /x, scope: a, after: /y}, {step: /y, scope: b, after: /x}]\n";
+    let home = run_home("cycle", &[PLAIN, ("settings.yaml", CYCLE)]);
     let (got, _) = oracle::compare_live(&home, &["day", "run"], true, "dependency loop");
     assert_eq!(got.code, Some(2));
     assert!(got.stdout.contains("/x, /y wait for each other"));
