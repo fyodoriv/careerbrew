@@ -3,6 +3,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "common/oracle.rs"]
+mod oracle;
 #[path = "python_need/used.rs"]
 mod used;
 
@@ -15,6 +17,8 @@ fn damaged(rel: &str, text: &str) -> Home {
     let h = home::snapshot(false);
     used::fill(&h);
     restore(&h);
+    // Keep only events from the command the case exercises.
+    std::fs::remove_file(h.data.join("logs/events.jsonl")).unwrap();
     let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
     careerbrew_vault::store::Store::new(&h.data, true, &keys)
         .write_text(&h.data.join(rel), text)
@@ -56,7 +60,9 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
     let h = damaged("day/calendars.yaml", text);
     // `day log` exits 1 there, as Python does.
     let rel = "day/calendars.yaml";
-    assert_stopped_on_a_file(&h, &["day", "log"], 1, rel, "calendar owner");
+    let args = &["day", "log"];
+    let reference = oracle::reference_current(&h, args, serde_json::json!(oracle::start(&h, args)));
+    assert_stopped_like(&h, args, 1, rel, "calendar owner", reference);
     // Python's `day end` saves the sessions before it fails; native writes no
     // data file. Its refusal logs its own event.
     restore(&h);
@@ -100,7 +106,9 @@ fn pm_grade_and_send_stop_on_an_edit_history_row_that_is_no_mapping() {
     let h = damaged("day/pm-edits.jsonl", "100000000000000000000\n");
     for args in [&["day", "pm-grade"][..], &["day", "send"]] {
         restore(&h);
-        assert_ne!(observe(&h, args, &Side::Python).code, Some(0), "{args:?}");
+        let reference =
+            oracle::reference_current(&h, args, serde_json::json!(oracle::start(&h, args)));
+        assert_ne!(reference.code, Some(0), "{args:?}");
         restore(&h);
         stops_unwritten(&h, args, 1, "day/pm-edits.jsonl");
     }
@@ -120,10 +128,9 @@ fn day_history_stops_on_a_folder_for_the_sent_update() {
         std::fs::remove_file(at.join("day/pm-sent-2026-12-02.md")).unwrap();
         std::fs::create_dir(at.join("day/pm-sent-2026-12-02.md")).unwrap();
     }
-    assert_ne!(
-        observe(&h, &["day", "history"], &Side::Python).code,
-        Some(0)
-    );
+    let args = &["day", "history"];
+    let reference = oracle::reference_current(&h, args, serde_json::json!(oracle::start(&h, args)));
+    assert_ne!(reference.code, Some(0));
     restore(&h);
     let got = observe(&h, &["day", "history"], &Side::Native);
     assert_eq!(got.code, Some(1), "{}", got.stdout);

@@ -508,6 +508,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
             ending: true,
             team: true,
             clock_end: by_clock,
+            // A watch pass has already validated the cycle fields. The end
+            // uses the same declared steps to build its final plan.
             all_step_fields: by_clock,
             daily: true,
             stamped: true,
