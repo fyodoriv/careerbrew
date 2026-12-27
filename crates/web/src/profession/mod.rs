@@ -588,11 +588,27 @@ pub(crate) fn check_native(
 
 /// `check_native`, which also names the saved report.
 fn check_saved(ctx: &Context, repo: &Path, body: &[(String, J)]) -> Option<ApiResult<(String, J)>> {
+    check_saved_with(ctx, body, |request| {
+        public::collect(ctx, repo, request, |reader, input, limit| {
+            let start = std::time::Instant::now();
+            (
+                careerbrew_sources::transport::read_tool_input(reader, input, limit),
+                start.elapsed(),
+            )
+        })
+    })
+}
+
+fn check_saved_with(
+    ctx: &Context,
+    body: &[(String, J)],
+    collect: impl FnOnce(&Value) -> Option<ApiResult<public::Read>>,
+) -> Option<ApiResult<(String, J)>> {
     let (edits, request) = match checked_inputs(body) {
         Ok(parsed) => parsed,
         Err(error) => return Some(Err(error)),
     };
-    let read = match public::collect(ctx, repo, &request)? {
+    let read = match collect(&request)? {
         Ok(read) => read,
         Err(error) => return Some(Err(error)),
     };

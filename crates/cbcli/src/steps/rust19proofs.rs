@@ -80,7 +80,21 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     "could not save proof history",
                 ));
             }
-            super::rust18::emit(ctx, "work.proofs", &[("action", action), ("status", "ok")]);
+            super::rust18::emit(
+                ctx,
+                "work.proofs",
+                &[
+                    (
+                        "action",
+                        if action == "correct" {
+                            "correct"
+                        } else {
+                            "retire"
+                        },
+                    ),
+                    ("status", "ok"),
+                ],
+            );
         }
         Some(out(text, 0))
     })

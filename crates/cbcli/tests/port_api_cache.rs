@@ -1,4 +1,4 @@
-//! The cases of `tests/unit/test_api_cache.py` that need the native sibling
+//! Response cache checks that need the native sibling
 //! behind the web front (#2088): the day log and the views that plan from now.
 //! One test: the front reads process variables. Synthetic data only.
 mod port_home;
@@ -171,6 +171,11 @@ fn the_day_log_and_the_views_that_plan_from_now_answer_from_memory() {
         ["write design doc"]
     );
 
+    for _ in 0..2 {
+        let (status, cache, _) = ask(&state, "GET", "/api/daylog/not-a-date", &Value::Null);
+        assert_eq!((status, cache), (400, None));
+    }
+
     // An event names the route, never a path parameter, with the time taken.
     let (status, ..) = ask(&state, "GET", "/api/interviews/Stripe", &Value::Null);
     assert_eq!(status, 200);
@@ -180,6 +185,11 @@ fn the_day_log_and_the_views_that_plan_from_now_answer_from_memory() {
         .map(|line| serde_json::from_str(line).unwrap())
         .filter(|row: &Value| row["event"] == "web.api")
         .collect();
+    for cached in [false, true] {
+        assert!(rows
+            .iter()
+            .any(|row| row["route"] == "daylog" && row["cached"] == cached));
+    }
     assert!(rows.iter().all(|row| row["ms"].is_u64()), "{rows:?}");
     assert!(rows
         .iter()

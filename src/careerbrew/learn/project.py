@@ -17,10 +17,6 @@ How the next step is picked, and why (sources in docs/learn.md):
 2. due spaced reviews (FSRS);
 3. a pretest per untouched section (questions before reading help, even when missed);
 4. the weakest section, prerequisites first, at one Bloom level above the best so far.
-
-Mastered means two correct answers that were not low-confidence guesses, one at
-Bloom `apply` or higher. A simulation tried Bayesian Knowledge Tracing instead and
-it agreed with the true state less often (the numbers are pinned in tests/unit/test_learn.py).
 """
 
 from __future__ import annotations

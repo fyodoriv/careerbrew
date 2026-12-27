@@ -135,19 +135,14 @@ file. A corporate machine starts at consent `no`.
 
 ## Step (d): Rust migration
 
-Facts: no CLI command, HTTP route, or watcher calls Rust
-([rust-migration.md](rust-migration.md#current-state)). The app runs on
-Python. `rust-07` ports the live plugin and machine policy checks; it is
-blocked behind `rust-00` to `rust-05`.
+Use the native program from the approved core checkout. Run `scripts/build-native.sh` there if it is missing.
 
-1. Today: no change. Do not install a Rust toolchain for the plugin.
-2. Make the plugin safe for `rust-07` now: use only the fields in the tables above. Remove any unknown key. A stricter native validator may refuse what Python ignores.
-3. Keep every `provides` path relative, inside the plugin, with no symlink (`src/careerbrew/plugins.py:220` to `:230`).
-4. When `rust-07` lands, its PR states the parity result. Rerun the step (b) plugin CI against that core commit before you update the company Mac.
+1. Use only fields in the tables above.
+2. Keep every `provides` path relative, inside the plugin, with no symlink.
+3. Run the step (b) plugin CI against the candidate core commit before updating the company Mac.
+4. In a scratch `CAREERBREW_HOME`, run `scripts/native.sh plugin add <plugin-folder>` and check that `scripts/native.sh machine ready` shows the baseline N/N.
 
-**Verify**: `careerbrew plugin add <plugin-folder>` in a scratch `CAREERBREW_HOME` succeeds; `rg -n 'rust-07' docs/rust-migration.md` in the core shows its state; `careerbrew machine ready` shows the baseline N/N.
-
-**Rollback**: pin the company Mac to the last core commit before `rust-07` (`git checkout <commit>` then `uv sync --locked`) until the plugin is fixed. The core keeps the Python handler as its own rollback.
+For rollback, use the last approved core checkout and its matching native build.
 
 ## Step (e): CI cache decisions
 

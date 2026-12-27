@@ -133,6 +133,15 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
     }
 }
 
+/// Whether both addresses have one scheme, host and port. An address this
+/// parser refuses has no origin.
+pub fn same_origin(a: &str, b: &str) -> bool {
+    matches!(
+        (parse_url(a), parse_url(b)),
+        (Ok(a), Ok(b)) if (&a.scheme, &a.host, a.port) == (&b.scheme, &b.host, b.port)
+    )
+}
+
 /// Authorize one redirect before any credential can move. The caller owns the
 /// request scope; this pure decision reads no network or process state.
 pub fn redirect(
@@ -240,7 +249,11 @@ pub fn get_json(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<Va
     let bytes = bounded_read(&narrowed(&path, url).unwrap_or(path))?;
     let value: Value = serde_json::from_slice(&bytes)?;
     if let Some(status) = value.get("__status").and_then(Value::as_u64) {
-        return Err(SourceError::http(status.clamp(100, 599) as u16));
+        let mut error = SourceError::http(status.clamp(100, 599) as u16);
+        if let Some(reason) = value.get("__reason").and_then(Value::as_str) {
+            error.message = reason.to_owned();
+        }
+        return Err(error);
     }
     Ok(value)
 }

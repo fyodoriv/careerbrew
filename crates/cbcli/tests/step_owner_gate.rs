@@ -1,7 +1,10 @@
 //! A piped command in an ordinary home cannot claim owner input (#1462).
+//! Team-file parity uses pinned Python answers during replay.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
-use common::{assert_same, observe, prepare_setup, strict, with_env, Setup, Side};
+use common::{observe, prepare_setup, strict, with_env, Setup, Side};
 use std::fs;
 
 #[test]
@@ -132,7 +135,7 @@ fn team_home(id: &'static str, teams: &'static str) -> common::Home {
         ),
         ("plugins/example-plugin/teams.yaml", teams),
     ];
-    prepare_setup(&Setup {
+    oracle::prepare_setup(&Setup {
         id,
         cli: &[],
         files: files.leak(),
@@ -167,7 +170,7 @@ fn a_team_file_with_a_merge_key_reads_as_python_does() {
         "base: &base {work_start: '07:30'}\nteam-a:\n  <<: *base\n",
     );
     for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
-        assert_same(&home, args, true, "merge-team-file");
+        assert!(oracle::assert_same(&home, args, true, "merge-team-file"));
     }
 }
 
@@ -191,7 +194,7 @@ fn a_team_file_in_an_unusual_form_reads_as_python_does() {
     ] {
         let home = team_home(id, teams);
         for args in [&["config", "show"][..], &["settings", "team", "team-a"]] {
-            assert_same(&home, args, true, id);
+            assert!(oracle::assert_same(&home, args, true, id));
         }
     }
 }

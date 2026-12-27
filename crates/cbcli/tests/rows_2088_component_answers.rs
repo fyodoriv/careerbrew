@@ -91,6 +91,18 @@ fn seeded(case: &str) -> Home {
         let path = file["path"].as_str().unwrap();
         put(&home.data, path, file["text"].as_str().unwrap());
     }
+    // A draft save races the cache warmer, which saves the shown draft too.
+    // The save has no cache header, so its recorded answer is the same.
+    let drafts = fixture["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["id"] == case && row["path"] == "/api/pm/draft");
+    if drafts {
+        let mut settings = setup.get("settings").cloned().unwrap_or_else(|| json!({}));
+        settings["web_cache_seconds"] = json!(0);
+        put(&home.data, "settings.yaml", &settings.to_string());
+    }
     home
 }
 

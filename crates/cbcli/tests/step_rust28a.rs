@@ -401,6 +401,13 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
         }
         let _server = Server::of(&h);
         let out = run(&h, &browser, args, true);
+        if sealed {
+            let raw = std::fs::read(h.data.join("day/web-token.json")).unwrap();
+            let text = stored(&h.data, &h.key, "day/web-token.json").unwrap();
+            let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let token = saved["token"].as_str().unwrap().as_bytes();
+            assert!(!raw.windows(token.len()).any(|part| part == token));
+        }
         // Python leaves the mode to the umask. The native file is private (#2063).
         let mut want = want;
         want["mode"] = 0o600.into();
@@ -846,13 +853,13 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // A `gh` evidence source keeps `start` in Python.
+        // A source outside the collector's supported kinds needs Python.
         files: &[
             ZONE,
             PLAIN,
             (
                 "work/sources.yaml",
-                "sources: [{kind: gh, author: synthetic}]\n",
+                "sources: [{kind: sample-unsupported}]\n",
             ),
         ],
     });

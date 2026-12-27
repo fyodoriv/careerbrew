@@ -229,6 +229,20 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
           cargo nextest --version
 
+      - name: Pin native Lefthook for Git hook qualification
+        if: startsWith(inputs.rust_group, 'xtask')
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=Linux_x86_64; digest=4fbf89eb7748c6aed84d833ee1a29edac48fae614468ca9a82896ec32f2800b6 ;;
+            macOS-ARM64) asset=MacOS_arm64; digest=049c648578c056a180519c4d8c31d5436dbb9df74369b2e29611aae99d7e9b36 ;;
+            *) exit 1 ;;
+          esac
+          bin="$RUNNER_TEMP/lefthook"
+          curl -fsSL --retry 5 "https://github.com/evilmartians/lefthook/releases/download/v2.2.2/lefthook_2.2.2_$asset" -o "$bin"
+          echo "$digest  $bin" | shasum -a 256 -c -
+          chmod 700 "$bin"
+          echo "HOOK_327_BINARY=$bin" >> "$GITHUB_ENV"
+
       - name: Replay release checks without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: |

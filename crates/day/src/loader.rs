@@ -545,7 +545,9 @@ fn plain_goals(root: &Path) -> Option<()> {
                     || value.is_boolean()
                     || value
                         .as_f64()
-                        .or_else(|| value.as_str()?.trim().parse::<i64>().ok().map(|m| m as f64))
+                        .or_else(|| {
+                            careerbrew_projects::views::int_text(value.as_str()?).map(|m| m as f64)
+                        })
                         .is_some_and(|m| m.abs() <= 1_000_000.0)
             }
             _ => true,

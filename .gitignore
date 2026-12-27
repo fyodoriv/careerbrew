@@ -154,8 +154,12 @@ __pycache__/
 !/crates/day/src/pm_report.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
+!/crates/day/src/saved_inputs.rs
 !/crates/day/src/token_use.rs
 !/crates/day/src/meetings.rs
+!/crates/day/src/meetings/
+/crates/day/src/meetings/*
+!/crates/day/src/meetings/damage.rs
 !/crates/day/src/page.rs
 !/crates/day/src/page.css
 !/crates/day/src/promises/
@@ -194,6 +198,11 @@ __pycache__/
 !/crates/voice/tests/
 /crates/voice/tests/*
 !/crates/voice/tests/fake_judge.rs
+!/crates/voice/tests/common/
+/crates/voice/tests/common/*
+!/crates/voice/tests/common/oracle/
+/crates/voice/tests/common/oracle/*
+!/crates/voice/tests/common/oracle/us66.json
 !/crates/voice/tests/frozen.rs
 !/crates/voice/tests/eval_limits.rs
 !/crates/vault/
@@ -207,6 +216,7 @@ __pycache__/
 !/crates/vault/src/lock.rs
 !/crates/vault/src/canon.rs
 !/crates/vault/src/json_yaml.rs
+!/crates/vault/src/damaged.rs
 !/crates/vault/src/store.rs
 !/crates/vault/src/settings.rs
 !/crates/vault/src/events.rs
@@ -315,6 +325,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs
 !/crates/cbcli/tests/map_pm_sent_learn.rs
@@ -710,6 +721,9 @@ __pycache__/
 !/xtask/src/replay/rust21.rs
 !/xtask/tests/deployment_doctor.rs
 !/xtask/tests/portable_hooks.rs
+!/xtask/tests/portable_hooks/
+/xtask/tests/portable_hooks/*
+!/xtask/tests/portable_hooks/native.rs
 !/xtask/tests/live_health_fixture.rs
 !/xtask/tests/pm_cut_seed_app.rs
 !/xtask/tests/unit_isolation.rs
@@ -727,6 +741,7 @@ __pycache__/
 /crates/live/*
 !/crates/live/tests/
 /crates/live/tests/*
+!/crates/live/tests/presenter.rs
 !/crates/live/tests/private_terms.rs
 !/crates/live/tests/port_267.rs
 !/crates/live/tests/port_408.rs

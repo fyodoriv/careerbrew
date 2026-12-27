@@ -743,6 +743,7 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
 /// `jobs metric income-per-hour`: yearly pay over yearly hours worked.
 fn income_metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     const NAME: &str = "income-per-hour";
+    args.accept(&["json"]);
     let Some(read) = careerbrew_career::center::income_per_hour(io) else {
         return unread_preferences(ctx, io);
     };
@@ -752,6 +753,31 @@ fn income_metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<
     };
     let bet = super::rust25::income_bet(ctx)?;
     match bet.as_ref().and_then(|bet| bet.broken) {
+        Some(BrokenBaseline::NonFinite(index)) => {
+            let file = "indie/measures.jsonl";
+            let (bytes, sealed) = io.store().read_record(&ctx.root.join(file), false).ok()??;
+            let line = if sealed {
+                None
+            } else {
+                careerbrew_vault::damaged::line_of(
+                    std::str::from_utf8(&bytes).ok()?,
+                    "jsonl",
+                    &[&index.to_string(), "value"],
+                )
+            };
+            let place = line.map_or_else(
+                || format!("item {}, key value", index + 1),
+                |n| format!("line {n}"),
+            );
+            return Some(super::rust28c::damaged_stop(
+                careerbrew_vault::damaged::message(
+                    file,
+                    &place,
+                    "value must be finite",
+                    "restore it from a backup",
+                ),
+            ));
+        }
         Some(BrokenBaseline::NoValue) => return ctx.python_key_error("jobs.metric", "value"),
         Some(BrokenBaseline::NotANumber) => {
             let why = "income-per-hour: the baseline reading of the careerbrew bet has a value that is not a number (careerbrew data edit indie/measures.jsonl)";
@@ -806,13 +832,31 @@ fn crashed(ctx: &Ctx, class: &str, why: &str) -> Option<Outcome> {
     Some(outcome)
 }
 
-/// The preferences file gave no text: say what Python says. None for a YAML
-/// form the shared reader does not decide about.
+/// Report unreadable preferences without creating a key during diagnosis.
 fn unread_preferences(ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.jobs("preferences-2027.yaml")?;
-    match io.store().read_bytes(&path, true) {
+    let damage = |place: &str| {
+        Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                "jobs/preferences-2027.yaml",
+                place,
+                "unreadable preferences",
+                "restore it from a backup",
+            ),
+        ))
+    };
+    match io.store().read_bytes(&path, false) {
+        Err(StoreError::NoKey | StoreError::Vault) => damage("item 1, key preferences"),
         Ok(Some(bytes)) => {
-            let why = super::rust28a::decode_error(&bytes)?;
+            let Some(why) = super::rust28a::decode_error(&bytes) else {
+                let text = std::str::from_utf8(&bytes).ok()?;
+                let line = text
+                    .lines()
+                    .position(|line| line.contains(['!', '\t']))
+                    .unwrap_or_default()
+                    + 1;
+                return damage(&format!("line {line}"));
+            };
             ctx.python_error("jobs.metric", "unicodedecodeerror", &why)
         }
         Err(StoreError::Io(error)) if error.kind() == ErrorKind::IsADirectory => crashed(

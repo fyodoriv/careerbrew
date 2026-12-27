@@ -1,5 +1,5 @@
-//! `tests/unit/test_issue_238.py`: the PM update learns from the message the
-//! owner sent (#2088). One test owns this binary's environment.
+//! The PM update learns from the message the owner sent (#238, #2088).
+//! One test owns this binary's environment.
 use careerbrew_day::{pm_learn, promises::PromiseRecorder};
 use serde_json::{json, Value};
 use std::{env, fs, path::Path, path::PathBuf};
