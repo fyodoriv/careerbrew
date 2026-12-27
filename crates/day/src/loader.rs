@@ -850,6 +850,8 @@ fn source_rows(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<(Can
         let rows = match field(&top, key) {
             None => continue,
             Some(Canon::List(rows)) => rows,
+            // `for s in {}` gives Python no source.
+            Some(Canon::Map(pairs)) if pairs.is_empty() => continue,
             Some(_) => return None,
         };
         for row in rows {
