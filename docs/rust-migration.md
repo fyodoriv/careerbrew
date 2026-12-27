@@ -13760,7 +13760,8 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 
 `work feed add FILE` checks all JSON lines before storing a batch, including a plugin's namespaced events.
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
-A malformed later line hands over before the first row is written.
+A malformed JSON line after a valid event stops the whole import before any write.
+The error names the file and line and explains how to repair the event.
 The CLI reads a file or stdin. A missing path reports the same file error as Python.
 For JSON lines, native uses Python's text form for event fields and keeps the original JSON types (#2088).
 For example, an id of `true` becomes `True` and `1.50` becomes `1.5`.
@@ -14293,6 +14294,7 @@ The next `careerbrew start` or quiet watcher cycle then notes each change itself
 A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
 A watcher turn keeps these marks even when a connector collects evidence in the same turn.
+After removing the three company pivots, the daily results must match the recorded connector-only turn byte for byte.
 The watcher and explicit check share a lock for the snapshot and prep marks.
 The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
 They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.

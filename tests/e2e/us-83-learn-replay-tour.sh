@@ -13,14 +13,16 @@ printf 'def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return add(n, 
 printf 'from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n' >"$repo/tests/test_double.py"
 "${G[@]}" -C "$repo" add -A && "${G[@]}" -C "$repo" commit -qm "feat: double a number (#7)"
 printf '# Toy\nHello.\n' >"$repo/README.md"; "${G[@]}" -C "$repo" commit -qam "docs: say hello (#8)"
-# Stands in for the learned project's Python: the PR's own test passes when the source defines the name it imports.
+# Stands in for the learned project's Python: it works out what the function returns for the number in the PR's own test.
 runner="$SCRATCH/test-runner"
 cat >"$runner" <<'SH'
 #!/bin/sh
-[ "$1 $2" = "-m pytest" ] || exit 4
+{ [ "$1" = "-m" ] && [ "$2" = "pytest" ]; } || exit 4
 for file; do :; done
 name="$(sed -n 's/^from toy import //p' "$file")"
-if grep -q "^def ${name:?}(" src/toy/__init__.py; then echo "1 passed"; else echo "1 failed"; exit 1; fi
+set -- $(sed -n "s/^ *assert ${name:?}(\([0-9]*\)) == \([0-9]*\)$/\1 \2/p" "$file")
+sum="$(sed -n "/^def $name(/,\$s/^ *return //p" src/toy/__init__.py | sed "s/add(\([^,]*\), *\([^)]*\))/\1 + \2/; s/n/${1:?}/g")"
+if [ -n "$sum" ] && [ "$(($sum))" = "${2:?}" ]; then echo "1 passed"; else echo "1 failed"; exit 1; fi
 SH
 chmod +x "$runner"
 cb learn start toy --repo "$repo" >/dev/null
@@ -31,6 +33,9 @@ expect "$(cb learn replay start toy 7 --python "$runner")" "these tests now fail
 work="$CAREERBREW_HOME/learn/toy/replay/7"
 if cb learn replay check toy 7 >"$SCRATCH/o" 2>&1; then fail "the task passed before the change"; fi
 expect "$(cat "$SCRATCH/o")" "PR #7: fail" "error case: unchanged code fails the PR's tests"
+printf 'def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return 0\n' >"$work/src/toy/__init__.py"
+if cb learn replay check toy 7 >"$SCRATCH/o" 2>&1; then fail "a wrong answer passed"; fi
+expect "$(cat "$SCRATCH/o")" "PR #7: fail" "error case: a function with a wrong answer fails the PR's tests"
 printf 'def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return 2 * n\n' >"$work/src/toy/__init__.py"
 expect "$(cb learn replay check toy 7)" "PR #7: pass" "the change passes the PR's own tests"
 [ -z "$(git -C "$repo" status --porcelain)" ] || fail "replay wrote into the learned repo"

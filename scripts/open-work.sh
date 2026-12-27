@@ -244,8 +244,8 @@ if ! wait "$worker" 2>/dev/null; then
   cat "$work/open" >>"$work/report"
   item "open-work incomplete: $left branches not read" >>"$work/report"
 fi
-kill -KILL -- "-$timer" 2>/dev/null || true
-wait "$timer" 2>/dev/null || true
+# One group: the shell can report the ended timer after either command.
+{ kill -KILL -- "-$timer"; wait "$timer"; } 2>/dev/null || true
 trap - HUP INT TERM
 [ ! -s "$work/status" ] || cat "$work/status"
 cat "$work/report"
