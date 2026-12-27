@@ -122,9 +122,8 @@ pub(super) fn damage(
                 }
                 continue;
             }
-            if !links_are_text(row)
-                && (!matches!(page, Some(Page::Grade | Page::Send)) || !links_read(row))
-            {
+            // Focus and both PM commands read links on closed tasks too.
+            if !links_are_text(row) {
                 return bad("links");
             }
             if !get(row, "id").is_some_and(is_text) {
@@ -370,14 +369,8 @@ pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) 
     }
     if let Some(file) = read_yaml(root, "work/tasks.yaml") {
         if let Some(Canon::List(tasks)) = get(&file, "tasks") {
-            if !tasks.iter().all(links_read) {
+            if !tasks.iter().all(links_are_text) {
                 return stop("work/tasks.yaml");
-            }
-            // Focus reads the links of a closed task too.
-            if matches!(page, Page::Focus | Page::FocusAfterHours)
-                && !tasks.iter().all(links_are_text)
-            {
-                return Some(Unread::Python);
             }
         }
     }
