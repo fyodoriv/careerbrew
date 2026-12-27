@@ -446,12 +446,13 @@ fn save<T>(
         View::Watch | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
-        View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
+        // The web app is the owner's own screen. Python builds its day log with
+        // no look at `agent_may_read_business`.
+        View::Web(_) => !crate::steps::unowned::knowledge_changed(),
         View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
         View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
         View::End { cfg: Some(_), .. } => super::planner_hidden(ctx)?,
         View::End { cfg: None, .. } => hidden_view(ctx)?,
-        View::Web(_) => super::planner_policy(ctx)?,
     };
     if !served {
         return None;

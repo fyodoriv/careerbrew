@@ -1,6 +1,6 @@
 //! `meetings::load` on subscribed and refused calendar feeds. The data folder
 //! is an environment setting, so these run in their own process.
-use careerbrew_day::meetings::{load, Calendar, FILE};
+use careerbrew_day::meetings::{load, Calendar, Fetch, FILE};
 use careerbrew_vault::store::Store;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +39,7 @@ fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
         20787..20788,
         Some(Vec::new()),
         Some(started),
+        Fetch::Strict,
     )
 }
 
