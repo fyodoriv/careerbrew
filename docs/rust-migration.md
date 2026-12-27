@@ -36,6 +36,8 @@ Outlook can show a device prompt on a pipe only with recorded HTTP responses in 
 Live status checks the saved receipts for file adapters and direct cycles.
 It reads cursors and validation receipts only for configured adapters.
 An empty last cycle means no cycle to display. The CLI prints the full saved cycle count.
+The text view stops before writing if a nonempty last cycle lacks its number, status or time.
+The JSON view returns that saved cycle as it is.
 Without a direct cycle, an unreadable check time gives no evidence of a recent check.
 The CLI names invalid feed filters and source kinds before saving anything.
 The ambiguous `jobs search` command prints both alternatives on standard error.

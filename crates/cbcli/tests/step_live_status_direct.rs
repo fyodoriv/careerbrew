@@ -444,18 +444,30 @@ fn status_reads_only_the_state_fields_it_uses() {
     let got = observe(&h, &["work", "live", "status"], &Side::Native);
     assert_eq!(got.code, Some(0));
     assert!(got.stdout.contains("; last 4 failed at None\n"));
-    let h = home(&[(STATE, r#"{"last":{"n":1}}"#)]);
-    let got = observe(&h, &["work", "live", "status"], &Side::Native);
-    assert_eq!(got.code, Some(2));
-    assert!(got
-        .stdout
-        .contains("work/live/state.json holds a field of the wrong type"));
-    let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
-    assert_eq!(got.code, Some(0));
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&got.stdout).unwrap()["last"],
-        json!({"n":1})
-    );
+    for (key, raw) in [
+        ("last", r#"{"last":{"n":1}}"#),
+        ("last", r#"{"last":"sample"}"#),
+        ("last", r#"{"last":7}"#),
+        ("last", r#"{"last":100000000000000000000}"#),
+        ("cursors", r#"{"cursors":"chat"}"#),
+        ("validated", r#"{"validated":{"chat":1}}"#),
+    ] {
+        let h = home(&[(SOURCES, NULL_INBOX), (STATE, raw)]);
+        for args in [
+            &["work", "live", "status"][..],
+            &["work", "live", "status", "--json"][..],
+        ] {
+            if key == "last" && args.contains(&"--json") {
+                let got = observe(&h, args, &Side::Native);
+                assert_eq!(got.code, Some(0));
+                let input: serde_json::Value = serde_json::from_str(raw).unwrap();
+                let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+                assert_eq!(output["last"], input["last"]);
+                continue;
+            }
+            assert_damage(&h, args, &format!("error: work/live/state.json, item 1, key {key}: invalid live status record (fix: restore the file from a backup). Nothing was changed."));
+        }
+    }
 }
 
 /// Exit 2, one sentence that names the file and the fault, nothing written.
@@ -494,8 +506,6 @@ fn a_damaged_value_is_refused_with_a_sentence() {
             r#"{"acquired": {"chat": "2100-01-01T00:00:00Z"}}"#,
             YEAR,
         ),
-        (STATE, r#"{"cursors": "chat"}"#, KIND),
-        (STATE, r#"{"validated": {"chat": 1}}"#, KIND),
         (STANDUP, r#"{"saved_at": 1}"#, KIND),
         (STANDUP, r#"{"saved_at": "yesterday"}"#, FORM),
         (CYCLES, "{\"n\": 1\n", LINE),
@@ -520,11 +530,7 @@ fn a_damaged_value_is_refused_with_a_sentence() {
         ),
     ];
     for &(file, text, fault) in cases {
-        let home = if file == STATE {
-            home(&[(SOURCES, NULL_INBOX), (file, text)])
-        } else {
-            home(&[(file, text)])
-        };
+        let home = home(&[(file, text)]);
         for argv in [
             &["work", "live", "status"][..],
             &["work", "live", "status", "--json"][..],

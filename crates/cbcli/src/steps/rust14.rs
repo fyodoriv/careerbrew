@@ -1656,13 +1656,14 @@ fn last_cycle(last: &Canon) -> Check {
 
 fn state_record(state: &Canon, sources: &[serde_json::Value], json: bool) -> Check {
     if !json {
-        optional(state, "last", last_cycle)?;
+        optional(state, "last", last_cycle).map_err(|_| "last")?;
     }
     // Tool bindings do not read adapter cursors or validation receipts.
     if sources.is_empty() {
         return Ok(());
     }
-    optional(state, "cursors", |rows| kind(matches!(rows, Canon::Map(_))))?;
+    optional(state, "cursors", |rows| kind(matches!(rows, Canon::Map(_))))
+        .map_err(|_| "cursors")?;
     optional(state, "validated", |rows| {
         if !super::rust13::truthy(rows) {
             return Ok(());
@@ -1674,6 +1675,7 @@ fn state_record(state: &Canon, sources: &[serde_json::Value], json: bool) -> Che
         }
         Ok(())
     })
+    .map_err(|_| "validated")
 }
 
 /// The newest saved cycle row. Python parses every line before it takes it.
@@ -1790,7 +1792,7 @@ fn damaged(rel: &str, fault: &str) -> String {
 /// Every file that the status of a home with a saved direct cycle reads, in
 /// the shapes that both readers judge alike. None hands over; an error is the
 /// sentence for a value that only damage or a hand edit puts there.
-fn direct_status_inputs(root: &Path, json: bool) -> Option<Result<(), String>> {
+fn direct_status_inputs(root: &Path) -> Option<Result<Vec<serde_json::Value>, String>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     for rel in ["settings.yaml", "work/live-sources.yaml"] {
         let text = context
@@ -1835,17 +1837,16 @@ fn direct_status_inputs(root: &Path, json: bool) -> Option<Result<(), String>> {
     }
     let direct = record(root, "work/feed/direct-cycle.json")?;
     let standup = record(root, "work/standup.json")?;
-    let state = record(root, "work/live/state.json")?;
     let checks = [
         ("work/feed/direct-cycle.json", direct_record(&direct)),
         ("work/standup.json", optional(&standup, "saved_at", stamp)),
-        ("work/live/state.json", state_record(&state, &sources, json)),
         ("work/live/cycles.jsonl", cycle_rows(root)),
     ];
     Some(
         checks
             .into_iter()
-            .try_for_each(|(rel, check)| check.map_err(|fault| damaged(rel, fault))),
+            .try_for_each(|(rel, check)| check.map_err(|fault| damaged(rel, fault)))
+            .map(|()| sources),
     )
 }
 
@@ -1873,8 +1874,30 @@ fn inboxes_resolve(sources: &[serde_json::Value]) -> Option<bool> {
 /// The status over a saved direct cycle (#1995).
 fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    if let Err(sentence) = direct_status_inputs(root, args.flag("json"))? {
-        return Some(cli_error(ctx, "work.live", "liveerror", &sentence));
+    let sources = match direct_status_inputs(root)? {
+        Ok(sources) => sources,
+        Err(sentence) => return Some(cli_error(ctx, "work.live", "liveerror", &sentence)),
+    };
+    const FILE: &str = "work/live/state.json";
+    let state = record(root, FILE)?;
+    if let Err(key) = state_record(&state, &sources, args.flag("json")) {
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let line = match super::rust12::file_text(&context.store(), root, FILE) {
+            Ok(Some((text, false))) => careerbrew_vault::damaged::line_of(&text, "json", &[key]),
+            _ => None,
+        };
+        let place = line.map_or_else(
+            || format!("item 1, key {key}"),
+            |n| format!("line {n}, key {key}"),
+        );
+        return Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                FILE,
+                &place,
+                "invalid live status record",
+                "restore the file from a backup",
+            ),
+        ));
     }
     domain_status(args, root)
 }
