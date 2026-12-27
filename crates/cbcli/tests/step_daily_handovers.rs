@@ -186,16 +186,19 @@ fn work_with_an_empty_sources_map() {
 #[test]
 fn notify_with_an_odd_path() {
     strict(NOW);
+    // The recorder signs these folders by the name of this variable.
+    let tools =
+        std::env::var("CAREERBREW_TEST_TOOL_PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
     for (id, path) in [
-        ("notify-path-trailing", "/usr/bin:/bin:"),
-        ("notify-path-relative", "relbin:/usr/bin:/bin"),
+        ("notify-path-trailing", format!("{tools}:")),
+        ("notify-path-relative", format!("relbin:{tools}")),
     ] {
         let mut odd = prepare_setup(&Setup {
             id,
             cli: &[],
             files: &[PLAIN],
         });
-        with_env(&mut odd, "PATH", path);
+        with_env(&mut odd, "PATH", &path);
         for args in [&["notify", "status"][..], &["notify", "check"]] {
             assert_same(&odd, args, true, &format!("{id} {}", args[1]));
         }
