@@ -33,6 +33,30 @@ The driver paths below describe historical recordings. For rust-04 use the check
 - Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
 - Anchor: Feathers (2004), Working Effectively with Legacy Code.
 
+## Selected company team in a watcher turn (#1835)
+
+- Hypothesis: A saved team selection can shape the watcher plan without starting Python.
+- Measurement: Compare the saved plan, events and exit status in `step_rust29f_changes` with the pinned Python recording.
+- Success: 1 native turn with the selected team's hours and 0 differences.
+- Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
+- Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
+
+The watcher checks the raw plugin defaults and team keys before the settings
+loader can discard an unknown key. It reads hours and promotion settings from
+the selected team. Connector checks still run in the source readers.
+A plugin that sets only `policy.allowed_hosts` also runs natively.
+The watcher saves the reason a link went unread when business reading is off.
+The `checkup_refresh` suite checks that reason for a host containing `~`.
+The day log uses the same reader policy to omit an unlisted host containing `_`.
+A damaged plugin lock stops the turn and identifies the plugins key.
+Restore the lock from a backup before retrying.
+
+[Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
+recorded two identical sets of answers from Python revision `58dc01c8`.
+All 81 tests passed on native replay. The selected team moved the first task
+from the plugin default of 09:00 to 10:30. The unknown-key test kept the
+home unchanged. `damaged_watch` checks the lock error and repair separately.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
@@ -15759,6 +15783,35 @@ The browser still checks confirmation, reopens the promise and reads both due da
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: issue #2246 (2026)
+
+### Repairing startup and watcher inputs (#1835 and #2083)
+
+With run pages off, startup checks the checklist, inbox and project sources
+before it prints steps. An invalid record stops the command with exit 1.
+The message identifies a file and a line or item without quoting saved data.
+Restore the named file from a backup and retry. The web watcher control
+returns the same repair in the error box before it starts a process.
+
+For an unreadable web token, run `careerbrew web rotate-token --yes`.
+This signs out open tabs. If the local web server cannot start, run
+`careerbrew start --no-web` to continue without the web app.
+
+A watcher turn checks the saved work records, results, tasks, goals,
+day plan, mail cursor and user sources before it collects anything.
+A damaged record leaves the turn idle. The watcher logs one repair per
+turn and retries on the next turn. Run `careerbrew day watch status`
+to see the same problem. Restore the named file from a backup.
+With an explicit `--interval`, the loop skips the work-hours gate.
+An invalid hour can still prevent planning without stopping collection.
+For sealed records the message identifies an item and a key because
+the encrypted file has no editable line numbers.
+
+Watcher status counts today's results by kind even when a row has no ID.
+A refresh needs each ID to match saved results before it appends new rows.
+With a saved plan and a usable end hour, an interval turn can still suggest
+a task despite a malformed start hour. Python handles that turn before any
+native collection. The web watcher checks that the source and connector
+files are readable and their collections are lists before starting.
 
 ### GitHub delivery evidence (#2560)
 

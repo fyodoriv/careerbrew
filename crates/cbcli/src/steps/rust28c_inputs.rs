@@ -179,7 +179,8 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
                     _ => {
-                        matches!(value,Canon::Str(text) if careerbrew_vault::clock::aware_at(text).is_some())
+                        // Python reads an empty time as no time.
+                        matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
                     }
                 };
                 if !ok {

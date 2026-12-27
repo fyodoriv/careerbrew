@@ -66,6 +66,7 @@ const SOURCES: [(&str, i64); 6] = [
 /// The settings keys a served `settings.yaml` may hold: the ones a turn
 /// reads as Python does, and the ones no turn reads.
 pub(super) const GAP_KEYS: &[&str] = &[
+    "selected_team",
     "ladder",
     "target_level",
     "timezone",
@@ -188,6 +189,7 @@ struct Inbox {
 struct Work {
     inbox: crate::steps::rust13::watch::Inbox,
     wall: i64,
+    invalid_hour: bool,
 }
 
 /// One planned cycle, checked before any write.
@@ -550,7 +552,7 @@ fn regenerate(
 }
 
 /// The kept work records a watcher turn serves: each one absent, or in the
-/// shape Python writes. `watch_loop::records_read` checks them; a caller of
+/// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
 pub(super) const WORK_RECORDS: [&str; 5] = [
     "work/evidence.jsonl",
@@ -588,7 +590,7 @@ pub(super) fn plan_work(
         if pops_up() && which("osascript").is_none() {
             return None;
         }
-        Some(Work { inbox, wall })
+        Some(Work { inbox, wall, invalid_hour: false })
     };
     // A source can add rows, and its plan starts `git`: check before that.
     let mut work = None;
@@ -604,6 +606,24 @@ pub(super) fn plan_work(
         work = Some(checked(&cycle.day, cycle.calendar_error.is_none())?);
     }
     cycle.work = work;
+    Some(cycle)
+}
+
+/// An explicit interval still runs the sources when a work hour
+/// would raise ValueError during the optional plan and log steps.
+pub(super) fn interval_cycle(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Refresh> {
+    let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+    let wall = crate::steps::rust28c::wall_now(ctx)?;
+    let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |_, _| Some(()))?;
+    cycle.work = Some(Work {
+        inbox,
+        wall,
+        invalid_hour: true,
+    });
     Some(cycle)
 }
 
@@ -781,7 +801,7 @@ fn weekly_metrics(ctx: &Ctx) {
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
 /// so a stored pause no longer holds. `watched`: the watcher's turn,
-/// which takes a plugin that `redaction::watch_served` accepts.
+/// which checks company settings with `watcher_plugin`.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
@@ -889,6 +909,37 @@ fn meetings(
     Some((rows, notes))
 }
 
+/// Installed manifests have already passed plugin validation. Check the raw
+/// keys here because team_settings::layers drops unknown keys. The source
+/// and policy readers check their own inputs before the turn runs.
+fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
+    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
+    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
+    if let Some(defaults) = plugin
+        .manifest
+        .get("settings_defaults")
+        .filter(|v| !v.is_null())
+    {
+        if !defaults
+            .as_object()
+            .is_some_and(|map| map.keys().all(|k| known(k)))
+        {
+            return false;
+        }
+    }
+    let Some(file) = plugin.manifest.get("team_settings") else {
+        return true;
+    };
+    file.as_str()
+        .and_then(|path| read_team_settings(&plugin.root, path))
+        .is_some_and(|teams| {
+            teams.iter().all(|(_, settings)| {
+                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
+                matches!(key, Canon::Str(name) if known(name))))
+            })
+        })
+}
+
 /// `quiet`: the rebuild and the page's goal of a home with no work.
 /// `early`: the caller's checks, run before a configured source starts `git`.
 fn plan_as(
@@ -927,7 +978,7 @@ fn plan_as(
                 plugin.manifest.as_object_mut()?.remove("policy");
             }
             let takes = if watched {
-                careerbrew_setup::redaction::watch_served
+                watcher_plugin
             } else {
                 careerbrew_setup::redaction::terms_and_sources_only
             };
@@ -936,9 +987,9 @@ fn plan_as(
             }
         }
         // A team file can set more than the manifest does.
-        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
-        if watched && !ctx.team_layers()?.keys().all(hours) {
-            return None;
+        if watched {
+            ctx.team_layers()?;
+            careerbrew_setup::plugins::effective_policy().ok()?;
         }
     }
     // A home with no work collects no source.
@@ -1509,7 +1560,9 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            if let Some(class) = self.calendar_error {
+            if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
+                step_failed(root, "log", "ValueError");
+            } else if let Some(class) = self.calendar_error {
                 step_failed(root, "log", class);
             } else {
                 let mut why = "OSError";

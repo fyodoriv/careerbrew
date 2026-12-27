@@ -1352,6 +1352,63 @@ fn a_turn_beside_team_work_hours_like_python() {
     same_turn(&h, "rust29f-team-hours");
 }
 
+/// The saved team overrides the manifest's work start. A watcher that
+/// ignores the selection schedules the first task at 09:00 instead.
+#[test]
+fn selected_team_sets_the_first_work_block_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-selected-team",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_team_hours(&h, "09:00", "17:00");
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  work_start: '10:30'\n  target_level: staff\n  pm_report_title: Team update\n",
+            ),
+            ("plugins/demo/evidence.yaml", "sources: []\n"),
+            ("plugins/demo/commands/sync.md", "List the current tasks.\n"),
+            ("plugins/demo/team.yaml", "team: []\n"),
+            ("plugins/demo/careerbrew-plugin.yaml", r#"name: demo
+version: '1'
+team_settings: teams.yaml
+settings_defaults:
+  work_start: '09:00'
+  work_end: '17:00'
+  ladder: generic-swe
+  standup_minutes: 15
+provides:
+  evidence_sources: evidence.yaml
+  commands: commands/
+connector_defaults:
+  jira: {base_url: https://jira.example.com}
+live: {team: team.yaml}
+policy:
+  agent_may_read_business: false
+  allowed_routes: [local]
+"#,
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for rel in ["day/log-2026-11-30.md", "day/plan-2026-11-30.json"] {
+        let _ = std::fs::remove_file(h.data.join(rel));
+    }
+    age_cursors(&h);
+    same_turn(&h, "rust29f-selected-team");
+    let saved = std::fs::read(h.data.join("day/plan-2026-11-30.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(plan["schedule"][0]["start"], "2026-11-30T10:30+00:00");
+}
+
 /// A company plugin that lets an agent read business data, and one project
 /// source last checked at `checked`.
 fn plant_read_grant(h: &Home, checked: &str) {
@@ -1388,9 +1445,9 @@ fn a_rebuild_beside_the_read_grant_like_python() {
     same_turn(&h, "rust29f-grant");
 }
 
-/// A granted source runs natively. Other team settings still hand over.
+/// A granted source runs natively. Only known team settings can pass preflight.
 #[test]
-fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
+fn a_rebuild_reads_due_sources_but_hands_over_unknown_team_keys() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1404,23 +1461,20 @@ fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
     };
     let due = home();
     plant_read_grant(&due, "null");
-    // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
     assert_eq!(run(&due, args, &Side::Native, false).code, Some(0));
+
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
-    plant(
-        &team,
-        &[
-            (
-                "plugins/demo/teams.yaml",
-                "example:\n  target_level: staff\n",
-            ),
-            ("settings.yaml", "selected_team: example\n"),
-        ],
-    );
+    // Validate raw settings even for a team that is not selected.
+    let teams = "plugins/demo/teams.yaml";
+    plant(&team, &[(teams, "example:\n  target_level: staff\n")]);
     keep(&team);
-    assert_refused_unwritten(&team, args, "a team value besides work hours");
+    assert_eq!(run(&team, args, &Side::Native, false).code, Some(0));
+    restore(&team);
+    plant(&team, &[(teams, "example:\n  future_setting: 1\n")]);
+    keep(&team);
+    assert_refused_unwritten(&team, args, "an unknown team setting");
 }
 
 /// Without an interval the loop turns only in work hours. 07:00 is inside the
@@ -1549,9 +1603,9 @@ const EMPTY_TIMES: &str = r#"{"at": "", "id": "e1", "kind": "review", "origin": 
 const TIMED: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e3", "kind": "review", "origin": "user", "source": "github", "title": "Shipped a sample fix"}
 "#;
 
-/// Python fails the inbox and the log on a null time, so the turn is Python's.
+/// A null time stops the turn before the inbox, log or weekly report runs.
 #[test]
-fn a_work_turn_over_a_null_evidence_time_hands_over_unwritten() {
+fn a_work_turn_over_a_null_evidence_time_stops_unwritten() {
     strict(NOW);
     let mut h = started(Setup {
         id: "rust29f-null-time",
@@ -1563,7 +1617,7 @@ fn a_work_turn_over_a_null_evidence_time_hands_over_unwritten() {
         "{\"machine_id\": \"0123456789abcdef\"}",
         &[("work/evidence.jsonl", NULL_TIME)],
     );
-    assert_refused_unwritten(&h, &["day", "watch", "once"], "a null time");
+    assert_ended_unwritten(&h, &["day", "watch", "once"], 1, "a null time");
 }
 
 const NULL_TIME: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "A sample entry"}
@@ -2520,10 +2574,9 @@ fn a_replan_beside_a_folder_at_its_document_goes_to_python() {
     assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 
-/// A stored row with no id stops the results append, so that home is handed
-/// over before anything is written.
+/// An append matches existing results by id, unlike the status summary.
 #[test]
-fn a_change_beside_a_result_with_no_id_goes_to_python() {
+fn a_change_beside_a_result_with_no_id_stops_before_writing() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-ladder",
@@ -2535,7 +2588,14 @@ fn a_change_beside_a_result_with_no_id_goes_to_python() {
     std::fs::write(h.data.join("day/2026-11-30.jsonl"), row).unwrap();
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    assert_refused(&h, ARGS, "a result row with no id");
+    keep(&h);
+    assert_ended_unwritten(&h, ARGS, 1, "a result row with no id");
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd.args(ARGS).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr,b"error: day/2026-11-30.jsonl, line 1: missing or invalid result id (fix: restore it from a backup). Nothing was changed.\n");
 }
 
 /// A first start that stopped half-way through `init`: some examples are
@@ -2977,66 +3037,27 @@ fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
     h
 }
 
-/// Python stops on the list, and the native start gives the same lines, exit
-/// code, files and events. Returns what it printed.
-fn same_stop(h: &Home, label: &str) -> String {
-    let start = oracle::start_with(h, UNREFRESHED, |_, text| text);
-    let mut want = oracle::answer(
-        &format!("refresh/{label}"),
-        serde_json::json!([start, false]),
-        || {
-            let python = run(h, UNREFRESHED, &Side::Python, false);
-            let console = run(h, UNREFRESHED, &Side::Console, false);
-            assert_eq!(console, python, "{label}: via the console script");
-            serde_json::json!({"python": oracle::result(&python)})
-        },
-    );
-    let direct = run(h, UNREFRESHED, &Side::Native, false);
-    assert_eq!(direct.code, Some(2), "{label}: {}", direct.stdout);
-    assert_eq!(
-        oracle::result(&direct),
-        want["python"].take(),
-        "{label}: natively"
-    );
-    direct.stdout
-}
-
-/// `_say_inbox` and `runs.start` read the kind of an inbox item, and Python
-/// stops on the first one that is missing.
+/// A damaged list must stop even on a terminal or past the five preview rows.
 #[test]
-fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
+fn a_text_start_checks_every_question_before_printing() {
     strict(NOW);
-    let item =
-        |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
-    let inbox = |rows: &[String]| format!(r#"{{"items":[{}]}}"#, rows.join(","));
-    let good = item(r#""id":"q1","#);
-    let no_kind = r#"{"status":"open","type":"question","id":"q9","text":"t"}"#.to_owned();
-
-    let h = with_list(
-        "rust29f-text-no-kind",
-        "day/inbox.json",
-        &inbox(&[good, no_kind.clone()]),
-    );
-    let said = same_stop(&h, "text start with an item with no kind");
-    assert!(said.contains("getting started: "), "{said}");
-    assert!(said.contains("question q1"), "{said}");
-    assert!(said.ends_with("error: 'kind'\n"), "{said}");
-
-    // Past the five listed rows, Python prints every line and then stops.
-    let mut rows: Vec<String> = (0..5).map(|n| item(&format!(r#""id":"q{n}","#))).collect();
-    rows.push(no_kind);
-    let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
-    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
-    keep(&h);
-    let said = same_stop(&h, "text start with a sixth item with no kind");
-    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
-    assert!(said.contains("change a default: "), "{said}");
-    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+    for count in [1, 5] {
+        let mut rows:Vec<_>=(0..count).map(|n|serde_json::json!({"id":format!("q{n}"),"type":"question","status":"open","kind":"k","text":"t"})).collect();
+        rows.push(serde_json::json!({"id":"q9","type":"question","status":"open","text":"t"}));
+        let h = with_list(
+            "text-no-kind",
+            "day/inbox.json",
+            &serde_json::json!({"items":rows}).to_string(),
+        );
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let result = cmd.args(UNREFRESHED).output().unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert_eq!(String::from_utf8(result.stderr).unwrap(),format!("error: day/inbox.json, item {}, key kind: kind must be text (fix: restore it from a backup). Nothing was changed.\n",count+1));
+    }
 }
 
-/// The getting started line reads the watcher state. Python prints the lines
-/// before it and stops with its own parse error; the native start names the
-/// file instead. Native only, so the two last lines may differ.
 #[test]
 fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
     strict(NOW);
@@ -3046,19 +3067,9 @@ fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
     ] {
         let h = with_list(id, "day/watch.json", text);
         let got = observe(&h, UNREFRESHED, &Side::Native);
-        assert_eq!(got.code, Some(2), "{id}: {got:?}");
-        let lines: Vec<&str> = got.stdout.lines().collect();
-        assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
-        assert!(lines[1].starts_with("for you: "), "{id}: {got:?}");
-        assert_eq!(
-            &lines[2..],
-            ["error: day/watch.json cannot be read, so delete day/watch.json and try again."],
-            "{id}: {got:?}"
-        );
-        assert!(
-            got.events.iter().any(|row| row.contains("cli.error")),
-            "{id}: {got:?}"
-        );
+        assert_eq!(got.code, Some(1), "{got:?}");
+        assert!(got.stdout.is_empty());
+        assert!(got.events.is_empty());
     }
 }
 
