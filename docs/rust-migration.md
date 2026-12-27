@@ -14407,6 +14407,7 @@ Some forms still hand over: a bad port that only a redirect would use, a port su
 A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
 A page change there rebuilds the job strategy natively: the rebuild reads no company file of a plugin, in either language (#2274).
 The check is `-f suites=step_rust25`.
+The sealed lost-key case calls the native command and checks that it stops before output, events, file changes, or key creation.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
 One difference: the native run reads the stored snapshot before the fetch, Python after it.
