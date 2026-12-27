@@ -117,13 +117,32 @@ pub fn lock_tasks(root: &Path) -> std::io::Result<std::fs::File> {
 
 /// Ignore unrelated legacy IDs. Refuse overflow instead of recycling a number.
 pub fn next_id<'a>(ids: impl Iterator<Item = &'a str>) -> Option<String> {
-    let mut highest = 0_u64;
+    // CPython reads and writes an `int` of at most this many digits.
+    const MOST_DIGITS: usize = 4300;
+    // The highest number as digits without leading zeros: "" is zero.
+    let mut highest = "";
     for suffix in ids.filter_map(|id| id.strip_prefix('t')) {
         if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
-            highest = highest.max(suffix.parse().ok()?);
+            if suffix.len() > MOST_DIGITS {
+                return None;
+            }
+            let number = suffix.trim_start_matches('0');
+            if (number.len(), number) > (highest.len(), highest) {
+                highest = number;
+            }
         }
     }
-    Some(format!("t{:03}", highest.checked_add(1)?))
+    let kept = highest.trim_end_matches('9');
+    let zeros = "0".repeat(highest.len() - kept.len());
+    let next = match kept.chars().last() {
+        Some(last) => format!(
+            "{}{}{zeros}",
+            &kept[..kept.len() - 1],
+            (last as u8 + 1) as char
+        ),
+        None => format!("1{zeros}"),
+    };
+    (next.len() <= MOST_DIGITS).then(|| format!("t{next:0>3}"))
 }
 
 /// Normalize a legacy single link in memory. The next task write persists it.
@@ -707,6 +726,12 @@ mod tests {
             next_id(["t1000", "t003", "legacy", "t+5000"].into_iter()).as_deref(),
             Some("t1001")
         );
-        assert_eq!(next_id(["t18446744073709551615"].into_iter()), None);
+        assert_eq!(
+            next_id(["t18446744073709551615"].into_iter()).as_deref(),
+            Some("t18446744073709551616")
+        );
+        assert_eq!(next_id(["t0099"].into_iter()).as_deref(), Some("t100"));
+        let long = format!("t{}", "1".repeat(4301));
+        assert_eq!(next_id([long.as_str()].into_iter()), None);
     }
 }

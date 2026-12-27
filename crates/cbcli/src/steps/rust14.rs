@@ -629,9 +629,9 @@ fn clock_is_fixed() -> bool {
 }
 
 /// The notifier lookup reads `PATH` the same way in Python (`shutil.which`)
-/// and the crate: every entry absolute, and every notifier found there an
-/// executable file (the crate does not check the mode). The crate's test
-/// platform hook must be unset.
+/// and the crate, an empty or relative entry too, when every notifier found
+/// there is an executable file (the crate does not check the mode). The
+/// crate's test platform hook must be unset.
 fn notifier_path_ok() -> bool {
     use std::os::unix::fs::PermissionsExt;
     if std::env::var_os("CAREERBREW_RUST14_PLATFORM").is_some() {
@@ -641,9 +641,6 @@ fn notifier_path_ok() -> bool {
         return false;
     };
     for dir in path.split(':') {
-        if !dir.starts_with('/') {
-            return false;
-        }
         for name in ["alerter", "terminal-notifier", "osascript"] {
             let file = Path::new(dir).join(name);
             if let Ok(meta) = std::fs::metadata(&file) {
@@ -2028,8 +2025,26 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
             }
             return Some(populated_notify_check(ctx, wait));
         }
-        if !careerbrew_live::notify::check_idle(root).ok()? {
-            return None;
+        match careerbrew_live::notify::check_idle(root) {
+            Ok(true) => {}
+            Ok(false) => return None,
+            // The lock can exist now, so no hand-over.
+            Err(error) => {
+                let class = error.class.to_ascii_lowercase();
+                // The message can name a path, so it hides the terms as `say`
+                // does. Terms that cannot be applied leave the message out.
+                return Some(
+                    ctx.python_error("notify.check", &class, &error.message)
+                        .unwrap_or_else(|| {
+                            cli_error(
+                                ctx,
+                                "notify.check",
+                                &class,
+                                "the notification queue could not be saved",
+                            )
+                        }),
+                );
+            }
         }
     }
     let zero = || Canon::Int(0.into());
