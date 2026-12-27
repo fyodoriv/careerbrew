@@ -1,0 +1,195 @@
+{
+  "cases": {
+    "day_end_with_a_growth_goal_saves_the_counts_like_python#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "ai_h\": 1.0;event\": \"growth.day\";hours\": 4.0;target\": 20;v\": \"0.1.0\";",
+          "command\": \"work.growth\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+          "day/log-2026-11-20.md 474 90bd877987627158",
+          "day/loops.json 86 906444fc632f76ce",
+          "day/plan-2026-11-20.json 2187 987ea2c01ffc2eaa",
+          "day/pm-shown-2026-11-20.json 116 601a88e0bf456ba4",
+          "day/work-2026-11-20.json 577 6389405f5bab413d",
+          "goals.yaml 289 2a36b12d7a8a77dc",
+          "growth/days.jsonl 63 577e07ae4b1b99fb",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 324 3eb77465b57980ab"
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+      },
+      "start": "1ed495bd712775e8bd53cfc95dbd0129d685120ab117e6f185f1d29d9c1284b9"
+    },
+    "day_end_with_a_growth_goal_saves_the_counts_like_python#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "ai_h\": 1.0;event\": \"growth.day\";hours\": 4.0;target\": 20;v\": \"0.1.0\";",
+          "command\": \"work.growth\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+          "day/log-2026-11-20.md 474 90bd877987627158",
+          "day/loops.json 86 906444fc632f76ce",
+          "day/plan-2026-11-20.json 2187 987ea2c01ffc2eaa",
+          "day/pm-shown-2026-11-20.json 116 601a88e0bf456ba4",
+          "day/work-2026-11-20.json 577 6389405f5bab413d",
+          "goals.yaml 289 2a36b12d7a8a77dc",
+          "growth/days.jsonl 63 577e07ae4b1b99fb",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 324 3eb77465b57980ab"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"log mtime\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+      },
+      "start": "f491a09b541ff895b85ae4e80bcb0564da50bdec489cf21bc1feafefb0a06dd2"
+    },
+    "day_end_with_a_growth_goal_saves_the_counts_like_python#2": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "ai_h\": 1.0;event\": \"growth.day\";hours\": 4.0;target\": 20;v\": \"0.1.0\";",
+          "command\": \"work.growth\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+          "day/log-2026-11-20.md 474 90bd877987627158",
+          "day/loops.json 86 906444fc632f76ce",
+          "day/plan-2026-11-20.json 2187 987ea2c01ffc2eaa",
+          "day/pm-shown-2026-11-20.json 116 601a88e0bf456ba4",
+          "day/work-2026-11-20.json 577 6389405f5bab413d",
+          "goals.yaml 289 2a36b12d7a8a77dc",
+          "growth/days.jsonl 63 577e07ae4b1b99fb",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 324 3eb77465b57980ab"
+        ],
+        "stdout": "end of day: already ended at 2026-11-20T09:00+00:00 (by owner); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"
+      },
+      "start": "3a90f8e80e97806ae34a4420941428fd96ef5fe3e9ca66cc63b81efd1da50cb2"
+    },
+    "day_end_with_a_growth_goal_saves_the_counts_like_python#3": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "ai_h\": 1.0;event\": \"growth.day\";hours\": 4.0;target\": 20;v\": \"0.1.0\";",
+          "command\": \"work.growth\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+          "day/log-2026-11-20.md 474 90bd877987627158",
+          "day/loops.json 86 906444fc632f76ce",
+          "day/plan-2026-11-20.json 2187 987ea2c01ffc2eaa",
+          "day/pm-shown-2026-11-20.json 116 601a88e0bf456ba4",
+          "day/work-2026-11-20.json 577 6389405f5bab413d",
+          "goals.yaml 289 2a36b12d7a8a77dc",
+          "growth/days.jsonl 63 577e07ae4b1b99fb",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 324 3eb77465b57980ab"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"other\": 0, \"prs\": 0, \"questions\": 0}, \"page\": \"\", \"already\": true, \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"checks\": 0, \"edited\": false, \"lines\": 1, \"unlinked\": 0, \"updated_at\": \"log mtime\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+      },
+      "start": "a555a3df80efe4a916fa3a9ecdeeb5f790bb7a9d654b2c1ebcafc2ac6aca5a41"
+    },
+    "day_loop_ends_a_wrapped_day_with_a_configured_cycle#0": {
+      "answer": [
+        {
+          "day": "2026-11-20",
+          "end": {
+            "at": "2026-11-20T09:00+00:00",
+            "by": "clock",
+            "handoff": {
+              "other": 0,
+              "prs": 0,
+              "questions": 0
+            },
+            "loops": {
+              "running": 0,
+              "stopped": 1
+            },
+            "page": "",
+            "pm": {
+              "checks": 0,
+              "edited": false,
+              "lines": 1,
+              "unlinked": 0,
+              "updated_at": "log mtime"
+            }
+          },
+          "handled": {},
+          "rows": [],
+          "wrap_control": {
+            "at": "08:25"
+          },
+          "wrapup": {
+            "at": "2026-11-20T08:25+00:00",
+            "reminded": "off"
+          }
+        },
+        "{\n  \"day\": \"2026-11-20\",\n  \"items\": []\n}",
+        "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        {
+          "end_at": "2026-11-20T08:55+00:00",
+          "ended": true,
+          "phase": "ended",
+          "reminded": "",
+          "started": false,
+          "wrap_at": "2026-11-20T08:25+00:00"
+        },
+        [
+          "action\": \"end\";by_clock\": true;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 2;v\": \"0.1.0\";"
+        ],
+        null,
+        null,
+        null
+      ],
+      "start": "45a1a2f50c38980d0179b25991661e07ec3c16c8ec95b75150c641c667b5c690"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
