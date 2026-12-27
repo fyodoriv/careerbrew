@@ -2356,12 +2356,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // could part.
     if !plain_text(text)
         || text.contains('\t')
-        || may_anchor(&text)
+        || may_anchor(text)
         || text.lines().any(|line| line.starts_with('%'))
     {
         return None;
     }
-    let doc = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    let doc = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
     if !all_plain(&doc) {
         return None;
     }
