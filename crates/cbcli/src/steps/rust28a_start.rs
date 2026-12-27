@@ -331,7 +331,6 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 /// settings read as the defaults. Returns the examples the home lacks, and
 /// whether the owner changed `profile.yaml` or `sensitive-terms.txt`, which
 /// add redaction terms. None refuses.
-/// `gh`: a `gh` evidence source is served too (a watcher turn).
 fn unedited(
     store: &Store<'_>,
     root: &Path,
@@ -364,7 +363,7 @@ fn unedited(
             }
             _ => false,
         };
-        let supported = (rel == "work/sources.yaml" && local_git(held.as_deref()?, watcher))
+        let supported = (rel == "work/sources.yaml" && supported_sources(held.as_deref()?))
             || (rel == "day/calendars.yaml" && supported_calendars(held.as_deref()?, watcher));
         if !equivalent && !supported {
             return None;
@@ -373,16 +372,15 @@ fn unedited(
     Some((missing, own_terms))
 }
 
-/// Every source is a git repository on this machine, or with `gh` a search
-/// of the GitHub command.
-fn local_git(text: &str, gh: bool) -> bool {
+/// The collector validates the settings before running any tools.
+fn supported_sources(text: &str) -> bool {
     let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
     };
     top.iter().all(|(name, list)| {
         matches!(name, Canon::Str(name) if name == "sources")
             && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git" || (gh && kind == "gh"))
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
             }))
     })
 }
@@ -426,14 +424,15 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
-        || personal_machine_file(rel)
+        || machine_file(rel)
 }
 
-/// `machine.yaml`, which the install writes (#2488): on a personal machine a
-/// mapping there changes nothing in a start. A corporate machine has other
-/// study blocks, and Python stops on a file that is not a mapping.
-fn personal_machine_file(rel: &str) -> bool {
-    super::super::rust28c::personal_machine(rel)
+/// `machine.yaml`, which the install writes (#2488). The study blocks read the
+/// role, so a mapping there serves a personal and a corporate machine. Python
+/// stops on a file that is not a mapping.
+fn machine_file(rel: &str) -> bool {
+    rel == "machine.yaml"
+        && careerbrew_setup::machine::role().is_ok()
         && careerbrew_setup::machine::info().is_ok_and(|info| info.is_object())
 }
 

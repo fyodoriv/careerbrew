@@ -304,6 +304,17 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
             let ids = popup["ids"].as_array().unwrap();
             assert_eq!(ids.len(), 2, "{popup}");
             assert_ne!(ids[0], ids[1]);
+            let saved = notify::load(&home.data).unwrap();
+            let reservation = &saved["popups"][0];
+            assert_eq!(reservation["id"], popup["id"]);
+            assert_eq!(reservation["ids"], popup["ids"]);
+            let refs = reservation["refs"].as_object().unwrap();
+            assert_eq!(refs.len(), 2);
+            for channel in ["C1", "C2"] {
+                assert!(refs
+                    .values()
+                    .any(|r| r == &json!([format!("slack:{channel}:1.0")])));
+            }
         }
         let id = popup["id"].as_str().unwrap();
         let quiet = || {

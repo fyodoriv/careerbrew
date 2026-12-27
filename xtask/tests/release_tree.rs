@@ -253,11 +253,18 @@ sys.exit(int(any(status in ('fail','error') for status,_,_ in out.values())))
             .env("SCAN", mode)
             .env("PUBLIC_READINESS_ACCOUNT", account)
             .env("GITLEAKS_CONFIG", "unused")
-            .env("GITLEAKS_CONFIG_TOML", "unused")
-            .output()
-            .unwrap()
+            .env("GITLEAKS_CONFIG_TOML", "unused");
+        if native {
+            reference::cargo_tree(dir, "HEAD", &mut cmd)
+        } else {
+            cmd.output().unwrap()
+        }
     };
-    let expected = reference::answer(dir, &["--audit", mode, account], || run_audit(false));
+    let mut expected = reference::answer(dir, &["--audit", mode, account], || run_audit(false));
+    expected.stdout = String::from_utf8(expected.stdout)
+        .unwrap()
+        .replace("in pyproject.toml", "in Cargo.toml")
+        .into_bytes();
     let got = run_audit(true);
     for marker in [
         "scanner-canary",

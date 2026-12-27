@@ -529,13 +529,21 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
     apps(
         &home,
         &[
-            ("Example Shop", "screen", "2026-12-01"),
+            ("example shop", "screen", "2026-12-01"),
             ("Example Shop", "rejected", "2026-12-02"),
         ],
     );
     let got = plan(&home);
     assert_eq!(got["tiers"]["dream"], json!([]));
     assert_eq!(got["used_this_season"], json!(["Example Shop"]));
+    let names: Vec<_> = ["tiers", "suggested"]
+        .into_iter()
+        .flat_map(|group| got[group].as_object().unwrap().values())
+        .flat_map(|rows| column(rows, "company"))
+        .map(str::to_lowercase)
+        .collect();
+    assert!(!names.iter().any(|name| name == "example shop"));
+    assert!(names.iter().any(|name| name == "northwind"));
     let mut rows: Vec<(&str, &str, &str)> = Vec::new();
     for name in ["A", "B", "C"] {
         rows.extend([

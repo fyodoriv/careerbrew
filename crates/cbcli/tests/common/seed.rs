@@ -14,8 +14,7 @@ use std::{
 /// process gets this generator. Both CLI runs keep their ordinary randomness.
 pub fn fixture_command(h: &Home, args: &[&str], index: usize) -> Command {
     assert!(recording());
-    let mut cmd = Command::new(common::repo().join(".venv/bin/python"));
-    common::base(&mut cmd, h);
+    let mut cmd = common::setup_python(h);
     cmd.env("CAREERBREW_NATIVE", "off")
         .args([
             "-c",

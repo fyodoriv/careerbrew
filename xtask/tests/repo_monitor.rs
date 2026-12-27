@@ -31,7 +31,10 @@ fn isolated(dir: &Path, cmd: &mut Command) {
 fn checkup_sections_and_result() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
+    stub(dir, ".venv/bin/python", "touch unexpected-call; exit 91");
+    assert!(root().join("scripts/check.sh").is_file());
     for name in ["open-prs", "doctor", "hosted-gate", "metrics", "open-work"] {
+        assert!(root().join(format!("scripts/{name}.sh")).is_file());
         stub(
             dir,
             &format!("scripts/{name}.sh"),
@@ -96,6 +99,7 @@ esac"#,
         let run = |cmd: &mut Command| {
             isolated(dir, cmd);
             let out = cmd.env("PAGES", pages).env("FAIL", fail).output().unwrap();
+            assert!(!dir.join("unexpected-call").exists());
             assert_eq!(out.status.success(), ok, "{out:?}");
             assert_eq!(
                 fs::read_to_string(dir.join("result")).unwrap(),
@@ -163,8 +167,14 @@ fn report_fixture(dir: &Path) {
         fs::copy(root().join(script), dir.join(script)).unwrap();
     }
     std::os::unix::fs::symlink(bin, dir.join("renderer")).unwrap();
+    stub(
+        dir,
+        "target/release/careerbrew-native",
+        r#"exec ./renderer "$@""#,
+    );
     stub(dir, "scripts/native.sh", r#"exec ./renderer "$@""#);
     stub(dir, "uv", "touch unexpected-call; exit 91");
+    stub(dir, ".venv/bin/python", "touch unexpected-call; exit 91");
     stub(
         dir,
         "cargo",
@@ -280,6 +290,7 @@ checkup: needs work (see above)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
+    assert!(!dir.join("unexpected-call").exists());
     let page = fs::read_to_string(dir.join("out/checkup.html")).unwrap();
     for part in [
         "<strong>Verdict:</strong> needs work (see above)",
