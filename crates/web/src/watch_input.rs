@@ -342,6 +342,9 @@ pub fn evidence_time(at: &str) -> bool {
 
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
+    if let Some(problem) = plugin_lock(store, root) {
+        return Some(problem);
+    }
     if let Some(problem) =
         saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
     {
@@ -382,6 +385,29 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Check the lock before the watcher reads team hours or redaction terms.
+pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
+    let file = Record::read(store, root, "plugins.lock.json")?;
+    let Some(data) = file.json() else {
+        return Some(file.invalid(&[], 0, "record", "cannot read the JSON file", RESTORE));
+    };
+    if let Some(Canon::Map(entries)) = get(&data, "plugins") {
+        if entries
+            .iter()
+            .all(|(_, entry)| matches!(entry, Canon::Map(_)))
+        {
+            return None;
+        }
+    }
+    Some(file.invalid(
+        &["plugins"],
+        0,
+        "plugins",
+        "plugins must map names to objects",
+        RESTORE,
+    ))
 }
 
 fn valid_authors(value: &Canon) -> bool {
