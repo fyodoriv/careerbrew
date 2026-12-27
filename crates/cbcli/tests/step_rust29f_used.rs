@@ -150,10 +150,26 @@ fn start_uses_personal_then_team_then_plugin_hours() {
 }
 
 #[test]
+fn a_start_uses_the_team_without_tasks_or_a_refresh() {
+    strict(NOW);
+    let id = "chosen-plain";
+    let h = used(id, &[&["init"]], &[PLAIN, ("settings.yaml", SELECTED)]);
+    same(&h, ARGS, false, id);
+    let h = chosen_team("chosen-no-refresh", SELECTED, Some(HOURS));
+    oracle::assert_same(
+        &h,
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+        true,
+        "chosen-no-refresh",
+    );
+}
+
+#[test]
 fn a_start_reads_only_the_sources_list() {
     strict(NOW);
     for (id, text) in [
         ("chosen-empty-sources", "# No sources yet\n"),
+        ("chosen-skip-source", "sources:\n- kind: future_source\n"),
         (
             "chosen-source-notes",
             "notes: plugin settings\nsources: []\n",
@@ -215,9 +231,9 @@ fn start_reports_unsupported_inputs_before_writing() {
             "handler",
         ),
         (
-            "future-source",
+            "untyped-source",
             "work/sources.yaml",
-            "sources:\n- kind: future_source\n",
+            "sources:\n- kind: []\n",
             "handler",
         ),
         (
@@ -304,14 +320,13 @@ fn a_start_in_a_used_home_weighs_signal_resets_like_python() {
     assert!(goal < impact, "{inbox}");
 }
 
-/// A connector or a saved notification file still needs Python, so no
-/// configured source is skipped.
+/// Missing credentials fail the connector before a request. Startup continues.
 #[test]
-fn a_start_with_a_kept_work_record_goes_to_python() {
+fn start_keeps_a_connector_error_local() {
     strict(NOW);
     let id = "rust29f-used-connector";
     let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS, JIRA]);
-    assert_refused_unwritten(&h, ARGS, id);
+    same(&h, ARGS, false, id);
 }
 
 /// The refresh checks the other kept work records as a watcher turn does.
@@ -357,10 +372,9 @@ fn a_start_with_a_kept_work_record_is_like_python() {
     }
 }
 
-/// With no tasks the first start of a day refuses these files in the inbox
-/// rebuild. Today's log is there on a later start, so it has no rebuild.
+/// A later start and a single turn both visit the connector.
 #[test]
-fn a_later_start_with_a_kept_work_record_goes_to_python() {
+fn a_later_start_keeps_the_connector_error_local() {
     strict(NOW);
     const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
     // Without a record the same home is served.
@@ -368,18 +382,13 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
     restore(&plain);
     let served = observe(&plain, ARGS, &Side::Native);
     assert_eq!(served.code, Some(0), "a later plain start");
-    let files = &[
-        PLAIN,
-        LOG,
-        (
-            "work/connectors.yaml",
-            "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
-        ),
-    ];
-    let id = "rust29f-later-connector";
-    let h = used(id, &[&["init"]], files);
-    assert_refused_unwritten(&h, ARGS, id);
-    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+    for (id, args) in [
+        ("rust29f-later-connector", ARGS),
+        ("rust29f-once-connector", ONCE),
+    ] {
+        let h = used(id, &[&["init"]], &[PLAIN, LOG, JIRA]);
+        same(&h, args, false, id);
+    }
 }
 
 /// Stale sources in two projects: the page lists three and counts all.
@@ -807,13 +816,32 @@ const JIRA: (&str, &str) = (
     "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
 );
 
-/// A later source that is Python's hands the start over before git has run
-/// for the earlier one.
+/// A missing token does not lose the earlier git results.
+#[test]
+fn a_later_connector_error_keeps_git_results() {
+    strict(NOW);
+    let id = "rust29f-used-git-connector";
+    let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS, GIT_SOURCE, JIRA]);
+    git_home(&h);
+    same(&h, ARGS, false, id);
+}
+
+/// A handover for an unsupported author must precede the first git command.
 #[test]
 fn a_later_source_hands_over_before_git_runs() {
     strict(NOW);
-    let id = "rust29f-used-git-connector";
-    let h = watched_git(id, &[PLAIN, USED_TASKS, GIT_SOURCE, JIRA]);
+    let id = "rust29f-used-git-unsupported";
+    let h = watched_git(
+        id,
+        &[
+            PLAIN,
+            USED_TASKS,
+            (
+                "work/sources.yaml",
+                "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: gh, author: []}\n",
+            ),
+        ],
+    );
     assert_refused_unwritten(&h, ARGS, id);
     assert_no_git_log(&h, id);
 }

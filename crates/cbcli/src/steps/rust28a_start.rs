@@ -362,7 +362,7 @@ fn unedited(
         }
         let supported = match rel.as_str() {
             "settings.yaml" => settings(text)?,
-            "work/sources.yaml" => supported_sources(root),
+            "work/sources.yaml" => supported_sources(held.as_deref()?),
             _ => false,
         };
         if !supported {
@@ -373,18 +373,18 @@ fn unedited(
 }
 
 /// The collector validates the settings before running any tools.
-fn supported_sources(root: &Path) -> bool {
-    // sources_list ignores other keys and treats an empty document as {}.
-    let Some(saved) = super::super::rust14::read_yaml(root, "work/sources.yaml") else {
-        return false;
-    };
-    match super::field(&saved, "sources") {
-        None => true,
-        Some(Canon::List(rows)) => rows.iter().all(|row| {
-            matches!(super::field(row, "kind"), Some(Canon::Str(kind))
-                if matches!(kind.as_str(), "git" | "gh" | "command")
-                    || crate::steps::rust29b_connectors::KINDS.contains(&kind.as_str()))
-        }),
+fn supported_sources(text: &str) -> bool {
+    // Python ignores unregistered kinds and other top-level keys. Leave
+    // source-specific validation to the collector's preflight.
+    match careerbrew_vault::json_yaml::yaml_read(text) {
+        Ok(Canon::Null) => true,
+        Ok(saved @ Canon::Map(_)) => match super::field(&saved, "sources") {
+            None => true,
+            Some(Canon::List(rows)) => rows
+                .iter()
+                .all(|row| matches!(super::field(row, "kind"), Some(Canon::Str(_)))),
+            _ => false,
+        },
         _ => false,
     }
 }
