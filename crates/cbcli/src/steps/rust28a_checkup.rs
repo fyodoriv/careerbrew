@@ -1111,7 +1111,12 @@ mod tests {
         ] {
             let found = arch_result(hw, py);
             assert_eq!(found.ok, ok, "{hw} {py}");
-            assert_eq!(found.fix.contains("aarch64"), !ok, "{}", found.fix);
+            assert_eq!(
+                found.fix.contains("scripts/build-native.sh"),
+                !ok,
+                "{}",
+                found.fix
+            );
         }
     }
 

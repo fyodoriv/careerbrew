@@ -218,9 +218,9 @@ fn work_and_indie_keep_one_shared_sessions_block() {
 #[test]
 fn the_exercise_check_runs_on_a_corporate_machine() {
     let temp = home(&[("machine.yaml", "role: corporate\n")]);
-    let tools = temp.path().join(".venv/bin");
+    let tools = temp.path().join("tools");
     std::fs::create_dir_all(&tools).unwrap();
-    let interpreter = tools.join("python");
+    let interpreter = tools.join("python3");
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../knowledge/exercises/008-valid-sudoku.yaml")
         .canonicalize()
@@ -237,6 +237,7 @@ fn the_exercise_check_runs_on_a_corporate_machine() {
         std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o700)).unwrap();
         let out = command(temp.path(), &["exercises", "check", file.to_str().unwrap()])
             .env("CAREERBREW_NATIVE_REPO", temp.path())
+            .env("PATH", &tools)
             .output()
             .unwrap();
         let text = said(&out);

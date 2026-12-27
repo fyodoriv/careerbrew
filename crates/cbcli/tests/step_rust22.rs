@@ -99,10 +99,11 @@ fn validation_home(setup: &Setup) -> common::Home {
 
     let mut home = prepare_setup(setup);
     let checkout = home._dir.path().join("validator");
-    let interpreter = checkout.join(".venv/bin/python");
+    let interpreter = checkout.join("bin/python3");
     std::fs::create_dir_all(interpreter.parent().unwrap()).unwrap();
     std::fs::write(&interpreter, "discovery only").unwrap();
     std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+    home.path = format!("{}:{}", checkout.join("bin").display(), home.path);
     home.oracle_inputs.push(interpreter);
     common::with_env(
         &mut home,
