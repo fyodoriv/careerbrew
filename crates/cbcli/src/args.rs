@@ -213,10 +213,15 @@ fn plain_word(word: &str) -> bool {
             .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'))
 }
 
-/// argparse's message for one wrong value of a flag. None for a value
-/// whose `repr` needs escapes, and for a kind it words another way.
+/// argparse's message for one wrong value of a flag. None for a number
+/// whose `repr` needs escapes, for a value outside ASCII when stdout is not
+/// UTF-8, and for a kind argparse words another way.
 fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
-    if !plain_word(word) {
+    let number = |choices: &[&str]| choices.iter().all(|choice| is_int(choice));
+    let words = spec.kind != "int" && spec.choices.as_ref().is_some_and(|c| !number(c));
+    let readable = plain_word(word)
+        || (words && !word.is_empty() && (word.is_ascii() || crate::steps::utf8_stdout()));
+    if !readable {
         return None;
     }
     match &spec.choices {
@@ -237,7 +242,8 @@ fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
         Some(choices) if spec.kind != "int" && !choices.contains(&word) => {
             // CPython 3.12.16 prints the choices without quotes.
             Some(format!(
-                "argument {flag}: invalid choice: '{word}' (choose from {})",
+                "argument {flag}: invalid choice: {} (choose from {})",
+                careerbrew_career::py::repr(word),
                 choices.join(", ")
             ))
         }

@@ -2129,8 +2129,36 @@ mod learnw {
         Some(false)
     }
 
+    /// True when a source path starts with `~name`: Python reads that home
+    /// folder from the password database, or stops with a traceback.
+    fn names_another_home(args: &Parsed) -> bool {
+        ["repo", "doc", "web", "context", "file"]
+            .into_iter()
+            .any(|kind| {
+                args.list(kind).iter().any(|spec| {
+                    let spec: &str = spec;
+                    let path = match kind {
+                        "repo" => Some(spec),
+                        "web" => spec.rsplit_once(':').map(|(_, path)| path),
+                        _ => spec.split_once(':').map(|(_, path)| path),
+                    };
+                    path.map(super::super::rust28b2_indie::py_path)
+                        .and_then(|path| path.strip_prefix('~').map(str::to_owned))
+                        .is_some_and(|rest| !(rest.is_empty() || rest.starts_with('/')))
+                })
+            })
+    }
+
     fn start(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let project = args.text("project")?;
+        if names_another_home(args) {
+            return fail(
+                ctx,
+                "learn.start",
+                "valueerror",
+                "careerbrew does not look up a home folder by account name; give the full path, or a path that starts with ~/",
+            );
+        }
         if !args.list("repo").is_empty() {
             return start_with_repo(args, ctx, terms);
         }

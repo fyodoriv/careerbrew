@@ -16432,3 +16432,28 @@ A plugin's evidence file with an empty map still stops, because Python fails the
 - **Success**: 3 of 3 places served, with 0 differences from Python.
 - **Pivot**: if 1 or more places cannot match Python, that place gets a clear stop.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Five inputs that still reached Python (#2915)
+
+Each input below is now served natively.
+
+| Input | Native answer |
+|---|---|
+| `work project source NAME KIND REF` with a ref outside ASCII | The same as Python. |
+| `goals remove` and the Goals page with a long-term goal dated in YAML (`by: 2027-06-01`) | The same as Python. The file keeps the date, and JSON shows it as text. |
+| `work agent event --status VALUE` with a wrong value outside ASCII | The same error as Python, on a UTF-8 terminal. |
+| `learn start` with a source path that starts with `~name` | Native differs on purpose: one clear refusal, before any write. |
+
+Why `~name` is refused:
+
+- Python asks the password database for that home folder, or stops with a traceback.
+- The two native readers of a source would treat `~name` in two ways.
+- Give the full path, or a path that starts with `~/`.
+
+The inbox and `goals add-long-term` still leave a file with a dated goal to Python.
+
+- **Hypothesis**: these five inputs can be answered without Python.
+- **Measurement**: `step_inputs_2915` in the hosted part `native-cli`.
+- **Success**: 5 of 5 inputs have Python's answer or one clear refusal.
+- **Pivot**: if 1 or more cases of an input cannot match Python, that case gets a clear refusal.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

@@ -57,6 +57,11 @@ pub fn telemetry_brief(env: &Env) -> Option<String> {
     rust24::brief_line(&ctx)
 }
 
+/// `unowned::utf8_stdout` for the argument parser.
+pub(crate) fn utf8_stdout() -> bool {
+    unowned::utf8_stdout()
+}
+
 /// Read in-memory launcher input. It retains the bytes for a pre-write
 /// handover. A direct invocation can read its own nonterminal stdin.
 fn stdin_text() -> Option<String> {
