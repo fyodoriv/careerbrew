@@ -18,10 +18,10 @@ finish() {
 }
 
 start() {
-  local target stub probe hash role host
-  target=$(cargo metadata --locked --offline --no-deps --format-version 1 | jq -er .target_directory)
-  mkdir -p "$target"
-  target=$(realpath "$target")
+  local cargo_target target stub probe hash role host
+  cargo_target=$(cargo metadata --locked --offline --no-deps --format-version 1 | jq -er .target_directory)
+  mkdir -p "$cargo_target"
+  cargo_target=$(realpath "$cargo_target")
   mkdir "$report"
   mkdir "$report/suites"
   : > "$report/mounts"
@@ -31,7 +31,7 @@ start() {
   stub="$report/stand-in"
   for role in stand-in runner; do
     {
-      printf '#!/bin/bash\nreport=%q\ntarget=%q\nrole=%q\n' "$report" "$target" "$role"
+      printf '#!/bin/bash\nreport=%q\ntarget=%q\nrole=%q\n' "$report" "$cargo_target" "$role"
       cat scripts/no-python-call.sh
     } > "$report/$role"
     chmod +x "$report/$role"
@@ -68,17 +68,20 @@ start() {
   # Call the stand-in from the same control inside and outside the verified
   # binary directory. A passing parent must still contribute one call.
   printf -v hash '%016x' "$$"
-  probe="$target/debug/build/rehearsal-probe/$hash/out/rehearsal_probe-$hash"
+  probe="$cargo_target/debug/build/rehearsal-probe/$hash/out/rehearsal_probe-$hash"
   mkdir -p "${probe%/*}"
   cp /bin/bash "$probe"
   printf '%s\n' 'printf logs_case > "/proc/$$/comm"' \
     '/usr/bin/env -i /usr/bin/python3 --token privatevalue --token=joinedvalue positional file.py || :' > "$report/control"
   "$report/runner" "$probe" "$report/control"
-  [[ -f "$report/suites/rehearsal_probe" ]]
-  rm -f "$probe"
-  [[ $(<"$report/calls") == $'replay\trehearsal_probe\tlogs_case' ]]
+  if [[ ! -f "$report/suites/rehearsal_probe" ||
+        $(<"$report/calls") != $'replay\trehearsal_probe\tlogs_case' ]]; then
+    echo "no-python: suite marker control failed" >&2
+    return 1
+  fi
   : > "$report/calls"
   "$probe" "$report/control"
+  rm -f "$probe"
   [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
   : > "$report/calls"
   (exec -a rehearsal_probe /bin/bash "$report/control")
