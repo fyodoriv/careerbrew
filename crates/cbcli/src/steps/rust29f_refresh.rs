@@ -903,8 +903,8 @@ fn plan_as(
     early: &mut dyn FnMut(&str) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // A terms-only plugin supplies no source, policy, team or planner input;
-    // the watcher also takes team work hours and the business read policy.
+    // Such a plugin supplies no policy, team or planner input; the watcher
+    // also takes team work hours and the business read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
@@ -931,7 +931,7 @@ fn plan_as(
             let takes = if watched {
                 careerbrew_setup::redaction::watch_served
             } else {
-                careerbrew_setup::redaction::terms_only
+                careerbrew_setup::redaction::terms_and_sources_only
             };
             if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
@@ -1246,6 +1246,15 @@ impl Refresh {
         snapshot: &str,
     ) -> Option<Result<usize, String>> {
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        // A change re-assesses the promotion case from the saved evidence, and
+        // the rows of a connector or `gh` are saved only by now. The plan
+        // already read this home, and its result stays if this read fails.
+        let late = if self.evidence.collects() {
+            crate::steps::rust25::snapshot_check(ctx, &vault).and_then(|checked| checked.pivots)
+        } else {
+            None
+        };
+        let pivots = late.as_ref().unwrap_or(pivots);
         match pivots.apply(ctx, &vault, snapshot) {
             Ok(()) => {}
             Err(Some(class)) => return Some(Err(class)),
