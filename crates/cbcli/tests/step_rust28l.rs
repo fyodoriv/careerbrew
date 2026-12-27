@@ -252,8 +252,8 @@ fn a_home_used_day_after_day_is_served() {
         }
     }
 
-    // What this port could read differently goes to Python.
-    const REFUSED: &[(&str, &[(&str, &str)])] = &[
+    // Compare settings with a default home, and retain unrelated hand-overs.
+    const SHAPES: &[(&str, &[(&str, &str)])] = &[
         (
             "rust28l-ladder",
             &[("settings.yaml", "ladder: synthetic-ladder\n")],
@@ -284,7 +284,7 @@ fn a_home_used_day_after_day_is_served() {
             )],
         ),
     ];
-    for &(id, files) in REFUSED {
+    for &(id, files) in SHAPES {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
@@ -303,7 +303,37 @@ fn a_home_used_day_after_day_is_served() {
                 assert!(assert_same(&home, args, true, id));
                 continue;
             }
-            assert_refused(&home, args, id);
+            match id {
+                "rust28l-int-start" => {
+                    restore(&home);
+                    assert_damage(
+                        &home,
+                        args,
+                        r#"error: settings.yaml, line 1: work_start must be HH:MM, for example 09:00 (fix: careerbrew config set work_start "08:00"). Nothing was changed."#,
+                    );
+                }
+                "rust28l-ladder" if args[1] == "pm-grade" => {
+                    let got = observe(&home, args, &Side::Native);
+                    assert_eq!(got.code, Some(2));
+                    assert_eq!(got.stdout,"error: unknown ladder synthetic-ladder; have ['generic-swe'] (breaks US-88)\n");
+                    assert!(got.files.iter().any(|f| f.starts_with("day/log-")));
+                }
+                "rust28l-unknown-key" | "rust28l-ladder" => {
+                    let mut got = observe(&home, args, &Side::Native);
+                    assert_eq!(
+                        got.code,
+                        Some(if args.last() == Some(&"email") { 0 } else { 2 })
+                    );
+                    restore(&home);
+                    std::fs::write(home.data.join("settings.yaml"), "{}\n").unwrap();
+                    let mut default = observe_current(&home, args, &Side::Native);
+                    for result in [&mut got, &mut default] {
+                        result.files.retain(|f| !f.starts_with("settings.yaml "));
+                    }
+                    assert_eq!(oracle::result(&got), oracle::result(&default));
+                }
+                _ => assert_refused(&home, args, id),
+            }
         }
     }
 

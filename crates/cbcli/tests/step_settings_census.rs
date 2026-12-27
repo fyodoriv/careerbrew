@@ -18,27 +18,7 @@ fn check(id: &'static str, file: &'static str, text: &'static str, commands: &[&
     });
     day_home::day_tools(&mut h);
     for args in commands {
-        if id == "invalid-team" {
-            // Keep Python's status and words. The damaged setting must not emit cli.error.
-            let expected = if oracle::recording() {
-                let result = oracle::result(&observe(&h, args, &Side::Python));
-                oracle::record(
-                    &oracle::next_case(),
-                    serde_json::json!({"start":oracle::start(&h,args),"args":args,"label":id,"served":true,"python":result}),
-                );
-                result
-            } else {
-                oracle::replay_case(&h, args, id)["python"].take()
-            };
-            let native = observe(&h, args, &Side::Native);
-            let actual = oracle::result(&native);
-            for field in ["code", "stdout", "files"] {
-                assert_eq!(actual[field], expected[field]);
-            }
-            assert!(native.events.is_empty());
-        } else {
-            assert!(oracle::assert_same(&h, args, true, id));
-        }
+        assert!(oracle::assert_same(&h, args, true, id));
     }
 }
 
@@ -627,7 +607,29 @@ fn saved_setting_reader_table() {
                                 | "notify_quiet_hours"
                         )
                         || key == "standup_days" && value == r#""sample""#);
-                if row["traceback"] == true || unsafe_value || conversion_error {
+                if key == "questions_per_day" && (row["traceback"] == true || conversion_error) {
+                    let got = observe_current(&h, &args, &Side::Native);
+                    assert_eq!(got.code, Some(2));
+                    assert_eq!(got.stdout,"error: questions_per_day in settings.yaml is not a whole number, so run careerbrew config set questions_per_day 5.\n");
+                    continue;
+                }
+                if command == "notify status" && count && conversion_error {
+                    let got = observe_current(&h, &args, &Side::Native);
+                    assert_eq!(got.code, Some(2));
+                    let repair = match key {
+                        "notify_min_priority" => 4,
+                        "notify_daily_cap" => 6,
+                        "notify_batch_minutes" => 10,
+                        "notify_snooze_minutes" => 60,
+                        _ => unreachable!(),
+                    };
+                    assert_eq!(got.stdout, format!("error: {key} in settings.yaml must be a whole number (fix: careerbrew config set {key} {repair})\n"));
+                    continue;
+                }
+                if row["traceback"] == true
+                    || (unsafe_value && key != "questions_per_day")
+                    || conversion_error
+                {
                     assert_damage(&h, &args, &diagnostic(key));
                     continue;
                 }

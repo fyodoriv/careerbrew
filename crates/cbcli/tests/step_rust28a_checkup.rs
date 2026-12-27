@@ -205,7 +205,7 @@ fn checkup_online_with_stored_notes_matches_python() {
 }
 
 /// What the native run leaves to Python: `sources: null` (Python raises), an evidence id stored twice (Python
-/// rewrites the file), a projects file, and an unknown ladder. With no
+/// rewrites the file), and a projects file. With no
 /// Python the hand-over refuses.
 #[test]
 fn checkup_hands_over_what_it_cannot_match() {
@@ -248,7 +248,14 @@ fn checkup_hands_over_what_it_cannot_match() {
             ("settings.yaml", "timezone: Etc/UTC\nladder: no-such\n"),
         ],
     );
-    assert_refused(&h, &["checkup", "--offline"], "checkup");
+    let got = common::observe(&h, &["checkup", "--offline"], &common::Side::Native);
+    assert_eq!(got.code, Some(1));
+    assert!(
+        got.stdout.contains("unknown ladder no-such"),
+        "{}",
+        got.stdout
+    );
+    assert!(!h.data.join("checkup.json").exists());
 }
 
 #[test]

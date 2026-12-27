@@ -52,9 +52,10 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         ],
         "notify.status" => &[NOTIFY],
         "notify.check" | "notify.list" => &[NOTIFY, "project_priority"],
-        "ops.status" => &["jobs_scan_daily"],
+        "ops.status" => &["jobs_scan_daily timezone"],
         "work.standup" => &["selected_team project_priority standup_days standup_time standup_tz standup_window standup_minutes standup_proof_minutes standup_me"],
-        "work.priority.set" | "work.priority.show" | "work.priority.remove" | "work.team.feed" => &["selected_team project_priority"],
+        "work.priority.set" | "work.priority.show" | "work.priority.remove" => &["selected_team project_priority"],
+        "work.team.feed" => &["selected_team project_priority timezone"],
         "work.agent.show" => &[AGENTS],
         "work.session.list" if args.flag("json") => &[AGENTS, "work_session_cap"],
         "work.session.list" => &[AGENTS],
@@ -67,6 +68,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "work.gaps" | "ladder.levels" => &["selected_team ladder target_level"],
         "work.plan" => &["selected_team ladder target_level project_priority"],
         "work.promo" => &["selected_team ladder target_level pro_data_url"],
+        "indie.run" if super::rust19::corporate(ctx) == Some(true) => &[],
         "indie.run" => &["run_pages work_session_cap indie_roots indie_repos indie_session_model indie_session_effort"],
         "indie.review" => &["run_pages indie_agent_time_command"],
         "interview" => &["pro_data_url"],
@@ -74,7 +76,8 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "jobs.plan" | "jobs.profession" | "jobs.week" | "plugin.new" => &["run_pages"],
         "drill.next" | "drill.session" => &["selected_team target_level"],
         "checklist" | "jobs.strategy" | "drill.progress" => &["run_pages"],
-        "config.show" | "checkup" => &["run_pages"],
+        "config.show" => &["selected_team"],
+        "checkup" => &["run_pages"],
         _ => &[],
     }
 }
@@ -241,6 +244,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         })
         && !compares_timeout(ctx, &steps);
     drop(steps);
+    let direct_tools = enabled("feed_tool_sources");
     let enabled_notifications = enabled("notify_events");
     let ranks = reads("project_priority") && (name != "notify.check" || enabled_notifications);
     let mut changed = false;
@@ -278,6 +282,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 && args.int("minutes").is_some())
             || (name == "work.live.status"
                 && key == "live_source_max_age_minutes"
+                && !direct_tools
+                && !ctx.root.join("work/feed/direct-cycle.json").exists()
+                && !ctx.root.join("work/live-sources.yaml").exists()
                 && !ctx.root.join("work/live").exists()
                 && !ctx.root.join("work/sources.yaml").exists()
                 && !ctx.plugins_present())
@@ -304,6 +311,19 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         use careerbrew_purevec::SettingType::*;
         let kind = careerbrew_purevec::setting_type(key);
         let new = match (key.as_str(), kind, &value) {
+            // These readers own the conversion, including the order of refusals.
+            ("questions_per_day", _, _) if name == "day.inbox" => Some(value.clone()),
+            ("work_session_cap", _, Canon::Str(s)) if name == "indie.run" && !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphabetic()) => Some(value.clone()),
+            ("live_source_max_age_minutes", _, _) if name == "work.live.status" => Some(value.clone()),
+            ("serve_port", _, Canon::Str(s)) if careerbrew_projects::views::int_text(s).is_some() => Some(value.clone()),
+            (_, Some(Number { example, .. }), Canon::Str(s)) if name == "notify.status" && used && careerbrew_projects::views::int_text(s).is_none() => {
+                return Err(super::rust14::cli_error(
+                    ctx,
+                    name,
+                    "valueerror",
+                    &format!("{key} in settings.yaml must be a whole number (fix: careerbrew config set {key} {example})"),
+                ));
+            }
             ("work_step_timeout", _, _) if name == "day.run" => Some(value.clone()),
             ("work_step_timeout", _, _) if skip_timeout => None,
             ("work_session_cap", _, _) if name == "work.session.list" && !args.flag("json") => Some(value.clone()),
@@ -339,12 +359,8 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("selected_team", _, Canon::Str(_)) if !used && name.starts_with("day.question.") => None,
             ("selected_team", _, Canon::Null | Canon::Str(_)) => Some(value.clone()),
             ("selected_team", _, _) if used => {
-                return Err(Outcome {
-                    stdout: "error: invalid saved team (fix: select a team again)\n".into(),
-                    stderr: String::new(),
-                    code: 2,
-                    emit_event: false,
-                });
+                let command = if name == "config.show" { "config" } else { name };
+                return Err(super::rust14::cli_error(ctx, command, "pluginerror", "invalid saved team (fix: select a team again)"));
             }
             ("selected_team", _, _) => None,
             (_, Some(Flag), v) if used => Some(Canon::Bool(truthy(v))),
@@ -368,9 +384,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                     "day.question.add" => "US-104",
                     _ => "US-94",
                 };
-                let mut error = super::rust15::workday_fail("work_steps from settings must be a list of step names", story);
-                error.emit_event = false;
-                return Err(error);
+                return Err(super::rust15::workday_fail("work_steps from settings must be a list of step names", story));
             }
             ("work_checkouts", _, v) if used && !truthy(v) => Some(Canon::List(Vec::new())),
             // A scalar path would refresh one directory per letter.

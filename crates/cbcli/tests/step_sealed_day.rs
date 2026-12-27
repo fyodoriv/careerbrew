@@ -217,25 +217,32 @@ fn start_matches_python() {
     let got = oracle::result(&common::observe(&h, &args, &Side::Native));
     assert_eq!(without_checkout(got), want, "{args:?}");
     assert_sealed_texts(&h, &args, "text-start");
-    // A ladder `init` does not write stays with Python.
-    let other = home(true);
-    apply(&other, &Change::Write(SETTINGS, "ladder: other\n"));
-    assert_untouched(&other, &args, "another ladder");
-    for (change, label) in [
+    // Neither the promotion target nor the backup destination determines startup steps.
+    for (other, settings, base) in [
+        (home(true), "ladder: other\n", "{}\n"),
         (
-            Change::Write(SETTINGS, "target_level: staff\nwork_checkouts: []\n"),
-            "another level",
+            start_home(),
+            "target_level: staff\nwork_checkouts: []\n",
+            "work_checkouts: []\n",
         ),
         (
-            Change::Write(SETTINGS, "backup_targets: [1]\nwork_checkouts: []\n"),
-            "a backup folder that is not text",
+            start_home(),
+            "backup_targets: [1]\nwork_checkouts: []\n",
+            "work_checkouts: []\n",
         ),
-        (Change::Cut(WORK), "a cut day file"),
     ] {
-        let other = start_home();
-        apply(&other, &change);
-        assert_untouched(&other, &args, label);
+        let run = |text| {
+            apply(&other, &Change::Write(SETTINGS, text));
+            let mut got = common::observe(&other, &args, &Side::Native);
+            assert_eq!(got.code, Some(0), "{got:?}");
+            got.files.retain(|f| !f.starts_with("settings.yaml "));
+            without_checkout(oracle::result(&got))
+        };
+        assert_eq!(run(settings), run(base));
     }
+    let other = start_home();
+    apply(&other, &Change::Cut(WORK));
+    assert_untouched(&other, &args, "a cut day file");
 }
 
 fn without_checkout(mut result: serde_json::Value) -> serde_json::Value {

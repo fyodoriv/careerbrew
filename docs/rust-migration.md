@@ -16291,7 +16291,12 @@ Empty quiet hours disable the quiet period. An empty standup zone uses local tim
 These defaults also apply to a saved zero.
 A zero-minute standup proof window admits no older proof.
 Indie review treats an empty adapter setting as off and converts a nonempty setting to text before splitting its arguments.
-A conversion failure that would reveal the value gives a repair before any event or data write.
+A damaged setting stops the command before any event or data write.
+CLI refusals retain their error or failure event. A bad notification limit gives a repair without the saved text.
+The inbox uses Python's integer conversion for its question limit, including true as one and false as zero.
+The machine role check precedes the indie session limit. Startup preserves the original spelling of a quoted port.
+Live status checks the age limit when a direct tool or a live source is configured.
+Run the complete hosted native-cli part when a change affects which commands read an input.
 A source-only update reads checkouts and step declarations. It still refreshes a stale declaration's sources and leaves the success stamp unset.
 Both day run formats use the same plan. JSON keeps the declared timeout even when no step is running.
 Disabling the watcher at start still permits the requested refresh. A single watcher turn skips the sleep interval.

@@ -651,6 +651,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     }
     let outcome = careerbrew_vault::settings::with_view(view, || {
         if matches!(name, "work.gaps" | "work.plan" | "work.promo")
+            && !ctx.plugins_present()
             && parsed.text("ladder").is_none()
             && parsed.text("level").is_none()
         {
