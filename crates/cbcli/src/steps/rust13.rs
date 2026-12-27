@@ -721,7 +721,9 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     let root = &ctx.root;
     let rows = roster(root)?;
-    if show && !rows.iter().flatten().all(|text| printable(text)) {
+    // A stream Python would not write as UTF-8 words the failure there.
+    if show && !rows.iter().flatten().all(|text| printable(text)) && !super::unowned::utf8_stdout()
+    {
         return None;
     }
     make_dirs(root, &["work"])?;
@@ -866,10 +868,10 @@ fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
 }
 
-/// `" ".join(value.split())` for printable ASCII.
+/// `" ".join(value.split())`.
 fn one_line(value: &str) -> String {
     value
-        .split(' ')
+        .split(py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -959,9 +961,6 @@ fn team_rows(store: &Store, root: &Path) -> Option<Vec<[String; 4]>> {
         if row[0].is_empty() {
             continue;
         }
-        if !row[0].is_ascii() {
-            return None;
-        }
         out.push(row);
     }
     Some(out)
@@ -1050,10 +1049,10 @@ fn add_teammate(
     name: &str,
     given: &[String; 3],
 ) -> (usize, bool, bool) {
-    let lower = name.to_ascii_lowercase();
+    let lower = careerbrew_career::py::lower(name);
     let found = rows
         .iter()
-        .position(|row| row[0].to_ascii_lowercase() == lower);
+        .position(|row| careerbrew_career::py::lower(&row[0]) == lower);
     let added = found.is_none();
     let at = found.unwrap_or_else(|| {
         rows.push([name.to_owned(), String::new(), String::new(), String::new()]);
@@ -1094,12 +1093,9 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         args.text("email").unwrap_or(""),
         args.text("login").unwrap_or(""),
     ];
-    if !raw.iter().all(|text| printable(text)) {
-        return None;
-    }
     let error = |message: &str| cli_error(ctx, "work.team", "teamerror", message);
     let name = one_line(raw[0]);
-    if name.len() > 80 {
+    if name.chars().count() > 80 {
         return error("a name is at most 80 characters");
     }
     if name.is_empty() {
@@ -1110,12 +1106,12 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
     let mut given: [String; 3] = Default::default();
     for (i, what) in ["--chat", "--email", "--login"].iter().enumerate() {
         let value = one_line(raw[i + 1]);
-        if value.len() > 120 {
+        if value.chars().count() > 120 {
             return error(&format!("{what} is at most 120 characters"));
         }
         given[i] = value;
     }
-    given[1] = given[1].to_ascii_lowercase();
+    given[1] = careerbrew_career::py::lower(&given[1]);
     given[2] = given[2].trim_start_matches('@').to_owned();
     let chat = given[0].as_bytes();
     if !chat.is_empty()
@@ -1130,12 +1126,13 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         );
     }
     if !given[1].is_empty() && !given[1].contains('@') {
-        // `{email!r}`: plain single quotes unless it holds a quote or a
-        // backslash.
-        if given[1].contains(['\'', '"', '\\']) {
-            return None;
-        }
-        return error(&format!("--email '{}' is not an email address", given[1]));
+        return error(&format!(
+            "--email {} is not an email address",
+            careerbrew_career::py::repr(&given[1])
+        ));
+    }
+    if show_name && !name.is_ascii() && !super::unowned::utf8_stdout() {
+        return None;
     }
     let (vault, rows_before) = team_setup(ctx)?;
     let store = vault.store();
@@ -1193,13 +1190,10 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
 /// removal only when the feed has nothing to retriage.
 fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let given = args.text("name")?;
-    if !printable(given) {
-        return None;
-    }
-    let name = one_line(given).to_ascii_lowercase();
+    let name = careerbrew_career::py::lower(&one_line(given));
     let (vault, before) = team_setup(ctx)?;
     let store = vault.store();
-    let matches = |row: &[String; 4]| row[0].to_ascii_lowercase() == name;
+    let matches = |row: &[String; 4]| careerbrew_career::py::lower(&row[0]) == name;
     if before.iter().any(matches) {
         retriage_ready(ctx)?;
     }
@@ -4464,9 +4458,6 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let competencies = args.text("competencies").unwrap_or("");
     let due = args.text("due");
     let why = args.text("why").unwrap_or("");
-    if ![title, competencies, why].iter().all(|t| printable(t)) {
-        return None;
-    }
     let (Some(impact), Some(urgency)) = (args.int("impact"), args.int("urgency")) else {
         return None;
     };
@@ -4528,7 +4519,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(root, &tasks_path) {
         return task_error();
     }
-    let why = why.trim_matches(' ');
+    let why = careerbrew_career::py::strip(why);
     if agent && why.is_empty() {
         make_dirs(root, &["work"])?;
         let mut out = cli_error(

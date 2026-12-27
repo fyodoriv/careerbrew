@@ -400,6 +400,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || output_terms_file(rel)
             || unread_record(rel)
             || personal_machine(rel)
+            // `teacher::goals` applies the corporate study rule itself.
+            || (focus && rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok())
+            // Agent events, live sources and the update stamp: the focus page opens none.
+            || (focus && (rel.starts_with("work/agents/") || rel.starts_with("work/live/")
+                || matches!(rel, "work/live-sources.yaml" | "work/update-success.json")))
             // The focus page opens neither.
             || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
             || (!focus && session_record(ctx, rel))

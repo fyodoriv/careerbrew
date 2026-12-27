@@ -630,9 +630,9 @@ fn clock_is_fixed() -> bool {
 }
 
 /// The notifier lookup reads `PATH` the same way in Python (`shutil.which`)
-/// and the crate: every entry absolute, and every notifier found there an
-/// executable file (the crate does not check the mode). The crate's test
-/// platform hook must be unset.
+/// and the crate, an empty or relative entry too, when every notifier found
+/// there is an executable file (the crate does not check the mode). The
+/// crate's test platform hook must be unset.
 fn notifier_path_ok() -> bool {
     use std::os::unix::fs::PermissionsExt;
     if std::env::var_os("CAREERBREW_RUST14_PLATFORM").is_some() {
@@ -642,9 +642,6 @@ fn notifier_path_ok() -> bool {
         return false;
     };
     for dir in path.split(':') {
-        if !dir.starts_with('/') {
-            return false;
-        }
         for name in ["alerter", "terminal-notifier", "osascript"] {
             let file = Path::new(dir).join(name);
             if let Ok(meta) = std::fs::metadata(&file) {
