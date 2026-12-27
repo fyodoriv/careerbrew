@@ -394,6 +394,7 @@ fn watcher(start: i32) {
     );
     session.signal(libc::SIGTERM);
     let out = session.finish("", 0);
+    assert_eq!(out, "{\"exit\": \"ok\"}\n");
     assert_eq!(
         serde_json::from_str::<Value>(out.trim()).unwrap()["exit"],
         "ok"

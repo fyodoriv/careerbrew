@@ -1157,6 +1157,11 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
         update_state(&store, root, vec![("pid", Canon::Null)]).ok_or(STATE)?;
         emit_status(root, "day.watch.stop", "ok");
     }
+    // The standalone watcher reports clean shutdown. Bounded turns only
+    // print diagnostics, and a closed log must not turn success into failure.
+    if turns.is_none() {
+        log(r#"{"exit": "ok"}"#);
+    }
     Ok(0)
 }
 

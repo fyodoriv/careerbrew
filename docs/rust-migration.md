@@ -1,15 +1,5 @@
 # Rust migration plan
 
-## CLI reference and session checks (#2767)
-
-The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
-Replay compares native help, usage errors and query results with those answers.
-Only the checkout path in `where` changes between machines.
-The synthetic sessions run the built native CLI, watcher and web server against isolated encrypted records.
-Build the workspace binaries before running the hosted xtask suite.
-
-## Historical notes
-
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 
@@ -22,6 +12,15 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Success: 11 fewer Python files and 0 failed checks.
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
+
+## CLI reference and session checks (#2767)
+
+The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
+Replay compares native help, usage errors and query results with those answers.
+Only the checkout path in `where` changes between machines.
+The synthetic sessions run the built native CLI, watcher and web server against isolated encrypted records.
+Build the workspace binaries before running the hosted xtask suite.
+After a clean shutdown, the unbounded watcher prints `{"exit": "ok"}` as the original module did.
 
 ## Pinned component drivers (#2767)
 
