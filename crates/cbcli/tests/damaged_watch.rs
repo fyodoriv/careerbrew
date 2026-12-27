@@ -307,8 +307,9 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     guarded(&h, &["day", "watch", "once"], &message);
     if file == "plugins.lock.json" {
         guarded(&h, &["day", "watch", "on"], &message);
-    }
-    if file == "day/2026-10-19.jsonl" {
+        // Status loads the plugin's redaction terms before it prints anything.
+        guarded(&h, &["day", "watch", "status"], &message);
+    } else if file == "day/2026-10-19.jsonl" {
         // Summary counts by kind, even for rows an append cannot match.
         let status = h.ok(NOW, &["day", "watch", "status"]);
         assert!(
@@ -330,6 +331,9 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
         fs::remove_file(path).unwrap()
     }
     assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
+    if file == "plugins.lock.json" {
+        assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
+    }
 }
 
 #[test]

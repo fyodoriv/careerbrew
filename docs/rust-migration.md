@@ -49,6 +49,7 @@ The watcher saves the reason a link went unread when business reading is off.
 The `checkup_refresh` suite checks that reason for a host containing `~`.
 The day log uses the same reader policy to omit an unlisted host containing `_`.
 A damaged plugin lock stops the turn and identifies the plugins key.
+Status also stops because it needs the plugin's redaction terms before printing.
 Restore the lock from a backup before retrying.
 
 [Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
