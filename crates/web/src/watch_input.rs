@@ -396,13 +396,6 @@ fn valid_authors(value: &Canon) -> bool {
     }
 }
 
-/// Remote connectors require HTTPS. Local fixtures can use loopback HTTP.
-pub fn connector_address(address: &str) -> bool {
-    careerbrew_sources::http::parse_url(address).is_ok_and(|url| {
-        url.scheme == "https" || matches!(url.host.as_str(), "localhost" | "127.0.0.1")
-    })
-}
-
 /// Only the user's source lists. Plugin configuration has its own loader.
 fn sources(store: &Store, root: &Path) -> Option<String> {
     for (name, field) in [
@@ -446,31 +439,6 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
                     "authors must be text, a list or a mapping with text keys",
                     RESTORE,
                 ));
-            }
-            let fields: &[&str] = match kind.as_str() {
-                "github" | "outlook" | "pagerduty" => &["api", "token"],
-                "jira" => &["base_url", "token", "jql"],
-                "slack" => &["token", "query"],
-                "gdocs" | "zoom" => &["token"],
-                _ => continue,
-            };
-            for &key in fields {
-                let Some(value) = get(item, key) else {
-                    continue;
-                };
-                let invalid =
-                    |why: &str| file.invalid(&[field, &i.to_string(), key], i, key, why, RESTORE);
-                let Canon::Str(value) = value else {
-                    return Some(invalid(&format!("{key} must be text")));
-                };
-                if matches!(key, "api" | "base_url")
-                    && !value.is_empty()
-                    && !connector_address(value)
-                {
-                    return Some(invalid(&format!(
-                        "{key} needs HTTPS or a loopback HTTP address"
-                    )));
-                }
             }
         }
     }

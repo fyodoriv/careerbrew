@@ -981,7 +981,7 @@ start;day.watch,A watcher turn or start with a connector of another kind than gi
 start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
 start;day.watch,"A watcher turn or start with a github or jira connector whose settings are not text, an http address on another host, or a bad or out-of-range days.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
 start;day.watch,"A watcher turn or start with a plugin connector.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#2666
-start;day.watch,"A connector has an invalid token reference type, query or server address, so restore the source list from a backup.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,refuse,
+start;day.watch,"A connector with an invalid token reference type, query, day count or server address fails alone.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
 start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,"A watcher turn or start with a command source, or a start with a gh source.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995

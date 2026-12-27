@@ -351,6 +351,125 @@ fn handover_files() -> Vec<(&'static str, String)> {
     ]
 }
 
+#[test]
+fn a_failed_jira_source_does_not_block_github_at_start_or_during_a_turn() {
+    for args in [
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+        &["start", "--no-web", "--no-watch"],
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write("work/connectors.yaml", concat!(
+            "connectors:\n",
+            "- {kind: jira, base_url: 'http://remote.example.invalid', token: 'env:CB_SYNTH_ITEM'}\n",
+            "- {kind: github, api: 'http://[::1]:8123', user: sample, token: 'env:CB_SYNTH_ITEM'}\n",
+        ));
+        let fixtures = home.dir.path().join("replies");
+        for (path, data) in [
+            ("remote.example.invalid/rest_api_3_myself", "{}"),
+            (
+                "remote.example.invalid/rest_api_3_search_jql",
+                r#"{"issues":[]}"#,
+            ),
+            (
+                "[::1]:8123/search_issues",
+                r#"{"items":[{"id":7,"title":"Healthy source","created_at":"2026-12-03T08:00:00Z"}]}"#,
+            ),
+        ] {
+            let file = fixtures.join(format!("{path}.json"));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, data).unwrap();
+        }
+        let output = home
+            .command(args)
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        assert!(home.python_starts().is_empty());
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.collect.error" && e["source_kind"] == "jira"),
+            "{events:?}"
+        );
+        assert!(events
+            .iter()
+            .any(|e| e["event"] == "work.collect" && e["errors"] == 1));
+        let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+        assert!(evidence.contains("Healthy source"), "{evidence}");
+    }
+}
+
+#[test]
+fn invalid_connector_settings_report_the_source_before_any_request() {
+    let (base, received) = collector::collector();
+    for (kind, setting, reason) in [
+        (
+            "jira",
+            format!("base_url: '{base}', email: 7, days: 'bad'"),
+            "days must be",
+        ),
+        (
+            "jira",
+            "base_url: 'http://remote.example.invalid'".into(),
+            "base_url needs HTTPS",
+        ),
+        (
+            "github",
+            "api: 'http://[2001:db8::1]'".into(),
+            "api needs HTTPS",
+        ),
+        ("github", "api: 3".into(), "api must be text"),
+        ("jira", "base_url: 3".into(), "base_url must be text"),
+        (
+            "jira",
+            format!("base_url: '{base}', jql: 3"),
+            "jql must be text",
+        ),
+        ("github", "token: 3".into(), "token must be text"),
+        ("jira", "token: 3".into(), "token must be text"),
+        ("zoom", "token: 3".into(), "token must be text"),
+        ("gdocs", "token: 3".into(), "token must be text"),
+        ("slack", "query: 3".into(), "query must be text"),
+        ("outlook", "api: 3".into(), "api must be text"),
+        ("pagerduty", "api: 3".into(), "api must be text"),
+        (
+            "pagerduty",
+            "days: 0, feed_days: bad".into(),
+            "feed_days must be",
+        ),
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        let token = if setting.starts_with("token:") {
+            ""
+        } else {
+            ", token: 'env:CB_SYNTH_ITEM'"
+        };
+        home.write(
+            "work/connectors.yaml",
+            &format!("connectors:\n- {{kind: {kind}, {setting}{token}}}\n"),
+        );
+        let output = home
+            .command(&["work", "collect"])
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert_eq!(received.try_iter().count(), 0, "{setting}");
+        assert!(home.python_starts().is_empty(), "{setting}");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .contains(&format!("source error {kind}: {reason}")),
+            "{output:?}"
+        );
+    }
+}
+
 /// Every registered reader runs once. Unknown kinds do not become failed sources.
 #[test]
 fn watcher_and_start_collect_the_configured_readers() {

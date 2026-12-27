@@ -50,7 +50,10 @@ fn jira_source(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
     let jira = sources
         .into_iter()
         .map(|(_, source)| source)
-        .find(|source| cstr(source, "kind") == Some("jira"));
+        .find(|source| cstr(source, "kind") == Some("jira"))
+        .filter(|source| {
+            crate::steps::rust29b_connectors::validate_settings("jira", source).is_ok()
+        });
     Some(jira)
 }
 

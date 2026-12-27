@@ -435,6 +435,14 @@ impl Conn {
             Some(Canon::Str(base)) => base.trim_end_matches('/').to_owned(),
             Some(_) => return Err(Fail::Refuse),
         };
+        let days = days(cfg, "days", 365)?;
+        let jql = match get(cfg, "jql") {
+            None => format!(
+                "assignee = currentUser() AND statusCategory = Done AND resolved >= -{days}d"
+            ),
+            Some(Canon::Str(jql)) => jql.clone(),
+            Some(_) => return Err(Fail::Refuse),
+        };
         let token = self.token(cfg)?;
         let email = match get(cfg, "email") {
             None | Some(Canon::Null) => String::new(),
@@ -455,14 +463,6 @@ impl Conn {
             }
             Err(other) => return Err(other),
         }
-        let days = days(cfg, "days", 365)?;
-        let jql = match get(cfg, "jql") {
-            None => format!(
-                "assignee = currentUser() AND statusCategory = Done AND resolved >= -{days}d"
-            ),
-            Some(Canon::Str(jql)) => jql.clone(),
-            Some(_) => return Err(Fail::Refuse),
-        };
         let mut issues: Vec<Value> = Vec::new();
         let mut page_token = String::new();
         for _ in 0..JIRA_MAX_PAGES {
@@ -1179,7 +1179,7 @@ struct Parts {
 
 /// `urlsplit` of a URL this port builds; None for one it may read another way.
 fn split_url(url: &str) -> Option<Parts> {
-    if !url.chars().all(|c| c.is_ascii_graphic()) || url.contains(['[', ']', '\\', '\'']) {
+    if !url.chars().all(|c| c.is_ascii_graphic()) || url.contains(['\\', '\'']) {
         return None;
     }
     let (scheme, rest) = url.split_once("://")?;
@@ -1189,6 +1189,9 @@ fn split_url(url: &str) -> Option<Parts> {
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let netloc = &rest[..end];
     if netloc.is_empty() || netloc == "." || netloc == ".." {
+        return None;
+    }
+    if netloc.contains(['[', ']']) && careerbrew_sources::http::policy_host(netloc) == netloc {
         return None;
     }
     let tail = &rest[end..];
@@ -1228,18 +1231,39 @@ fn as_urllib(url: &str, headers: &[(&str, String)]) -> R<Value> {
     serde_json::from_slice(body).map_err(|_| Fail::Refuse)
 }
 
-/// Use the work collector for every registered reader. Missing keys and
-/// failed reads count as source errors when the turn collects.
-pub(super) fn turn_ready(cfg: &Canon) -> bool {
-    let Some(Canon::Str(kind)) = get(cfg, "kind") else {
-        return false;
+/// Check each optional reader before proxy selection, token lookup or requests.
+/// The caller keeps the failure in source order alongside healthy readers.
+pub(super) fn validate_settings(kind: &str, cfg: &Canon) -> Result<(), String> {
+    use careerbrew_sources::http::{parse_url, policy_host};
+    let fields: &[&str] = match kind {
+        "github" | "outlook" | "pagerduty" => &["api", "token"],
+        "jira" => &["base_url", "token", "jql"],
+        "slack" => &["token", "query"],
+        "gdocs" | "zoom" => &["token"],
+        _ => return Ok(()),
     };
-    if !KINDS.contains(&kind.as_str()) {
-        return false;
+    for &key in fields {
+        let Some(value) = get(cfg, key) else { continue };
+        let Canon::Str(value) = value else {
+            return Err(format!("{key} must be text"));
+        };
+        if matches!(key, "api" | "base_url")
+            && !parse_url(value).is_ok_and(|url| {
+                url.scheme == "https"
+                    || matches!(policy_host(&url.host), "localhost" | "127.0.0.1" | "::1")
+            })
+        {
+            return Err(format!("{key} needs HTTPS or a loopback HTTP address"));
+        }
     }
-    address_of(kind, cfg).is_none_or(|address| {
-        address.is_empty() || careerbrew_web::watch_input::connector_address(address)
-    })
+    if kind != "slack" && get(cfg, "days").is_some() {
+        let window = days(cfg, "days", 365)
+            .map_err(|_| "days must be a number within the supported date range")?;
+        if kind == "pagerduty" && window == 0 && days(cfg, "feed_days", FEED_DAYS).is_err() {
+            return Err("feed_days must be a number within the supported date range".to_owned());
+        }
+    }
+    Ok(())
 }
 
 /// `_fixture_path`'s file name: the path without its outer slashes, each run
@@ -1546,20 +1570,29 @@ mod turn_tests {
 
     #[test]
     fn a_turn_runs_a_connector_only_on_a_safe_address() {
-        assert!(turn_ready(&connector(&[])));
+        assert!(validate_settings("github", &connector(&[])).is_ok());
         for api in [
             "http://127.0.0.1:1",
             "http://localhost",
+            "http://[::1]:80",
             "https://example.invalid",
         ] {
-            assert!(turn_ready(&connector(&[("api", api)])), "{api}");
+            assert!(
+                validate_settings("github", &connector(&[("api", api)])).is_ok(),
+                "{api}"
+            );
         }
         for api in [
             "http://127.0.0.1.example.invalid",
             "http://127.0.0.1:1@example.invalid",
             "http://example.invalid",
+            "http://[::1].example.invalid",
+            "http://[2001:db8::1]",
         ] {
-            assert!(!turn_ready(&connector(&[("api", api)])), "{api}");
+            assert!(
+                validate_settings("github", &connector(&[("api", api)])).is_err(),
+                "{api}"
+            );
         }
     }
 }
