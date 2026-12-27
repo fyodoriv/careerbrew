@@ -189,6 +189,33 @@ fn python_view(home: &Home, key: &str) -> String {
     body.as_str().unwrap().to_owned()
 }
 
+/// `GET /api/agents` with both agent settings written as quoted numbers.
+fn quoted_agent_settings(home: &Home) {
+    let settings = "agent_quiet_minutes: '30'\nagent_keep_days: ' 3 '\n";
+    let log = [("2026-11-20T08:00", "a"), ("2026-11-18T10:00", "b"), ("2026-11-10T10:00", "c")]
+        .map(|(at, agent)| {
+            format!(r#"{{"agent": "{agent}", "at": "{at}:00+00:00", "project": "", "run": "{agent}", "status": "running", "title": "t", "url": ""}}"#)
+        })
+        .join("\n");
+    with_file(home, ".plaintext", "", || {
+        with_file(home, "settings.yaml", settings, || {
+            with_file(home, "work/agents/events.jsonl", &log, || {
+                let start = oracle::start(home, &["GET", "/api/agents"]);
+                let python = oracle::answer("agents-quoted/agents", start, || {
+                    let code = "from careerbrew import server; print(server._encode(server.agents_view()).decode())";
+                    let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+                    base(&mut cmd, home);
+                    let out = cmd.args(["-c", code]).output().unwrap();
+                    assert!(out.status.success(), "{out:?}");
+                    json!(String::from_utf8(out.stdout).unwrap().trim_end())
+                });
+                let native = get_at(&server(home), "/api/agents").expect("forwarded");
+                assert_eq!(native.0, python.as_str().unwrap());
+            });
+        });
+    });
+}
+
 fn server(home: &Home) -> State {
     let ctx = Context::from_env().unwrap();
     State::new(ctx, PORT, Some(TOKEN.to_owned()), home.home.join("dist"))
@@ -334,6 +361,7 @@ fn work_answers_as_python_on_every_home() {
             variants(&home);
             damaged(&home);
             queued_promise_close(&home);
+            quoted_agent_settings(&home);
         }
     }
     recorded_standup(include_str!("fixtures/web_team_standup.json"), PINNED);

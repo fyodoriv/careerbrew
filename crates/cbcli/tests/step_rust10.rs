@@ -993,6 +993,84 @@ fn work_comparison_detects_a_planted_difference() {
     assert_eq!(taken.code, Some(0));
 }
 
+/// Two plain ids and one outside ASCII, on a project outside ASCII, with a
+/// made-up private term.
+const FOREIGN_SESSIONS: &str = r#"{"claims": [{"at": "2026-11-20T08:00:00+00:00", "resource": "slack-draft:C999/1", "session": "sess-1", "until": "2026-11-20T23:00:00+00:00"}, {"at": "2026-11-20T08:00:00+00:00", "resource": "file:held.md", "session": "séance-1", "until": "2026-11-20T23:00:00+00:00"}], "sessions": [{"day": "2026-11-20", "ended": "", "id": "sess-1", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}, {"day": "2026-11-20", "ended": "", "id": "séance-1", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}, {"day": "2026-11-20", "ended": "", "id": "sess-4", "project": "café", "started": "2026-11-20T08:00:00+00:00"}]}"#;
+
+#[test]
+fn names_outside_ascii_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-foreign-names",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("in/draft.txt", "Thanks, merged it.\n"),
+            ("work/sessions.json", FOREIGN_SESSIONS),
+            ("work/projects.yaml", "projects:\n  synth: {}\n  café: {}\n"),
+            ("sensitive-terms.txt", "zebrafinch\n"),
+        ],
+    });
+    let draft = path(&home, "in/draft.txt");
+    let long = "é".repeat(70);
+    let term = "é zebrafinch";
+    let claim = |resource, session| vec!["work", "claim", "take", resource, "--session", session];
+    let event = |agent, rest: &[_]| {
+        let mut words = vec!["work", "agent", "event", agent, "x"];
+        words.extend_from_slice(rest);
+        words
+    };
+    let replace = |target, rest: &[_]| {
+        let mut words = vec!["draft", "replace", target, "--file", &draft];
+        words.extend_from_slice(rest);
+        words
+    };
+    let cases: Vec<(Vec<&str>, &str)> = vec![
+        (claim("file:café.md", "sess-1"), "claim: a resource"),
+        (claim("file:a.md", "séance-1"), "claim: a session"),
+        (claim("file:held.md", "sess-1"), "claim: an owner"),
+        (claim("file:a.md", "sess-4"), "claim: a project"),
+        (claim("file:a.md", "nöpe"), "claim: no such session"),
+        (claim("file:a.md", &long), "claim: a long unknown session"),
+        (claim("file:a.md", term), "claim: a private term"),
+        (event("bót", &[]), "event: an agent"),
+        (event(&long, &[]), "event: a long agent"),
+        (event(term, &[]), "event: a private term"),
+        (event("bot", &["--run", "rún"]), "event: a run"),
+        (
+            event("bót", &["--session", "sess-1"]),
+            "event: in a session",
+        ),
+        (event("bót", &["--session", "nöpe"]), "event: no session"),
+        (event("bot", &["--session", "séance-1"]), "event: a session"),
+        (event("bot", &["--session", "café"]), "event: by project"),
+        (
+            event("bot", &["--session", "café", "--run", "r-2"]),
+            "event: a project and a run",
+        ),
+        (vec!["draft", "show", "chat:é"], "draft.show: a target"),
+        (vec!["draft", "show", " é'x "], "draft.show: quoted"),
+        (vec!["draft", "show", &long], "draft.show: long"),
+        (vec!["draft", "show", term], "draft.show: a private term"),
+        (replace("é/1", &[]), "draft.replace: a target"),
+        (
+            replace("C555/1", &["--session", "séance-1"]),
+            "draft.replace: a session",
+        ),
+        (
+            replace("C999/1", &["--session", "séance-1"]),
+            "draft.replace: claimed by another",
+        ),
+        (
+            replace("C555/1", &["--session", "nöpe"]),
+            "draft.replace: no such session",
+        ),
+    ];
+    for (words, label) in cases {
+        check(&home, &words, true, label);
+    }
+}
+
 // ---------- wave 4: claim list, agent show, draft show, draft replace ----------
 
 #[test]
