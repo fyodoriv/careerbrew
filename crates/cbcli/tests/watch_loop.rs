@@ -2479,8 +2479,9 @@ fn day_watch_on_hands_over_before_it_writes() {
 #[test]
 fn unknown_machine_zone_starts_in_utc() {
     for args in [
-        ["day", "watch", "on"],
-        ["start", "--no-web", "--no-refresh"],
+        &["day", "watch", "on"][..],
+        &["start", "--no-web", "--no-refresh"],
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
     ] {
         let home = Home::new();
         home.write("day/watch.json", r#"{"state":"off","pid":123}"#);
@@ -2488,7 +2489,7 @@ fn unknown_machine_zone_starts_in_utc() {
         let lock = fs::File::create(home.data().join("day/watch.lock")).unwrap();
         lock.lock().unwrap();
         let out = home
-            .command(&args)
+            .command(args)
             .env_remove("CAREERBREW_NOW")
             .env("TZ", "Not/AZone")
             .output()
@@ -2501,7 +2502,60 @@ fn unknown_machine_zone_starts_in_utc() {
             1,
             "{out:?}"
         );
+        if args[0] == "start" {
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert!(
+                text.contains("start: ") && text.contains("for you:"),
+                "{text}"
+            );
+        }
         assert!(home.python_starts().is_empty());
+    }
+}
+
+#[test]
+fn machine_zone_names_apply_to_coverage_and_start() {
+    for (tz, offset) in [
+        ("america/toronto", "-04:00"),
+        ("posixrules", "-04:00"),
+        ("", "+00:00"),
+    ] {
+        let home = Home::new();
+        let bad = home.dir.path().join("zoneinfo/Not/AZone");
+        fs::create_dir_all(bad.parent().unwrap()).unwrap();
+        fs::write(&bad, b"synthetic").unwrap();
+        let link = home.dir.path().join("localtime");
+        std::os::unix::fs::symlink(&bad, &link).unwrap();
+        for args in [
+            &["checkup", "--offline"][..],
+            &["start", "--no-web", "--no-refresh", "--no-watch"],
+        ] {
+            let out = home
+                .command(args)
+                .env("TZ", tz)
+                .env("CAREERBREW_TEST_LOCALTIME", &link)
+                .env("CAREERBREW_NOW", "2026-07-03T09:00:00")
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr)
+                    .matches("times use UTC")
+                    .count(),
+                usize::from(tz.is_empty()),
+                "{tz}: {out:?}"
+            );
+            let text = String::from_utf8_lossy(&out.stdout);
+            if args[0] == "checkup" {
+                assert!(text.contains("checkup:"), "{out:?}");
+                let state: serde_json::Value =
+                    serde_json::from_slice(&fs::read(home.data().join("checkup.json")).unwrap())
+                        .unwrap();
+                assert_eq!(state["at"], format!("2026-07-03T09:00:00{offset}"), "{tz}");
+            } else {
+                assert!(out.status.success() && text.contains("for you:"), "{out:?}");
+            }
+            assert!(home.python_starts().is_empty());
+        }
     }
 }
 

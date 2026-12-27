@@ -246,7 +246,10 @@ then the hosted `native-cli-replay` job.
 
 Checkup uses the team ladder and level under saved settings even with goals or projects.
 A privacy finding adds the count and `careerbrew privacy scan` to the report. Coverage still runs.
-Data folder names may contain Unicode. With no saved zone, an unknown machine zone warns once and startup uses UTC.
+Data folder names may contain Unicode.
+Without a saved zone, startup and checkup use `TZ` or the localtime link.
+Machine names ignore letter case and `posixrules` uses New York transitions as on macOS.
+An unknown machine zone warns once and uses UTC.
 
 `step_odd_typed_inputs` and `step_odd_saved_inputs` use pinned CLI answers and HTTP statuses.
 They still check the native response and the data folder after a refusal.

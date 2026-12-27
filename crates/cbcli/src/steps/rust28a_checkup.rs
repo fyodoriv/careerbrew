@@ -22,16 +22,9 @@
 //! run as Python's `UnicodeDecodeError` does (`error: ...`, one
 //! `cli.error` row, exit 2).
 //!
-//! Every other run returns None, and `rust28a` hands it over to the
-//! checkout's Python as before: a run without `--offline` that has an
-//! evidence source to read (see `collect_free`), a
-//! source the refresh cannot read as Python does, a privacy finding or an unfinished scan, an unknown
-//! ladder or level, unreadable goals, a `checkup.json` that is not a map
-//! with a number or null `coverage`, a venv Python built for another CPU
-//! than this binary, a plugin or terms input
-//! `careerbrew_setup::redaction` refuses, a plugin step whose command is
-//! not found, a sealed home with no key file, and a clock, zone or data root
-//! Python could read another way.
+//! Scan findings, including an incomplete scan, add a count and repair
+//! to the report. Coverage still runs. A missing key, incompatible CPU
+//! or missing plugin command stops setup before a write.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
 //! `evidence.collect`). It is served when there is nothing to read: a
