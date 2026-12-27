@@ -1,5 +1,5 @@
 //! Teach me's whole AI course on a work machine, step by step: the two
-//! traversals of `tests/unit/test_teach_drills.py` (#2088). Each step is
+//! course traversals (#2088). Each step is
 //! asked and answered through the web app's own route, in this process.
 //! Synthetic homes only.
 use careerbrew_vault::transfer::Context;
