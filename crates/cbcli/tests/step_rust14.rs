@@ -37,11 +37,18 @@ fn saved_live(home: &Home, reply: &std::path::Path) -> serde_json::Value {
     let fingerprint = inbox_fingerprint(reply);
     let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap();
     let state = read("work/live/state.json");
-    assert!(state.contains(&fingerprint), "{state}");
+    check_fingerprints(&state, &fingerprint);
     let parsed = |text: String| -> serde_json::Value {
         serde_json::from_str(&text.replace(&fingerprint, "<fingerprint>")).unwrap()
     };
     json!({"state": parsed(state), "cycle": parsed(read("work/live/cycles.jsonl"))})
+}
+
+fn check_fingerprints(state: &str, fingerprint: &str) {
+    let state: serde_json::Value = serde_json::from_str(state).unwrap();
+    for field in ["seen", "validated"] {
+        assert_eq!(state[field]["chat"]["fingerprint"], fingerprint, "{field}");
+    }
 }
 
 /// A run's answer without the digests of the two files that hold the fingerprint.
@@ -75,15 +82,22 @@ fn prepare_setup(setup: &Setup) -> Home {
 
 /// A source file at a fixed path: a saved source identity holds the path, so a
 /// random one would not replay. Its modification time is the fetch time.
-fn fixed_reply(home: &mut Home, name: &str, text: &str) -> std::path::PathBuf {
-    let path = std::path::PathBuf::from(format!("/tmp/careerbrew-rust14-{name}.json"));
-    std::fs::write(&path, text).unwrap();
+fn fixed_reply(home: &mut Home, name: &str, text: &str) -> tempfile::TempPath {
+    use std::io::Write;
+    // Create exclusively and remove the fixture when this test ends.
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("careerbrew-rust14-{name}"))
+        .rand_bytes(0)
+        .suffix(".json")
+        .tempfile_in("/tmp")
+        .unwrap();
+    file.write_all(text.as_bytes()).unwrap();
     let fetched = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140);
-    std::fs::File::open(&path)
-        .unwrap()
+    file.as_file()
         .set_times(std::fs::FileTimes::new().set_modified(fetched))
         .unwrap();
-    home.oracle_inputs.push(path.clone());
+    let path = file.into_temp_path();
+    home.oracle_inputs.push(path.to_path_buf());
     path
 }
 
@@ -1561,7 +1575,7 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
         let first = observe(&home, &args, &Side::Python);
         let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
         let fingerprint = inbox_fingerprint(&inbox);
-        assert!(state.contains(&fingerprint), "{state}");
+        check_fingerprints(&state, &fingerprint);
         let state = state.replace(&fingerprint, "<fingerprint>");
         json!({"result": without_live_digests(first), "state": state})
     });
