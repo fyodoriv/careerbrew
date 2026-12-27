@@ -1124,6 +1124,30 @@
       "served": true,
       "start": "292918658a69b8805d77cbdf72e41d83135a28185a73b7e19d213151888be457"
     },
+    "outlook_device_sign_in_on_a_terminal_matches_python#1": {
+      "args": [
+        "connect",
+        "outlook",
+        "--no-verify"
+      ],
+      "label": "US-81 marked fixture pipe",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "keychain-wrote-fixture 0 cbf29ce484222325",
+          "settings.yaml 49 40c1f901c8d96c9b",
+          "work/connectors.yaml 137 164a2cb860bed12a",
+          "work/outlook-auth.json 24 a71588813ebf1211"
+        ],
+        "stdout": "1. Open https://microsoft.com/devicelogin and enter the code DEMO-2026\n2. Sign in with your work account and accept read-only access (delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic). careerbrew waits here for up to 2 minutes.\nconnector outlook saved with secret reference keychain (no token stored in files)\ncareerbrew refreshes the sign-in before each read; if Microsoft ends it, Setup and Today show one step: Reconnect Outlook.\n"
+      },
+      "served": true,
+      "start": "5502915590cb52e68cb01ad124cb12f0e23933bdb1fcffffeffa7ef679c27ad3"
+    },
     "plugin/collect-denied-device-outlook": {
       "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "98b563f77ec37fef73f7f279e22cde0a907ec342464c89b208751a3a46303dde"

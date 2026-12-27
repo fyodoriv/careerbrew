@@ -1334,6 +1334,36 @@ fn live_start_accepts_a_home_relative_source_file() {
 }
 
 #[test]
+fn false_and_zero_adapters_save_file_sources() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home=prepare_setup(&Setup{
+        id:"empty-live-adapters", cli:&[],
+        files:&[(".plaintext",""),("settings.yaml","timezone: Etc/UTC\n"),("sources.yaml","sources:\n- {name: chat, kind: chat, adapter: false, inbox: /nonexistent/chat.json}\n- {name: tickets, kind: tickets, adapter: 0, inbox: /nonexistent/tickets.json}\n")],
+    });
+    let config = home.data.join("sources.yaml");
+    let (got, _) = compare_live(
+        &home,
+        &[
+            "work",
+            "live",
+            "start",
+            "--sources",
+            config.to_str().unwrap(),
+        ],
+        true,
+        "empty adapters default to file",
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/live-sources.yaml")).unwrap();
+    let data = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let sources = data["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2);
+    for source in sources {
+        assert_eq!(source["adapter"], "file");
+    }
+}
+
+#[test]
 fn live_start_shows_pull_hints_on_an_owner_terminal() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -1392,11 +1422,14 @@ fn configured_start_and_status_match_python() {
         &format!("{LIVE_START} config")
     ));
     assert_same(&config, &["work", "live", "status"], true, LIVE_STATUS);
-    assert_refused(
+    let status = observe(
         &config,
         &["work", "live", "status", "--json"],
-        "unverified health JSON",
+        &Side::Native,
     );
+    assert_eq!(status.code, Some(0));
+    let state: serde_json::Value = serde_json::from_str(&status.stdout).unwrap();
+    assert_eq!(state["health"]["status"], "stopped");
     assert_refused(
         &config,
         &["work", "live", "start", "--sources", "-"],

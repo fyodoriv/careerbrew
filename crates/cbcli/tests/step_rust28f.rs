@@ -87,6 +87,27 @@ fn every_metric(h: &Home, label: &str) {
 }
 
 #[test]
+fn jobs_search_points_to_both_commands_on_stderr() {
+    strict(NOW);
+    let home = home("jobs-search-hint", &[]);
+    let args = ["jobs", "search"];
+    same(&home, &args, "US-116 search hint");
+    let expected = oracle::answer("jobs/search/stderr", oracle::start(&home, &args), || {
+        let out = python(&home, &args).output().unwrap();
+        serde_json::json!(String::from_utf8(out.stderr).unwrap())
+    });
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &home);
+    let out = cmd.args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        expected.as_str().unwrap()
+    );
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
 fn search_start_matches_python() {
     strict(NOW);
     let h = home("rust28f-start", &[ZONE, PLAIN]);
