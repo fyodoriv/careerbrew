@@ -32,6 +32,15 @@ fn ok(home: &Path, args: &[&str]) -> String {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
+        .env(
+            "CAREERBREW_NATIVE_REPO",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .canonicalize()
+                .unwrap(),
+        )
+        .env("CAREERBREW_NATIVE_PYTHON", "off")
+        .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_HOME", home.join("data"))
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", "off")
@@ -92,6 +101,62 @@ fn draft(results: &[Value], events: &[Value]) -> String {
 fn result(id: &str, kind: &str, title: &str) -> Value {
     json!({"id": id, "at": "2026-10-21T09:00", "kind": kind, "title": title,
         "source": "evidence", "origin": "user"})
+}
+
+#[test]
+fn a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project() {
+    let temp = home();
+    let root = temp.path();
+    let path = root.join("work.ics");
+    let mut ics = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+    for (id, title, day, hour, owner, repeat) in [
+        (
+            "plan",
+            "Billing planning with design and devs",
+            "20261021",
+            10,
+            "me",
+            "",
+        ),
+        (
+            "sync",
+            "Billing sync",
+            "20261012",
+            9,
+            "me",
+            "RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR\r\n",
+        ),
+        (
+            "review",
+            "Billing review by the boss",
+            "20261021",
+            13,
+            "boss",
+            "",
+        ),
+    ] {
+        ics.push_str(&format!("BEGIN:VEVENT\r\nUID:{id}\r\nDTSTART:{day}T{hour:02}0000Z\r\nDTEND:{day}T{:02}0000Z\r\n{repeat}ORGANIZER;CN=Organizer:mailto:{owner}@example.com\r\nSUMMARY:{title}\r\nEND:VEVENT\r\n",hour+1));
+    }
+    std::fs::write(&path, format!("{ics}END:VCALENDAR\r\n")).unwrap();
+    put(
+        root,
+        "day/calendars.yaml",
+        &format!(
+            "calendars:\n- kind: ics\n  path: '{}'\n  me: [me@example.com]\n",
+            path.display()
+        ),
+    );
+    ok(root, &["day", "watch", "once"]);
+    let build: Value = serde_json::from_str(&ok(root, &["__web-daylog"])).unwrap();
+    let pm = build["pm"]["body"].as_str().unwrap().to_lowercase();
+    assert!(
+        pm.contains("billing: led billing planning with design and devs"),
+        "{pm}"
+    );
+    assert!(
+        pm.contains("2 meetings") && !pm.contains("billing sync") && !pm.contains("by the boss"),
+        "{pm}"
+    );
 }
 
 #[test]

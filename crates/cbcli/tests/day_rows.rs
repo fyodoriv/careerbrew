@@ -595,6 +595,69 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
     }
 }
 
+#[test]
+fn the_plan_and_prep_gate_notices_are_private_and_run_once() {
+    if let Ok(pass) = std::env::var("PREP_NOTICE_PASS") {
+        let notices = std::cell::RefCell::new(Vec::new());
+        let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
+            notices.borrow_mut().push(args.last()?.clone());
+            Some(())
+        });
+        assert_eq!(code, 0);
+        let messages = notices.into_inner();
+        if pass == "first" {
+            assert_eq!(messages.len(), 2, "{messages:?}");
+            assert!(
+                messages[0].starts_with("Today's plan is ready: "),
+                "{messages:?}"
+            );
+            assert_eq!(
+                messages[1],
+                "Next: close the open prep gate in today's plan."
+            );
+            assert!(
+                !messages.join(" ").contains("demo") && !messages.join(" ").contains("SecretTitle")
+            );
+        } else {
+            assert!(messages.is_empty(), "{messages:?}");
+        }
+        return;
+    }
+    let mut day = Day::new("prep-notices");
+    day.stamp("2026-11-02T09:00");
+    day.tasks(&[("SecretTitle", 1, 1.0)]);
+    day.run(&[
+        "work",
+        "project",
+        "add",
+        "demo",
+        "--kind",
+        "prep",
+        "--event-on",
+        "2026-11-03",
+    ]);
+    for pass in ["first", "repeat"] {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        base(&mut child, &day.home);
+        let out = child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env("PREP_NOTICE_PASS", pass)
+            .env("CAREERBREW_NOTIFY", "on")
+            .env("CAREERBREW_NATIVE_PYTHON", "off")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let saved = std::fs::read_to_string(day.home.data.join("day/suggestions.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["kind"], "gate");
+    assert_eq!(row["task"], "gate:demo:tool");
+}
+
 /// A feed ask stays on the next-step screen and out of watcher suggestions.
 #[test]
 fn a_watch_turn_suggests_nothing_for_a_feed_ask() {

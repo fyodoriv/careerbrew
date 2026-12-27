@@ -9,8 +9,6 @@ use std::process::Command;
 const NOW: &str = "2026-10-19T09:00:00-04:00";
 const ZONE: &str = "timezone: America/Toronto\n";
 const WHY: &str = "the synthetic sprint needs it";
-/// Titles of confirmed web rows hold letters only: the web app hands a task
-/// title with a number to Python when it rebuilds the day log.
 const CHORES: [&str; 6] = ["alpha", "beta", "gamma", "delta", "kappa", "sigma"];
 const PULL: &str = "https://github.com/acme/shop/pull/12";
 // The web front reads the data folder and clock from the test process.
@@ -266,6 +264,9 @@ fn jira() -> String {
 
 /// A home whose project `syn-onboarding` was refreshed from PROJ-7.
 fn researched() -> Home {
+    research_with(false)
+}
+fn research_with(https: bool) -> Home {
     let home = home("timezone: Etc/UTC\nrun_pages: false\n");
     let plugin = home.base.join("policy-plugin");
     std::fs::create_dir_all(&plugin).unwrap();
@@ -291,6 +292,18 @@ fn researched() -> Home {
         "work/connectors.yaml",
         "connectors:\n- kind: jira\n  base_url: http://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n",
     );
+    if https {
+        home.write("work/connectors.yaml","connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n");
+        let fixtures =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/http");
+        let env = [
+            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+            ("CB_T", "synthetic"),
+        ];
+        let (code, out, err) = home.run_with(JIRA_NOW, &env, &["checkup"]);
+        assert!(matches!(code, 0 | 1), "exit {code}: {out}{err}");
+        return home;
+    }
     let proxy = jira();
     let env = [("http_proxy", proxy.as_str()), ("CB_T", "synthetic")];
     let (code, out, err) = home.run_with(JIRA_NOW, &env, &["checkup"]);
@@ -300,6 +313,24 @@ fn researched() -> Home {
 
 fn link(key: &str, label: &str) -> Value {
     json!({"label":label,"url":format!("http://jira.example.com/browse/{key}")})
+}
+
+#[test]
+fn https_research_keeps_both_ticket_links() {
+    let home = research_with(true);
+    let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+    let row = rows
+        .iter()
+        .find(|row| row["data"]["ref"] == "PROJ-101")
+        .expect("child proposal");
+    assert_eq!(
+        row["links"][0],
+        json!({"label":"PROJ-101","url":"https://jira.example.com/browse/PROJ-101"})
+    );
+    assert_eq!(
+        row["links"][1],
+        json!({"label":"PROJ-7 (parent)","url":"https://jira.example.com/browse/PROJ-7"})
+    );
 }
 
 #[test]
@@ -610,29 +641,38 @@ fn accept_all_needs_yes_in_the_cli_and_an_agent_never_sees_titles() {
 
 #[test]
 fn the_web_app_needs_yes_for_a_group() {
-    let home = home(ZONE);
-    chores(&home, 0..3);
-    let seen = group(&view(&home, NOW));
-    let path = format!("/api/inbox-group/{}/accept", seen["id"].as_str().unwrap());
-    for (body, said) in [
-        (json!({}), "confirm it"),
-        (json!({"yes":true}), "send their ids"),
-    ] {
-        let (status, answer) = post(&home, NOW, &path, &body);
-        assert_eq!(status, 400, "{answer}");
-        assert!(answer.to_string().contains(said), "{answer}");
+    for names in [["alpha", "beta", "gamma", "delta"], ["1", "2", "3", "4"]] {
+        let home = home(ZONE);
+        let task =
+            |word: &str| agent_task(&home, NOW, &format!("Synthetic chore {word}"), WHY, &[]);
+        for word in &names[..3] {
+            task(word);
+        }
+        let seen = group(&view(&home, NOW));
+        let path = format!("/api/inbox-group/{}/accept", seen["id"].as_str().unwrap());
+        for (body, said) in [
+            (json!({}), "confirm it"),
+            (json!({"yes":true}), "send their ids"),
+        ] {
+            let (status, answer) = post(&home, NOW, &path, &body);
+            assert_eq!(status, 400, "{answer}");
+            assert!(answer.to_string().contains(said), "{answer}");
+        }
+        // A row joins while the page asks "Accept all 3?".
+        task(names[3]);
+        let (status, out) = post(&home, NOW, &path, &json!({"yes":true,"ids":seen["ids"]}));
+        assert_eq!(status, 200, "{out}");
+        assert_eq!(
+            (&out["result"]["decided"], &out["result"]["left"]),
+            (&json!(3), &json!(1))
+        );
+        assert_eq!(out["groups"], json!([]), "{out}");
+        assert!(!out["inbox"].is_null(), "{out}");
+        assert_eq!(
+            titles(&home, "proposed"),
+            [format!("Synthetic chore {}", names[3])]
+        );
     }
-    // A row joins while the page asks "Accept all 3?".
-    chores(&home, 3..4);
-    let (status, out) = post(&home, NOW, &path, &json!({"yes":true,"ids":seen["ids"]}));
-    assert_eq!(status, 200, "{out}");
-    assert_eq!(
-        (&out["result"]["decided"], &out["result"]["left"]),
-        (&json!(3), &json!(1))
-    );
-    assert_eq!(out["groups"], json!([]), "{out}");
-    assert!(!out["inbox"].is_null(), "{out}");
-    assert_eq!(titles(&home, "proposed"), ["Synthetic chore delta"]);
 }
 
 fn feed_add(home: &Home, event: Value) {

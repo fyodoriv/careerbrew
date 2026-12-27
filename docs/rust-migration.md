@@ -45,6 +45,26 @@ The driver paths below describe historical recordings. For rust-04 use the check
 
 ## Follow-up audit of native tests (#2276)
 
+### Unit files on CF-next (26 December 2026)
+
+The map and proofs track files that still exist. These are the callers, native checks and remaining gaps at the time of removal.
+Test names below refer to `crates/cbcli/tests`.
+
+| Python file | Caller and Rust coverage | Decision |
+| --- | --- | --- |
+| `test_checkup.py` | The plugin wrapper calls checkup. `checkup_history::the_built_program_works_from_any_folder_without_python_or_cargo` checks plugin paths and saved history. | Remove. Forwarding arguments and the Cargo status through Python only tested the wrapper. |
+| `test_issue_73.py` | Watcher collection and day logs. `python_ports_303::watcher_repairs_stale_titles_kinds_and_duplicate_ids_once` checks both stores and the next turns. | Remove after covering the command source and duplicate IDs. |
+| `test_issue_147.py` | Inbox research and group decisions. `map_issue_147::https_research_keeps_both_ticket_links` and `the_web_app_needs_yes_for_a_group` cover HTTPS and numbered titles. | Remove. Both inputs now have direct checks. |
+| `test_issue_239.py` | The PM draft reads calendar results. `rows_issue_239::a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project` checks the saved local calendar turn. | Remove. The original case used a local ICS file. |
+| `watch_gate_child.py` | No caller remains. `watch_loop::a_scripted_day_starts_python_at_most_once_a_turn` exercises the native watcher. | Remove the unused Python resource probe. |
+| `test_issue_72.py` | Feed marks and PM text. `map_72::a_marked_page_leaves_the_day_log` covers pages. | Keep for Outlook and Slack marks together in a watcher turn (#2844). |
+| `test_watch_mail_plan.py` | `day_rows::the_plan_and_prep_gate_notices_are_private_and_run_once` checks notices. `story_outcomes` checks repeated inbox IDs. | Keep for configured mail, retries and corporate filtering (#2844). |
+| `test_exercise_complexity.py` | Learner submissions. `exercise_growth_rows::a_cubic_solution_fails_the_quadratic_check` checks growth. | Keep pending the owner's decision about timing. |
+| `conftest.py` | Pytest isolates homes for the remaining tests. Native tests create their own homes. | Keep until those tests leave. |
+| `__init__.py` | Pytest imports the unit package. Rust needs no package marker. | Keep with the fixtures. |
+
+### Earlier review
+
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
 - Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
 - Success: 0 missed owner-visible assertions in the independent review.
@@ -10981,7 +11001,7 @@ on train D in each home.
 - `src/careerbrew/day/` (10): `__init__.py`, `done_elsewhere.py`, `handoff.py`, `inbox.py`, `log.py`, `planner.py`, `pm_learn.py`, `pm_promises.py`, `results.py`, `watch.py`
 - `tests/fixtures/pm-promise-outcomes/` (2): `histories.json`, `skipped-workday.json`
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_issue_239.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`
 
 #### Learning from a shown update in an encrypted home (#1277)
 
@@ -11012,7 +11032,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
 - `tests/fixtures/standup/` (2): `extra.json`, `proof.json`
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_72.py`, `test_issue_73.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_72.py`
 
 - Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
@@ -11083,7 +11103,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_issue_147.py`
+- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11103,7 +11123,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
 
 #### rust-27: Port developer tools, test harnesses, installers and release checks (431 files)
 
-- **rust-27a, shared test harness** (246 files):
+- **rust-27a, shared test harness** (241 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
   - `tests/` (1): `__init__.py`
   - `tests/fixtures/claims/candidates/` (1): `records.json`
@@ -11113,7 +11133,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (10): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
+  - `tests/unit/` (5): `__init__.py`, `conftest.py`, `test_exercise_complexity.py`, `test_issue_72.py`, `test_watch_mail_plan.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
