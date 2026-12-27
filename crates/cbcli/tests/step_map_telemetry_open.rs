@@ -809,9 +809,8 @@ fn check_emissions(
             || (name == "Some" && previous(3).as_deref() == Some("event"))
             || (name == "!"
                 && previous(2).as_deref() == Some("vec")
-                && (previous(4).as_deref() == Some("events")
-                    || (previous(4).as_deref() == Some("fields")
-                        && previous(3).as_deref() == Some(":"))
+                && ((matches!(previous(4).as_deref(), Some("fields" | "events"))
+                    && previous(3).as_deref() == Some(":"))
                     || (group.stream().to_string().starts_with("(\"action\",")
                         && previous(4).as_deref() == Some("fields"))));
         // In event("cli.run", timestamp, ...), the arguments are not a
@@ -882,6 +881,7 @@ fn text_field(key: &str, value: &proc_macro2::TokenStream) -> bool {
         Ok(Expr::Path(_) | Expr::Reference(_)) => !matches!(
             key,
             "ms" | "duration_ms"
+                | "seconds"
                 | "hours"
                 | "share"
                 | "score"
@@ -923,7 +923,9 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
     let mut actions = std::collections::BTreeSet::new();
     check_emissions(
         r#"let events = vec![event("cli.run", "1970-01-02T00:00:00Z", "start")];
-           transcript::event(&json!({"id": stamp, "title":"bad"}), "chat");"#
+           transcript::event(&json!({"id": stamp, "title":"bad"}), "chat");
+           let events = vec![json!({"id":"incoming"})];
+           emit(root, "workday.update", json!({"seconds":seconds}));"#
             .parse()
             .unwrap(),
         false,
@@ -931,6 +933,7 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
     )
     .unwrap();
     for bad in [
+        r#"emit(root, "day.inbox.accept", vec![("kind", Canon::Str(kind))]);"#,
         r#"events.push(event("work.project", vec![("action", name)]));"#,
         r#"emit(ctx, "work.project", &[("action", name)]);"#,
         r#"emit_json(ctx, "work.project", &[("action", quoted("private"))]);"#,
