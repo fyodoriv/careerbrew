@@ -2143,10 +2143,15 @@ fn a_term_across_a_replay_git_error_cut_is_not_shown() {
     let home = term_home("term-replay-cut");
     put(&home, "profile.yaml", &format!("sensitive:\n- {term}\n"));
     let repo = home.data.join("shop");
-    std::fs::create_dir_all(&repo).unwrap();
-    // git names this path in its error, which is cut at character 200.
-    let gitdir = format!("gitdir: /nope/{} {term}\n", "a".repeat(100));
-    std::fs::write(repo.join(".git"), gitdir).unwrap();
+    std::fs::create_dir_all(repo.join(".git/objects")).unwrap();
+    std::fs::create_dir_all(repo.join(".git/refs")).unwrap();
+    std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    // git prints this bad value in its error, which is cut at character 200.
+    let config = format!(
+        "[core]\n\trepositoryformatversion = {} {term}\n",
+        "a".repeat(100)
+    );
+    std::fs::write(repo.join(".git/config"), config).unwrap();
     let repo = repo.to_str().unwrap();
     let args = ["learn", "replay", "measure", "--repo", repo];
     let got = observe_current(&home, &args, &Side::Native);
