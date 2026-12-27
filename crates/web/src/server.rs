@@ -316,6 +316,7 @@ pub struct State {
     /// Starts the handler on the first forwarded request; unset with no
     /// interpreter.
     on_demand: OnceLock<Backend>,
+    practice_runner: Option<crate::teach_view::PracticeRunnerFactory>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
@@ -532,8 +533,19 @@ impl State {
             response_cache: Default::default(),
             backend: Arc::new(AtomicU16::new(0)),
             on_demand: OnceLock::new(),
+            practice_runner: None,
             views_seen: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Select an exercise runner for this server instance. The usual server
+    /// discovers the learner's interpreter when the route needs it.
+    pub fn with_practice_runner(
+        mut self,
+        runner: crate::teach_view::PracticeRunnerFactory,
+    ) -> Self {
+        self.practice_runner = Some(runner);
+        self
     }
 
     /// Start the Python handler only when a request needs it.
@@ -1396,8 +1408,14 @@ impl State {
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
             }
-            _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
-                .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
+            _ => crate::tutor_views::act_with_practice(
+                &self.ctx,
+                &self.dist,
+                path,
+                &parsed,
+                self.practice_runner,
+            )
+            .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;
         // A damaged watcher file stops before cache invalidation or telemetry.
         if path == "/api/watch/on" {

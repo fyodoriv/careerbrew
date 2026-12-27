@@ -170,7 +170,7 @@ with placeholders for values that each run makes new.
 ### Record day start, work day and plugin init suites (#2247)
 
 `step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
-The cases that cannot be recorded stay live in `day_start_live`; `work_day_live` and `plugin_init_live` check saved facts (below).
+`day_start_live` replays the agent report and sealed update cases with checkout paths normalized. `work_day_live` and `plugin_init_live` check saved facts (below).
 `plugin_init_native` holds the Linux cases that need no Python.
 `step_rust16` still starts Python. `step_rust24` follows below.
 
@@ -400,6 +400,13 @@ measurement. The plugin fixture uses a temporary SSH key, a verified local
 Git tag and an encrypted release lock. The terminal case uses a PTY for
 standard output. No home output goes into the table.
 
+The census runs `exercises check` without a practice interpreter.
+The bare command validates the catalog's reference solutions, including scale checks.
+These are not learner submissions. The census requires the native missing-runtime message.
+Its `exercises submit` case names an absent answer, so no learner code runs there either.
+The interpreter trap reports even isolated snippets and readability checks.
+An explicit practice session outside the census can still run the learner's own program.
+
 The CLI integration test reads argument arrays from tracked `step_*.rs`
 tests. It prefers literal, short, parser-accepted cases and substitutes a
 synthetic value for test variables. The bare routes use the parity harness.
@@ -575,7 +582,7 @@ Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a
 For a sealed record or one-line JSON use an item number and key instead. Never show saved values.
 The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
 The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
-`crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
+`crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI against Python answers recorded at `58dc01c8`.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
@@ -604,7 +611,13 @@ How the two sides are compared:
 - Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
 - A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
 - The tree compare reads names and bytes, not file modes.
-- Python gets the built binary (`CAREERBREW_NATIVE_BIN`): its due-check lines come from there.
+- Hosted run [52040063417](https://github.com/fyodoriv/careerbrew/actions/runs/52040063417) used the one-time recorder at `129d2e153` with `part=record-steps` and `suites=broken_inputs`. Python got the built binary for due-check lines.
+- [Run 52043153761](https://github.com/fyodoriv/careerbrew/actions/runs/52043153761) at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
+- [Run 52048978636](https://github.com/fyodoriv/careerbrew/actions/runs/52048978636) at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
+- Replay checks the native company action, sealed event and prep marks from #2430 before comparing the older spelling and action. A damaged direct-cycle receipt may return its named repair only with the expected error event and no write.
+- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The exact outcomes stay in `known.csv` under #2217, #1995 and #2073. A changed or resolved difference fails the matching shard.
+- `broken_inputs/answers.json` holds the read lists and answers from the recording shards. The lookup includes the case, relative path and a digest of the arguments, damage kind, seal flag and payload. A missing answer fails before the comparison.
+- Replay compares exit status and SHA-256 digests of normalized stdout, events and each changed file. It checks deletions too. The read lists include native probes. Replay still probes other files for new dependencies.
 - When Rust answers, its events must be those of Python.
 - A damage reaches values below the top level. It also covers files that the good home does not hold, and raw empty or garbage bytes for a sealed record.
 - First the good home runs undamaged. A difference there fails the command as one row with file `-`.
@@ -661,7 +674,7 @@ Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
 
 - The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
-- `crates/cbcli/tests/focus_saved_shapes.rs` compares each shape with Python.
+- `crates/cbcli/tests/focus_saved_shapes.rs` replays pinned answers for each shape. Grade and send stop before writing when a closed task has damaged links.
 - A refusal prints its own line, not Python's error text.
 - Python may save some files before it stops; native stops before its first write.
 
@@ -4260,6 +4273,9 @@ outside the native parser still go to Python.
     and transfers the completed count at the pass boundary. After cycles,
     Rust reads the wall clock again and runs only the clock step in Python
     when a transition is due. The pass lock stays held through that step.
+  - #2767 checks resumed runs in native code. A resume starts at the saved
+    pass count, reads the current settings, and respects an existing end
+    marker. The clock proofs check the wrap and end written by the CLI.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -15228,7 +15244,31 @@ Still on Python: the other connector kinds, a proxy that only Python can use, an
 The watcher handed every turn to Python in a home with `selected_team` saved, so a team file that sets only work hours was never served.
 The watcher's turn now takes `selected_team`.
 A team file that sets anything besides `work_start` and `work_end` still hands over before any write.
-`careerbrew start` takes the same settings as before.
+Startup also reads a chosen team. Personal hours override the team hours,
+which override the plugin defaults. With no matching team the defaults
+still apply. A damaged team file stops startup before any write and
+names the file, line and repair.
+
+The startup probes in `step_rust29f_used` set `CAREERBREW_NATIVE_REASON=1`.
+They check the selected team with a local ladder, a roster, a personal
+machine, work hours, a promotion target and an empty source list.
+Startup reads only the sources list in a source file. A comment-only
+file means no sources. The run summary and terminal use the same
+privacy terms as the open command. An unregistered source kind is skipped.
+A missing connector token fails that source and keeps the other results.
+
+The general startup row stays open. The probes use the native binary with
+Python unavailable and check that a handover leaves all data untouched.
+
+| Startup input | Recorded diagnostic |
+| --- | --- |
+| An unrecognized key in `settings.yaml` | `handler` |
+| A list instead of a text source kind in `work/sources.yaml` | `handler` |
+| An unrecognized key in the selected plugin team | `team` |
+
+Source preflight also leaves a damaged Git cache or a list in the
+`gh` author field to Python before starting Git. Remote mail and
+calendar collection have a separate ledger row.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.
@@ -15687,7 +15727,8 @@ including when the last item is `NaN`.
 
 `step_rust16` compared 149 cases with live Python on each run.
 141 cases now replay recorded Python answers and start no Python.
-The native watch loop cases run in `step_rust16`. The day-end case that prints a file write time stays live in `rust16_live`.
+`step_rust16` checks clock changes during a watch pass, including wrap-up, a change to a daylight-saving zone, and ending a day with a configured cycle.
+`rust16_live` checks native resume and replays the growth answer at day end. It checks the saved update minute against the log mtime before masking that minute.
 1 promise lock case runs the native binary only, on Linux, in `rust16_native`.
 The replay seals a recorded plugin lock again, with a stand-in path of the same length, because the lock size follows the checkout path.
 The `day question recheck` setup records its day files, because native refuses that setup.

@@ -723,18 +723,34 @@ pub fn run<'a>(
     )
 }
 
-/// Re-arm a production pass using fresh inputs at each dispatch.
+/// Start a new loop using fresh inputs at each dispatch.
 pub fn run_with(
     root: &Path,
+    pass: impl FnMut(usize) -> Result<Value>,
+    sleep: impl FnMut(u64) -> Result<()>,
+    max_passes: Option<usize>,
+) -> Result<usize> {
+    run_from(root, None, pass, sleep, max_passes)
+}
+
+/// Re-arm a pass using fresh inputs at each dispatch. A resumed loop keeps
+/// both its completed pass count and any saved shutdown marker.
+pub fn run_from(
+    root: &Path,
+    resumed: Option<usize>,
     mut pass: impl FnMut(usize) -> Result<Value>,
     mut sleep: impl FnMut(u64) -> Result<()>,
     max_passes: Option<usize>,
 ) -> Result<usize> {
-    changing(root, |state| {
-        state.as_object_mut().expect("loop store").remove("ended");
-        Ok(())
-    })?;
-    let mut count = 0;
+    let mut count = if let Some(count) = resumed {
+        count
+    } else {
+        changing(root, |state| {
+            state.as_object_mut().expect("loop store").remove("ended");
+            Ok(())
+        })?;
+        0
+    };
     while max_passes.is_none_or(|limit| count < limit) {
         let pass = pass(count)?;
         match pass["status"].as_str() {
