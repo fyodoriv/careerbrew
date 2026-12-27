@@ -32,9 +32,10 @@ step="$(cb teach next --json)"
 printf 'Append, then sift up.' > "$SCRATCH/fix.txt"
 cb teach complete "$(jq -er .id <<<"$step")" --answer-file "$SCRATCH/fix.txt" --seconds 60 >/dev/null
 cb import notion >/dev/null
-deck="$(data_cat tutor/decks/notion.yaml)"
-[ "$(grep -cE '^ *(- )?id: ' <<<"$deck")" = 4 ] || fail "the Notion deck keeps 4 cards after a re-import"
-expect "$(grep -m1 -E '^ *(- )?answer: ' <<<"$deck")" "answer: Append, then sift up." "the fix updates in place and survives a re-import"
+deck="$(data_cat tutor/decks/notion.yaml | yq -o=json '.cards')"
+jq -e 'length == 4 and all(.[]; has("id"))' <<<"$deck" >/dev/null || fail "the Notion deck keeps 4 cards after a re-import"
+jq -e '.[0].answer == "Append, then sift up."' <<<"$deck" >/dev/null ||
+  fail "the fix updates in place and survives a re-import"
 cd "$ROOT/web"
 # a fresh seeded data root: this script's goal must not leak into the web server (it starts with no goal)
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line -g "Teach me: confirm a lesson|Teach me: runs a whole flashcard session" 2>&1)" || { echo "$out"; fail "web teacher flow"; }

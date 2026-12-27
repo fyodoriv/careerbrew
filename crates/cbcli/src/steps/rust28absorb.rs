@@ -44,7 +44,7 @@
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 pub(super) mod refs;
-pub(super) use refs::{ascii_host, checkable, no_reader, stand_in};
+pub(super) use refs::{checkable, no_reader, stand_in};
 #[path = "rust29n_absorb.rs"]
 mod rest29;
 

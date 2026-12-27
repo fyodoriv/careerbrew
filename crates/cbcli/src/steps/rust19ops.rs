@@ -958,6 +958,7 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
 
 fn git_head(home: &Path) -> Option<String> {
     let output = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(home)
         .args(["rev-parse", "HEAD"])

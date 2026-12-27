@@ -11,7 +11,10 @@ struct Listener(Child, BufReader<ChildStdout>);
 impl Listener {
     fn new() -> Self {
         let mut child = Command::new("/bin/sh")
-            .args(["-c", "trap 'echo usr1' USR1; echo ready; read x; echo end"])
+            .args([
+                "-c",
+                "trap 'echo usr1' USR1 USR2 TERM; echo ready; read x; echo end",
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -89,7 +92,29 @@ fn without_a_held_loop_file_no_pid_gets_a_signal() {
             "folder" => std::fs::create_dir(&path).unwrap(),
             _ => {}
         }
-        wake(home.path());
+        if case == "folder" {
+            wake(home.path());
+        } else {
+            std::fs::write(home.path().join(".plaintext"), "").unwrap();
+            for action in ["pause", "resume", "reload"] {
+                let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+                    .env_clear()
+                    .env("HOME", home.path())
+                    .env("CAREERBREW_HOME", home.path())
+                    .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+                    .env("DO_NOT_TRACK", "1")
+                    .args(["day", "watch", action])
+                    .output()
+                    .unwrap();
+                assert!(output.status.success(), "{action}: {output:?}");
+                if action == "reload" {
+                    assert!(
+                        String::from_utf8_lossy(&output.stdout).contains("watcher asked"),
+                        "{output:?}"
+                    );
+                }
+            }
+        }
         assert!(!other.heard(), "{case}");
     }
 }

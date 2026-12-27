@@ -44,12 +44,26 @@ fn project_import_resolves_a_csv_in_a_named_unix_home() {
     // The account and the file name differ per run.
     home.aliases.push((file.to_owned(), "<sheet>.csv"));
     home.aliases.push((named.clone(), "~<user>"));
-    let seen = facts::check(
+    let args = ["work", "project", "import", &path];
+    let seen = facts::check_run(
         &home,
-        &["work", "project", "import", &path],
         "use the home of a named account",
+        || common::observe(&home, &args, &common::Side::Native),
+        // The project record holds a random id.
+        |got| {
+            for line in &mut got.files {
+                if line.starts_with("work/projects.yaml ") {
+                    line.truncate("work/projects.yaml".len());
+                }
+            }
+        },
     );
     assert_eq!(seen.code, Some(0));
+    let saved = fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert!(
+        saved.contains("alpha") && saved.contains("Synthetic goal"),
+        "{saved}"
+    );
 }
 
 #[test]

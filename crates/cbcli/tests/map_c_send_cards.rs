@@ -18,7 +18,7 @@ const UNREADABLE: &str =
 /// A synthetic key: the bytes 0 to 31.
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-// --- test_public_cards.py ---
+// --- public cards ---
 
 /// A home that seals what it writes.
 fn sealed_home(files: &[(&str, &str)]) -> Home {

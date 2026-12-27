@@ -85,11 +85,15 @@ fn active() -> Result<()> {
 struct Group(Child);
 impl Group {
     fn launch(cmd: &mut Command) -> Result<Self> {
+        Self::launch_to(cmd, Stdio::null())
+    }
+
+    fn launch_to(cmd: &mut Command, stderr: Stdio) -> Result<Self> {
         active()?;
         cmd.process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(stderr)
             .spawn()
             .map(Self)
             .map_err(|_| "cannot start seed command")
@@ -132,6 +136,13 @@ impl Drop for Group {
             let _ = self.0.wait();
         }
     }
+}
+
+/// The program's own fixed sentences. Other error text can hold a path or the
+/// server token, so it is not shown.
+fn refusal(text: &str) -> String {
+    let fixed = |line: &&str| line.starts_with("refused: ") || line.starts_with("native: ");
+    text.lines().filter(fixed).collect::<Vec<_>>().join("\n")
 }
 
 struct Seed {
@@ -238,7 +249,15 @@ impl Seed {
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
-        Group::launch(&mut cmd)?.finish()
+        // The refusal names the input, so a failed story needs no second run.
+        let log = self.temp.path().join("command.log");
+        let file = File::create(&log).map_err(|_| "cannot create the command log")?;
+        Group::launch_to(&mut cmd, file.into())?
+            .finish()
+            .inspect_err(|_| {
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                eprintln!("api-timing: {} failed\n{}", args.join(" "), refusal(&text));
+            })
     }
 
     fn get(&self, path: &str) -> Result<Reply> {
@@ -623,6 +642,16 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(seed.root.join("calls")).unwrap(),
             "work note fixture\nday watch once\nday watch once\n"
+        );
+    }
+
+    #[test]
+    fn a_failed_command_shows_only_the_fixed_sentences() {
+        let text = "panicked at /synthetic/person/file.rs\nrefused: - a reason\n\
+                    token timing-canary\nnative: unsupported day.watch\n";
+        assert_eq!(
+            refusal(text),
+            "refused: - a reason\nnative: unsupported day.watch"
         );
     }
 
