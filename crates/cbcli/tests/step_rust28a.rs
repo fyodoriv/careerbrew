@@ -2447,6 +2447,37 @@ fn open_replaces_an_old_server_started_from_a_link() {
         let command = command_line(&tracked_pid(&h.data));
         assert!(command.contains(&shown), "{named}: {command}");
     }
+    // Another program whose path holds a space and ends in the same words.
+    let port = free_port();
+    let mut h = start_home("rows2088-spaced", port);
+    for dir in ["bin", "other bin"] {
+        std::fs::create_dir_all(h.home.join(dir)).unwrap();
+        executable(&h.home.join(dir).join("my-front"), FRONT);
+    }
+    let mut other = Child(
+        Command::new(h.home.join("other bin/my-front"))
+            .args(["serve", "--port", &port.to_string()])
+            .spawn()
+            .unwrap(),
+    );
+    until_listening(port);
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let state = format!("{{\"pid\": {}, \"port\": {port}}}", other.0.id());
+    std::fs::write(h.data.join("day/web.json"), state).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "./bin/my-front");
+    let browser = fake_browser(&h.home);
+    let shown = h.home.join("bin/my-front").canonicalize().unwrap();
+    let _front = Front(h.data.clone(), shown.display().to_string());
+    let mut cmd = Command::new(BIN);
+    cmd.arg("open");
+    base(&mut cmd, &h);
+    let out = cmd.current_dir(&h.home).env("BROWSER", &browser.0);
+    let out = out.output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(other.0.try_wait().unwrap().is_none(), "stopped: {said}");
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    assert!(said.contains("cannot be proven yours"), "{said}");
 }
 
 /// Each switch that cannot work says why and leaves the old server answering.
