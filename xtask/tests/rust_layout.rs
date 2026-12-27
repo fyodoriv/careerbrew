@@ -699,7 +699,9 @@ fn the_launcher_prints_its_checkout_and_runs_careerbrew_there() {
     let place = Command::new(&launcher).arg("where").output().unwrap();
     assert_eq!(stdout(&place).trim(), root.to_str().unwrap());
     let source = fs::read_to_string(&launcher).unwrap();
-    assert!(source.contains(r#"uv run --project "$root" careerbrew"#));
+    assert!(source.contains(r#"program="$root/target/release/careerbrew-native""#));
+    assert!(source.contains(r#"exec "$program" "$@""#));
+    assert!(!source.contains("uv run"));
 }
 
 #[test]
@@ -747,9 +749,9 @@ fn a_careerbrew_file_it_did_not_write_is_kept() {
     assert!(stdout(&done).contains("kept"));
 }
 
-// #2245: the launcher's two modes, and one row for each start and switch.
+// #2245: only the native launcher runs, including after a rollback request.
 #[test]
-fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
+fn the_launcher_never_falls_back_to_python() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
     let app = home.join("app");
@@ -823,7 +825,16 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
     // A rerun with no flag, as the daily refresh does it, keeps the mode.
     passed(&switch(&[]));
     start("log");
-    // The kill switch, in any case; `~/` names the home folder.
+    assert_eq!(
+        rows(),
+        [
+            row("cli.launcher", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "native")
+        ]
+    );
+    // A legacy override is ignored. A ~/ path still names the home folder.
     fs::create_dir_all(home.join("data/logs")).unwrap();
     let done = Command::new(&launcher)
         .arg("log")
@@ -834,89 +845,44 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
         .env("CAREERBREW_HOME", "~/data")
         .output()
         .unwrap();
-    assert_eq!(stdout(&done), "python\n");
+    assert_eq!(
+        stdout(&done),
+        format!("native log {app_path} none {release}\n")
+    );
     let elsewhere = fs::read_to_string(home.join("data/logs/events.jsonl")).unwrap();
-    assert!(elsewhere.starts_with(&row("cli.start", "python")));
-    // A build that moved the program aside leaves Python answering.
+    assert!(elsewhere.starts_with(&row("cli.start", "native")));
     fs::remove_file(&program).unwrap();
     passed(&switch(&[]));
-    assert_eq!(start("log"), "python\n");
-    passed(&switch(&["--python"]));
-    assert_eq!(start("log"), "python\n");
-    assert_eq!(
-        rows(),
-        [
-            row("cli.launcher", "native"),
-            row("cli.start", "native"),
-            row("cli.start", "native"),
-            row("cli.start", "native"),
-            row("cli.start", "python"),
-            row("cli.launcher", "python"),
-            row("cli.start", "python"),
-        ]
-    );
-}
-
-// #2245: only an explicit choice overrides the new default.
-#[test]
-fn an_update_preserves_explicit_choices_only() {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().canonicalize().unwrap();
-    let app = home.join("app");
-    let program = app.join("target/release/careerbrew-native");
-    let launcher = home.join("bin/careerbrew");
-    fs::create_dir_all(program.parent().unwrap()).unwrap();
-    fs::create_dir_all(home.join("bin")).unwrap();
-    fs::write(&program, "#!/bin/sh\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-    fs::write(
-        &launcher,
-        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n\
-         exec uv run careerbrew \"$@\"\n",
-    )
-    .unwrap();
-    // The daily update runs the installer with no flag.
-    let switch = |flags: &[&str]| {
-        passed(
-            &Command::new("bash")
-                .arg(root().join("scripts/install-launcher.sh"))
-                .args(flags)
-                .arg(&app)
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .env("HOME", &home)
-                .env("CAREERBREW_BIN_DIR", home.join("bin"))
-                .output()
-                .unwrap(),
-        );
-        let written = fs::read_to_string(&launcher).unwrap();
-        ["mode=", "chosen="].map(|key| {
-            let line = written.lines().find(|line| line.starts_with(key));
-            line.unwrap_or_default().to_owned()
-        })
+    let missing = Command::new(&launcher)
+        .env("PATH", &path)
+        .arg("log")
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Run scripts/native-program.sh"));
+    let reinstall = || {
+        passed(&switch(&[]));
+        fs::read_to_string(&launcher)
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("mode=") || line.starts_with("chosen="))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
     };
-    // Nobody chose: the launcher takes the default, and a rerun chooses nothing.
-    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
-    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
-    assert_eq!(switch(&["--native"]), ["mode=native", "chosen=yes"]);
-    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
-    assert_eq!(switch(&["--python"]), ["mode=python", "chosen=yes"]);
-    // A new default does not move a chosen `--python`.
-    assert_eq!(switch(&[]), ["mode=python", "chosen=yes"]);
     // A Python launcher that nobody chose moves to the default.
     fs::write(
         &launcher,
         "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=no\n",
     )
     .unwrap();
-    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
+    assert_eq!(reinstall(), ["mode=native", "chosen=no"]);
     // A native launcher from before the mark was asked for.
     fs::write(
         &launcher,
         "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=native\n",
     )
     .unwrap();
-    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
+    assert_eq!(reinstall(), ["mode=native", "chosen=yes"]);
 }
 
 #[test]

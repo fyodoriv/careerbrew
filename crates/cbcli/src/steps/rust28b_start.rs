@@ -787,28 +787,14 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, String)> = Vec::new();
     if !refused {
-        let python_project = repo.join("pyproject.toml").is_file();
-        let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
-        let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
-        // A machine without uv runs no Python: the program repairs itself
-        // (#2251). So does one with a released program and no `.venv` (#2482).
-        let program_only = !repo.join(".venv").exists()
-            && repo
-                .join("target/release/careerbrew-native.release")
-                .is_file();
-        let uv = python_project && !program_only && which("uv").is_some();
-        let plugin_refresh = if uv {
-            ["uv", "run", "careerbrew", "plugin", "refresh"]
-                .map(String::from)
-                .to_vec()
-        } else {
-            let program = std::env::current_exe().ok()?.display().to_string();
-            vec![program, "plugin".into(), "refresh".into()]
-        };
-        commands.push(("plugins", plugin_refresh));
-        if uv {
-            commands.insert(0, ("dependencies", vec!["uv".into(), "sync".into()]));
-        }
+        let program = std::env::current_exe().ok()?.display().to_string();
+        let mut commands: Vec<(&str, Vec<String>)> = vec![
+            (
+                "launcher",
+                vec!["bash".into(), "scripts/install-launcher.sh".into()],
+            ),
+            ("plugins", vec![program, "plugin".into(), "refresh".into()]),
+        ];
         // The daily refresh keeps the native program and the web pages as new
         // as the source it pulls. Each script puts its result in place by a
         // rename, so a running process keeps the files it started from.
@@ -816,13 +802,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let native = ["scripts/native-program.sh", "scripts/build-native.sh"]
             .into_iter()
             .find(|script| repo.join(script).is_file());
-        let after = usize::from(commands[0].0 == "dependencies");
         for (name, script) in [
             ("web pages", Some("scripts/build-web.sh")),
             ("native program", native),
         ] {
             if let Some(script) = script.filter(|script| repo.join(script).is_file()) {
-                commands.insert(after, (name, vec!["bash".into(), script.into()]));
+                commands.insert(0, (name, vec!["bash".into(), script.into()]));
             }
         }
         let mut blocked = false;
@@ -855,20 +840,6 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 };
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
-                }
-                // 64: the program hands this refresh to Python (#2482).
-                if !good
-                    && name == "plugins"
-                    && python_project
-                    && program_only
-                    && detail.starts_with("exit code 64")
-                    && which("uv").is_some()
-                {
-                    let python = ["uv", "run", "careerbrew", "plugin", "refresh"];
-                    (good, detail) = careerbrew_setup::preflight::repair_detail(
-                        &python.map(String::from),
-                        &repo,
-                    );
                 }
                 repairs.push((name.to_owned(), good, detail));
                 // The day runs without a new program or new pages.

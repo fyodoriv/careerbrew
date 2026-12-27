@@ -247,15 +247,9 @@ fn an_update_from_a_python_install_switches_to_the_program() {
         return;
     }
     let machine = machine();
+    std::fs::create_dir_all(machine.launcher().parent().unwrap()).unwrap();
+    script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
     machine.install();
-    let old = std::fs::read_to_string(machine.launcher()).unwrap();
-    assert!(old.contains("\nmode=native\nchosen=no\n"));
-    std::fs::write(
-        machine.launcher(),
-        old.replace("mode=native", "mode=python"),
-    )
-    .unwrap();
-    refresh(&machine);
     machine.works_without_python();
 }
 
@@ -288,7 +282,7 @@ fn a_wrong_checksum_installs_nothing() {
 }
 
 #[test]
-fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
+fn a_legacy_rollback_request_cannot_replace_the_native_launcher() {
     if triple().is_none() {
         return;
     }
@@ -297,13 +291,17 @@ fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
     assert!(std::fs::read_to_string(machine.launcher())
         .unwrap()
         .contains("\nmode=native\n"));
-    ok(machine
+    let before = std::fs::read(machine.launcher()).unwrap();
+    let rejected = machine
         .command("bash")
-        .args(["scripts/install-launcher.sh", "--python"]));
-    machine.install();
-    refresh(&machine);
-    let launcher = std::fs::read_to_string(machine.launcher()).unwrap();
-    assert!(launcher.contains("\nmode=python\nchosen=yes\n"));
+        .args(["scripts/install-launcher.sh", "--python"])
+        .output()
+        .unwrap();
+    assert_eq!(rejected.status.code(), Some(64));
+    assert!(
+        text(&rejected).contains("Run scripts/install-launcher.sh --native. Nothing was changed.")
+    );
+    assert_eq!(std::fs::read(machine.launcher()).unwrap(), before);
 }
 
 /// A machine with a downloaded program. The daily update pulls with `--no-tags`,
@@ -716,10 +714,9 @@ fn refresh(machine: &Machine) -> String {
     said
 }
 
-/// The new release hands its plugin refresh to Python (exit 64): the refresh
-/// then runs it through uv (#2482).
+/// A new release that cannot refresh plugins must report the failed repair.
 #[test]
-fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
+fn a_plugin_refresh_refusal_never_retries_through_uv() {
     if triple().is_none() {
         return;
     }
@@ -756,11 +753,15 @@ fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
         .args(["-a", "256", &file])
         .current_dir(&out));
     std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
-    refresh(&machine);
-    assert_eq!(
-        std::fs::read_to_string(log).unwrap(),
-        "run careerbrew plugin refresh\n"
-    );
+    let done = machine
+        .command(machine.checkout.join("target/release/careerbrew-native"))
+        .args(["update", "--json"])
+        .env("CAREERBREW_NATIVE_REPO", &machine.checkout)
+        .output()
+        .unwrap();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(text(&done).contains("exit code 64"), "{}", text(&done));
+    assert!(!log.exists());
 }
 
 /// A run that stops after the program is in place and before its release is

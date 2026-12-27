@@ -85,19 +85,11 @@ unwritable() {
   exit 1
 }
 
-# A program that is not current goes aside before the build. A build that fails, or is stopped
-# halfway, then leaves Python answering instead of an old program. Without uv there is no Python
-# to answer, and a downloaded program may be all this machine can get: then it stays until the
-# new one is ready.
+# Keep the installed program until its replacement passes the startup check.
 aside="" keep=""
 if [ -e "$program" ]; then
-  if downloaded "$program" || ! command -v uv >/dev/null 2>&1; then
-    keep=1
-    aside="; the program you have stays"
-  else
-    mv -f "$program" "$program.old" || unwritable
-    aside="; the older program is now $program.old, so Python answers until a build succeeds"
-  fi
+  keep=1
+  aside="; the program you have stays"
 fi
 
 mkdir -p target

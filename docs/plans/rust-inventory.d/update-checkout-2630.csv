@@ -1,1 +1,2 @@
 crates/cbcli/tests/common/update_checkout.rs,keep-native,rust-00,A checkout for the update tests that does not depend on pyproject.toml (#2630)
+crates/cbcli/tests/common/update_replay.rs,keep-native,rust-00,Compare daily repairs with pinned answers after retiring the Python dependency step (#2767)
