@@ -251,7 +251,7 @@ fn an_escaped_outlook_source_is_read_like_python() {
 }
 
 #[test]
-fn a_plugin_outlook_source_without_credentials_stays_pythons_plan() {
+fn the_planner_skips_a_plugin_outlook_source_without_credentials() {
     let manifest = format!("{HEAD}provides:\n  evidence_sources: sources\n");
     let source = "sources:\n- {kind: outlook, name: a}\n";
     let h = written_home(&[
@@ -260,7 +260,47 @@ fn a_plugin_outlook_source_without_credentials_stays_pythons_plan() {
         (MANIFEST, &manifest),
         ("plugins/demo/sources/a.yaml", source),
     ]);
-    all_refuse(&h, PLANNER, "Outlook source without credentials");
+    for args in PLANNER {
+        let got = common::observe(&h, args, &common::Side::Native);
+        assert_eq!(got.code, Some(0), "{args:?}");
+        let mut files = Vec::new();
+        let input = h._dir.path().join("snap/data");
+        common::walk(&input, &input, &mut files);
+        files.push("day/plan-2026-12-03.json 204 6176a0f20d1d259e".to_owned());
+        let mut events =
+            vec![r#"event": "day.plan";meetings": 0;status": "ok";tasks": 0;v": "0.1.0";"#];
+        if args[1] == "next" {
+            assert_eq!(
+                got.stdout,
+                "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+            );
+            events.push(
+                r#"command": "day.next";event": "cli.run";status": "ok";v": "0.1.0";via": "cli";"#,
+            );
+        } else {
+            assert_eq!(got.stdout, concat!(
+                "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\n",
+                "day-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; ",
+                "1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+            ));
+            files.extend(
+                [
+                    "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+                    "out/reports/day-plan-20261203-100000.json 892 b783dfd2bfaf0859",
+                    "out/reports/latest.html 4615 bd8db0918cfa3c60",
+                    "out/reports/latest.json 892 b783dfd2bfaf0859",
+                ]
+                .map(str::to_owned),
+            );
+            events.extend([
+                r#"blockers": 0;command": "day-plan";done": 1;event": "report.write";next": 1;status": "ok";v": "0.1.0";"#,
+                r#"command": "day.plan";event": "cli.run";saves": "day_plan";status": "ok";v": "0.1.0";via": "cli";"#,
+            ]);
+        }
+        files.sort();
+        assert_eq!(got.files, files, "{args:?}");
+        assert_eq!(got.events, events, "{args:?}");
+    }
 }
 
 #[test]

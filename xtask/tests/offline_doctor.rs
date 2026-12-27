@@ -222,16 +222,6 @@ fn installed() -> tempfile::TempDir {
         )
         .unwrap();
     }
-    let python = Command::new("python3")
-        .args(["-I", "-c", "import sys; print(sys.executable)"])
-        .output()
-        .unwrap();
-    assert!(python.status.success());
-    symlink(
-        String::from_utf8(python.stdout).unwrap().trim(),
-        bin.join("python3"),
-    )
-    .unwrap();
     for name in ["git", "gitleaks", "uv"] {
         stub(&bin.join(name), "exit 0");
     }
@@ -480,7 +470,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
     let dir = installed();
     let root = dir.path();
-    for path in ["pyproject.toml", "bin/python3", "bin/uv", "bin/node"] {
+    for path in ["pyproject.toml", "bin/uv", "bin/node"] {
         fs::remove_file(root.join(path)).unwrap();
     }
     fs::write(root.join("web/package.json"), "{}").unwrap();

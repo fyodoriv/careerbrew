@@ -236,6 +236,7 @@ Run the built `target/debug/offline-doctor` from the root without a
 toolchain override. It checks installed tools and the locked Serde and
 hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
 Rustup auto-install stays off. Setup still runs the shell bootstrap.
+The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case supplies a stub for `uv` and checks the launcher repair calls.
 
 - **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.

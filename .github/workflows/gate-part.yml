@@ -101,6 +101,11 @@ jobs:
       - name: Local main branch
         run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
 
+      # After a commit, git tidies the checkout in the background. A test that
+      # copies the checkout then fails on a lock file that is gone again.
+      - name: No background git maintenance
+        run: sudo git config --system maintenance.auto false && sudo git config --system gc.auto 0
+
       - name: Check the suite names
         if: inputs.suites != ''
         env:
