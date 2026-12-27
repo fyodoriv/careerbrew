@@ -877,11 +877,16 @@ pub fn planner_with_sources(
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
     // Staged rows come from the same file, so the check covers both.
-    let saved = if files.tasks {
-        plan::saved_texts(root, store)?
+    let document = if !files.tasks {
+        Canon::Null
+    } else if day_plan.python_due {
+        plan::saved_tasks(root, store)?
     } else {
-        Default::default()
+        store
+            .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
+            .ok()?
     };
+    let saved = plan::saved_texts(&document)?;
     let keeps_due: fn(&str) -> bool = if day_plan.python_due {
         |_| true
     } else {
@@ -889,8 +894,7 @@ pub fn planner_with_sources(
     };
     let mut rows = match day_plan.task_rows.as_deref() {
         Some(rows) => rows.to_vec(),
-        None if files.tasks => careerbrew_projects::priorities::load(root).ok()?,
-        None => Vec::new(),
+        None => plan::display_rows(&document),
     };
     if day_plan.python_due {
         saved.read_dues(&mut rows);
@@ -909,8 +913,12 @@ pub fn planner_with_sources(
     if !day_plan.calendar_notes && !inputs.calendar.only_reconnect_notes() {
         return None;
     }
-    inputs.growth =
-        careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
+    inputs.growth = careerbrew_projects::growth::push_with_tasks(
+        root,
+        careerbrew_teacher::today(root),
+        (files.tasks && day_plan.task_rows.is_none()).then_some(rows.as_slice()),
+    )
+    .ok()?;
     // Only the plan commands accept this file (`home`).
     let changed = day_plan
         .projects

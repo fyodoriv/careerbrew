@@ -504,6 +504,8 @@ Records when each check last ran, what it found and what is pending. Waiting che
 **Work · Rank 30.** `careerbrew work focus`, `careerbrew work task`, `careerbrew work impact`. [Workflow guide](feedback-signals.md).
 
 Native impact updates accept accented text and preserve the saved evidence links.
+Focus, PM grading and the daily update preserve the full impact integer in plan reasons. Ranking uses the numeric score even when the task stores it as text.
+Week and Today show legacy YAML due values in plan reasons. Only a date that the planner can read changes urgency. Viewing the plan leaves the task file unchanged.
 
 **Setup (2/5)** — Tasks, project context and impact estimates.
 

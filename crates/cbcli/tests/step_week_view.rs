@@ -653,6 +653,17 @@ fn check(case: &Case, paths: &[&str]) {
         assert_eq!(folders(), [true, true], "{name}");
         assert_eq!(python["folders"], json!([true, true]), "{name}: Python");
     }
+    for (_, tasks) in case
+        .files
+        .iter()
+        .filter(|(path, _)| *path == "work/tasks.yaml")
+    {
+        assert_eq!(
+            &fs::read_to_string(ours.join("data/work/tasks.yaml")).unwrap(),
+            tasks,
+            "{name}: saved tasks"
+        );
+    }
 }
 
 /// The `day.plan` rows in the home's event log.
@@ -963,14 +974,7 @@ fn the_planner_views_answer_as_python_or_hand_over() {
 - {id: t007, title: Empty bytes, estimate_h: 0.25, due: !!binary ''}
 ",
     );
-    let answer = theirs(
-        due_case.name,
-        &due_case,
-        false,
-        VIEWS,
-        &["/api/week", TODAY],
-    );
-    assert!(answer["plan"].is_string());
+    check(&due_case, &["/api/week", TODAY]);
     for case in cases() {
         let mut paths = ROUTES.to_vec();
         if case.name == "base" {

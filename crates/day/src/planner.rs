@@ -11,8 +11,8 @@
 //! datetimes that share one `tzinfo`.
 //!
 //! `load` refuses (None) any task this port could read differently from
-//! Python: a non-string id or title, a duplicate id, an impact of 1e15 or
-//! more, a due that is not `YYYY-MM-DD`, a `competencies`
+//! Python: a non-string id or title, a duplicate id,
+//! a due that is not `YYYY-MM-DD`, a `competencies`
 //! value that is not a list of strings, and a `source` or `why` that is not a
 //! string.
 //!
@@ -473,12 +473,12 @@ pub struct Planner {
 }
 
 /// `priorities._num`: `float(value)`, or the default for what `float`
-/// refuses or what is not finite. None for a text of 1e15 or more.
+/// refuses or what is not finite.
 fn number(value: Option<&Value>, default: f64) -> Option<f64> {
     match value {
         None | Some(Value::Null) => Some(default),
         Some(Value::Number(n)) => n.as_f64().filter(|v| v.is_finite()),
-        Some(Value::String(text)) => Some(finite_or(text, default)).filter(|v| v.abs() < 1e15),
+        Some(Value::String(text)) => Some(finite_or(text, default)),
         Some(Value::Bool(on)) => Some(f64::from(u8::from(*on))),
         Some(Value::Array(_) | Value::Object(_)) => Some(default),
     }
@@ -570,18 +570,106 @@ fn due_text_of(value: &Canon) -> Option<Option<String>> {
         Canon::Str(text) | Canon::Date(text) => text.clone(),
         // `str()` of the `datetime` PyYAML makes.
         Canon::DateTime(at) => at.replacen('T', " ", 1),
-        other => py_repr(other)?,
+        other => crate::impact::repr(other)?,
     }))
 }
 
-/// Reads `work/tasks.yaml` once for `SavedTexts`. None refuses an `impact`
-/// this port cannot print. A home with no readable task file has none.
-pub fn saved_texts(root: &Path, store: &Store) -> Option<SavedTexts> {
-    let saved = store
-        .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
-        .ok()?;
+/// Python hashes a finite number modulo 2^61 - 1. Each factor of two
+/// rotates the significand one bit, including for negative exponents.
+fn numeric_hash(key: &Canon) -> Option<i64> {
+    const MOD: i64 = (1_i64 << 61) - 1;
+    match key {
+        Canon::Bool(on) => Some(i64::from(*on)),
+        Canon::Int(n) => (n % MOD).to_string().parse().ok(),
+        Canon::Float(f) if f.is_infinite() => Some(if f.is_sign_negative() {
+            -314159
+        } else {
+            314159
+        }),
+        Canon::Float(f) if f.is_finite() => {
+            let bits = f.abs().to_bits();
+            let exp = (bits >> 52) as i32;
+            let mut digits = bits & ((1 << 52) - 1);
+            if exp != 0 {
+                digits |= 1 << 52;
+            }
+            let shift = (exp.max(1) - 1023 - 52).rem_euclid(61);
+            let hash = ((u128::from(digits) << shift) % MOD as u128) as i64;
+            Some(if f.is_sign_negative() { -hash } else { hash })
+        }
+        _ => None,
+    }
+}
+
+/// Python iterates a set in hash table order. Numeric keys have stable
+/// hashes. Keep file order for keys whose hashes vary by Python process.
+fn set_text(pairs: &[(Canon, Canon)]) -> Option<String> {
+    let mut keys: Vec<_> = pairs.iter().map(|(key, _)| key).collect();
+    let hashes = keys
+        .iter()
+        .map(|key| numeric_hash(key))
+        .collect::<Option<Vec<_>>>();
+    if let Some(hashes) = hashes {
+        // PyYAML calls set.update(dict). CPython grows the initial table
+        // before inserting when it would reach its load limit.
+        let size = if pairs.len() <= 4 {
+            8
+        } else {
+            (pairs.len() * 2 + 1).next_power_of_two()
+        };
+        let mut slots = vec![None; size];
+        let mask = size - 1;
+        for (key, hash) in keys.iter().zip(hashes) {
+            let mut perturb = if hash == -1 { -2 } else { hash } as usize;
+            let mut i = perturb & mask;
+            loop {
+                let end = if i + 9 < size { i + 9 } else { i };
+                if let Some(slot) = slots[i..=end].iter_mut().find(|s| s.is_none()) {
+                    *slot = Some(*key);
+                    break;
+                }
+                perturb >>= 5;
+                i = (i * 5 + 1 + perturb) & mask;
+            }
+        }
+        keys = slots.into_iter().flatten().collect();
+    }
+    let parts = keys
+        .into_iter()
+        .map(crate::impact::repr)
+        .collect::<Option<Vec<_>>>()?;
+    Some(format!("{{{}}}", parts.join(", ")))
+}
+
+/// Read the typed task values before JSON converts date and numeric keys.
+pub fn saved_tasks(root: &Path, store: &Store) -> Option<Canon> {
+    let text = store
+        .read_text(&root.join("work/tasks.yaml"), Some(""), true)
+        .ok()??;
+    careerbrew_vault::json_yaml::planner_yaml(&text, set_text).ok()
+}
+
+/// Like priorities.load, but these rows are for display only.
+pub fn display_rows(saved: &Canon) -> Vec<Value> {
+    let Canon::Map(fields) = saved else {
+        return Vec::new();
+    };
+    let Some(Canon::List(rows)) = field(fields, "tasks") else {
+        return Vec::new();
+    };
+    rows.iter()
+        .map(|row| {
+            let mut task = careerbrew_setup::value::from_canon(row);
+            careerbrew_projects::priorities::migrate_link(&mut task);
+            task
+        })
+        .collect()
+}
+
+/// None refuses an impact this port cannot print.
+pub fn saved_texts(saved: &Canon) -> Option<SavedTexts> {
     let mut texts = SavedTexts::default();
-    let Canon::Map(fields) = &saved else {
+    let Canon::Map(fields) = saved else {
         return Some(texts);
     };
     let Some(Canon::List(rows)) = field(fields, "tasks") else {
@@ -677,25 +765,22 @@ pub fn load(root: &Path, keeps_due: fn(&str) -> bool) -> Option<Vec<Task>> {
 fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
     match value {
         None => Some(("3".to_string(), 3.0)),
-        Some(Value::Number(n)) => match n.as_i64() {
-            Some(n) => Some((n.to_string(), n as f64)),
-            // Python prints a number this large with an exponent, and an
-            // integer this large in full.
-            None => n
-                .as_f64()
-                .filter(|f| f.is_finite() && f.abs() < 1e15)
-                .map(|f| (careerbrew_career::py::float_repr(f), f)),
-        },
+        Some(Value::Number(n)) => {
+            let score = n.as_f64().filter(|v| v.is_finite())?;
+            // serde_json retains all integer digits with arbitrary_precision.
+            let text = if n.as_str().contains(['.', 'e', 'E']) {
+                careerbrew_vault::json_yaml::python_json_float(score)
+            } else {
+                n.to_string()
+            };
+            Some((text, score))
+        }
         Some(Value::Bool(true)) => Some(("True".to_string(), 1.0)),
         Some(Value::Bool(false)) => Some(("False".to_string(), 0.0)),
         // `float` refuses these; `impact_texts` gives the printed text.
         Some(Value::Array(_) | Value::Object(_)) => Some((String::new(), 3.0)),
         Some(Value::Null) => Some(("None".to_string(), 3.0)),
-        // Python prints a score this large with an exponent.
-        Some(Value::String(text)) => {
-            let number = finite_or(text, 3.0);
-            (number.abs() < 1e15).then(|| (text.clone(), number))
-        }
+        Some(Value::String(text)) => Some((text.clone(), finite_or(text, 3.0))),
     }
 }
 
@@ -1556,7 +1641,7 @@ impl Planner {
         }
         format!(
             "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
-            careerbrew_projects::python_float(r.score),
+            careerbrew_career::py::float_repr(r.score),
             g(t.impact_n),
             g(t.est.max(0.25)),
             ri + 1,
