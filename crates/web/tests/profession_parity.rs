@@ -60,29 +60,23 @@ fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
     for (name, value) in packet["files"].as_object().unwrap() {
         write(&data, name, value.as_str().unwrap());
     }
-    let reader = tmp.path().join("reader");
-    write(
-        tmp.path(),
-        "reader",
-        r#"#!/bin/sh
-set -eu
-here=$(dirname "$0")
-test ! -e "$here/request"
-cat > "$here/request"
-cat "$here/source"
-"#,
-    );
     write(
         tmp.path(),
         "source",
         &json!({"report": packet["public"]}).to_string(),
     );
-    fs::set_permissions(&reader, fs::Permissions::from_mode(0o700)).unwrap();
 
     let ctx = Context::from_env().unwrap();
     let front = || State::new(ctx.clone(), PORT, Some(TOKEN.into()), "web/dist".into());
-    let front = front();
-    front.handler_on_demand(reader);
+    let dir = tmp.path().to_owned();
+    let front = front().with_public_facts(Box::new(move |request| {
+        let path = dir.join("request");
+        if path.exists() {
+            return None;
+        }
+        fs::write(path, request.to_string()).ok()?;
+        serde_json::from_slice(&fs::read(dir.join("source")).ok()?).ok()
+    }));
     (tmp, data, ctx, front, packet)
 }
 
@@ -309,7 +303,7 @@ fn a_truncated_report_emits_a_read_error() {
 }
 
 #[test]
-fn a_get_uses_the_python_server_header_without_starting_a_child() {
+fn a_get_ignores_a_legacy_python_install() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (tmp, _data, ctx, _front, _packet) = fixture();
     write(
@@ -318,12 +312,11 @@ fn a_get_uses_the_python_server_header_without_starting_a_child() {
         "version_info = 3.12.16.final.0\n",
     );
     let front = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
-    front.handler_on_demand(tmp.path().join("venv/bin/python"));
     let Outcome::Answer(reply) = send(&front, "GET", None) else {
         panic!("GET forwarded");
     };
     assert_eq!(reply.status, 200);
-    assert_eq!(reply.header("Server"), Some("BaseHTTP/0.6 Python/3.12.16"));
+    assert_ne!(reply.header("Server"), Some("BaseHTTP/0.6 Python/3.12.16"));
     assert!(!tmp.path().join("request").exists());
 }
 
