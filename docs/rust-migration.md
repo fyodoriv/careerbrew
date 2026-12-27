@@ -134,6 +134,8 @@ Restore the lock from a backup before retrying.
 Start and watcher turns check the same policy and named team settings.
 An unmatched team selection leaves the plugin defaults in effect.
 `step_rust29f_used` checks this even when another team defines work hours.
+Its native Graph checks live in the subscriptions module. Linux counts fixture
+reads there without making any recorded case platform specific.
 
 [Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
 recorded two identical sets of answers from Python revision `58dc01c8`.
