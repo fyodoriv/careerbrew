@@ -1,0 +1,480 @@
+{
+  "cases": {
+    "local_zone_blocks_match_python#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "unknown-rule",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
+      },
+      "served": true,
+      "start": "ec891df806449794ccd569399b0b2a68af33d7f26baca78f62207ab118a72b5c"
+    },
+    "local_zone_blocks_match_python#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "unknown-rule",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "dfb4736323a27c35aa0bd5bf01cc8d1a6574ab1382f16224ee9d0a6c9794258c"
+    },
+    "local_zone_blocks_match_python#10": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "month-day",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 328 fbfc6356fbd3ccaf",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "next: 60 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "d10571db5520c812aa86e579daeced4c989df3eca8fe8482be18944235f98881"
+    },
+    "local_zone_blocks_match_python#11": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "month-day",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 328 fbfc6356fbd3ccaf",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "352d509dc854acd8ded3d4199f6f820fa928e20ddf1632d534d5390e93ca3f46"
+    },
+    "local_zone_blocks_match_python#12": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "shared-windows",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 122 44d8ac8a968a177a",
+          "day/plan-2026-11-30.json 574 68241cdf2e4fb984",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 3 meeting(s), 270 free min, 216 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "c67a48c62acd92f2f1bde8cbd548497262e16fa974e5848b96dec4630420bab6"
+    },
+    "local_zone_blocks_match_python#13": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "shared-windows",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 122 44d8ac8a968a177a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+      },
+      "served": true,
+      "start": "18839e146e991e97dcb00c1911fac2e5830b988b83d6b5942a1058247889ad52"
+    },
+    "local_zone_blocks_match_python#14": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "shared-windows",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 122 44d8ac8a968a177a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "9079c25e7450dc54b90fea0c6a57b518fc25ba6ac86beb886a7da91474193806"
+    },
+    "local_zone_blocks_match_python#15": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "shared-custom",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 122 44d8ac8a968a177a",
+          "day/plan-2026-11-30.json 574 68241cdf2e4fb984",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 3 meeting(s), 270 free min, 216 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "82ca328f9024095231ebe324c7d70981afebac65b369d031477e3fb2128b69af"
+    },
+    "local_zone_blocks_match_python#16": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "shared-custom",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 122 44d8ac8a968a177a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+      },
+      "served": true,
+      "start": "46647d2e9a878c49fe3e515a3f022e066a640c58c34562d234a308ef99845c6f"
+    },
+    "local_zone_blocks_match_python#17": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "shared-custom",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 122 44d8ac8a968a177a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "f8b205c138e36586eb72f82dd3ca3a54c8c0a9e75540a6a8c171a38b621469c3"
+    },
+    "local_zone_blocks_match_python#2": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "unknown-rule",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "7c337060ca7fd7261c1b1c7cecfda9f2569c26498c81e69e8f270f211538c43a"
+    },
+    "local_zone_blocks_match_python#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "missing-to",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
+      },
+      "served": true,
+      "start": "62ab15013d46e4fb0476fd4fc128e2e729deadc2f613f6c1984b30aa8e69757e"
+    },
+    "local_zone_blocks_match_python#4": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "missing-to",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "3f86f280b620cc76038e53538c56e96ccb5e9b86b86a5f70a97c1c0096d8622d"
+    },
+    "local_zone_blocks_match_python#5": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "missing-to",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "bc42704b18911f9ef6acb3233008f26db418625cb40a9645cf75c31402eac9ab"
+    },
+    "local_zone_blocks_match_python#6": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "missing-start",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
+      },
+      "served": true,
+      "start": "4a38f3c623bcd493567b96dd55e655479706fc6e02d7ee129e3e393d6f7a9dc2"
+    },
+    "local_zone_blocks_match_python#7": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "missing-start",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "c93c24416fe67e607c2ee8d4c9bbbc0bb32c11188a98f65e1a364d6d7b58afbb"
+    },
+    "local_zone_blocks_match_python#8": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "missing-start",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "21d46e5957f0c46f8a96959919446753e4cd1380bb1655ff2f14885cabe242d8"
+    },
+    "local_zone_blocks_match_python#9": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "month-day",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 48 835253d01da20671",
+          "day/plan-2026-11-30.json 328 fbfc6356fbd3ccaf",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "c502fc287fcaf4a08d4c1be9585965cb24e5db6edfed84d248d5c717ad6b5346"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

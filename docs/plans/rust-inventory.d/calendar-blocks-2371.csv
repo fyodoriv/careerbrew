@@ -1,1 +1,2 @@
 crates/cbcli/tests/step_calendar_blocks.rs,keep-native,rust-00,Local time zone definitions against recorded Python answers (#2371)
+crates/cbcli/tests/common/oracle/step_calendar_blocks.json,keep-native,rust-00,Pinned Python answers for local time zone definitions (#2371)

@@ -57,18 +57,20 @@ fn tzid_zone(name: &str) -> Result<Tz> {
     zone(name).or_else(|error| windows_zone(name).map_or(Err(error), zone))
 }
 
-/// Seconds east of UTC, from `+hhmm` or `-hhmm`.
+/// Seconds east of UTC. Older zone definitions can include seconds.
 fn utc_offset(text: &str) -> Option<i64> {
     let (sign, digits) = match text.split_at_checked(1)? {
         ("+", digits) => (1, digits),
         ("-", digits) => (-1, digits),
-        _ => return None,
+        _ => (1, text),
     };
-    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if !matches!(digits.len(), 4 | 6) || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let number: i64 = digits.parse().ok()?;
-    Some(sign * (number / 100 * 3600 + number % 100 * 60))
+    let hours = digits[..2].parse::<i64>().ok()?;
+    let minutes = digits[2..4].parse::<i64>().ok()?;
+    let seconds = digits.get(4..6).unwrap_or("0").parse::<i64>().ok()?;
+    Some(sign * (hours * 3600 + minutes * 60 + seconds))
 }
 
 /// The recurrence lives on the zone's wall clock. UTC here only gives
@@ -169,11 +171,11 @@ fn block_name(name: &str) -> &str {
     name.trim_matches('/')
 }
 
-/// The names that the events of these calendars give their times.
-fn used_zones<'a>(calendars: &'a [Calendar<'a>]) -> BTreeSet<&'a str> {
-    calendars
+/// The zone names that events use in this file.
+fn used_zones<'a>(calendar: &'a Calendar) -> BTreeSet<&'a str> {
+    calendar
+        .components
         .iter()
-        .flat_map(|calendar| &calendar.components)
         .filter(|component| component.name.as_str() == "VEVENT")
         .flat_map(|event| &event.properties)
         .flat_map(|property| &property.params)
@@ -191,14 +193,15 @@ pub struct ZoneBlocks {
 }
 
 impl ZoneBlocks {
-    fn register(&mut self, calendar: &Calendar) -> bool {
+    fn blocks_hold(&mut self, calendar: &Calendar) -> bool {
         for block in calendar
             .components
             .iter()
             .filter(|c| c.name.as_str() == "VTIMEZONE")
         {
             let Some(text) = property_text(block, "TZID") else {
-                return false;
+                // icalendar only registers a component with a TZID.
+                continue;
             };
             let name = block_name(&text);
             if zone(name).is_ok() || self.definitions.contains_key(name) {
@@ -209,7 +212,7 @@ impl ZoneBlocks {
             };
             self.definitions.insert(name.to_owned(), Some(parts));
         }
-        for name in used_zones(std::slice::from_ref(calendar)) {
+        for name in used_zones(calendar) {
             if windows_zone(name).is_some() {
                 self.definitions.entry(name.to_owned()).or_default();
             }
@@ -217,7 +220,7 @@ impl ZoneBlocks {
         true
     }
 
-    /// A bad zone definition skips the entire calendar, even unused events.
+    /// A bad zone definition skips the file even if no event uses the zone.
     /// Other parse failures still stop preflight before any side effect.
     pub fn parse(
         &mut self,
@@ -228,7 +231,7 @@ impl ZoneBlocks {
     ) -> Result<Option<Vec<Event>>> {
         let unfolded = upper_names(&unfold(source));
         let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
-        if !self.register(&calendar) {
+        if !self.blocks_hold(&calendar) {
             return Ok(None);
         }
         let from = midnight(day, tz)?;
@@ -1038,6 +1041,15 @@ mod tests {
             + &part("DAYLIGHT", "+0100", "+0200", "BYDAY=-1SU;BYMONTH=3");
         let autumn = file("W. Europe Standard Time", europe, "20261026");
         assert_eq!(utc(&autumn, 10, 26), "13:30");
+
+        // Fixed dates instead of ordinal weekdays. A reader that ignores
+        // BYMONTHDAY or uses the Windows mapping misses the change.
+        let custom = part("STANDARD", "+0230", "+0130", "BYMONTH=11;BYMONTHDAY=15")
+            + &part("DAYLIGHT", "+0130", "+0230", "BYMONTH=3;BYMONTHDAY=15");
+        let before = file("Eastern Standard Time", custom.clone(), "20261114");
+        let after = file("Eastern Standard Time", custom, "20261115");
+        assert_eq!(utc(&before, 11, 14), "12:00");
+        assert_eq!(utc(&after, 11, 15), "13:00");
     }
 
     #[test]
