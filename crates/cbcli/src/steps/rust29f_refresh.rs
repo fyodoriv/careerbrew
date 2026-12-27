@@ -830,6 +830,7 @@ fn calendar(
     plan.remote_calendars = true;
     plan.refresh_outlook = true;
     plan.calendar_read = mode;
+    plan.calendar_fetch = careerbrew_day::meetings::Fetch::Optional;
     careerbrew_day::loader::calendar(&ctx.root, store, &plan)
 }
 

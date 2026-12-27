@@ -615,6 +615,31 @@ pub enum Fetch {
     /// Read them. A source that cannot be read here is a failed source, as one
     /// that raises is in Python: nothing may hand over after a request.
     Tolerant,
+    /// Startup and watcher turns can continue with the other calendars
+    /// when a subscription returns a damaged component.
+    Optional,
+}
+
+fn subscription(read: Read, index: usize, me: Vec<String>, fetch: Fetch) -> Option<Source> {
+    let text = match read {
+        Ok(text) => text,
+        Err(class) => return Some(Source::Note(format!("ics: {class}"))),
+    };
+    if fetch == Fetch::Optional {
+        if damage::component_problem(&text, FILE).is_some() {
+            return Some(Source::Note(UNREAD.into()));
+        }
+    } else {
+        damage::subscription(&text, index)?;
+    }
+    match calendar_text(text) {
+        Some(Ok(text)) => Some(Source::Ics(text, me)),
+        Some(Err(class)) => Some(Source::Note(format!("ics: {class}"))),
+        None if matches!(fetch, Fetch::Optional | Fetch::Tolerant) => {
+            Some(Source::Note(UNREAD.into()))
+        }
+        None => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -698,14 +723,7 @@ pub fn load(
                 }
                 sources.push(match located(link(&row)?, &network)? {
                     Located::Link(url) => Source::Link(url, me),
-                    Located::Read(read) => match read {
-                        Ok(ref text) if damage::subscription(text, index).is_none() => return None,
-                        Ok(text) => match calendar_text(text)? {
-                            Ok(text) => Source::Ics(text, me),
-                            Err(class) => Source::Note(format!("ics: {class}")),
-                        },
-                        Err(class) => Source::Note(format!("ics: {class}")),
-                    },
+                    Located::Read(read) => subscription(read, index, me, fetch)?,
                 });
             }
             "ics" => {
@@ -767,21 +785,17 @@ pub fn load(
         }
         let allowed = allowed_hosts.as_ref()?.as_deref();
         // From here None ends the command: see `LINK_STOP`.
-        *source = match fetched(url, &network, allowed) {
-            Ok(ref text) if damage::subscription(text, index).is_none() => return None,
-            Ok(text) => match calendar_text(text) {
-                Some(Ok(text)) => Source::Ics(text, std::mem::take(me)),
-                Some(Err(class)) => Source::Note(format!("ics: {class}")),
-                None if fetch == Fetch::Tolerant => Source::Note(UNREAD.into()),
-                None => return None,
-            },
-            Err(class) => Source::Note(format!("ics: {class}")),
-        };
+        *source = subscription(
+            fetched(url, &network, allowed),
+            index,
+            std::mem::take(me),
+            fetch,
+        )?;
     }
     if !linked.is_empty() {
         // The time a link took is not the sign-in's.
         network = Transport::from_env().within(Duration::from_secs(30));
-        if fetch == Fetch::Tolerant {
+        if matches!(fetch, Fetch::Tolerant | Fetch::Optional) {
             drop_unread(&mut sources, &linked, &days, parses);
         }
         // A feed the parser refuses stops before a token refresh writes.

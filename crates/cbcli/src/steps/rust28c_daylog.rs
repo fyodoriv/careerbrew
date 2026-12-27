@@ -415,7 +415,7 @@ pub(in crate::steps) fn save_for_start(
     wall: i64,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<serde_json::Value> {
-    let (saved, ()) = save(ctx, wall, View::Log(None), also, |_| Some(()), &mut "")??;
+    let (saved, ()) = save(ctx, wall, View::Start, also, |_| Some(()), &mut "")??;
     Some(saved.day)
 }
 
@@ -436,6 +436,7 @@ enum View {
     Log(Option<NaiveDate>),
     Watch,
     CheckWatch,
+    Start,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -451,7 +452,7 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Watch | View::CheckWatch | View::Log(_) | View::Sending(_) => {
+        View::Watch | View::CheckWatch | View::Start | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
         // The web app is the owner's own screen. Python builds its day log with
@@ -476,7 +477,8 @@ fn save<T>(
     let web = matches!(view, View::Web(_));
     let checking = matches!(view, View::CheckWatch);
     let watch = checking || matches!(view, View::Watch);
-    let log = watch || matches!(view, View::Log(_));
+    let startup = matches!(view, View::Start);
+    let log = watch || startup || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
@@ -516,6 +518,8 @@ fn save<T>(
     today.remote_calendars |= remote;
     if checking {
         today.calendar_read = meetings::CalendarRead::Check;
+    } else if watch || startup {
+        today.calendar_fetch = meetings::Fetch::Optional;
     }
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();

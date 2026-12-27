@@ -2190,6 +2190,8 @@ fn build_task_plan(
     clock.refresh_outlook = true;
     if usage == PlanUse::CheckWatch {
         clock.calendar_read = meetings::CalendarRead::Check;
+    } else if usage == PlanUse::Watch {
+        clock.calendar_fetch = meetings::Fetch::Optional;
     }
     let home = home(
         root,
