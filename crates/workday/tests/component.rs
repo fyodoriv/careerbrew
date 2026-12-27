@@ -496,7 +496,9 @@ fn an_unavailable_plugin_step_does_not_take_the_owners_prompt() {
         "{path}"
     );
 
+    let unread = watch_body(&prompt);
     let declared = steps::declared(&root, &json!([]), &plugin, 30).unwrap();
+    unread();
     assert_eq!(declared[1]["from"], "plugin:sample");
     assert!(declared[1]["path"].is_null());
     assert!(declared[1]["source_error"]
@@ -524,7 +526,7 @@ fn owner_step_resolution_prefers_the_skill_in_the_same_root() {
     assert_eq!(selected["description"], "Command");
 }
 
-// --- Own declared step sources (tests/unit/test_workday.py, #2088). ---
+// --- Own declared step sources (#2088). ---
 
 /// A checkout with this Agentfile and these files, away from the made-up home.
 fn own_repo(root: &Path, agentfile: &str, files: &[&str]) -> std::path::PathBuf {
@@ -603,11 +605,17 @@ fn declared_own_sources_resolve_without_mirrors_and_do_not_widen() {
     // The declared file now points outside the checkout.
     let outside = scratch.path().join("unrelated.md");
     put(&outside);
-    std::fs::remove_file(&review).unwrap();
-    std::os::unix::fs::symlink(&outside, &review).unwrap();
-    assert_eq!(found("/review", &repo), None);
-    // The body read refuses it too, also without a new inventory.
-    assert!(careerbrew_setup::workflow::read(&review, &repo, None).is_err());
+    for (name, path) in [("/review", review), ("/careerbrew-extra", skill)] {
+        assert_eq!(found(name, &repo).as_ref(), Some(&path));
+        let kept = path.with_extension("kept");
+        std::fs::rename(&path, &kept).unwrap();
+        std::os::unix::fs::symlink(&outside, &path).unwrap();
+        let unread = watch_body(&outside);
+        assert_eq!(found(name, &repo), None);
+        assert!(careerbrew_setup::workflow::read(&path, &repo, None).is_err());
+        unread();
+        std::fs::rename(kept, path).unwrap();
+    }
 }
 
 #[test]
@@ -727,6 +735,22 @@ fn an_unsafe_step_name_reads_no_file() {
     }
     for check in unread {
         check();
+    }
+    // Leave one target at a time so the first lookup cannot mask the other.
+    for (target, other) in [
+        ("unselected.md", "unselected/SKILL.md"),
+        ("unselected/SKILL.md", "unselected.md"),
+    ] {
+        let other = repo.join(other);
+        let kept = repo.join("kept");
+        std::fs::rename(&other, &kept).unwrap();
+        let unread = watch_body(&repo.join(target));
+        let step = "/team:..:..:unselected";
+        assert_eq!(found(step, &repo), None);
+        let direct = steps::resolve(step, std::slice::from_ref(&repo));
+        assert!(direct.map_or(true, |value| value["path"].is_null()));
+        unread();
+        std::fs::rename(kept, other).unwrap();
     }
 }
 

@@ -214,7 +214,7 @@ fn a_rewrite_seals_the_appended_terms_and_both_are_still_scrubbed() {
     assert_eq!(read(&other), "kept\n");
 }
 
-// --- test_mail_linkedin.py ---
+// --- IMAP metadata and TLS ---
 
 /// One line, read a byte at a time so that nothing of a TLS greeting is taken.
 fn line(stream: &mut impl Read) -> Option<String> {

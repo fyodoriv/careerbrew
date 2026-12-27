@@ -1,40 +1,14 @@
 file,status,port_rows,other_blockers,confidence
 tests/unit/test_checkup.py,partly,,Only the wrapper forwarding checks remain. They retire with the wrapper in #1986,high
-tests/unit/test_issue_259.py,partly,895 899 790,refuse rows: day.check day.update day.run plugin.add; bad plugin-manifest verify/timeout handover,medium
-tests/unit/test_issue_268.py,partly,903 700 875 907,refuse rows: day.inbox day.handoff work.promise; proof gap; py web promises view,low
-tests/unit/test_issue_330.py,covered,,refuse rows: day.update plugin.refresh; day start --update-only always Python (console.py): self_update.run,high
-tests/unit/test_issue_331.py,covered,844 801 903,refuse rows: day.send day.run work.project; PM learn/send handover helpers,low
-tests/unit/test_issue_406.py,partly,171 172 178 179 707 785 750 858,refuse rows: work.standup work.live.status day.watch; proof gap; py web views,medium
 tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
 tests/unit/test_issue_73.py,partly,172 178 179,refuse rows: day.watch day.log; proof gap; no Rust parity record for component_parity,medium
-tests/unit/test_memory_sync.py,partly,172 439 864 865 866 867 868 869 900 907,refuse rows: work.collect work.project.sync checkup; proof gap; checkup refresh handover; py web changes view,medium
-tests/unit/test_notion_import.py,covered,,refuse rows: import.notion; refused bundle/store runs Python count check,medium
-tests/unit/test_connect_wizard.py,covered,,refuse rows: connect; connect prompts run in Python when native declines before prompting,medium
-tests/unit/test_corporate_exits.py,covered,,refuse rows: sync.export sync.import pair.init plugin.new machine.set checkup; CLI refusals only;  checkup cloud step in Python checkup,low
-tests/unit/test_corporate_ready.py,covered,801,refuse rows: plugin.add plugin.refresh machine.set machine.ready,medium
-tests/unit/test_issue_199.py,partly,172 829,refuse rows: connect day.pm-grade; proof gap; web actions/setup in-process,low
-tests/unit/test_issue_266.py,covered,171 172 178 179 750,refuse rows: work.live.status draft.show draft.replace work.project; handed-over live feed/turns,low
-tests/unit/test_issue_432.py,partly,171 172,refuse rows: day.loop day.wrap work.session work.project; proof gap; interrupted session/quiet handoff handover,medium
-tests/unit/test_mail_linkedin.py,partly,172 178,refuse rows: mail.scan machine.set; proof gap; mail readers run in Python watcher turns,medium
-tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove plugin.update work.promo privacy.scan; proof gap; models egress and redaction used by all Python,medium
-tests/unit/test_privacy_index.py,partly,,refuse rows: privacy.scan; Python-only _staged_entries helper;  Python privacy module,medium
-tests/unit/test_profession.py,partly,,refuse rows: GET /api/jobs/profession POST /api/jobs/profession; proof gap; native web runs Python public reader (server.rs:1223); web actions in-process,high
-tests/unit/test_run_pages.py,partly,864 865 866 867 868 869 900 853,refuse rows: report.latest report.list checkup open machine.set; proof gap; Python checkup and serve report pages; scripts python -m careerbrew.report fallback,high
 tests/unit/test_rust25_component.py,partly,339 705 784 561 863 861,refuse rows: serve; proof gap; live Python HTTP oracle for serve,medium
-tests/unit/test_server.py,partly,858 861 863 663 339 705 784,refuse rows: serve; proof gap; Python serve auth and view matrix,medium
-tests/unit/test_telemetry.py,partly,908 172,refuse rows: telemetry.send telemetry.users telemetry.on telemetry.off; proof gap; Python serve and web actions; Python-only source checks; Python linkedin_mcp fallback,medium
 tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
 tests/unit/test_indie.py,partly,,refuse rows: indie.run indie.bet indie.decide indie.review indie.scan indie.measure; proof gap; web actions in-process,low
-tests/unit/test_issue_258.py,partly,895 899,refuse rows: day.run day.update work.project; proof gap; checkup refresh overlap bug,low
 tests/unit/test_issue_338.py,partly,439,refuse rows: work.project.sync work.project.absorb; proof gap; Python-only mark_unreadable,medium
 tests/unit/test_issue_394.py,partly,172,refuse rows: day.question.recheck connect; proof gap; Python HTTP handler used by all Python connectors,medium
-tests/unit/test_mcp_fix.py,partly,,refuse rows: day.start; day start --update-only always Python (console.py); proof gap; web action in-process,high
-tests/unit/test_pm_sent_reconciliation.py,partly,172 178 801 844,refuse rows: day.pm-sent day.send; proof gap; Python learner in watch turns,medium
-tests/unit/test_workday.py,partly,899 895 790,refuse rows: day.update day.render day.run day.check; proof gap,medium
 tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exercises.submit; learner code runs need Python (ledger refuse 615),medium
-tests/unit/test_issue_110.py,partly,858,refuse rows: work.standup config.set; proof gap; py web standup view,medium
 tests/unit/test_issue_147.py,partly,700 875 907,refuse rows: day.inbox day.accept-all day.dismiss-all checklist; proof gap; py web inbox-group route,medium
-tests/unit/test_issue_214_why.py,partly,801 844 701,refuse rows: day.log day.send; proof gap,medium
 tests/unit/test_issue_239.py,partly,856 871 172,refuse rows: day.log day.watch; proof gap,medium
 tests/unit/test_issue_336.py,partly,859 172,refuse rows: day.log day.send; proof gap,medium
 tests/unit/test_issue_373.py,partly,171 172 178 179 801 844,refuse rows: day.send day.pm-grade; handed-over send/pm-grade run the cut projection,high

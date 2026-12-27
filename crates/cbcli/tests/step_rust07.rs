@@ -435,6 +435,39 @@ fn corporate_transition_removes_only_sample_files_and_derived_reports() {
     assert!(home.data.join("work/note.md").is_file());
 }
 
+#[test]
+fn corporate_transition_clears_every_personal_review_file() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "personal-review",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let run = |args: &[&str]| observe(&home, args, &Side::Native);
+    assert_eq!(run(&["init"]).code, Some(0));
+    assert_eq!(run(&["machine", "set", "personal"]).code, Some(0));
+    let review = run(&["review"]);
+    let reports = home.data.join("out/reports");
+    let summary: Value =
+        serde_json::from_slice(&fs::read(reports.join("latest.json")).unwrap()).unwrap();
+    let id = summary["id"].as_str().unwrap();
+    assert!(id.starts_with("review-20261120-"));
+    assert!(review.stdout.contains(&format!("{id}.html")));
+    for ext in ["json", "html"] {
+        let dated = fs::read(reports.join(format!("{id}.{ext}"))).unwrap();
+        assert!(!dated.is_empty());
+        assert_eq!(
+            dated,
+            fs::read(reports.join(format!("latest.{ext}"))).unwrap()
+        );
+    }
+    assert_eq!(run(&["machine", "set", "corporate"]).code, Some(0));
+    match fs::read_dir(reports) {
+        Ok(mut entries) => assert!(entries.next().is_none(), "personal reports survived"),
+        Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::NotFound),
+    }
+}
+
 /// Negative controls: two labels give different files, an invalid role is
 /// refused by the argument reader, and a refusal writes nothing.
 #[test]

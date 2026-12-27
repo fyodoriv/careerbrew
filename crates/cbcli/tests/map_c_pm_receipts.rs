@@ -48,7 +48,9 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
     pm_learn::save_sent(root, DAY, SENT, Some(&receipt), &ProsePromises).unwrap();
     let raw = fs::read(root.join(&path)).unwrap();
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
-    assert!(!String::from_utf8_lossy(&raw).contains(ID));
+    for private in [receipt.channel, receipt.ts, SENT] {
+        assert!(!String::from_utf8_lossy(&raw).contains(private));
+    }
     assert_eq!(
         serde_json::from_slice::<Value>(&careerbrew_vault::open(Some(&key), &raw).unwrap())
             .unwrap(),
@@ -56,8 +58,9 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
     );
     let (code, out, err) = home.run(NOW, &["data", "show", &path]);
     assert_eq!(code, 3, "{out}{err}");
-    assert!(!format!("{out}{err}").contains("C0PM"));
-    assert!(!format!("{out}{err}").contains(receipt.ts));
+    for private in [receipt.channel, receipt.ts, SENT] {
+        assert!(!out.contains(private) && !err.contains(private));
+    }
 
     home.write(
         "work/feed/events.jsonl",
@@ -73,6 +76,14 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
     home.write("work/feed/originals.jsonl", &matching);
     assert_eq!(read(), EDIT);
     assert!(pm_learn::learn_sent(root, DAY, &ProsePromises).unwrap());
+    let opened = |name: &str| {
+        let bytes = fs::read(root.join(name)).unwrap();
+        String::from_utf8(careerbrew_vault::open(Some(&key), &bytes).unwrap()).unwrap()
+    };
+    assert_eq!(opened(&pm_learn::sent_relative(DAY)).trim(), EDIT);
+    let history: Value = serde_json::from_str(&opened(pm_learn::HISTORY)).unwrap();
+    assert_eq!(history["day"], DAY);
+    assert_eq!(history["body"], EDIT);
     home.write("work/feed/originals.jsonl", "");
     assert_eq!(
         read(),

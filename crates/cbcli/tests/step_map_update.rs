@@ -1,4 +1,4 @@
-//! `day start --update-only` (test_issue_330.py): the repair calls in order,
+//! `day start --update-only` (#330): the repair calls in order,
 //! a refused checkout, shell-only and foreign-launcher homes, and the lock.
 mod common;
 #[path = "common/oracle.rs"]
@@ -219,9 +219,13 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     );
     let plan = observe_current(&h, &["day", "run", "--json"], &Side::Native);
     assert_eq!(plan.code, Some(0), "{}", plan.stdout);
-    assert!(
-        plan.stdout.contains("/new-step") && !plan.stdout.contains("/old-step"),
-        "{}",
-        plan.stdout
-    );
+    let plan: serde_json::Value = serde_json::from_str(&plan.stdout).unwrap();
+    let names: Vec<_> = plan["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["from"] == "plugin:sample")
+        .map(|s| s["step"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["/new-step"]);
 }
