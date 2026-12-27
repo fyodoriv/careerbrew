@@ -322,6 +322,153 @@
       "served": true,
       "start": "4d41d0face1fbcda7c604074c5a887d6c859b20ee0f4478f04c60a4de486aa1d"
     },
+    "cards_and_drill_read_hand_made_inputs_as_python#0": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "accented level",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 22 6a1da10537ba32ca"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "37d57b2b31300feb75cc047f82c491eb4eb6ceb198b4d73101ce4cba291267d9"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#1": {
+      "args": [
+        "drill",
+        "next",
+        "--json"
+      ],
+      "label": "linked tutor folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "kept-tutor/gap-items.yaml 305 2b27093e24eaab30",
+          "tutor/gap-items.yaml 305 2b27093e24eaab30"
+        ],
+        "stdout": "{\n  \"id\": \"arrays-two-pointers-1\",\n  \"topic\": \"data structures\",\n  \"round\": \"coding\",\n  \"rubric\": \"coding\",\n  \"origin\": \"generated\",\n  \"prompt\": \"A replaced synthetic prompt\",\n  \"mode\": \"learn\",\n  \"criteria\": [\n    {\n      \"id\": \"clarify\",\n      \"text\": \"Asked clarifying questions or stated assumptions and edge cases before coding\"\n    },\n    {\n      \"id\": \"approach\",\n      \"text\": \"Explained a brute-force idea and an improved approach before coding\"\n    },\n    {\n      \"id\": \"correct\",\n      \"text\": \"Final code is correct on normal and edge cases\"\n    },\n    {\n      \"id\": \"complexity\",\n      \"text\": \"Stated correct time and space complexity\"\n    },\n    {\n      \"id\": \"test\",\n      \"text\": \"Walked through at least one test case by hand\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "d7848a98d08c90b9ef80d369f95d6fefca810ad8e7c1957e1968fb3146ebef28"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#3": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "drill.next TZ file",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/decks/mine.yaml 113 8367ccf673099915"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "fae8f61bc90d37ee4cdfc26fc1e04c26005cd6b412f27c2286e18e632d3a5808"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#4": {
+      "args": [
+        "cards",
+        "stats"
+      ],
+      "label": "cards.stats TZ file",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.stats\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/decks/mine.yaml 113 8367ccf673099915"
+        ],
+        "stdout": "cards 663  new 663  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+      },
+      "served": true,
+      "start": "4a5344d800ada023791b80a8c716daa0aa9fa318bbeb31b3ecfcf16f49a1df5e"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#5": {
+      "args": [
+        "cards",
+        "next"
+      ],
+      "label": "cards.next lock link",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/decks/.#mine.yaml 0 cbf29ce484222325",
+          "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
+        ],
+        "stdout": "[new] a very long topic name over twenty four  (m-14)  q14\n[new] ai  (kb-2ab1ecf056a2)  How do you evaluate an LLM feature before and after launch?\n[new] ai engineering  (kb-00c927af04e3)  Why should you validate a model's JSON with a typed schema instead of only parsing it?\n[new] alpha  (m-2)  q2\n[new] backend dev  (kb-01eb861ffb09)  What is a gossip protocol?\n[new] behavioural  (kb-069c1bf33c4f)  What are your two biggest strengths?\n[new] beta  (m-5)  q5\n[new] business/product  (kb-172d6cc19a66)  What is your favourite product, and why?\n[new] computer science  (kb-002f90ae9d8c)  How do you find the index of the last non-leaf node in an array-based binary heap?\n[new] delta  (m-7)  q7\n10 card(s) queued. Review: careerbrew cards review\n"
+      },
+      "served": true,
+      "start": "7bad520b3a25c2066a3d1fdb10bf6f5f5e91431adf60eacd21e64ac441222479"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#6": {
+      "args": [
+        "cards",
+        "stats"
+      ],
+      "label": "cards.stats lock link",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.stats\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/decks/.#mine.yaml 0 cbf29ce484222325",
+          "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
+        ],
+        "stdout": "cards 676  new 676  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+      },
+      "served": true,
+      "start": "d058bc8093bb7cd9a4f92784d552316d8bc00ff98acee16521e2f5f6e8d77fde"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#7": {
+      "args": [
+        "cards",
+        "stats"
+      ],
+      "label": "cards.stats named zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.stats\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 24 909c873a337a309f",
+          "tutor/card-reviews.jsonl 899 371492444f73129d",
+          "tutor/card-state.json 649 5ecd790072fa837e",
+          "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
+        ],
+        "stdout": "cards 676  new 672  due now 1  due today 3  reviewed today 4  retention (30 d) 12%  streak 4 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+      },
+      "served": true,
+      "start": "f85b69ed27f7854ffae59e6e01b08ee98e95a3746d46e650d7210b6dfd780bc4"
+    },
     "cards_explain_queue_matches_python#0": {
       "args": [
         "cards",
@@ -3924,6 +4071,32 @@
         }
       },
       "start": "e20b9fd3b01ea61743206691b7c607ea8b7f2441f2c39885ed89b300e1b1aa4c"
+    },
+    "setup/cards_and_drill_read_hand_made_inputs_as_python#2": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "tutor/decks/mine.yaml": {
+            "sealed": false,
+            "text": "cards:\n- id: mine-caa840fff5\n  question: What is a heap?\n  answer: A tree with order\n  topic: general\n  tags: []\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "cards",
+              "add",
+              "What is a heap?",
+              "A tree with order"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "7b4d788086abb8fcc9d40f69817ff82c768564e5aee5720140d35d1c9fe2d484"
     },
     "setup/cards_explain_queue_matches_python#7": {
       "answer": {
