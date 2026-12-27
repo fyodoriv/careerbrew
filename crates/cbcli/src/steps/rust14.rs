@@ -1091,14 +1091,12 @@ fn source_yaml(config: &Canon) -> Option<String> {
             let normalized = careerbrew_setup::value::to_canon(value);
             let field = match (key, get(row, key)) {
                 ("pull", Some(original @ Canon::Map(_))) => original.clone(),
-                // Python saves an empty `pull` of any type as `{}`.
-                ("pull", Some(_)) => normalized,
+                // read_sources defaults a false pull to {} and a false adapter to file.
+                ("pull", Some(_)) | ("adapter", Some(_)) => normalized,
                 ("required", Some(Canon::Bool(_)))
                 | ("max_age_minutes", Some(Canon::Int(_)))
                 | (_, None) => normalized,
-                ("name" | "kind" | "adapter" | "inbox" | "connector", Some(Canon::Str(_))) => {
-                    normalized
-                }
+                ("name" | "kind" | "inbox" | "connector", Some(Canon::Str(_))) => normalized,
                 _ => return None,
             };
             fields.push((Canon::Str(key.to_owned()), field));

@@ -1492,17 +1492,33 @@ fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
     let value = careerbrew_setup::value::from_canon(&data);
     let fix = match *key {
         "proof" => return standup::proof_error(&saved, &value),
-        "talk" => value
-            .as_object()?
-            .values()
-            .find_map(|v| standup::parse_talk(v).err())?,
+        "talk" => {
+            // Use the submitted order. A row must exist before its bullets matter.
+            let Canon::Map(entries) = &data else {
+                return None;
+            };
+            let mut error = None;
+            for (name, points) in entries {
+                let Canon::Str(name) = name else { return None };
+                if !standup::known_row(&saved, name)? {
+                    error = Some("the talking point's row is not a row you report on (fix: use a row title passed with --rows)");
+                    break;
+                }
+                if let Err(reason) =
+                    standup::parse_talk(&careerbrew_setup::value::from_canon(points))
+                {
+                    error = Some(reason);
+                    break;
+                }
+            }
+            error?
+        }
         "extra" => {
-            let rows = saved["rows"].as_array()?;
             let actions = value.get("extra").unwrap_or(&value).as_array()?;
             actions.iter().find(|a| {
-                a["row"].as_str().is_some_and(|name| {
-                    !name.is_empty() && !rows.iter().any(|r| r["title"] == name)
-                })
+                careerbrew_career::truthy(a.get("row"))
+                    && standup::known_row(&saved, &careerbrew_career::py_str(a.get("row")))
+                        == Some(false)
             })?;
             "the action's row is not a row you report on"
         }

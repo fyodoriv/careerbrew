@@ -1243,6 +1243,24 @@ fn parse_check(value: &Value) -> Option<Value> {
     Some(json!({"verdict":verdict,"proofs":proofs,"reason":clean(field(&value["reason"])?,300)}))
 }
 
+/// Match notes against the same whitespace-folded names used when saving them.
+pub fn known_row(saved: &Value, name: &str) -> Option<bool> {
+    let name = clean(name, 200);
+    Some(
+        saved["rows"]
+            .as_array()?
+            .iter()
+            .any(|r| r["title"].as_str().is_some_and(|s| clean(s, 200) == name)),
+    )
+}
+
+fn action_text(value: &Value, limit: usize) -> String {
+    if value.is_null() {
+        return String::new();
+    }
+    clean(&crate::py_str(Some(value)), limit)
+}
+
 pub fn parse_notes(
     w: &Window,
     saved: &Value,
@@ -1288,11 +1306,15 @@ pub fn parse_notes(
     if let Some(data) = inputs.get("extra") {
         let mut extras = vec![];
         for x in data.get("extra").unwrap_or(data).as_array()? {
-            let title = clean(x["title"].as_str()?, 200);
-            let kind = clean(x["kind"].as_str()?, 30).to_lowercase();
+            let title = action_text(&x["title"], 200);
+            let kind = action_text(&x["kind"], 30).to_lowercase();
             let stamp = w.stamp(x["at"].as_str()?)?;
-            let row = clean(field(&x["row"])?, 200);
-            let url = clean(field(&x["url"])?, 500);
+            let row = if truthy(x.get("row")) {
+                action_text(&x["row"], 200)
+            } else {
+                String::new()
+            };
+            let url = action_text(&x["url"], 500);
             if title.is_empty()
                 || kind.is_empty()
                 || !w.contains(&stamp)

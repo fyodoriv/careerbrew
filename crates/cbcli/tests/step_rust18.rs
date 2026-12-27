@@ -741,6 +741,63 @@ fn work_standup_saved_work_and_input_fallback() {
 }
 
 #[test]
+fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-action-title",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Order export"}],"groups":[],"ticket_projects":[],"saved_at":"2026-11-20T08:40:00+00:00"}"#,
+            ),
+            (
+                "extra.json",
+                r#"[{"title":123,"kind":"call","at":"2026-11-20T08:15","row":" Order export "}]"#,
+            ),
+            ("unknown.json", r#"{" PrivateCanary ":[]}"#),
+            ("known.json", r#"{" Order export ":[]}"#),
+        ],
+    });
+    let path = home.data.join("extra.json");
+    let (got, _) = compare_live(
+        &home,
+        &["work", "standup", "--extra", path.to_str().unwrap()],
+        true,
+        "number title and padded standup row",
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let notes = home.data.join("work/standup-notes.json");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&notes).unwrap()).unwrap();
+    assert_eq!(saved["extra"][0]["title"], "123");
+    assert_eq!(saved["extra"][0]["row"], "Order export");
+
+    // The ledger refusal omits private row names even when Python quotes them.
+    for (file, want, other) in [
+        ("unknown.json", "is not a row you report on", "1 to 5"),
+        ("known.json", "1 to 5", "is not a row you report on"),
+    ] {
+        let path = home.data.join(file);
+        let result = observe(
+            &home,
+            &["work", "standup", "--talk", path.to_str().unwrap()],
+            &Side::Native,
+        );
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert!(
+            result.stdout.contains(want) && !result.stdout.contains(other),
+            "{result:?}"
+        );
+        assert!(
+            !result.stdout.contains("PrivateCanary") && !result.stdout.contains("Order export")
+        );
+        assert!(!notes.exists());
+    }
+}
+
+#[test]
 fn standup_json_inputs_save_one_report() {
     strict(NOW);
     let home = prepare_setup(&Setup {

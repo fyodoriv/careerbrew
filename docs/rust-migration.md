@@ -28,14 +28,17 @@ An ignored exit status can hide a handover even when the story finishes.
 The planner compares the pinned instant with local work hours when both clocks name the same day.
 The inbox accepts notification settings, and saving a task migrates its old link.
 Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
-The standup message gives the repair and the specific reason.
+An empty legacy link, including false or zero, adds no URL on save.
+A false or zero live adapter uses the file inbox.
+Standup actions turn numeric titles into text and fold whitespace in row names.
+The CLI checks each talking point's row before its bullets and gives the repair without printing the row name.
 Outlook can show a device prompt on a pipe only with recorded HTTP responses in a marked test home.
 Live status checks the saved receipts for file adapters and direct cycles.
 Without a direct cycle, an unreadable check time gives no evidence of a recent check.
 The CLI names invalid feed filters and source kinds before saving anything.
 The ambiguous `jobs search` command prints both alternatives on standard error.
 Project updates and source checks take the existing project lock before reading the records.
-This keeps edits made by a concurrent import or another writer.
+[US-77](../tests/e2e/us-77-project-watch.sh) checks that the concurrent import and project writers keep each other's edits.
 The project view and day warnings use the same plugin host rules.
 An unmarked URL outside the allowed hosts stays a reference unless the plugin delegates URL reads to the agent.
 
