@@ -82,6 +82,77 @@
       "served": true,
       "start": "6c2edcd5154a46a77c3436c49ea09354017f92f8d4c7a9382f7008bb4067409e"
     },
+    "a_saved_agent_log_is_checked_before_the_lock#1": {
+      "args": [
+        "work",
+        "agent",
+        "show"
+      ],
+      "label": "a nonbreaking space in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/events.jsonl 159 ffa2a855494b00e1"
+        ],
+        "stdout": "1 run(s): 0 running, 1 quiet, 0 done, 0 failed\n  quiet    bot (r-1)  Éditeur café 🚀  1 event(s), last 2026-11-19T12:00:00+00:00\ntitles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "2c3f598689c4d4f1eb2a96bdf8fb0fd5a3f03dc13ad7863f64703eb97c0e88ad"
+    },
+    "a_saved_agent_log_is_checked_before_the_lock#2": {
+      "args": [
+        "work",
+        "agent",
+        "show",
+        "--json"
+      ],
+      "label": "a nonbreaking space in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/events.jsonl 159 ffa2a855494b00e1"
+        ],
+        "stdout": "{\"counts\": {\"running\": 0, \"quiet\": 1, \"done\": 0, \"failed\": 0}, \"runs\": [{\"agent\": \"bot\", \"run\": \"r-1\", \"project\": \"\\u00c9diteur\\u00a0caf\\u00e9 \\ud83d\\ude80\", \"status\": \"quiet\", \"at\": \"2026-11-19T12:00:00+00:00\", \"started_at\": \"2026-11-19T12:00:00+00:00\", \"events\": 1}]}\n"
+      },
+      "served": true,
+      "start": "e68c2e3c40de32e780a07ba4a9b4c257ea7f19275debff720389a4435f48ad0a"
+    },
+    "a_saved_agent_log_is_checked_before_the_lock#3": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "next"
+      ],
+      "label": "a nonbreaking space in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 509"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "275b386d58d03641f9cf4fffd9fb7af02c676409b5cbabb6079317ba98bbaeaf"
+    },
     "draft_check_is_independent_of_a_plugin_business_grant#1": {
       "args": [
         "draft",
@@ -2630,13 +2701,13 @@
           "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
-          "settings.yaml 66 16594fb67048426e",
+          "settings.yaml 88 961c039c74e135c9",
           "work/agents/events.jsonl 264 86595513aa4aac31"
         ],
         "stdout": "1 run(s): 0 running, 1 quiet, 0 done, 0 failed\n  quiet    bot (r-1)  synth  1 event(s), last 2026-11-19T12:00:00+00:00\ntitles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
       "served": true,
-      "start": "fc206cd376e95eff25e6bd4b5189c7e71c6fe4994216c1bcd86dbf8be9aa9ca1"
+      "start": "4deff2df6b4a7245a909b43c48b5f2e4e0fcd525dbbd9a171151f807342f69e1"
     },
     "quoted_agent_settings_match_python#1": {
       "args": [
@@ -2652,13 +2723,13 @@
           "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
-          "settings.yaml 66 16594fb67048426e",
+          "settings.yaml 88 961c039c74e135c9",
           "work/agents/events.jsonl 264 86595513aa4aac31"
         ],
         "stdout": "{\"counts\": {\"running\": 0, \"quiet\": 1, \"done\": 0, \"failed\": 0}, \"runs\": [{\"agent\": \"bot\", \"run\": \"r-1\", \"project\": \"synth\", \"status\": \"quiet\", \"at\": \"2026-11-19T12:00:00+00:00\", \"started_at\": \"2026-11-19T12:00:00+00:00\", \"events\": 1}]}\n"
       },
       "served": true,
-      "start": "49b1f9bcb81ffef3a9797d48a6b1d7dea73617aae11394da353c3a6aa84f14f2"
+      "start": "d62611ac33a17eb52382a3e0088d0afdb00bb63ed6dd963acbafa0c93a2740a2"
     },
     "quoted_agent_settings_match_python#2": {
       "args": [
@@ -2676,14 +2747,57 @@
           "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
-          "settings.yaml 66 16594fb67048426e",
+          "settings.yaml 88 961c039c74e135c9",
           "work/agents/.lock 0 cbf29ce484222325",
           "work/agents/events.jsonl 445"
         ],
         "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
       },
       "served": true,
-      "start": "207a142a7ee0636bda5e2c57d49962b53bd1aec25b68975f0230d348c65dff46"
+      "start": "9fc55060832681d2221f1113adaa5b0ad78c2431777933c8091e90aff286ba8a"
+    },
+    "quoted_agent_settings_match_python#3": {
+      "args": [
+        "work",
+        "session",
+        "list"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 88 961c039c74e135c9",
+          "work/agents/events.jsonl 264 86595513aa4aac31"
+        ],
+        "stdout": "no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>\n"
+      },
+      "served": true,
+      "start": "8a293959e0586b27481d0b1ddd4bbab835b942412430d301c6415188f6e3ce6f"
+    },
+    "quoted_agent_settings_match_python#4": {
+      "args": [
+        "work",
+        "session",
+        "list",
+        "--json"
+      ],
+      "label": "quoted settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 88 961c039c74e135c9",
+          "work/agents/events.jsonl 264 86595513aa4aac31"
+        ],
+        "stdout": "{\"cap\": 2, \"sessions\": []}\n"
+      },
+      "served": true,
+      "start": "4d4e06b6f9242f3e211df8a4b5a11978f2eeb31aa51cbd1efcb6c92f9ebae486"
     },
     "research_page_reads_a_recorded_page#0": {
       "args": [
@@ -2822,6 +2936,36 @@
         }
       },
       "start": "4fd0722333822e6c75a5dc779e7af8b47173968b5289479f1086ea653d01a001"
+    },
+    "setup/a_saved_agent_log_is_checked_before_the_lock#0": {
+      "answer": {
+        "files": {
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "timezone: America/New_York\n"
+          },
+          "work/agents/events.jsonl": {
+            "sealed": false,
+            "text": "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"Éditeur café 🚀\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"relu : prêt\", \"url\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "timezone",
+              "America/New_York"
+            ]
+          ],
+          "start": "7e25b1e0e3b38110b198a903d60f9ddfde1ae18dfe671d12ccc05d599e8bb28b"
+        }
+      },
+      "start": "191b64c67562a787a3c9ac46991e4ff94078782b5cc34ac21d91f4440860ca2c"
     },
     "setup/draft_check_is_independent_of_a_plugin_business_grant#0": {
       "answer": {
@@ -5078,36 +5222,6 @@
       "start": "80dade69804b93428ff710ee70c4f7e0ceba5e68fca801ae7da1ba8c7b530529"
     },
     "work_agent_event_outside_ascii_matches_python#5": {
-      "args": [
-        "work",
-        "agent",
-        "show"
-      ],
-      "label": "agent show",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "day/.loops.json.lock 0 cbf29ce484222325",
-          "day/loops.json 1065",
-          "machine.yaml 125",
-          "settings.yaml 125",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.sessions.json.lock 0 cbf29ce484222325",
-          "work/agents/.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 297",
-          "work/projects.yaml 913",
-          "work/sessions.json 1873"
-        ],
-        "stdout": "1 run(s): 1 running, 0 quiet, 0 done, 0 failed\n  running  bot  (no project)  1 event(s), last 2026-11-20T14:00:00+00:00\ntitles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
-      },
-      "served": true,
-      "start": "52fd7857528e304ca77351c4a4ac5283ec7d3a358258be8aa7a133766b594539"
-    },
-    "work_agent_event_outside_ascii_matches_python#6": {
       "args": [
         "work",
         "agent",
