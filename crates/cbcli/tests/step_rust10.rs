@@ -1108,6 +1108,7 @@ fn quoted_agent_settings_answer_in_the_web_view() {
     });
     std::env::set_var("CAREERBREW_HOME", &home.data);
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    std::env::set_var("CAREERBREW_NOW", NOW);
     let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
     let token = "synthetic-token-synthetic-token";
     let state = State::new(ctx, 8765, Some(token.to_owned()), home.home.join("dist"));
