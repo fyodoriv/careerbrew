@@ -1,4 +1,4 @@
-//! Recorded scenarios for `tests/unit/test_issue_268.py`: promises found in
+//! Recorded scenarios for issue #268. Promises found in
 //! sent messages. Each new record holds a random `incarnation_id`, so a
 //! chain compares its output, events and the records without that field.
 mod common;
@@ -129,6 +129,81 @@ fn sent_messages_become_promises() {
             words("work project list --all"),
         ],
     );
+    let analysis = std::fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
+    let reply = analysis
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|event| event["id"] == "slack:D1:2")
+        .unwrap();
+    assert!(!reply.to_string().to_lowercase().contains("look into"));
+}
+
+#[test]
+fn a_second_pull_and_scan_keep_one_dropped_promise() {
+    let home = port_home::Home::new(&[
+        (
+            "work/connectors.yaml",
+            "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+        ),
+        (
+            "http/slack.com/api_auth.test.json",
+            r#"{"ok":true,"user_id":"U0ME"}"#,
+        ),
+    ]);
+    let message = json!({"ts":"1792593000.000200","user":"U0ME","username":"me",
+        "channel":{"id":"D0ALEX","name":"U0ALEX","is_im":true},
+        "permalink": LINK, "text":"I'll look into the timeout"});
+    home.write(
+        "http/slack.com/api_search.messages.json",
+        &json!({"ok":true,"messages":{"matches":[message]}}).to_string(),
+    );
+    let now = "2026-10-21T18:00:00+00:00";
+    let pull = || {
+        let http = home.data.join("http");
+        let envs = [
+            ("CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap()),
+            ("CB_SYNTH_SLACK", "synthetic"),
+        ];
+        let (code, out, err) = home.run_with(now, &envs, &["work", "feed", "pull"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.contains("pulled 1 source(s):") && out.contains("0 error(s)"),
+            "{out}{err}"
+        );
+    };
+    pull();
+    let open = home.json(now, &words("work promise list --json"));
+    let rows = open["promises"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    let name = rows[0]["name"].as_str().unwrap();
+    assert_eq!(rows[0]["url"], LINK);
+    let saved = home.read("work/projects.yaml");
+    let (code, out, err) = home.run(now, &["work", "promise", "step", name, "send", "x"]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(
+        err.contains("argument step: invalid choice: 'send' (choose from research, draft, status)"),
+        "{out}{err}"
+    );
+    assert_eq!(home.read("work/projects.yaml"), saved);
+    home.ok(now, &["work", "promise", "dropped", name]);
+    let dropped = home.read("work/projects.yaml");
+    pull();
+    assert_eq!(home.read("work/projects.yaml"), dropped);
+    let scan = home.ok(now, &words("work promise scan"));
+    assert_eq!(
+        scan.trim(),
+        "promises: 0 new from 1 sent message(s) still kept"
+    );
+    assert_eq!(home.read("work/projects.yaml"), dropped);
+    assert_eq!(
+        home.json(now, &words("work promise list --json"))["promises"],
+        json!([])
+    );
+    let all = home.json(now, &words("work promise list --all --json"));
+    let kept = all["promises"].as_array().unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0]["name"], name);
+    assert_eq!(kept[0]["closed"], "dropped");
 }
 
 #[test]
@@ -239,31 +314,82 @@ fn a_projects_file_that_holds_a_list_keeps_the_events_and_logs_the_promise_error
     assert_eq!(home.read("work/projects.yaml"), broken);
     assert_eq!(home.read("work/feed/events.jsonl").lines().count(), 2);
     let log = home.read("logs/events.jsonl");
-    let failed = log.lines().any(|line| {
+    let failed = |line: &str| {
         let row: Value = serde_json::from_str(line).unwrap();
         row["event"] == "work.promise" && row["status"] == "error" && row["story"] == "us-99"
-    });
-    assert!(failed, "{broken}: {log}");
+    };
+    assert!(log.lines().any(failed), "{broken}: {log}");
+
+    // A later read can fail before the promise writer sees any projects.
+    // Seal valid YAML in another synthetic home so this import cannot open it.
+    let other = port_home::Home::new(&[]);
+    let key = careerbrew_vault::synthetic::key_for_data(
+        &other.data,
+        &other.base.join("backup.key"),
+        true,
+    )
+    .unwrap();
+    let sealed = careerbrew_vault::seal(&key, b"projects: {}\n").unwrap();
+    let projects = home.data.join("work/projects.yaml");
+    std::fs::write(&projects, &sealed).unwrap();
+    home.write(
+        "in/events.jsonl",
+        &row(
+            "slack:D1:3",
+            "slack:D1",
+            "I'll send note 3 today",
+            json!({}),
+        ),
+    );
+    let out = home.ok(NOW, &["work", "feed", "add", file.to_str().unwrap()]);
+    assert!(out.contains("added 1 event(s)"), "{out}");
+    assert_eq!(std::fs::read(projects).unwrap(), sealed);
+    let analysis = home.read("work/feed/events.jsonl");
+    let mut ids: Vec<String> = analysis
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<Value>(line).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    ids.sort();
+    assert_eq!(ids, ["slack:D1:1", "slack:D1:2", "slack:D1:3"]);
+    let after = home.read("logs/events.jsonl");
+    assert!(after.strip_prefix(&log).unwrap().lines().any(failed));
 }
 
-/// Before the first write, native leaves to Python the YAML it cannot read
-/// (broken, or a `<<` merge key that PyYAML reads).
 #[test]
-fn a_projects_file_that_only_python_can_judge_is_handed_over_before_a_write() {
-    let merged = "base: &base {kind: work}\nprojects:\n  alpha:\n    <<: *base\n    sources: []\n";
-    for broken in ["projects: [\n", merged] {
-        let home = port_home::Home::new(&[
-            ("work/projects.yaml", broken),
-            ("in/events.jsonl", &asked_and_replied()),
-        ]);
-        let file = home.data.join("in/events.jsonl");
-        let args = ["work", "feed", "add", file.to_str().unwrap()];
-        let code = home.run(NOW, &args).0;
-        assert_eq!(code, 64, "{broken}");
-        assert_eq!(home.read("work/projects.yaml"), broken);
-        assert!(
-            !home.data.join("work/feed/events.jsonl").exists(),
-            "{broken}"
-        );
-    }
+fn malformed_projects_stop_before_import() {
+    let h = home(
+        "broken-projects",
+        &asked_and_replied(),
+        &[(".plaintext", ""), ("work/projects.yaml", "projects: [\n")],
+    );
+    restore(&h);
+    let file = h.data.join("in/events.jsonl");
+    assert_damage(&h, &["work","feed","add",file.to_str().unwrap()],
+        "error: work/projects.yaml, line 1: key projects is not readable YAML (fix: restore it from a backup). Nothing was changed.");
+}
+
+#[test]
+fn a_projects_merge_key_hands_over_before_a_write() {
+    let h = home(
+        "merged-projects",
+        &asked_and_replied(),
+        &[
+            (".plaintext", ""),
+            (
+                "work/projects.yaml",
+                "base: &base {kind: work}\nprojects:\n  alpha:\n    <<: *base\n    sources: []\n",
+            ),
+        ],
+    );
+    let file = h.data.join("in/events.jsonl");
+    assert_refused_unwritten(
+        &h,
+        &["work", "feed", "add", file.to_str().unwrap()],
+        "merged projects",
+    );
 }

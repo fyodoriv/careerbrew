@@ -135,12 +135,18 @@ fn stale_sources(
         if careerbrew_day::truthy(project.get("archived_at")) {
             continue;
         }
+        // Python iterates an empty mapping or string without visiting a source.
+        let sources = match &project["sources"] {
+            Value::Object(rows) if rows.is_empty() => continue,
+            Value::String(text) if text.is_empty() => continue,
+            value => value.as_array()?,
+        };
         let limit = match project.get("stale_after_days") {
             None => 7,
             Some(Value::String(days)) => careerbrew_projects::views::int_text(days)?,
             Some(value) => value.as_i64()?,
         };
-        for source in project["sources"].as_array()? {
+        for source in sources {
             let explicit = match source.get("reference") {
                 None | Some(Value::Null) => None,
                 Some(value) => Some(value.as_bool()?),
@@ -259,6 +265,11 @@ fn cache_record(relative: &str) -> bool {
 /// Records that no part of the day log reads. They must not make the web day
 /// log hand the request over.
 fn unread_by_web_log(relative: &str) -> bool {
+    // Only the sender reads its duplicate-send marks. A day log can
+    // still read the sent update and receipt through pm_plan_file.
+    if super::send_marks_file(relative) {
+        return true;
+    }
     matches!(
         relative,
         "jobs/notion-board.json"
@@ -390,7 +401,7 @@ pub(in crate::steps) fn save_for_watch_why(
         checked = true;
         write.then_some(())
     };
-    let saved = save(ctx, wall, View::Log(None), also, check, why);
+    let saved = save(ctx, wall, View::Watch, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
@@ -422,6 +433,7 @@ enum View {
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
+    Watch,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -437,7 +449,9 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) | View::Sending(_) => !crate::steps::unowned::knowledge_changed(),
+        View::Watch | View::Log(_) | View::Sending(_) => {
+            !crate::steps::unowned::knowledge_changed()
+        }
         View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
         View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
         View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
@@ -457,8 +471,9 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let log = matches!(view, View::Log(_));
-    let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
+    let watch = matches!(view, View::Watch);
+    let log = watch || matches!(view, View::Log(_));
+    let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
             let mut cfg = super::planner_settings(ctx, &store, true)?;
@@ -490,6 +505,8 @@ fn save<T>(
     let cfg_days = cfg.inputs.days;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
+    // The watcher rebuilds the log with the same saved due dates as its plan.
+    today.python_due |= watch;
     today.remote_calendars |= remote;
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
@@ -523,6 +540,9 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // A goal can use both exercise records. home() has already
+            // checked them in python_reads before it asks about extra files.
+            || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
             // The PM draft reads the learned edits and their resets.
             || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
             || (web
@@ -621,11 +641,15 @@ fn save<T>(
     };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
-    let stored_tasks;
+    let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
     } else {
         stored_tasks = priorities::load(root).ok()?;
+        // Log details read the task rows again, separately from the planner.
+        if watch && !stored_tasks.is_empty() {
+            plan::saved_texts(root, &store)?.read_dues(&mut stored_tasks);
+        }
         &stored_tasks
     };
     let projects_file = match today.projects.as_ref() {

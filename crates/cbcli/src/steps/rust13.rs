@@ -1593,7 +1593,17 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
         emit(
             ctx,
             "work.feed.mark",
-            &[("action", Field::Id(value)), ("status", Field::Id("ok"))],
+            &[
+                (
+                    "action",
+                    Field::Id(match value {
+                        "ask" => "ask",
+                        "not-ask" => "not-ask",
+                        _ => "done",
+                    }),
+                ),
+                ("status", Field::Id("ok")),
+            ],
         );
     } else {
         if let Err(e) = feed::mark_personal(root, id, personal) {
@@ -2070,14 +2080,32 @@ fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
     match team {
         serde_json::Value::Object(_) | serde_json::Value::String(_) => Ok(()),
         serde_json::Value::Array(rows) => {
-            // This app does not write `str()` of a list or mapping.
-            let nested = rows.iter().any(|row| {
-                TEAM_KEYS.iter().any(|key| {
-                    let value = &row[*key];
-                    filled(value) && (value.is_array() || value.is_object())
-                })
-            });
-            (!nested).then_some(()).ok_or(Stop::HandOver)
+            for (i, row) in rows.iter().enumerate() {
+                for key in TEAM_KEYS {
+                    if unhashable(&row[key]) {
+                        let (text, sealed) =
+                            super::rust12::file_text(store, root, file)?.unwrap_or_default();
+                        let line = if sealed {
+                            None
+                        } else {
+                            careerbrew_vault::damaged::line_of(
+                                &text,
+                                "yaml",
+                                &["team", &i.to_string(), key],
+                            )
+                        };
+                        let place =
+                            line.map_or_else(|| format!("item {}", i + 1), |n| format!("line {n}"));
+                        return Err(Stop::Repair(careerbrew_vault::damaged::message(
+                            file,
+                            &place,
+                            &format!("key {key} needs text"),
+                            &format!("write {key} as a quoted string"),
+                        )));
+                    }
+                }
+            }
+            Ok(())
         }
         _ => damaged(file, "key team is not a list"),
     }
@@ -2091,8 +2119,6 @@ fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
         Ok::<_, Stop>(path.to_string_lossy().into_owned())
     };
     let cycle = relative(careerbrew_feed::feed::cycle_path(root))?;
-    // Not `work/memory-sync.json`: Python reads it only for some runs
-    // (`sync_out`, work/memory_sync.py), so a damaged one is Python's.
     if load(store, root, &cycle)?.is_some_and(|value| filled(&value) && !value.is_object()) {
         return damaged(&cycle, "does not hold a JSON object");
     }
@@ -2160,8 +2186,18 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
 /// that is not finite or a key that is not text.
 fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
     let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
-    let value = careerbrew_vault::pyyaml_read::read_json_like(&text)?;
-    Some(careerbrew_setup::value::from_canon(&value))
+    // Only rules are read. Extra metadata may contain dates or large integers.
+    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
+    let Canon::Map(pairs) = &value else {
+        return Some(careerbrew_setup::value::from_canon(&value));
+    };
+    let rules = pairs
+        .iter()
+        .find(|(k, _)| matches!(k,Canon::Str(name) if name=="rules"));
+    Some(match rules {
+        Some((_, v)) => serde_json::json!({"rules":careerbrew_setup::value::from_canon(v)}),
+        None => serde_json::json!({}),
+    })
 }
 
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
@@ -2278,17 +2314,27 @@ fn transcript_stop(
     let bytes = std::fs::read(session).map_err(|_| Stop::HandOver)?;
     let text = String::from_utf8_lossy(&bytes);
     use careerbrew_feed::transcript;
-    let mut cut = false;
+    let invalid = |line: usize, key: &str| {
+        Stop::Repair(careerbrew_vault::damaged::message(
+            input_name(root, name),
+            &format!("line {line}"),
+            &format!("key {key} contains an unreadable tool reply"),
+            "restore it from a backup",
+        ))
+    };
+    let mut cut = std::collections::HashSet::new();
     for (number, line) in text.split('\n').enumerate() {
         for piece in python_lines(line) {
-            cut |= matches!(transcript::mend(piece), std::borrow::Cow::Owned(_));
+            if matches!(transcript::mend(piece), std::borrow::Cow::Owned(_)) {
+                cut.insert(number + 1);
+            }
             // A Codex line is written again as JSON text and may be stored:
-            // one with `NaN` or `Infinity` is Python's.
+            // non-finite values cannot be saved as JSON.
             if matches!(transcript::mend_numbers(piece), std::borrow::Cow::Owned(_))
                 && super::rust12::python_value(piece)
                     .is_some_and(|row| row["type"] == "response_item" || row["type"] == "event_msg")
             {
-                return Err(Stop::HandOver);
+                return Err(invalid(number + 1, "payload"));
             }
             match line_reads(piece) {
                 Some(true) => {}
@@ -2303,17 +2349,13 @@ fn transcript_stop(
     let pairs = transcript::tool_map(root).map_err(|_| Stop::HandOver)?;
     let odd = transcript::unhashable_reply(session, &pairs, since).map_err(|_| Stop::HandOver)?;
     if let Some(line) = odd {
-        let problem = format!("line {line} holds a value the app cannot read");
-        return damaged(name, problem);
+        return Err(invalid(line, "type"));
     }
     let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
-    // A cut character in a reply would be stored: that one is Python's.
-    let stored_cut = |reply: &String| cut && reply.contains('\u{fffd}');
-    if !replies
-        .iter()
-        .all(|reply| !stored_cut(reply) && reply_reads(reply))
-    {
-        return Err(Stop::HandOver);
+    for (line, reply) in replies {
+        if (cut.contains(&line) && reply.contains('\u{fffd}')) || !reply_reads(&reply) {
+            return Err(invalid(line, "content"));
+        }
     }
     // Python saves another value for some types, so it saves the event.
     if !transcript::plain_types(session, &pairs).map_err(|_| Stop::HandOver)? {
@@ -2448,17 +2490,55 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return cli_error(ctx, "work.feed", &class, &error.message);
         }
     };
+    let sync = "work/memory-sync.json";
+    if !absent(&root.join(sync))
+        && !matches!(
+            store.read_json(&root.join(sync), Canon::Map(vec![]), false),
+            Ok(Canon::Map(_))
+        )
+    {
+        let (text, sealed) = super::rust12::file_text(&store, root, sync)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let place = if !sealed && text.lines().count() > 1 {
+            let line = serde_json::from_str::<serde_json::Value>(&text)
+                .err()
+                .map_or(1, |e| e.line());
+            format!("line {line}")
+        } else {
+            "item 1".to_owned()
+        };
+        let msg = careerbrew_vault::damaged::message(
+            sync,
+            &place,
+            "memory-sync needs a JSON object",
+            "restore it from a backup",
+        );
+        return say_stop(ctx, "work.feed", Stop::Repair(msg), fix);
+    }
     if let Err(stop) = transcript_stop(&store, root, &path, file, &since) {
         return say_stop(ctx, "work.feed", stop, fix);
     }
 
     let Some(allowed) = ready(ctx) else {
-        // Python reads the saved feed files only when it stores an event.
-        let pairs = transcript::tool_map(root).ok()?;
-        if !transcript::keeps_an_item(&path, &pairs, &since).ok()? {
-            return None;
+        let stop = saved_stop(&store, root).err()?;
+        if let Stop::Damaged(file, problem) = &stop {
+            if !transcript::keeps_an_item(&path, &transcript::tool_map(root).ok()?, &since).ok()? {
+                let place = problem
+                    .strip_prefix("line ")
+                    .and_then(|p| p.split_whitespace().next())
+                    .map_or_else(|| "item 1".to_owned(), |n| format!("line {n}"));
+                let msg = careerbrew_vault::damaged::message(
+                    file,
+                    &place,
+                    "feed record needs an object",
+                    "restore it from a backup",
+                );
+                return say_stop(ctx, "work.feed", Stop::Repair(msg), fix);
+            }
         }
-        return say_stop(ctx, "work.feed", saved_stop(&store, root).err()?, fix);
+        return say_stop(ctx, "work.feed", stop, fix);
     };
     python_takes_feed_settings(&store, root)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
@@ -2529,7 +2609,25 @@ fn json_start(c: char) -> bool {
 
 /// Validate all lines before ingest.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let text = read_feed_input(args.text("file")?)?;
+    let file = args.text("file")?;
+    let text = if file == "-" {
+        super::stdin_text()?
+    } else {
+        let path = feed_file(file)?;
+        match path.metadata() {
+            Ok(meta) if meta.is_file() => std::fs::read_to_string(path).ok()?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let name = careerbrew_policy::approvals::py_repr(path.to_str()?);
+                return cli_error(
+                    ctx,
+                    "work.feed",
+                    "filenotfounderror",
+                    &format!("[Errno 2] No such file or directory: {name}"),
+                );
+            }
+            _ => return None,
+        }
+    };
     let plugin = args.text("plugin").unwrap_or("");
     let source = args.text("source").unwrap_or("");
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
@@ -2555,7 +2653,7 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let first = line.trim_start_matches([' ', '\t']).chars().next()?;
         if json_start(first) {
-            return ingest_file(ctx, &text, plugin, source);
+            return ingest_file(ctx, &text, plugin, source, file);
         }
         verdict = Some(n + 1);
         break;
@@ -2571,17 +2669,64 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     cli_error(ctx, "work.feed", "feederror", &message)
 }
 
-/// True when Python prints this JSON number as it is written: a whole
-/// number, or a decimal in the form of `repr`.
-fn printed_alike(written: &str) -> bool {
-    written.len() <= 200
-        && (written.bytes().all(|b| b.is_ascii_digit() || b == b'-')
-            || written
-                .parse::<f64>()
-                .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
+/// Convert only the analysis fields. Python keeps the original JSON types
+/// and uses insertion order when it prints a mapping inside a field.
+fn feed_strings(row: &mut serde_json::Value, line: &str) -> Option<bool> {
+    use serde_json::Value;
+    const FIELDS: &[&str] = &[
+        "id",
+        "at",
+        "title",
+        "kind",
+        "actor",
+        "actor_id",
+        "source",
+        "text",
+        "url",
+        "thread",
+        "channel",
+        "from",
+        "status",
+        "importance",
+    ];
+    if !FIELDS.iter().any(|key| {
+        row.get(*key)
+            .is_some_and(|v| !v.is_string() && !v.is_null())
+    }) {
+        return Some(false);
+    }
+    let Canon::Map(pairs) = careerbrew_vault::json_yaml::json_read(line).ok()? else {
+        return None;
+    };
+    let original = row.get("original").is_none().then(|| row.clone());
+    for key in FIELDS {
+        let Some(value) = map_get(&pairs, key).ok()? else {
+            continue;
+        };
+        if !matches!(value, Canon::Str(_)) {
+            row[*key] = Value::String(if truthy(value) {
+                super::rust19levels::py_str(value)
+            } else {
+                String::new()
+            });
+        }
+    }
+    if let Some(original) = original {
+        row["original"] = original;
+    }
+    Some(true)
 }
 
-fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
+fn input_name<'a>(root: &Path, file: &'a str) -> &'a str {
+    let path = Path::new(file);
+    path.strip_prefix(root)
+        .ok()
+        .and_then(Path::to_str)
+        .or_else(|| path.file_name()?.to_str())
+        .unwrap_or("input")
+}
+
+fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) -> Option<Outcome> {
     use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
@@ -2603,70 +2748,135 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
             Ok(events) => events.is_some(),
             Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
         },
-        Err(_) => false,
+        // Only split a rejected document into lines. Python can read a
+        // multiline reply with values that serde_json cannot represent.
+        Err(_) => match python_json(text) {
+            PyJson::Rejects => false,
+            PyJson::Reads | PyJson::Unknown => return None,
+        },
     };
-    // JSONL imports still require rows whose fields Rust and Python
-    // interpret the same way.
-    for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
-        let row: Value = serde_json::from_str(line).ok()?;
-        // Python's `not str(item.get(key) or "").strip()`, and a line that is
-        // no object. `add_lines` names the line; Python reads no later line.
-        let lacks = !row.is_object()
-            || ["id", "at", "title"].iter().any(|key| {
-                !careerbrew_feed::truthy(row.get(key))
-                    || row[key].as_str().is_some_and(|said| said.trim().is_empty())
-            });
+    let mut prepared = Vec::new();
+    for (index, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !raw && !line.trim().is_empty())
+    {
+        let refuse = |wrong: &str, fix: &str| {
+            let message = careerbrew_vault::damaged::message(
+                input_name(&ctx.root, file),
+                &format!("line {}", index + 1),
+                wrong,
+                fix,
+            );
+            say_stop(ctx, "work.feed", Stop::Repair(message), "")
+        };
+        let mut row: Value = match serde_json::from_str(line) {
+            Ok(row) => row,
+            // A parser limit or a value only Python can read is not damage.
+            Err(_)
+                if (!prepared.is_empty() || line.trim_start().starts_with('{'))
+                    && matches!(python_json(line), PyJson::Rejects) =>
+            {
+                return refuse(
+                    "invalid JSON",
+                    "write one JSON object per line with id, at and title",
+                );
+            }
+            Err(_) => return None,
+        };
+        let lacks = ["id", "at", "title"].iter().any(|key| {
+            !careerbrew_feed::truthy(row.get(key))
+                || row[key].as_str().is_some_and(|s| s.trim().is_empty())
+        });
         if lacks {
-            break;
+            // Python names the missing fields, and no private value.
+            let error = feed::clean(&row, &format!("line {}", index + 1)).err()?;
+            feed::note_failure(&ctx.root, source).ok()?;
+            return cli_error(ctx, "work.feed", "feederror", &error.message);
         }
-        // Python takes the `str` of a number. Rust holds the number as the
-        // line writes it, so only the form that Python prints is served.
-        for key in ["id", "at", "title"] {
-            match row.get(key)? {
-                Value::String(_) => {}
-                Value::Number(number) if printed_alike(&number.to_string()) => {}
-                _ => return None,
-            }
-        }
-        for key in [
-            "actor",
-            "actor_id",
-            "source",
-            "kind",
-            "text",
-            "url",
-            "thread",
-            "channel",
-            "from",
-            "status",
-            "importance",
-        ] {
-            if row.get(key).is_some_and(|v| !v.is_string() && !v.is_null()) {
-                return None;
-            }
-        }
-        if row.get("tags").is_some_and(|v| !v.is_array())
-            || row
-                .get("source")
-                .and_then(Value::as_str)
-                .is_some_and(|v| !v.is_empty() && v.trim().is_empty())
+        let implicit_original = row.get("original").is_none();
+        let changed = feed_strings(&mut row, line)?;
+        if row
+            .get("source")
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty() && feed::source_name(v).is_err())
         {
-            return None;
+            return refuse("key source is invalid", "use a short lowercase name");
         }
-        if let Err(refusal) = feed::clean(&row, "event") {
-            // `add_lines` names a time that no ISO form can be: each one has
-            // six digits or more. Python reads every other refusal, also one
-            // that `clean` meets before the time.
-            let at = row.get("at")?;
-            let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
-            let time = feed::utc(at).err();
-            if digits < 6 && time.is_some_and(|time| time.message == refusal.message) {
-                break;
+        let cleaned = match feed::clean(&row, "event") {
+            Ok(cleaned) => cleaned,
+            Err(error) if error.message.contains("actor must be") => {
+                return refuse("key actor is invalid", "write me, other or bot")
             }
-            return None;
+            Err(error) if error.message.contains("tags is a list") => {
+                return refuse("key tags is invalid", "write a list of words")
+            }
+            Err(_) => {
+                return refuse(
+                    "key at is not an ISO time",
+                    "write at as 2026-10-21T14:03:00Z",
+                )
+            }
+        };
+        if changed {
+            // A plugin namespaces the ID before taking the original.
+            if implicit_original && !plugin.is_empty() {
+                let id = cleaned["id"].as_str()?;
+                if !id.starts_with(&format!("{plugin}:")) {
+                    row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
+                }
+            }
+            prepared.push(std::borrow::Cow::Owned(serde_json::to_string(&row).ok()?));
+        } else {
+            prepared.push(std::borrow::Cow::Borrowed(line));
         }
     }
-    let allowed = ready_for_add(ctx)?;
+    let normalized;
+    let text = if prepared
+        .iter()
+        .any(|line| matches!(line, std::borrow::Cow::Owned(_)))
+    {
+        normalized = prepared.join("\n");
+        &normalized
+    } else {
+        text
+    };
+    // The storage reader accepts duplicate anchors. Validate the saved text
+    // independently before it can admit an import. Leave I/O to ready_for_add.
+    let projects = "work/projects.yaml";
+    if let Ok(Some((saved, sealed))) =
+        super::rust12::file_text(&vault_context()?.store(), &ctx.root, projects)
+    {
+        use careerbrew_vault::pyyaml_read::{read, NoValue};
+        match read(&saved) {
+            Ok(_) => {}
+            Err(NoValue::Refused(_)) => return None,
+            Err(NoValue::Error) => {
+                let place = if sealed {
+                    "item 1, key projects".to_owned()
+                } else {
+                    let line = careerbrew_vault::json_yaml::yaml_error_line(&saved)
+                        .or_else(|| {
+                            careerbrew_vault::damaged::line_of(&saved, "yaml", &["projects"])
+                        })
+                        .unwrap_or(1)
+                        .min(saved.lines().count().max(1));
+                    format!("line {line}")
+                };
+                let message = careerbrew_vault::damaged::message(
+                    projects,
+                    &place,
+                    "key projects is not readable YAML",
+                    "restore it from a backup",
+                );
+                return say_stop(ctx, "work.feed", Stop::Repair(message), "");
+            }
+        }
+    }
+    let allowed = match ready_for_add(ctx)? {
+        Ok(allowed) => allowed,
+        Err(stopped) => return Some(stopped),
+    };
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
@@ -2679,7 +2889,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     if let Some(class) = memory_stop(ctx, allowed) {
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
-        stopped.stderr = "error: work/projects.yaml is a list, a bare value or a folder, so the project memory was not updated; fix it.\n".into();
+        stopped.stderr = "error: work/projects.yaml is a list or a bare value, so the project memory was not updated; fix it.\n".into();
         stopped.code = 1;
         return Some(stopped);
     }
@@ -3196,16 +3406,17 @@ fn complete_proposals(
 struct TicketSearch {
     transport: careerbrew_sources::transport::Transport,
     url: String,
-    headers: [(&'static str, String); 1],
+    reference: String,
+    email: String,
     allowed: Option<Vec<String>>,
 }
 
 impl TicketSearch {
-    /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` skips
-    /// the source without handing over, including when policy denies Jira.
-    fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
-        use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+    /// Every check of the source that can hand over to Python. It reads no
+    /// credential and sends nothing. `Some(None)` is a source Python gets no
+    /// ticket from, also when the policy denies Jira.
+    fn check(config: &Canon) -> Option<Option<TicketSearch>> {
+        use careerbrew_sources::{allowed_hosts, http, transport};
 
         // Python stops on these before it asks for the token.
         let (Some(base), Some(reference)) = (cstr(config, "base_url"), cstr(config, "token"))
@@ -3237,48 +3448,63 @@ impl TicketSearch {
             }
             _ => String::new(),
         };
-        let token = match transport::secret_waiting(reference) {
-            Ok(token) => token,
-            Err(error) => {
-                if error.class == "MissingSecretError" {
-                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(reference) {
-                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
-                    }
-                }
-                return Some(None);
-            }
-        };
-        let headers = [("Authorization", connectors::jira_auth(&email, &token))];
         Some(Some(TicketSearch {
             transport,
             url,
-            headers,
+            reference: reference.to_owned(),
+            email,
             allowed,
         }))
     }
 
     /// The first installed Jira source provides assignments before inbox
-    /// writes. It asks once, and the caller never hands over after it: None
-    /// is an answer this port cannot list.
-    fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+    /// writes. It reads the token, which may run a password tool, and asks
+    /// once, so the caller never hands over after it. An error names the
+    /// Python class of an answer that cannot be listed.
+    fn send(&self, ctx: &Ctx, tracked: &str) -> Result<Vec<(String, Pairs)>, &'static str> {
+        use careerbrew_sources::{connectors, transport};
+
+        let token = match transport::secret_waiting(&self.reference) {
+            Ok(token) => token,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(&self.reference) {
+                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
+                    }
+                }
+                return Ok(Vec::new());
+            }
+        };
+        let headers = [("Authorization", connectors::jira_auth(&self.email, &token))];
         // Python's 30 seconds start at the request, after the password tool.
         let transport = self.transport.within(std::time::Duration::from_secs(30));
         let (answer, body) =
-            match transport.get_json_text(&self.url, &self.headers, self.allowed.as_deref()) {
+            match transport.get_json_text(&self.url, &headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
-                Err(_) => return Some(Vec::new()),
+                Err(_) => return Ok(Vec::new()),
             };
         let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
+        if !answer.is_object() {
+            return Err("AttributeError");
+        }
         let issues = match answer.get("issues") {
             None => &[],
             // Python walks an empty mapping or text as no ticket.
             Some(Value::Object(map)) if map.is_empty() => &[],
             Some(Value::String(text)) if text.is_empty() => &[],
-            Some(issues) => issues.as_array()?.as_slice(),
+            Some(issues) => issues.as_array().ok_or("TypeError")?.as_slice(),
         };
         let mut candidates = Vec::new();
         for (at, issue) in issues.iter().enumerate() {
-            let key = issue["key"].as_str()?;
+            let fields = issue.as_object().ok_or("TypeError")?;
+            let key = fields.get("key").ok_or("KeyError")?;
+            // Python reads `(fields or {}).get` for each ticket, tracked or
+            // not, so this comes before the tracked filter.
+            let details = fields.get("fields");
+            if careerbrew_day::truthy(details) && !details.is_some_and(Value::is_object) {
+                return Err("AttributeError");
+            }
+            let key = key.as_str().ok_or("TypeError")?;
             if !tracked.contains(key) {
                 // Python's text holds `str(summary or "")`; its title holds
                 // `str(summary)`, so a null summary reads `None` there.
@@ -3288,7 +3514,8 @@ impl TicketSearch {
                         .as_ref()
                         .and_then(|answer| saved_summary(answer, at))
                         .and_then(careerbrew_day::py_str_ordered)
-                        .or_else(|| careerbrew_day::py_str(summary))?,
+                        .or_else(|| careerbrew_day::py_str(summary))
+                        .ok_or("ValueError")?,
                     None => String::new(),
                 };
                 let said = if careerbrew_day::truthy(summary) {
@@ -3296,10 +3523,11 @@ impl TicketSearch {
                 } else {
                     String::new()
                 };
-                candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
+                let item = inbox::assigned_ticket_item(key, &said, &title);
+                candidates.push(item.map_err(|_| "ValueError")?);
             }
         }
-        Some(candidates)
+        Ok(candidates)
     }
 }
 
@@ -3378,7 +3606,39 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let today = day.to_string();
     let context = vault_context()?;
     let store = context.store();
-    let owner_rules = inbox_feed_rules(&store, root)?;
+    let Some(owner_rules) = inbox_feed_rules(&store, root) else {
+        let file = "work/feed-rules.yaml";
+        let text = store
+            .read_text(&root.join(file), None, false)
+            .ok()
+            .flatten();
+        let line = text.as_deref().and_then(|text| {
+            text.lines()
+                .position(|l| l.starts_with('\t'))
+                .map(|i| i + 1)
+                .or_else(|| careerbrew_vault::damaged::line_of(text, "yaml", &["rules"]))
+        });
+        let place = match (line, text) {
+            (Some(n), _) => format!("line {n}"),
+            (_, Some(_)) => "line 1".to_owned(),
+            _ => "item 1, key rules".to_owned(),
+        };
+        return Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                file,
+                &place,
+                "invalid rules YAML",
+                "restore it from a backup",
+            ),
+        ));
+    };
+    if let Some(message) = careerbrew_day::saved_inputs::tasks(
+        &store,
+        root,
+        careerbrew_day::saved_inputs::Reader::Inbox { show },
+    ) {
+        return Some(super::rust28c::damaged_stop(message));
+    }
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
@@ -3636,13 +3896,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let mut checked = merge(stored.clone(), &dry)?;
     if let Some(config) = &jira {
-        let search = TicketSearch::check(ctx, config)?;
+        let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
         let assigned = match search {
-            Some(search) => search.send(&tracked.join(" ")),
-            None => Some(Vec::new()),
+            Some(search) => search.send(ctx, &tracked.join(" ")),
+            None => Ok(Vec::new()),
         };
-        let Some(assigned) = assigned else {
+        let Ok(assigned) = assigned else {
             return failed();
         };
         fresh.splice(tickets_at..tickets_at, assigned);

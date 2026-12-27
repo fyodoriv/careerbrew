@@ -1192,7 +1192,7 @@ fn source_token(kind: &str, reference: &str) -> Result<String, String> {
 
 /// The reason `research.read` records for a failed read.
 fn read_error(kind: &str, error: &careerbrew_sources::SourceError) -> String {
-    if let Some(code) = error.status {
+    if let Some(code) = error.http_error_status() {
         return format!("{kind} answered {code}");
     }
     let class = match error.class {
@@ -2530,7 +2530,6 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let stamp = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    let action = if inactive { "archive" } else { "unarchive" };
     let out = |status| {
         match command {
         "work.project.archive" => format!("{name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {name})\n"),
@@ -2567,7 +2566,13 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(Change::Save {
                     yaml: save_yaml(&every)?,
                     out: out(""),
-                    event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
+                    event: Some(vec![
+                        (
+                            "action",
+                            quoted(if inactive { "archive" } else { "unarchive" }),
+                        ),
+                        ("status", quoted("ok")),
+                    ]),
                 });
             }
             "promise" => {
@@ -2636,7 +2641,13 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(Change::Save {
             yaml: save_yaml(&every)?,
             out: out(status),
-            event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
+            event: Some(vec![
+                (
+                    "action",
+                    quoted(if inactive { "archive" } else { "unarchive" }),
+                ),
+                ("status", quoted("ok")),
+            ]),
         })
     })
 }
@@ -7183,7 +7194,7 @@ fn send_of(
                 .within(wait)
                 .post_collector(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
-            return fail(if error.status.is_some() {
+            return fail(if error.http_error_status().is_some() {
                 "HTTPError"
             } else {
                 "URLError"

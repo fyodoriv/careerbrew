@@ -15,8 +15,354 @@ use crate::steps::rust14::{get, read_yaml};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Page {
     Focus,
+    FocusAfterHours,
     Grade,
     Send,
+}
+
+/// Validate only records read by this page, before calendar or sender I/O.
+pub(super) fn damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    page: Option<Page>,
+) -> Option<String> {
+    let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
+        input_problem(store, root, rel, path, item, key)
+    };
+    for (rel, key) in [
+        ("goals.yaml", "long_term"),
+        ("work/projects.yaml", "projects"),
+        ("work/tasks.yaml", "tasks"),
+        ("day/calendars.yaml", "calendars"),
+    ] {
+        if page.is_none() && matches!(key, "tasks" | "calendars") {
+            continue;
+        }
+        let path = root.join(rel);
+        if !path.exists() {
+            continue;
+        }
+        let Ok(file) = store.read_yaml(&path, Canon::Null, false) else {
+            return Some(problem(rel, &[key], 1, key));
+        };
+        // Python reads an empty file as a file with no entries.
+        if falsy(&file) {
+            continue;
+        }
+        if !matches!(file, Canon::Map(_)) {
+            return Some(problem(rel, &[key], 1, key));
+        }
+        if key == "long_term" {
+            if !when_present(&file, key, |v| items_are(v, |r| matches!(r, Canon::Map(_)))) {
+                return Some(problem(rel, &[key], 1, key));
+            }
+            if page.is_some() && !goals_queue_reads(&file) {
+                return Some(problem(rel, &["queue"], 1, "queue"));
+            }
+            continue;
+        }
+        let Some(value) = get(&file, key) else {
+            continue;
+        };
+        if key == "projects" {
+            let Canon::Map(rows) = value else {
+                return Some(problem(rel, &[key], 1, key));
+            };
+            for (i, (name, row)) in rows.iter().enumerate() {
+                let Canon::Str(name) = name else {
+                    return Some(problem(rel, &[key], i + 1, key));
+                };
+                if get(row, "archived_at").is_none_or(falsy)
+                    && !get(row, "sources").is_some_and(|sources| items_are(sources, |_| true))
+                {
+                    return Some(problem(rel, &[key, name, "sources"], i + 1, "sources"));
+                }
+                if matches!(page, Some(Page::Send | Page::Grade))
+                    && get(row, "promise").is_some_and(|v| !falsy(v) && !matches!(v, Canon::Map(_)))
+                {
+                    return Some(problem(rel, &[key, name, "promise"], i + 1, "promise"));
+                }
+            }
+            continue;
+        }
+        let Canon::List(rows) = value else {
+            return Some(problem(rel, &[key], 1, key));
+        };
+        for (i, row) in rows.iter().enumerate() {
+            let bad = |field: &str| Some(problem(rel, &[key, &i.to_string(), field], i + 1, field));
+            if !matches!(row, Canon::Map(_)) {
+                return Some(problem(rel, &[key, &i.to_string()], i + 1, key));
+            }
+            if key == "calendars" {
+                if get(row, "me").is_some_and(is_number) {
+                    return bad("me");
+                }
+                continue;
+            }
+            // Focus and both PM commands read links on closed tasks too.
+            if !links_are_text(row) {
+                return bad("links");
+            }
+            if !get(row, "id").is_some_and(is_text) {
+                return bad("id");
+            }
+            for field in ["impact", "urgency"] {
+                let Some(value) = get(row, field) else {
+                    continue;
+                };
+                let invalid = match value {
+                    // work task writes unrestricted integer scores. Planner
+                    // limits on finite numbers are not evidence of damage.
+                    Canon::Float(n) => !n.is_finite(),
+                    Canon::List(_) | Canon::Map(_) if field == "impact" => {
+                        !careerbrew_day::planner::printable_impact(value)
+                    }
+                    _ => false,
+                };
+                if invalid {
+                    return bad(field);
+                }
+            }
+        }
+    }
+    let rel = "work/evidence.jsonl";
+    if root.join(rel).exists() {
+        let Ok(Some(body)) = store.read_text(&root.join(rel), None, false) else {
+            return Some(problem(rel, &[], 1, "evidence"));
+        };
+        let ladder = std::cell::OnceCell::new();
+        for (i, text) in body.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+            let index = i.to_string();
+            let Ok(row @ Canon::Map(_)) = json_yaml::json_read(text) else {
+                return Some(problem(rel, &[&index], i + 1, "evidence"));
+            };
+            for key in ["title", "tags", "at"] {
+                let Some(value) = get(&row, key) else {
+                    continue;
+                };
+                let ok = match key {
+                    "title" => is_text(value),
+                    "tags" if page.is_some() => hashable_tags(value),
+                    "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
+                    _ if page.is_some() => evidence_time_reads(&row, || {
+                        ladder.get_or_init(|| ladder_competencies(root))
+                    }),
+                    _ => {
+                        // Python reads an empty time as no time.
+                        matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
+                    }
+                };
+                if !ok {
+                    return Some(problem(rel, &[&index, key], i + 1, key));
+                }
+            }
+        }
+    }
+    if page == Some(Page::FocusAfterHours) {
+        return None;
+    }
+    if matches!(page, Some(Page::Grade | Page::Send)) {
+        // PM promises read session listings, including their claims and
+        // open questions. Focus does not read this store.
+        let sessions = "work/sessions.json";
+        if root.join(sessions).exists() {
+            let Ok(data @ Canon::Map(_)) =
+                store.read_json(&root.join(sessions), Canon::Null, false)
+            else {
+                return Some(problem(sessions, &["sessions"], 1, "sessions"));
+            };
+            for (group, fields) in [
+                (
+                    "sessions",
+                    &["id", "project", "day", "started", "ended"][..],
+                ),
+                ("claims", &["resource", "session", "until"][..]),
+            ] {
+                let Some(rows) = get(&data, group) else {
+                    continue;
+                };
+                let Canon::List(rows) = rows else {
+                    return Some(problem(sessions, &[group], 1, group));
+                };
+                for (i, row) in rows.iter().enumerate() {
+                    for &field in fields {
+                        let ok = match get(row, field) {
+                            Some(Canon::Str(text)) => match field {
+                                "day" => careerbrew_workexec::parse_date(text).is_some(),
+                                "ended" if text.is_empty() => true,
+                                "started" | "ended" | "until" => {
+                                    careerbrew_workexec::parse_iso(text).is_some()
+                                }
+                                _ => !text.is_empty(),
+                            },
+                            _ => false,
+                        };
+                        if !ok {
+                            return Some(problem(
+                                sessions,
+                                &[group, &i.to_string(), field],
+                                i + 1,
+                                field,
+                            ));
+                        }
+                    }
+                }
+                if group == "sessions" {
+                    let entries: Vec<_> = rows
+                        .iter()
+                        .map(careerbrew_setup::value::from_canon)
+                        .collect();
+                    if let Some((i, field)) =
+                        careerbrew_sessions::sessions::identity_problem(&entries)
+                    {
+                        return Some(problem(
+                            sessions,
+                            &[group, &i.to_string(), field],
+                            i + 1,
+                            field,
+                        ));
+                    }
+                }
+            }
+        }
+        let log = format!("day/log-{today}.md");
+        if store.read_text(&root.join(&log), None, false).is_err() {
+            return Some(problem(&log, &[], 1, "log"));
+        }
+        let today = today.parse::<NaiveDate>().ok()?;
+        for offset in (0..=careerbrew_workday::questions::CARRY_DAYS).rev() {
+            let day = today.checked_sub_signed(chrono::Duration::days(offset))?;
+            let record = format!("day/work-{day}.json");
+            let path = root.join(&record);
+            if !path.exists() {
+                continue;
+            }
+            let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
+                return Some(problem(&record, &["work"], 1, "work"));
+            };
+            // Python skips empty IDs, then indexes the questions by ID.
+            if let Some(Canon::List(questions)) = get(&plan, "questions") {
+                for (i, q) in questions.iter().enumerate() {
+                    if get(q, "id").is_some_and(|id| {
+                        !falsy(id) && matches!(id, Canon::List(_) | Canon::Map(_))
+                    }) {
+                        return Some(problem(
+                            &record,
+                            &["questions", &i.to_string(), "id"],
+                            i + 1,
+                            "id",
+                        ));
+                    }
+                }
+            }
+            if offset != 0 {
+                continue;
+            }
+            if !matches!(plan, Canon::Map(_)) {
+                return Some(problem(&record, &["work"], 1, "work"));
+            }
+            if let Some(rows) = get(&plan, "rows") {
+                let Canon::List(rows) = rows else {
+                    return Some(problem(&record, &["rows"], 1, "rows"));
+                };
+                for (index, row) in rows.iter().enumerate() {
+                    if !matches!(get(row,"step"), Some(Canon::Str(name)) if !name.is_empty()) {
+                        return Some(problem(
+                            &record,
+                            &["rows", &index.to_string(), "step"],
+                            index + 1,
+                            "step",
+                        ));
+                    }
+                }
+            }
+        }
+        return None;
+    }
+    plan_damage(store, root, today, page.is_some())
+}
+
+fn input_problem(
+    store: &Store<'_>,
+    root: &Path,
+    rel: &str,
+    path: &[&str],
+    item: usize,
+    key: &str,
+) -> String {
+    use careerbrew_vault::damaged::{line_of, message};
+
+    let format = rel.rsplit('.').next().unwrap_or("");
+    let line = store
+        .read_record(&root.join(rel), false)
+        .ok()
+        .flatten()
+        .and_then(|(bytes, sealed)| {
+            if sealed {
+                None
+            } else {
+                line_of(std::str::from_utf8(&bytes).ok()?, format, path)
+            }
+        });
+    let place = line.map_or_else(
+        || format!("item {item}, key {key}"),
+        |n| format!("line {n}"),
+    );
+    message(
+        rel,
+        &place,
+        &format!("invalid {key}"),
+        "restore it from a backup",
+    )
+}
+
+pub(super) fn plan_damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    focus: bool,
+) -> Option<String> {
+    let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
+        input_problem(store, root, rel, path, item, key)
+    };
+    let record = format!("day/plan-{today}.json");
+    let key = "schedule";
+    if root.join(&record).exists() {
+        let Ok(plan @ Canon::Map(_)) = store.read_json(&root.join(&record), Canon::Null, false)
+        else {
+            return Some(problem(&record, &[key], 1, key));
+        };
+        if let Some(rows) = get(&plan, key) {
+            if focus && items_are(rows, |_| false) {
+                return None;
+            }
+            let Canon::List(rows) = rows else {
+                return Some(problem(&record, &[key], 1, key));
+            };
+            for (i, row) in rows.iter().enumerate() {
+                let field = if !matches!(row, Canon::Map(_)) {
+                    key
+                } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
+                    "carry_over"
+                } else if (!focus && !when_present(row, "title", is_text))
+                    || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))
+                        && get(row, "title").is_none())
+                {
+                    "title"
+                } else {
+                    continue;
+                };
+                return Some(problem(
+                    &record,
+                    &[key, &i.to_string(), field],
+                    i + 1,
+                    field,
+                ));
+            }
+        }
+    }
+    None
 }
 
 /// A saved record that these commands do not serve.
@@ -35,13 +381,17 @@ pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) 
     let stop = |rel: &str| Some(Unread::Stop(rel.to_owned(), 1));
     // Python opens these as files and stops on a folder in their place.
     let record = match page {
-        Page::Focus => format!("day/plan-{today}.json"),
-        Page::Grade | Page::Send => format!("day/work-{today}.json"),
+        Page::FocusAfterHours => None,
+        Page::Focus => Some(format!("day/plan-{today}.json")),
+        Page::Grade | Page::Send => Some(format!("day/work-{today}.json")),
     };
-    for rel in ["work/tasks.yaml", "metrics.jsonl", &record] {
+    for rel in ["work/tasks.yaml", "metrics.jsonl"]
+        .into_iter()
+        .chain(record.as_deref())
+    {
         if root.join(rel).is_dir() {
             // Focus reads today's plan only at some times of the day.
-            if page == Page::Focus && rel == record {
+            if page == Page::Focus && Some(rel) == record.as_deref() {
                 return Some(Unread::Python);
             }
             return stop(rel);
@@ -73,18 +423,17 @@ pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) 
     }
     if let Some(file) = read_yaml(root, "work/tasks.yaml") {
         if let Some(Canon::List(tasks)) = get(&file, "tasks") {
-            if !tasks.iter().all(links_read) {
-                return stop("work/tasks.yaml");
-            }
-            // Focus reads the links of a closed task too.
             if !tasks.iter().all(links_are_text) {
-                return Some(Unread::Python);
+                return stop("work/tasks.yaml");
             }
         }
     }
     let notes = "work/evidence.jsonl";
     if rated && store.read_jsonl(&root.join(notes), false).is_ok() && !evidence_reads(store, root) {
         return stop(notes);
+    }
+    if page == Page::FocusAfterHours {
+        return None;
     }
     if page == Page::Focus {
         let rel = format!("day/plan-{today}.json");
@@ -112,7 +461,7 @@ fn projects_stop(file: &Canon, page: Page) -> Option<i32> {
         if !matches!(project, Canon::Map(_)) {
             return Some(1);
         }
-        if page != Page::Focus
+        if matches!(page, Page::Grade | Page::Send)
             && get(project, "promise")
                 .is_some_and(|promise| !falsy(promise) && !matches!(promise, Canon::Map(_)))
         {
@@ -666,17 +1015,22 @@ fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
         {
             return false;
         }
-        let odd_time = get(row, "at").is_some_and(|at| match at {
-            Canon::Str(text) => without_offset(text),
-            _ => true,
-        });
-        !odd_time || {
-            let row = careerbrew_setup::value::from_canon(row);
-            !ladder
-                .iter()
-                .any(|competency| careerbrew_career::promo::matches(&row, competency))
-        }
+        evidence_time_reads(row, || &ladder)
     })
+}
+
+// promo.assess only subtracts a time for matching notes. An unparseable
+// string falls back to now, but a parsed naive time cannot be subtracted.
+fn evidence_time_reads<'a>(row: &Canon, ladder: impl FnOnce() -> &'a [serde_json::Value]) -> bool {
+    match get(row, "at") {
+        None => return true,
+        Some(Canon::Str(text)) if !without_offset(text) => return true,
+        _ => {}
+    }
+    let item = careerbrew_setup::value::from_canon(row);
+    !ladder()
+        .iter()
+        .any(|comp| careerbrew_career::promo::matches(&item, comp))
 }
 
 /// The competencies of the saved ladder; none for a ladder that is unknown.

@@ -156,6 +156,11 @@ fn planner_policy(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// False after a write or a calendar fetch: Python would repeat it.
+pub fn may_forward() -> bool {
+    !careerbrew_vault::write_mark::started() && !careerbrew_day::meetings::link_was_read()
+}
+
 /// Probe the write locks without creating a file or taking another writer's lock.
 fn lock_ready(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {
@@ -205,10 +210,17 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
     let (page, story) = match name {
+        "work.focus" if after_work_hours(ctx) == Some(true) => {
+            (inputs::Page::FocusAfterHours, "US-88")
+        }
         "work.focus" => (inputs::Page::Focus, "US-88"),
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
     };
+    if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
+        args.accept(&["again", "via", "record", "json"]);
+        return Some(damaged_stop(message));
+    }
     match inputs::stops_on(&store, &ctx.root, &today, page) {
         Some(inputs::Unread::Stop(rel, code)) => {
             args.accept(&["again"]); // Nothing is sent.
@@ -357,7 +369,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || personal_machine(rel)
             // The focus page opens neither.
             || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
-            || (!focus && session_record(ctx, &store, rel))
+            || (!focus && session_record(ctx, rel))
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
             || (sender && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
@@ -372,7 +384,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
         },
-        SavedPlan::Read,
+        if page == inputs::Page::FocusAfterHours {
+            SavedPlan::Unread
+        } else {
+            SavedPlan::Read
+        },
         false,
     );
     // Asked before either draft is built, so a hand-over writes nothing.
@@ -407,6 +423,21 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name != "work.focus",
     )?;
     if name == "work.focus" {
+        // A later meeting can leave a free window even past work_end.
+        // Use the calendar already fetched by the planner, just as next_step does.
+        let home = if page == inputs::Page::FocusAfterHours
+            && matches!(planner.moment(day.0, day_plan.now), plan::Moment::Free(minutes) if minutes > 0)
+            && ctx.root.join(format!("day/plan-{day}.json")).exists()
+        {
+            if let Some(message) = inputs::plan_damage(&store, &ctx.root, &today, true) {
+                return Some(damaged_stop(message));
+            }
+            read_saved_plan(home, &store, &ctx.root, day, SavedPlan::Read, &|rel| {
+                matches!(rel, GOALS | PROJECTS)
+            })?
+        } else {
+            home
+        };
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
@@ -752,7 +783,7 @@ fn send_saved_day(
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
                 || personal_machine(rel)
-                || session_record(ctx, &store.store(), rel)
+                || session_record(ctx, rel)
         },
         |log| {
             let settings = pm_report::Settings {
@@ -898,7 +929,6 @@ fn grade_saved_day(
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
@@ -929,7 +959,7 @@ fn grade_saved_day(
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
                 || personal_machine(rel)
-                || session_record(ctx, &context.store(), rel)
+                || session_record(ctx, rel)
         },
         |logged| {
             let settings = pm_report::Settings {
@@ -1364,6 +1394,11 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if command != DayCommand::NextAfterHours {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+            return Some(Some(stop));
+        }
+    }
     let days = work_days(ctx, &store);
     let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command, days) else {
         return Some(None);
@@ -1376,6 +1411,54 @@ pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Optio
         _ => "US-24",
     };
     Some(Some(super::rust16::fail(&unread_input(&rel), story)))
+}
+
+pub(super) fn damaged_stop(message: String) -> Outcome {
+    Outcome {
+        code: 1,
+        stdout: String::new(),
+        stderr: format!("{message}\n"),
+        emit_event: false,
+    }
+}
+
+pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+    use careerbrew_day::saved_inputs::{self, Reader};
+    let log = matches!(command, DayCommand::Log | DayCommand::End);
+    if let Some(problem) =
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    {
+        return Some(damaged_stop(problem));
+    }
+    if !log {
+        return None;
+    }
+    damaged_loop(store, root)
+}
+
+pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    // watch_damage::turn already checked tasks and goals.
+    damaged_loop(store, root).or_else(|| {
+        let day = wall_day(local_now(root)?);
+        inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
+    })
+}
+
+fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_day::saved_inputs::Record;
+    let record = Record::read(store, root, "day/loops.json")?;
+    let state: serde_json::Value = serde_json::from_str(record.text()).ok()?;
+    let rows = state.get("loops")?.as_array()?;
+    rows.iter().enumerate().find_map(|(i, row)| {
+        let key = careerbrew_workexec::watch::invalid_loop_key(row)?;
+        Some(damaged_stop(record.problem(
+            "loops",
+            i,
+            key,
+            &format!("invalid {key} field in the loop record"),
+            "restore the file from a backup",
+        )))
+    })
 }
 
 fn unread_input(rel: &str) -> String {
@@ -1412,6 +1495,10 @@ pub(super) fn after_work_hours(ctx: &Ctx) -> Option<bool> {
 /// (#1995). Python stops, or answers in another way, on other shapes, so those
 /// homes stay with it. Call it before the first write. `planner.build` never
 /// opens the sessions, inbox, handoff or shown-PM files, so they are not here.
+pub(super) fn replan_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    inputs::damage(store, root, day, None)
+}
+
 pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
@@ -1646,22 +1733,34 @@ fn home(
     } else {
         Some(Vec::new())
     };
+    let home = Home {
+        plan: Plan::Missing,
+        files: Files {
+            tasks,
+            metrics,
+            yesterday,
+        },
+        questions,
+        study_ends: Vec::new(),
+        block_titles: Vec::new(),
+    };
     if !kept || uses == SavedPlan::Unread {
-        return Some(Home {
-            plan: Plan::Missing,
-            files: Files {
-                tasks,
-                metrics,
-                yesterday,
-            },
-            questions,
-            study_ends: Vec::new(),
-            block_titles: Vec::new(),
-        });
+        return Some(home);
     }
+    read_saved_plan(home, &ctx.store(), root, day, uses, extra)
+}
+
+fn read_saved_plan(
+    home: Home,
+    store: &Store,
+    root: &Path,
+    day: Day,
+    uses: SavedPlan,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<Home> {
     let path = root.join(format!("day/plan-{day}.json"));
     let rebuilt = uses == SavedPlan::Rebuilt;
-    let saved = match ctx.store().read_json(&path, Canon::Null, false) {
+    let saved = match store.read_json(&path, Canon::Null, false) {
         Ok(saved) => saved,
         Err(careerbrew_vault::atomic::StoreError::Codec(_)) if rebuilt => Canon::Str("?".into()),
         Err(_) => return None,
@@ -1671,14 +1770,7 @@ fn home(
     if empty || (rebuilt && !usable_plan(&saved)) {
         return Some(Home {
             plan: if empty { Plan::Missing } else { Plan::Unusable },
-            files: Files {
-                tasks,
-                metrics,
-                yesterday,
-            },
-            questions,
-            study_ends: Vec::new(),
-            block_titles: Vec::new(),
+            ..home
         });
     }
     let Canon::Map(pairs) = saved else {
@@ -1730,8 +1822,13 @@ fn home(
                 study_ends.push((task.clone(), study_end(root, end)?));
             }
             if task.starts_with("goal:") || task.starts_with("gate:") {
-                if let Some(Canon::Str(title)) = get("title") {
-                    block_titles.push((task.clone(), title.clone()));
+                if let Some(title) = get("title") {
+                    let text = if careerbrew_day::inbox::truthy(title) {
+                        super::rust19levels::py_str(title)
+                    } else {
+                        String::new()
+                    };
+                    block_titles.push((task.clone(), text));
                 }
             }
             ids.push(task.clone());
@@ -1739,14 +1836,9 @@ fn home(
     }
     Some(Home {
         plan: Plan::Kept(ids, reasons),
-        files: Files {
-            tasks,
-            metrics,
-            yesterday,
-        },
-        questions,
         study_ends,
         block_titles,
+        ..home
     })
 }
 
@@ -2005,22 +2097,15 @@ pub(super) fn personal_machine(rel: &str) -> bool {
     rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
 }
 
-/// The session records the PM update opens to mark a promise as covered. Its
-/// lines do not name that mark, so a record Python can read leaves them as
-/// they are. A record it cannot read stops it, so that one is Python's.
-fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
+/// PM updates use sessions and open questions to mark promises as covered.
+/// The input check reports damaged records before this file filter runs.
+fn session_record(ctx: &Ctx, rel: &str) -> bool {
     if rel == "work/sessions.json" {
         return super::rust15::sessions_ok(&ctx.root);
     }
+    // The PM input check reads the question window oldest first. Other
+    // dated work records do not participate in this update.
     dated(rel, "day/work-")
-        && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
-            serde_json::from_str::<Value>(text).is_ok_and(|data| {
-                rows(&data, "questions")
-                    .iter()
-                    .all(|q| !q["id"].is_array() && !q["id"].is_object())
-            })
-        })
-        .is_ok()
 }
 
 /// Saved records that do not participate in planning or picking a next task.

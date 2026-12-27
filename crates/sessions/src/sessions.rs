@@ -46,13 +46,11 @@ pub fn load(root: &Path) -> Result<Value> {
             "saved session records are invalid; repair the session store before continuing",
         ));
     }
-    let mut identities = Vec::new();
-    for session in state
+    let sessions = state
         .get("sessions")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+        .map_or(&[][..], Vec::as_slice);
+    for session in sessions {
         if !session.is_object()
             || ["id", "project", "day", "started", "ended"]
                 .iter()
@@ -69,21 +67,14 @@ pub fn load(root: &Path) -> Result<Value> {
                 "saved session records are invalid; repair the session store before continuing",
             ));
         }
-        if session.get("record_id").is_some() != session.get("project_incarnation").is_some() {
+    }
+    if let Some((index, key)) = identity_problem(sessions) {
+        if sessions[index].get(key).is_none() {
             return Err(error(
                 "SessionError",
                 "saved session identity is incomplete; repair the session store before continuing",
             ));
         }
-        if let Some(record) = field(session, "record_id") {
-            if !valid_identity(record) {
-                return Err(error("SessionError", "saved session identities are invalid or duplicated; repair the session store before continuing"));
-            }
-            identities.push(text(Some(record)));
-        }
-    }
-    let unique = identities.iter().collect::<std::collections::BTreeSet<_>>();
-    if unique.len() != identities.len() {
         return Err(error("SessionError", "saved session identities are invalid or duplicated; repair the session store before continuing"));
     }
     for claim in state["claims"].as_array().into_iter().flatten() {
@@ -100,6 +91,27 @@ pub fn load(root: &Path) -> Result<Value> {
         }
     }
     Ok(state)
+}
+
+/// Return the zero-based session index and offending key. Legacy sessions
+/// have neither field. Check all pairs before checking ID format and reuse.
+pub fn identity_problem(sessions: &[Value]) -> Option<(usize, &'static str)> {
+    for (i, session) in sessions.iter().enumerate() {
+        match (session.get("record_id"), session.get("project_incarnation")) {
+            (Some(_), None) => return Some((i, "project_incarnation")),
+            (None, Some(_)) => return Some((i, "record_id")),
+            _ => {}
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (i, session) in sessions.iter().enumerate() {
+        if let Some(record) = session.get("record_id") {
+            if !valid_identity(record) || !seen.insert(record.as_str()) {
+                return Some((i, "record_id"));
+            }
+        }
+    }
+    None
 }
 
 fn valid_identity(value: &Value) -> bool {

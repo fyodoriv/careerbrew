@@ -89,6 +89,15 @@ enum Saved {
     NotHeld,
 }
 
+fn nested(file: &str) -> Outcome {
+    super::rust28c::damaged_stop(careerbrew_vault::damaged::message(
+        file,
+        "item 1, key root",
+        "JSON nesting is too deep",
+        "restore it from a backup",
+    ))
+}
+
 /// `store.read_json`: None for a file that is not there.
 fn read_saved(vault: &Context, path: &std::path::Path) -> Result<Option<Canon>, Saved> {
     let text = match vault.store().read_text(path, None, false) {
@@ -127,7 +136,7 @@ pub(super) fn read_bands(
     Some(match read_any(vault, &bands_path(ctx)) {
         Ok(Some((value, is_held))) if truthy(&value) => Ok((value, is_held)),
         Ok(_) => Ok((Canon::Map(vec![]), false)),
-        Err(Saved::NotHeld) => return None,
+        Err(Saved::NotHeld) => Err(nested("jobs/pay-bands.json")),
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
         Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
     })
@@ -217,12 +226,13 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // is started.
     let can_read = |path: &std::path::Path| !matches!(read_any(&vault, path), Err(Saved::NotHeld));
     if !can_read(&bands_path(ctx)) {
-        return None;
+        return Some(Err(nested("jobs/pay-bands.json")));
     }
     if cached {
         for batch in slugs.chunks(BATCH) {
-            if !can_read(&helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?) {
-                return None;
+            let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
+            if !can_read(&path) {
+                return Some(Err(nested(path.strip_prefix(&ctx.root).ok()?.to_str()?)));
             }
         }
     }
@@ -454,7 +464,7 @@ fn call(
 }
 
 fn refused(error: SourceError) -> String {
-    match (error.status, error.class) {
+    match (error.http_error_status(), error.class) {
         (Some(401), _) => "levels.fyi did not accept the sign-in token (it lasts one hour); sign in again and update the token".into(),
         (Some(429), _) => "levels.fyi rate limit reached (20 calls a minute without a sign-in); try again in a minute".into(),
         (Some(code), _) => format!("levels.fyi answered HTTP {code}"),

@@ -331,12 +331,10 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 /// settings read as the defaults. Returns the examples the home lacks, and
 /// whether the owner changed `profile.yaml` or `sensitive-terms.txt`, which
 /// add redaction terms. None refuses.
-/// `gh`: a `gh` evidence source is served too (a watcher turn).
 fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
-    gh: bool,
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
@@ -366,7 +364,7 @@ fn unedited(
         };
         // A turn and a start read local git repositories and local calendar
         // files as Python does.
-        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?, gh))
+        let local = (rel == "work/sources.yaml" && supported_sources(held.as_deref()?))
             || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
         if !equivalent && !local {
             return None;
@@ -375,16 +373,15 @@ fn unedited(
     Some((missing, own_terms))
 }
 
-/// Every source is a git repository on this machine, or with `gh` a search
-/// of the GitHub command.
-fn local_git(text: &str, gh: bool) -> bool {
+/// The collector validates the settings before running any tools.
+fn supported_sources(text: &str) -> bool {
     let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
     };
     top.iter().all(|(name, list)| {
         matches!(name, Canon::Str(name) if name == "sources")
             && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git" || (gh && kind == "gh"))
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
             }))
     })
 }
@@ -423,14 +420,15 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
-        || personal_machine_file(rel)
+        || machine_file(rel)
 }
 
-/// `machine.yaml`, which the install writes (#2488): on a personal machine a
-/// mapping there changes nothing in a start. A corporate machine has other
-/// study blocks, and Python stops on a file that is not a mapping.
-fn personal_machine_file(rel: &str) -> bool {
-    super::super::rust28c::personal_machine(rel)
+/// `machine.yaml`, which the install writes (#2488). The study blocks read the
+/// role, so a mapping there serves a personal and a corporate machine. Python
+/// stops on a file that is not a mapping.
+fn machine_file(rel: &str) -> bool {
+    rel == "machine.yaml"
+        && careerbrew_setup::machine::role().is_ok()
         && careerbrew_setup::machine::info().is_ok_and(|info| info.is_object())
 }
 
@@ -475,8 +473,14 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if !args.flag("no_refresh") {
+        if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &store) {
+            args.accept(&["no_watch", "no_web"]);
+            return Some(crate::steps::rust23::watch_damage::stop(problem));
+        }
+    }
     // A start takes the settings a watcher turn takes.
-    let (missing, own_terms) = unedited(&store, &root, &examples, false, |_| {
+    let (missing, own_terms) = unedited(&store, &root, &examples, |_| {
         watch_loop::turn_settings(&store)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
@@ -484,6 +488,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     // With run pages off a start prints each step as a text line.
     let pages = setting_bool(&saved_settings, "run_pages")?;
+    if !pages {
+        use crate::steps::rust23::watch_damage;
+        args.accept(&["no_refresh"]);
+        if let Some(problem) = careerbrew_web::watch_acts::state_problem(&vault)
+            .or_else(|| watch_damage::lists(&store, &root))
+            .or_else(|| want_web.then(|| watch_damage::web(&store, &root)).flatten())
+        {
+            return Some(watch_damage::stop(problem));
+        }
+    }
     let port = match super::field(&saved_settings, "serve_port") {
         None => super::DEFAULT_PORT,
         Some(Canon::Int(n)) => n
@@ -493,6 +507,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .filter(|p| (1024..=65535).contains(p))?,
         Some(_) => return None,
     };
+    // Planning may create the work folder. Check a missing launcher first,
+    // while allowing an already running server to answer.
+    if !pages
+        && want_web
+        && !super::web_not_built()
+        && super::background_serve_command(ctx, u16::try_from(port).ok()?).is_none()
+        && web_ready(&vault, ctx, port).is_none()
+    {
+        return Some(crate::steps::rust23::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into()));
+    }
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
@@ -576,6 +600,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // The watcher checks the kept work records before its turn; this
             // start does not, so a configured source would be skipped.
             if refresh::keeps_work_records(&root) {
+                return None;
+            }
+            // The meetings that ended are results, and this start's log
+            // leaves results out.
+            if careerbrew_day::meetings::any_configured(&store, &root)? {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
@@ -761,13 +790,6 @@ fn web_step(
     if super::web_not_built() {
         ready.no_web_pages = true;
         return Ok(());
-    }
-    // With run pages off only an unreadable `day/web.json` is refused: Python
-    // fails on it. It makes a new token in place of an unreadable one, and
-    // prints that.
-    let pages = ready.text.is_none();
-    if !pages && super::broken_web_file(vault, &ready.root) != Some(super::SAVED_SERVER) {
-        return Err(None);
     }
     args.accept(&["no_refresh"]); // Nothing starts.
     Err(super::cannot_start(ctx))
@@ -1644,20 +1666,15 @@ fn start_loop(
 }
 
 /// `server.start_background()`'s checks before any write: Some(true) when
-/// the first token must be written. None refuses (Python runs it): a switch
-/// of a tracked server to Python's, an unreadable token file, a `web.json` token to adopt, a new token with a tracked port, or an
-/// unavailable launcher for a server that must start.
+/// the first token must be written. Startup replaces an unreadable token
+/// under the web lock once it knows the server can start.
 pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
         .store()
         .read_json(&root.join("day/web.json"), Canon::Null, false)
         .ok()?;
-    let pairs = match state {
-        Canon::Null => Vec::new(),
-        Canon::Map(pairs) => pairs,
-        _ => return None,
-    };
+    let pairs = super::server_pairs(state)?;
     let stored = token::stored_token(vault);
     // A token here counts only while none is stored: `running_url` then
     // settles one first, as `open` does, and adopts it.
@@ -1691,12 +1708,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             }
             false
         }
-        None => {
-            if super::token_broken(vault, root) {
-                return None;
-            }
-            true
-        }
+        None => true,
     };
     super::background_serve_command(ctx, port16)?;
     Some(first)

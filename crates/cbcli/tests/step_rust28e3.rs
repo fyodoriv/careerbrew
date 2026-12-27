@@ -369,6 +369,46 @@ fn every_shared_metric_is_a_number() {
     }
 }
 
+#[test]
+fn an_invalid_shared_payload_cannot_replace_an_export() {
+    use careerbrew_cli::steps::rust28e3::write_private_export;
+    use serde_json::json;
+
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path().join("records");
+    std::fs::create_dir(&root).unwrap();
+    let parent = scratch.path().join("shared");
+    std::fs::create_dir(&parent).unwrap();
+    let name = "weekly-2026-W47.json";
+    let file = parent.join(name);
+    let valid = json!({
+        "tool": "careerbrew",
+        "version": "0",
+        "week": "2026-W47",
+        "machine_id": "synthetic",
+        "metrics": {"evidence_items": 1},
+    });
+    write_private_export(&parent, name, &root, &valid.to_string()).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    let mut text_metric = valid.clone();
+    text_metric["metrics"]["evidence_items"] = json!("synthetic text");
+    let mut missing_key = valid;
+    missing_key.as_object_mut().unwrap().remove("week");
+
+    for (payload, reason) in [
+        (text_metric, "weekly metrics must contain only numbers"),
+        (
+            missing_key,
+            "weekly metrics keys must match the export schema",
+        ),
+    ] {
+        let error = write_private_export(&parent, name, &root, &payload.to_string()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(error.to_string(), reason);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
+}
+
 /// A replace that fails keeps what was there and leaves no temporary file.
 #[test]
 fn a_failed_replace_keeps_the_entry_and_cleans_the_temporary_file() {
@@ -570,6 +610,74 @@ fn weekly_metrics_export_keeps_its_file_private_and_replaces_a_hard_link() {
     assert!(payload["metrics"].is_object());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn weekly_export_refuses_links_changed_during_the_writers_collection() {
+    use careerbrew_vault::lock::{acquire_exact, lock_path};
+    use std::{
+        fs,
+        os::unix::fs::symlink,
+        process::{Command, Stdio},
+    };
+
+    strict(NOW);
+    for parent in [true, false] {
+        let h = home("weekly-link-change", &[SHARE_ON, PLAIN, ID], true);
+        let protected = h.data.join("work");
+        fs::create_dir_all(&protected).unwrap();
+        let original = protected.join("existing.json");
+        fs::write(&original, "synthetic original").unwrap();
+        let before = data_tree(&protected);
+        let external = h.home.join("external");
+        fs::create_dir(&external).unwrap();
+        let link = h.home.join("export");
+        symlink(&external, &link).unwrap();
+        let output = external.join("weekly-2026-W47.json");
+
+        // The CLI and the writer each append one review. Keep the first
+        // open file locked while giving the second append its own lock.
+        let review = h.data.join("review.jsonl");
+        let path = lock_path(&review);
+        let first = acquire_exact(&path).unwrap();
+        let mut cmd = Command::new(BIN);
+        base(&mut cmd, &h);
+        let child = cmd
+            .args(["metrics", "weekly"])
+            .env("CAREERBREW_METRICS_DIR", &link)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        assert!(waiting_on_lock(&child, &path));
+        fs::rename(&path, h.data.join("first.lock")).unwrap();
+        let second = acquire_exact(&path).unwrap();
+        drop(first);
+        assert!(waiting_on_lock(&child, &path));
+        assert_eq!(fs::read_to_string(&review).unwrap().lines().count(), 1);
+        if parent {
+            fs::remove_file(&link).unwrap();
+            symlink(&protected, &link).unwrap();
+        } else {
+            symlink(&original, &output).unwrap();
+        }
+        let before_export = data_tree(&external);
+        drop(second);
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+        assert!(
+            result
+                .stdout
+                .starts_with(b"error: could not write weekly metrics"),
+            "{result:?}"
+        );
+        assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 2);
+        assert_eq!(data_tree(&protected), before);
+        assert_eq!(data_tree(&external), before_export);
+        if !parent {
+            assert!(output.is_symlink());
+        }
+    }
+}
+
 #[test]
 fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     use std::{fs, os::unix::fs::symlink, process::Command};
@@ -633,4 +741,16 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     );
     assert!(output_link.is_symlink());
     assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+    // The CLI collects once before calling the writer. A refused link must
+    // prevent the writer's own collection and its extra saved review.
+    let rows = fs::read_to_string(&review).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&rows).unwrap();
+    assert!(row["values"].is_object());
+    assert_eq!(fs::read_dir(&external).unwrap().count(), 1);
+
+    fs::remove_file(&output_link).unwrap();
+    let allowed = cmd.output().unwrap();
+    assert!(allowed.status.success(), "{allowed:?}");
+    assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 3);
+    assert!(output_link.is_file());
 }

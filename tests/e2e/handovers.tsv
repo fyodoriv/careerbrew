@@ -41,9 +41,7 @@ us-136-growth-privacy	goals set --kind interview	possible causes
 us-138-work-check	day watch once	possible causes
 us-14-connectors	day plan	possible causes
 us-28-ladder-import	ladder import	possible causes
-us-30-hot-reload	day watch status	possible causes
 us-43-encryption-at-rest	work gaps	possible causes
-us-45-teacher	goals set --kind promotion --minutes	possible causes
 us-47-goals	goals set x --kind learn --date tomorrow	possible causes
 us-50-work-projects	day next	possible causes
 us-50-work-projects	work focus	possible causes
@@ -51,9 +49,9 @@ us-59-pm-update	day watch once	possible causes
 us-61-work-feed	day watch once	possible causes
 us-61-work-feed	work feed rules	no sentence
 us-62-notifications	day inbox	possible causes
-us-65-standup-report	work standup --extra	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
+us-65-standup-report	work standup --extra	A standup note needs repair, or a proof has unsupported fields or multiple invalid checks. Check the saved row titles, action times and proof fields.
 us-65-standup-report	work standup --rows	The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.
-us-65-standup-report	work standup --talk	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
+us-65-standup-report	work standup --talk	A standup note needs repair, or a proof has unsupported fields or multiple invalid checks. Check the saved row titles, action times and proof fields.
 us-68-project-memory-sync	day watch once	possible causes
 us-70-task-links	work done	possible causes
 us-74-inbox-for-new-users	day inbox	possible causes
@@ -71,7 +69,6 @@ us-87-impact	day send --via email	possible causes
 us-88-ladder-grade	day pm-grade --record	possible causes
 us-93-prep-readiness	day next	possible causes
 us-93-prep-readiness	day plan	possible causes
-us-95-standup-proofs	work standup --proof	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
 us-96-work-day-stages	day run	possible causes
 us-97-live-feed	work live start --sources	possible causes
 us-97-live-feed	work live status	possible causes

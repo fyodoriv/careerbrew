@@ -21,9 +21,17 @@ cases="$(ev --list)" || fail "the native runner lists the cases"
 n="$(jq '[.[] | select(has("cli") | not)] | length' <<< "$cases")"
 [ "$n" -ge 20 ] || fail "at least 20 LLM-judged cases exist to label (found $n)"
 
-
 # Happy: EVALS_LLM=1 answers and judges every input/expect case on the local route, one criterion per call.
 out="$(EVALS_LLM=1 ev 2>/dev/null)" || { printf '%s\n' "$out" >&2; fail "EVALS_LLM=1 evals/run.sh exits 0 while the judge is not trusted yet"; }
+# The pinned runner and package are separate because the package outlived the runner.
+jq -ej 'select(.revision == "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+  and .runner == "ad7f8335ca7c061cea7a408f8be35ebe130c2520") | .report | strings' \
+  "$ROOT/crates/voice/tests/common/oracle/us66.json" > "$SCRATCH/reference-report" ||
+  fail "the recorded judge report has the reviewed revisions"
+# A new skill or case changes only the counts. The next check compares every count.
+counts='s/[0-9]+ (case\(s\)|pass|skills|CLI cases|LLM-judged)/N \1/g'
+diff -u <(sed -E "$counts" "$SCRATCH/reference-report") <(printf '%s\n' "$out" | sed -E "$counts") ||
+  fail "the native report matches the recorded Python report"
 # The whole report, line by line. The fake judge fails a criterion that says "exactly one" and passes the rest.
 answer_model="$(awk '$2 == "answer" { print $3; exit }' "$SCRATCH/requests.log")"
 judge_model="$(awk '$2 == "judge" { print $3; exit }' "$SCRATCH/requests.log")"

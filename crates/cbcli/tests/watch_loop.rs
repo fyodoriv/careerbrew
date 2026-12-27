@@ -3,6 +3,7 @@
 //! and the only "Python" is a script that counts its starts.
 #[path = "common/collector.rs"]
 mod collector;
+mod common;
 
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_workexec::watch::day_watcher_running;
@@ -341,8 +342,19 @@ fn twenty_turns_with_work_need_no_python() {
     }
 }
 
-/// Each of these homes hands the whole turn to Python, and the native turn
-/// writes nothing first (#1665).
+/// A valid Zoom connector still needs Python (#1835). The test
+/// interpreter records the handover without contacting a service.
+fn handover_files() -> Vec<(&'static str, String)> {
+    vec![
+        ("work/tasks.yaml", ONE_TASK.to_owned()),
+        (
+            "work/connectors.yaml",
+            "connectors:\n- kind: zoom\n  token: env:CB_SYNTH_ITEM\n".to_owned(),
+        ),
+    ]
+}
+
+/// Check the boundary between a native turn, a stop and a handover.
 #[test]
 fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     let tasks = |extra: &str| {
@@ -489,7 +501,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a setting the turn reads and does not serve",
+            "a setting of another type",
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "notify_backend: toast\n".to_owned()),
@@ -503,6 +515,21 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 (
                     "day/notifications.json",
                     "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"refs\": [\"e1\"]}]}".to_owned(),
+                ),
+            ],
+        ),
+        (
+            "notices nested deeper than Rust reads",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    format!(
+                        "{{\"items\": [], \"popups\": [], \"x\": {}{}}}",
+                        "[".repeat(130),
+                        "]".repeat(130)
+                    ),
                 ),
             ],
         ),
@@ -568,13 +595,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 ("work/connectors.yaml", "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n  days: '30'\n".to_owned()),
             ],
         ),
-        (
-            "a connector of another kind",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://example.invalid\n  token: env:CB_SYNTH_ITEM\n".to_owned()),
-            ],
-        ),
+        ("a connector of another kind", handover_files()),
         (
             "notices with no list",
             vec![
@@ -627,8 +648,48 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         for (path, text) in &files {
             home.write(path, text);
         }
-        home.turn();
-        assert_eq!(home.python_starts().len(), 1, "{name}");
+        let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
+        assert!(out.status.success(), "{name}: {out:?}");
+        if name == "a work start that is not a time" {
+            assert_eq!(home.cycles(), 1, "{out:?}");
+            assert!(home.python_starts().is_empty());
+            assert!(home.data().join("day/cursors.json").is_file());
+            assert!(!home.data().join("day/plan-2026-12-03.json").exists());
+            assert!(home
+                .events()
+                .iter()
+                .any(|row| row["event"] == "day.source.error"
+                    && row["source_kind"] == "log"
+                    && row["error"] == "valueerror"));
+            continue;
+        }
+        if matches!(
+            name,
+            "a result row with no id"
+                | "a result title that is not text"
+                | "an original with no id"
+                | "a task id that is a time"
+                | "task links that are not a list"
+                | "a task link that is a number"
+                | "an empty long-term goal line"
+                | "long-term goals that are a number"
+                | "a saved plan with no schedule"
+                | "an agent review that is no review"
+                | "a feed rule with a flag that is text"
+                | "a notice whose refs hold a number"
+                | "a feed rule with a number to match"
+                | "notices with no list"
+        ) {
+            assert!(home.python_starts().is_empty(), "{name}");
+            let log = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(
+                log.matches("Nothing was changed.").count(),
+                1,
+                "{name}: {log}"
+            );
+        } else {
+            assert_eq!(home.python_starts().len(), 1, "{name}");
+        }
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
             "day/cursors.json",
@@ -689,6 +750,12 @@ fn a_turn_mutes_a_question_skipped_three_times() {
 fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
     use careerbrew_day::pm_learn::{shown_relative, HISTORY};
 
+    // Read the learner in a child so its home cannot affect another watcher test.
+    if let Some(root) = std::env::var_os("CB_WATCH_EDIT_HOME") {
+        let rules = careerbrew_day::pm_learn::rules(Path::new(&root), None).unwrap();
+        assert_eq!(rules["cut"], serde_json::json!([]));
+        return;
+    }
     let home = Home::new();
     home.write(
         "settings.yaml",
@@ -737,6 +804,22 @@ fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
             .as_array()
             .is_some_and(|rules| !rules.is_empty()));
     }
+    let learner = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once",
+        ])
+        .env_clear()
+        .env("HOME", home.dir.path())
+        .env("CAREERBREW_HOME", home.data())
+        .env("CB_WATCH_EDIT_HOME", home.data())
+        .output()
+        .unwrap();
+    assert!(learner.status.success(), "{learner:?}");
+    assert!(
+        String::from_utf8_lossy(&learner.stdout).contains("1 passed"),
+        "{learner:?}"
+    );
     let history_path = home.data().join(HISTORY);
     let before = (
         fs::read(&history_path).unwrap(),
@@ -825,9 +908,8 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
     assert!(configured.python_starts().is_empty());
     assert_eq!(cycles(&configured), 20);
     assert_eq!(configured.state()["last_cycle"]["added"], 0);
-    // A home with stored evidence: one start a turn, and the log names the steps.
-    let busy = Home::new();
-    busy.write("work/evidence.jsonl", CUT);
+    // One handover per turn, and the log names the steps.
+    let busy = handover_home();
     let mut logged = 0;
     for turn in 1..=20 {
         let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
@@ -1141,13 +1223,17 @@ fn day_watch_on_starts_the_native_loop_once() {
     assert_eq!(home.python_starts(), Vec::<String>::new());
 }
 
-/// A kept record cut in the middle: its turn is still Python's.
-const CUT: &str = "{\"id\": ";
+fn handover_home() -> Home {
+    let home = Home::new();
+    for (path, content) in handover_files() {
+        home.write(path, &content);
+    }
+    home
+}
 
 /// A home whose turns need Python, which waits while `hold` exists.
 fn held() -> Home {
-    let home = Home::new();
-    home.write("work/evidence.jsonl", CUT);
+    let home = handover_home();
     fs::write(home.dir.path().join("hold"), "").unwrap();
     home
 }
@@ -1218,8 +1304,7 @@ fn an_install_without_python_takes_a_binary_update() {
 
 #[test]
 fn a_turn_that_finds_no_python_says_so() {
-    let home = Home::new();
-    home.write("work/evidence.jsonl", CUT);
+    let home = handover_home();
     let log = home.dir.path().join("watcher.log");
     let mut cmd = home.command(&["__day-watch", "--interval=1"]);
     cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
@@ -1308,6 +1393,39 @@ fn sigterm_during_a_python_turn_lets_the_turn_end() {
     assert!(watcher.0.wait().unwrap().success());
     assert!(home.dir.path().join("done.log").exists());
     assert_eq!(home.state()["pid"], Value::Null);
+}
+
+#[test]
+fn a_damaged_day_retries_in_the_same_watcher() {
+    let home = Home::new();
+    let log = home.dir.path().join("watcher.log");
+    let file = "work/tasks.yaml";
+    let damaged = "tasks:\n- id: 7\n  title: Private\n";
+    let message = "error: work/tasks.yaml, line 2: id must be nonempty text (fix: give the task a unique text id). Nothing was changed.";
+    home.write(file, damaged);
+    let mut watcher = start_logged(&home, &log);
+    until("the first refusal", || said(&log, message) >= 1);
+    let status = home.run(&["day", "watch", "status"]);
+    assert!(status.status.success(), "{status:?}");
+    assert!(String::from_utf8_lossy(&status.stdout).contains("today:"));
+    // Status emits its own cli.run event. Compare the retry in isolation.
+    let before = common::data_tree(&home.data());
+    let state = home.state();
+    watcher.signal("-USR1");
+    until("the second refusal", || said(&log, message) >= 2);
+    assert_eq!(home.state(), state);
+    assert_eq!(home.cycles(), 0);
+    assert_eq!(common::data_tree(&home.data()), before);
+    home.write(file, "tasks:\n- id: t001\n  title: Example\n  due: 20261208\n  status: open\n  estimate_h: 1.0\n");
+    watcher.signal("-USR1");
+    until("the repaired home runs", || home.cycles() > 0);
+    assert_eq!(said(&log, message), 2);
+    assert!(home.python_starts().is_empty());
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]
@@ -1511,8 +1629,7 @@ fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_disk_under_the_log_does_not_end_the_watcher() {
-    let home = Home::new();
-    home.write("work/evidence.jsonl", CUT);
+    let home = handover_home();
     let full = fs::OpenOptions::new()
         .write(true)
         .open("/dev/full")
@@ -2086,10 +2203,9 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
     }
 }
 
-/// A mail check time only Python can judge goes to it before any write, in a
-/// start and in a turn. A word is served: the mail source records its error.
+/// A dotted date stops the turn. A word still records a source error.
 #[test]
-fn a_mail_check_time_with_a_dot_goes_to_python_before_any_write() {
+fn a_dotted_mail_date_stops_before_any_write() {
     let saved = |time: &str| format!("{{\"mail\": {{\"last_good\": \"{time}\", \"ok\": false}}}}");
     for args in [
         &["start", "--no-web", "--no-watch"][..],
@@ -2097,8 +2213,22 @@ fn a_mail_check_time_with_a_dot_goes_to_python_before_any_write() {
     ] {
         let home = Home::new();
         home.write("day/cursors.json", &saved("29.11.2026"));
-        home.run(args);
-        assert_eq!(home.python_starts().len(), 1, "{args:?}");
+        let output = home.run(args);
+        let expected="error: day/cursors.json, item 1, key last_good: last_good must be an ISO timestamp (fix: restore it from a backup). Nothing was changed.\n";
+        if args[0] == "start" {
+            assert_eq!(output.status.code(), Some(1));
+            assert_eq!(output.stderr, expected.as_bytes());
+        } else {
+            assert!(output.status.success());
+            assert_eq!(
+                String::from_utf8(output.stdout)
+                    .unwrap()
+                    .matches(expected)
+                    .count(),
+                1
+            );
+        }
+        assert!(home.python_starts().is_empty(), "{args:?}");
         assert_eq!(home.cycles(), 0, "{args:?}");
         let kept = fs::read_to_string(home.data().join("day/cursors.json")).unwrap();
         assert_eq!(kept, saved("29.11.2026"), "{args:?}");
@@ -2232,32 +2362,43 @@ fn a_work_turn_serves_list_and_step_settings() {
     assert_eq!(home.cycles(), 1);
 }
 
-/// A sealed file on a machine with no key is whole, so the turn hands over
-/// and Python says to restore the key.
+/// A sealed task file can be read again once its matching key is restored.
 #[test]
-fn a_turn_hands_over_a_sealed_file_with_no_key() {
-    let home = Home::new();
+fn a_sealed_turn_waits_for_the_key_before_handing_over() {
+    let home = handover_home();
     let data = home.data();
     let key = home.dir.path().join("other.key");
     let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
     let store = careerbrew_vault::store::Store::new(&data, true, &keys);
     fs::remove_file(data.join(".plaintext")).unwrap();
     let tasks = data.join("work/tasks.yaml");
-    fs::create_dir_all(tasks.parent().unwrap()).unwrap();
-    store
-        .write_text(&tasks, "- id: t1\n  title: Sample\n")
-        .unwrap();
+    store.write_text(&tasks, ONE_TASK).unwrap();
     home.write(".plaintext", "");
-    fs::remove_file(&key).unwrap();
+    let backup = home.dir.path().join("backup");
+    fs::rename(&key, &backup).unwrap();
     let sealed = fs::read(&tasks).unwrap();
     assert!(sealed.starts_with(careerbrew_vault::MAGIC));
-    home.turn();
+    let turn = || {
+        home.command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_KEY_FILE", &key)
+            .output()
+            .unwrap()
+    };
+    let stopped = turn();
+    assert!(stopped.status.success(), "{stopped:?}");
+    assert_eq!(stopped.stdout,b"error: work/tasks.yaml, item 1, key tasks: cannot open the sealed record (fix: restore the matching backup key). Nothing was changed.\n");
+    assert!(home.python_starts().is_empty());
+    assert!(!key.exists());
+    assert_eq!(fs::read(&tasks).unwrap(), sealed);
+    fs::rename(backup, &key).unwrap();
+    let restored = turn();
+    assert!(restored.status.success(), "{restored:?}");
     assert_eq!(home.python_starts().len(), 1);
     assert_eq!(fs::read(&tasks).unwrap(), sealed);
     assert!(!data.join("day/log-2026-12-03.md").exists());
 }
 
-/// test_hot_reload.py: stored results and a pause survive a code reload. A
+/// Stored results and a pause survive a code reload. A
 /// note written while paused is stored only after resume, each once (#2088).
 #[test]
 fn a_reloaded_paused_watcher_collects_only_after_resume() {
@@ -2329,7 +2470,7 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
     });
 }
 
-/// test_hot_reload.py: a reload signal off hours reloads and runs no cycle.
+/// A reload signal off hours reloads and runs no cycle.
 #[test]
 fn a_reload_signal_off_hours_runs_no_cycle() {
     let home = Home::new();
@@ -2360,7 +2501,7 @@ fn reloaded(home: &Home) -> bool {
         .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
 }
 
-/// test_issue_238.py: a turn learns the sent PM update once, from the
+/// A turn learns the sent PM update once, from the
 /// owner's message in the work feed (#2088).
 #[test]
 fn a_turn_learns_the_sent_update_once() {
@@ -2728,4 +2869,101 @@ fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
         let log = fs::read_to_string(data.join(format!("day/log-{today}.md"))).unwrap();
         assert!(!log.contains("## Focus"), "{args:?}: {log}");
     }
+}
+
+#[test]
+fn each_damaged_turn_logs_once_then_retries_without_restarting() {
+    let home = Home::new();
+    home.write("work/evidence.jsonl", "{\"id\": ");
+    let log = home.dir.path().join("retry.log");
+    let message="error: work/evidence.jsonl, line 1: cannot read the JSON record (fix: restore it from a backup). Nothing was changed.";
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
+    until("first refusal", || said(&log, message) == 1);
+    fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(root).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_dir() {
+                out.extend(files(&p));
+                out.push((p, vec![]))
+            } else {
+                out.push((p.clone(), fs::read(p).unwrap()))
+            }
+        }
+        out.sort();
+        out
+    }
+    let before = files(&home.data());
+    watcher.signal("-USR1");
+    until("second refusal", || said(&log, message) == 2);
+    assert_eq!(files(&home.data()), before);
+    assert_eq!(home.cycles(), 0);
+    fs::remove_file(home.data().join("work/evidence.jsonl")).unwrap();
+    watcher.signal("-USR1");
+    until("a cycle after restore", || home.cycles() == 1);
+    assert_eq!(said(&log, message), 2);
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_start: 9am\nwork_end: '17:30'\n");
+    home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Check the parser\n  status: open\n  est: 1\n  source: user\n",
+    );
+    let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00","reason":"scheduled"}],"meetings":[]}"#;
+    let name = "day/plan-2026-12-03.json";
+    home.write(name, plan);
+    let output = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        home.python_starts(),
+        ["-m careerbrew.day.watch --turn --interval=1"]
+    );
+    assert_eq!(home.cycles(), 0);
+    assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
+    for path in [
+        "day/cursors.json",
+        "day/inbox.json",
+        "day/log-2026-12-03.md",
+        "day/suggestions.jsonl",
+    ] {
+        assert!(!home.data().join(path).exists(), "{path}");
+    }
+}
+
+#[test]
+fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
+    let home = Home::new();
+    home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Synthetic\n  impact: .inf\n",
+    );
+    let log = home.dir.path().join("watcher.log");
+    let watcher = start_logged(&home, &log);
+    let error="error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.";
+    until("the bad score", || said(&log, error) > 0);
+    let once = home.run(&["day", "watch", "once"]);
+    assert_eq!(once.status.code(), Some(1));
+    assert_eq!(once.stderr, format!("{error}\n").as_bytes());
+    let status = home.run(&["day", "watch", "status"]);
+    assert!(status.status.success(), "{status:?}");
+    assert!(status.stderr.is_empty(), "{status:?}");
+    assert!(String::from_utf8(status.stdout)
+        .unwrap()
+        .contains("today: nothing yet"));
+    assert_eq!(home.cycles(), 0);
+    assert!(!home.data().join("day/inbox.json").exists());
+    home.write("work/tasks.yaml", "tasks: []\n");
+    watcher.signal("-USR1");
+    until("a successful retry", || home.cycles() == 1);
+    assert!(home.python_starts().is_empty());
+    assert_eq!(said(&log, error), 1);
 }

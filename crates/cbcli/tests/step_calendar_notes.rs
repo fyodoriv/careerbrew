@@ -1,6 +1,7 @@
 //! A calendar that gives a note and no meetings (#2371, #1995): a subscribed
 //! link that answers with something else than a calendar, and a local file
-//! that cannot be read as one.
+//! that cannot be read as one. Also a Windows time zone name, which gives
+//! meetings.
 mod common;
 // A start needs the masked comparison of the refresh: its clock and usage.
 #[allow(dead_code)]
@@ -10,8 +11,8 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
-use common::{native_checkout, strict, with_env, Home, Setup};
-use oracle::{compare_live, prepare_setup};
+use common::{native_checkout, observe, strict, with_env, Home, Setup, Side};
+use oracle::{compare_live, prepare_setup, recording};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
@@ -19,9 +20,127 @@ const NOW: &str = "2026-11-30T10:00:00";
 
 const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTART:20261130T130000Z\r\nDTEND:20261130T140000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
-/// The answer of each path of the loopback calendar server.
+/// `EVENT` from 08:30 to 09:30 in the zone a file calls `zone`.
+fn zoned(zone: &str) -> String {
+    EVENT
+        .replace(
+            "DTSTART:20261130T130000Z",
+            &format!("DTSTART;TZID={zone}:20261130T083000"),
+        )
+        .replace(
+            "DTEND:20261130T140000Z",
+            &format!("DTEND;TZID={zone}:20261130T093000"),
+        )
+}
+
+/// One part of a zone block, from 1601 as Outlook writes it.
+fn part(name: &str, time: &str, from: &str, to: &str, rule: &str) -> String {
+    let rule = match rule {
+        "" => String::new(),
+        rule => format!("RRULE:FREQ=YEARLY;INTERVAL=1;{rule}\r\n"),
+    };
+    format!("BEGIN:{name}\r\nDTSTART:16010101T{time}\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\n{rule}END:{name}\r\n")
+}
+
+/// `event` in a calendar that has a zone block of this name.
+fn under(event: &str, zone: &str, parts: &str) -> String {
+    let block = format!("BEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{parts}END:VTIMEZONE\r\n");
+    event.replace("BEGIN:VEVENT", &format!("{block}BEGIN:VEVENT"))
+}
+
+/// The parts Outlook writes for Eastern time, with this offset in winter.
+fn eastern(winter: &str) -> String {
+    let standard = part(
+        "STANDARD",
+        "020000",
+        "-0400",
+        winter,
+        "BYDAY=1SU;BYMONTH=11",
+    );
+    let daylight = part("DAYLIGHT", "020000", winter, "-0400", "BYDAY=2SU;BYMONTH=3");
+    standard + &daylight
+}
+
+/// The same event under the zone block an Outlook export writes.
+fn outlook(winter: &str) -> String {
+    let zone = "Eastern Standard Time";
+    under(&zoned(zone), zone, &eastern(winter))
+}
+
+/// The calendars that try a zone block, by path.
+fn block_cases(path: &str) -> Option<String> {
+    let eastern_zone = "Eastern Standard Time";
+    let india = "India Standard Time";
+    let fixed = |name: &str| part(name, "000000", "+0530", "+0530", "");
+    let text = match path {
+        // Over 16 MiB, in lines Python reads fast.
+        "/large.ics" => {
+            let pad = format!("X-PAD:{}\r\n", "a".repeat(1024));
+            EVENT.replace("SUMMARY:", &(pad.repeat(17 * 1024) + "SUMMARY:"))
+        }
+        // Python strips the slash, so this block wins over the table.
+        "/slash-block.ics" => under(
+            &zoned(eastern_zone),
+            "/Eastern Standard Time",
+            &eastern("+0300"),
+        ),
+        // No event uses the block.
+        "/unused-block.ics" => under(EVENT, eastern_zone, &eastern("+0300")),
+        "/fixed.ics" => under(&zoned(india), india, &fixed("STANDARD")),
+        "/two-fixed.ics" => under(
+            &zoned(india),
+            india,
+            &(fixed("STANDARD") + &fixed("DAYLIGHT")),
+        ),
+        "/no-from.ics" => under(
+            EVENT,
+            india,
+            &fixed("STANDARD").replace("TZOFFSETFROM:+0530\r\n", ""),
+        ),
+        // The clocks change on the last Sunday of the month.
+        "/last-sunday.ics" => {
+            let zone = "W. Europe Standard Time";
+            let standard = part(
+                "STANDARD",
+                "030000",
+                "+0200",
+                "+0100",
+                "BYDAY=-1SU;BYMONTH=10",
+            );
+            let daylight = part(
+                "DAYLIGHT",
+                "020000",
+                "+0100",
+                "+0200",
+                "BYDAY=-1SU;BYMONTH=3",
+            );
+            under(&zoned(zone), zone, &(standard + &daylight))
+        }
+        // A daily series with an end, and one day taken out.
+        "/until.ics" | "/exdate.ics" => {
+            let out = if path == "/until.ics" {
+                "20261127"
+            } else {
+                "20261130"
+            };
+            zoned(eastern_zone).replace("20261130", "20261123").replace(
+                "SUMMARY:",
+                &format!("RRULE:FREQ=DAILY;UNTIL=20261202T000000Z\r\nEXDATE;TZID={eastern_zone}:{out}T083000\r\nSUMMARY:"),
+            )
+        }
+        _ => return None,
+    };
+    Some(text)
+}
+
+/// The status line with its headers, and the body, of each path of the
+/// loopback calendar server.
 fn answer(path: &str) -> (&'static str, Vec<u8>) {
     let ok = "200 OK";
+    let path = path.split('?').next().unwrap_or_default();
+    if let Some(text) = block_cases(path) {
+        return (ok, text.into_bytes());
+    }
     match path {
         "/empty.ics" => (ok, Vec::new()),
         "/page.ics" => (ok, b"<!doctype html><p>Sign in to go on</p>".to_vec()),
@@ -40,18 +159,84 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
             ]
             .concat(),
         ),
-        "/zone.ics" => (
-            ok,
-            EVENT
-                .replace(
-                    "DTSTART:20261130T130000Z",
-                    "DTSTART;TZID=Eastern Standard Time:20261130T130000",
-                )
-                .into_bytes(),
-        ),
+        "/good.ics" => (ok, EVENT.as_bytes().to_vec()),
+        "/partial.ics" => (ok, EVENT.replace("END:VCALENDAR\r\n", "END:V").into_bytes()),
+        "/zone.ics" => (ok, zoned("Eastern Standard Time").into_bytes()),
+        "/outlook.ics" => (ok, outlook("-0500").into_bytes()),
+        "/other-block.ics" => (ok, outlook("+0300").into_bytes()),
+        "/moved.ics" => ("302 Found\r\nLocation: /good.ics", Vec::new()),
+        "/loop.ics" => ("302 Found\r\nLocation: /loop.ics", Vec::new()),
+        "/denied.ics" => ("401 Unauthorized", b"denied".to_vec()),
         "/card.ics" => (ok, b"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n".to_vec()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
+}
+
+fn reply(mut stream: std::net::TcpStream) {
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let mut reader = BufReader::new(&mut stream);
+    let mut first = String::new();
+    let _ = reader.read_line(&mut first);
+    let path = first.split(' ').nth(1).unwrap_or_default().to_owned();
+    let mut line = String::new();
+    while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+        line.clear();
+    }
+    if matches!(path.as_str(), "/trickle.ics" | "/stall.ics") {
+        // The event in four pieces. Each pause is under the 30 seconds of
+        // one step, and together they are over it. `stall` stops for longer.
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            EVENT.len(),
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let pause = if path == "/stall.ics" { 45 } else { 12 };
+        for (at, piece) in EVENT.as_bytes().chunks(EVENT.len() / 4 + 1).enumerate() {
+            if at > 0 {
+                std::thread::sleep(std::time::Duration::from_secs(pause));
+            }
+            if stream.write_all(piece).is_err() {
+                return;
+            }
+        }
+        return;
+    }
+    COUNTS.lock().unwrap().push(path.clone());
+    if let Some((status, header)) = match path.as_str() {
+        // The status is enough: this body never comes.
+        "/denied-stall.ics" => Some(("401 Unauthorized", "")),
+        // `urllib` reads this body before it follows.
+        "/moved-stall.ics" => Some(("302 Found", "Location: /empty.ics\r\n")),
+        _ => None,
+    } {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 {status}\r\n{header}Content-Length: 100\r\nConnection: close\r\n\r\n",
+        );
+        std::thread::sleep(std::time::Duration::from_secs(45));
+        return;
+    }
+    if path == "/slow.ics" {
+        // Longer than the 30 seconds each side gives a calendar.
+        std::thread::sleep(std::time::Duration::from_secs(45));
+        return;
+    }
+    let (status, body) = answer(&path);
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len(),
+    );
+    let _ = stream.write_all(&body);
+}
+
+/// The path of each request the server got.
+static COUNTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn requests(path: &str) -> usize {
+    COUNTS.lock().unwrap().iter().filter(|p| *p == path).count()
 }
 
 /// A calendar server on this machine; it lives as long as the test. The port
@@ -60,25 +245,9 @@ fn serve() -> String {
     let listener = TcpListener::bind(("127.0.0.1", 47_371)).unwrap();
     let address = listener.local_addr().unwrap();
     std::thread::spawn(move || {
-        for mut stream in listener.incoming().map_while(Result::ok) {
-            stream
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
-            let mut reader = BufReader::new(&mut stream);
-            let mut first = String::new();
-            let _ = reader.read_line(&mut first);
-            let path = first.split(' ').nth(1).unwrap_or_default().to_owned();
-            let mut line = String::new();
-            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
-                line.clear();
-            }
-            let (status, body) = answer(&path);
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len(),
-            );
-            let _ = stream.write_all(&body);
+        for stream in listener.incoming().map_while(Result::ok) {
+            // A path that never answers must not hold up the next one.
+            std::thread::spawn(move || reply(stream));
         }
     });
     format!("http://{address}")
@@ -112,19 +281,97 @@ fn put(home: &Home, name: &str, content: Option<&[u8]>) {
     }
 }
 
+/// A home whose one calendar is the link to `address`.
+fn linked(name: &str, address: &str) -> Home {
+    let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
+    let mut home = home(format!("calendar-link-{name}"), calendars, &[]);
+    with_env(&mut home, "SYNTHETIC_ICS", address);
+    home
+}
+
 #[test]
-fn a_link_that_gives_no_calendar_is_like_python() {
+fn a_subscribed_link_is_like_python() {
     strict(NOW);
     let base = serve();
     for name in [
-        "empty", "page", "words", "cut", "open", "marked", "latin", "zone", "card", "gone",
+        "empty",
+        "page",
+        "words",
+        "cut",
+        "open",
+        "partial",
+        "marked",
+        "latin",
+        "zone",
+        "outlook",
+        "other-block",
+        "slash-block",
+        "unused-block",
+        "fixed",
+        "two-fixed",
+        "no-from",
+        "last-sunday",
+        "until",
+        "exdate",
+        "card",
+        "gone",
+        "moved",
+        "loop",
+        "denied",
+        "slow",
+        "large",
+        "trickle",
+        "stall",
+        "denied-stall",
+        "moved-stall",
     ] {
-        let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
-        let mut h = home(format!("calendar-link-{name}"), calendars, &[]);
-        with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/{name}.ics"));
-        // A Windows zone name and a vCard are still Python's.
-        let served = !matches!(name, "zone" | "card");
-        compare_live(&h, &["day", "plan"], served, &format!("link {name}"));
+        let h = linked(name, &format!("{base}/{name}.ics"));
+        if name == "card" {
+            let args = ["day", "plan"];
+            // Retain the historical, empty Python plan as a control.
+            if recording() {
+                let key = oracle::next_case();
+                let start = oracle::start(&h, &args);
+                let want = observe(&h, &args, &Side::Python);
+                oracle::record(
+                    &key,
+                    serde_json::json!({"start":start,"args":oracle::portable_args(&h,&args),"label":"link card","served":true,"python":oracle::result(&want)}),
+                );
+            } else {
+                let case = oracle::replay_case(&h, &args, "link card");
+                assert_eq!(case["python"]["code"], 0);
+            }
+            common::restore(&h);
+            let mut cmd = std::process::Command::new(common::BIN);
+            common::base(&mut cmd, &h);
+            let before = requests("/card.ics");
+            let out = cmd.args(args).output().unwrap();
+            assert_eq!(out.status.code(), Some(1), "{out:?}");
+            assert_eq!(requests("/card.ics"), before + 1);
+            assert_eq!(String::from_utf8(out.stderr).unwrap(),"error: day/calendars.yaml, item 1, line 1: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.\n");
+            continue;
+        }
+        compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
+        // `urllib` is sent to one address at most four times after the first.
+        if name == "loop" && !recording() {
+            assert_eq!(requests("/loop.ics"), 5);
+        }
+    }
+    // Nothing listens on this port.
+    let h = linked("refused", "http://127.0.0.1:47372/calendar.ics");
+    compare_live(&h, &["day", "plan"], true, "link refused");
+    // The token of a link is in no output.
+    let address = format!("{base}/words.ics?token=synthetic-link-token");
+    let h = linked("token", &address);
+    compare_live(&h, &["day", "plan"], true, "link token");
+    for args in [["day", "next"], ["work", "focus"]] {
+        for name in ["words", "zone"] {
+            let h = linked(
+                &format!("{}-{name}", args[1]),
+                &format!("{base}/{name}.ics"),
+            );
+            compare_live(&h, &args, true, &format!("link {name} {}", args[1]));
+        }
     }
     // A link typed into the file as plain text is never fetched.
     let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
@@ -160,6 +407,13 @@ fn local_cases() -> Vec<Local> {
             "open",
             "~/cal.ics",
             Some(Some(EVENT.replace("END:VCALENDAR\r\n", "").into_bytes())),
+        ),
+        (
+            "partial",
+            "~/cal.ics",
+            Some(Some(
+                EVENT.replace("END:VCALENDAR\r\n", "END:V").into_bytes(),
+            )),
         ),
         ("relative", "Cargo.toml", None),
         ("relative-gone", "no-such-calendar.ics", None),

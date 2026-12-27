@@ -34,12 +34,18 @@ esac
         fs::set_permissions(gh, fs::Permissions::from_mode(0o755)).unwrap();
         repo.git(&["init", "--bare", "-q", "-b", "main", "origin"]);
         repo.git(&["clone", "-q", "origin", "checkout"]);
+        fs::create_dir_all(root.join("checkout/crates/vault")).unwrap();
         fs::write(
-            root.join("checkout/pyproject.toml"),
-            "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\n",
+            root.join("checkout/Cargo.toml"),
+            "[workspace.metadata.careerbrew]\nname = \"careerbrew\"\n",
         )
         .unwrap();
-        repo.git(&["-C", "checkout", "add", "pyproject.toml"]);
+        fs::write(
+            root.join("checkout/crates/vault/Cargo.toml"),
+            "[package]\nname = \"careerbrew\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        repo.git(&["-C", "checkout", "add", "Cargo.toml", "crates"]);
         repo
     }
 

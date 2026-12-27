@@ -201,6 +201,31 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             .unwrap();
             let detail: Value = serde_json::from_str(&careerbrew_web::json::dumps(&got)).unwrap();
             let company = interview::yaml_map(&vault, &path).unwrap();
+            let declared = interview::maps(interview::get(&company, "loop")).unwrap();
+            assert_eq!(declared.len(), steps.len(), "{id}");
+            assert_eq!(
+                detail["loop"].as_array().unwrap().len(),
+                steps.len(),
+                "{id}"
+            );
+            for (i, (round, step)) in declared.iter().zip(&steps).enumerate() {
+                let expected = interview::texts(interview::get(round, "sources")).unwrap();
+                assert_eq!(
+                    interview::get(round, "step"),
+                    interview::get(step, "id"),
+                    "{id} round {i}"
+                );
+                assert_eq!(
+                    interview::texts(interview::get(step, "company_sources")).unwrap(),
+                    expected,
+                    "{id} round {i}"
+                );
+                assert_eq!(
+                    detail["loop"][i]["company_sources"],
+                    json!(expected),
+                    "{id} round {i}"
+                );
+            }
             let refs = std::iter::once(interview::get(&company, "sources")).chain(
                 steps
                     .iter()
@@ -323,6 +348,11 @@ fn a_dropped_promise_stays_closed_when_the_message_returns() {
     let scan = || promises::scan(&root, &rows, originals.as_object().unwrap()).unwrap();
     assert_eq!(scan(), json!({"events":1,"new":1}));
     let name = promises::name_for(id);
+    let invalid = promises::step(&root, &name, "send", "x").unwrap_err();
+    assert_eq!(
+        invalid.message,
+        "a promise step is one of research, draft, status"
+    );
     assert_eq!(
         promises::open_list(&root, true, false).unwrap()[0]["name"],
         name

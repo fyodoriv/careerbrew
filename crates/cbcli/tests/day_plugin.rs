@@ -399,6 +399,66 @@ fn behind(base: &Path) -> String {
 }
 
 #[test]
+fn the_next_plan_uses_the_fast_forwarded_plugin_checkout() {
+    let (_temp, base, mut case) = served("start", |case| {
+        let files = case["files"].as_object_mut().unwrap();
+        files.retain(|name, _| !name.starts_with("plugins"));
+        files.insert(
+            "../src/careerbrew-plugin.yaml".into(),
+            json!("name: demo\nversion: '1'\nwork_steps: [/old-step]\n"),
+        );
+    });
+    let root = base.join("data");
+    let source = base.join("src");
+    let plugin = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .env_clear()
+            .env("HOME", &base)
+            .env("PATH", "/usr/bin:/bin")
+            .env("CAREERBREW_HOME", &root)
+            .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+            .env("CAREERBREW_ENCRYPT", "off")
+            .env("DO_NOT_TRACK", "1")
+            .arg("plugin")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    plugin(&["add", source.to_str().unwrap()]);
+    let before = behind(&base);
+    let upstream = base.join("upstream");
+    std::fs::write(
+        upstream.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: '2'\nwork_steps: [/new-step]\n",
+    )
+    .unwrap();
+    git(
+        &upstream,
+        &base,
+        &["commit", "-qam", "test: replace the work step"],
+    );
+    let after = git(&upstream, &base, &["rev-parse", "HEAD"]);
+    assert_ne!(before, after);
+    let start = native(&root, &base, &case).output().unwrap();
+    assert!(start.status.success(), "{start:?}");
+    assert_eq!(git(&source, &base, &["rev-parse", "HEAD"]), after);
+    plugin(&["refresh"]);
+    case["args"] = json!(["run", "--json"]);
+    let run = native(&root, &base, &case).output().unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let plan: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let steps: Vec<_> = plan["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["from"] == "plugin:demo")
+        .map(|s| str_of(&s["step"]))
+        .collect();
+    assert_eq!(steps, ["/new-step"]);
+}
+
+#[test]
 fn day_start_names_the_plugin_refresh_after_a_plugin_folder_moved() {
     let (_temp, base, case) = served("start", |_| {});
     let before = behind(&base);

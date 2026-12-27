@@ -1,5 +1,6 @@
-//! The other rows of `tests/unit/test_server.py`, proven on a running native
-//! server with no Python (#2088). Synthetic data only.
+//! Migration #2276 compares each retired API assertion with the native response,
+//! the terminal output or the stored row. A refusal must preserve the input.
+//! A running native server with no Python (#2088). Synthetic data only.
 
 mod common;
 
@@ -162,6 +163,7 @@ fn every_view_answers_and_the_interviews_count_five_companies() {
 #[test]
 fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let mut home = prepared();
+    std::fs::remove_file(home.data.join(".plaintext")).unwrap();
     // Only the imported cards, without the public deck of this checkout.
     let deck = home.home.join("no-public-cards");
     with_env(&mut home, "CAREERBREW_PUBLIC_CARDS", deck.to_str().unwrap());
@@ -173,6 +175,8 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
         std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
     }
     cli(&home, AT, &["import", "notion"]);
+    let sealed = std::fs::read(home.data.join("library/notion/career-p-root.md")).unwrap();
+    assert!(sealed.starts_with(b"CBV1\n"));
     let server = start(&home, AT);
     let cards = read(&server, "/api/cards");
     assert_eq!(cards["stats"]["total"], 4, "{cards}");
@@ -191,13 +195,9 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let library = read(&server, "/api/library");
     let pages = library["pages"].as_array().unwrap();
     assert_eq!(pages.len(), 11, "{library}");
-    let first = pages[0]["id"].as_str().unwrap();
-    let page = read(&server, &format!("/api/library/{first}"));
-    let markdown = page["markdown"].as_str().unwrap();
-    assert!(
-        !markdown.is_empty() && !markdown.starts_with("CBV1"),
-        "{page}"
-    );
+    assert_eq!(pages[0]["id"], "p-root");
+    let page = read(&server, "/api/library/p-root");
+    assert_eq!(page["markdown"], "# Goal\nSample goal sentence one.");
     assert_eq!(get(&server, "/api/library/missing").status, 404);
     let jobs = read(&server, "/api/jobs");
     assert_eq!(jobs["board"].as_array().unwrap().len(), 4, "{jobs}");
@@ -255,12 +255,18 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
         ["goal", "lesson", "exercise", "card", "done"].contains(&kind.as_str()),
         "{teach}"
     );
-    let version = &teach["rules_version"];
-    assert!(!version.is_null() && *version != json!(0), "{teach}");
+    let version = teach["rules_version"].as_str().expect("rules digest");
+    assert_eq!(version.len(), 8);
+    assert!(version.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let goal = json!({"upcoming": {"kind": "learn", "title": "Hashing",
         "topics": ["arrays and hashing"], "minutes_per_day": 45}});
     let saved = post(&server, "/api/goals", &goal);
     assert_eq!(saved.status, 200, "{}", saved.body);
+    let goals = || std::fs::read(home.data.join("goals.yaml")).unwrap();
+    let before = goals();
+    let bad = json!({"upcoming":{"kind":"nope","title":"x"}});
+    assert_eq!(post(&server, "/api/goals", &bad).status, 502);
+    assert_eq!(goals(), before);
     let task = saved.json()["plan"]["schedule"][0]["task"].clone();
     assert!(
         task.as_str().is_some_and(|t| t.starts_with("goal:")),
@@ -275,6 +281,10 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
     let complete = post(&server, "/api/teach/complete", &done);
     assert_eq!(complete.status, 200, "{}", complete.body);
     assert!(complete.json().get("next").is_some(), "{}", complete.body);
+    assert_eq!(
+        post(&server, "/api/teach/complete", &json!({"step":"x"})).status,
+        502
+    );
     let feedback = post(
         &server,
         "/api/teach/feedback",
@@ -309,10 +319,22 @@ fn the_change_version_moves_with_each_kind_of_data_write() {
     let version = || read(&server, "/api/changes")["version"].clone();
     let first = version();
     assert_eq!(version(), first, "no write, no change");
-    let mut last = first;
+    let note = command(
+        &home,
+        AT,
+        &["work", "note", "feat: shipped search", "--tags", "delivery"],
+    )
+    .env("CAREERBREW_NATIVE_REPO", repo())
+    .output()
+    .unwrap();
+    assert!(note.status.success(), "{note:?}");
+    let mut last = version();
+    assert_ne!(last, first, "new evidence");
     for (name, text) in [
-        ("work/evidence.jsonl", "{\"note\": \"shipped\"}\n"),
-        ("day/inbox.json", "[]"),
+        (
+            "day/inbox.json",
+            r#"[{"id":"q1","type":"question","kind":"q","text":"synthetic?","status":"open"}]"#,
+        ),
         ("day/log-2026-10-19.md", "# synthetic\n"),
     ] {
         put(&home, name, text);
@@ -416,11 +438,24 @@ fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
     let oldest = ["acme:0", "acme:1", "acme:2"];
     assert!(oldest.iter().all(|id| !listed.iter().any(|x| x == id)));
     // The page names this command for the owner's terminal.
-    let shown = common::terminal_current(
+    use std::io::Read;
+    let (mut reader, terminal) = common::terminal_pair();
+    let mut shown = command(
         &home,
+        AT,
         &["work", "feed", "show", "--show", "--open", "--top", "1003"],
-    );
-    let out = format!("{shown:?}");
+    )
+    .stdin(terminal.try_clone().unwrap())
+    .stdout(terminal)
+    .stderr(std::process::Stdio::null())
+    .spawn()
+    .unwrap();
+    let mut out = String::new();
+    if let Err(error) = reader.read_to_string(&mut out) {
+        // Linux reports EIO when the last terminal writer closes.
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+    assert_eq!(shown.wait().unwrap().code(), Some(0));
     for id in oldest {
         assert!(out.contains(&format!("({id})")), "{id}: {out}");
     }
@@ -449,9 +484,9 @@ fn marking_an_ask_personal_from_today_runs_the_cli_action() {
     let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
     let row = saved
         .lines()
-        .find(|line| line.contains(dana))
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| row["id"] == dana)
         .expect("the ask is kept");
-    let row: Value = serde_json::from_str(row).unwrap();
     assert_eq!(row["personal_by"], "owner", "{row}");
     assert_eq!(mark(dana, "work")["exit"], 0);
     assert_eq!(ids(&read(&server, "/api/feed/asks")).len(), 2, "undo");
@@ -506,4 +541,69 @@ fn an_ask_is_overdue_after_eight_work_hours_and_follows_the_settings() {
         (&json!(540), &json!(true)),
         "with Sunday as a workday, 09:00 to 18:00 counts"
     );
+}
+
+#[test]
+fn an_actionable_ask_never_exposes_a_script_link() {
+    let home = prepared();
+    let event = json!({"id":"x1","source":"acme","kind":"dm","at":"2026-10-19T08:00:00-04:00",
+        "title":"Ask","to_me":true,"url":"javascript:alert(1)"});
+    feed(&home, &event.to_string());
+    let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(saved.trim()).unwrap();
+    assert_eq!(row["id"], "x1");
+    assert_eq!(row["triage"], "act");
+    let server = start(&home, AT);
+    let data = read(&server, "/api/feed/asks");
+    assert_eq!(ids(&data), ["x1"]);
+    assert_eq!(data["asks"][0]["url"], "");
+}
+
+#[test]
+fn damaged_inputs_stay_private_and_unchanged_on_reads_and_writes() {
+    for (file, text, route) in [
+        ("jobs/strategy.json", r#"{"tiers":[CANARY-841"#, "/api/jobs"),
+        (
+            "work/projects.yaml",
+            "projects: [CANARY-840\n",
+            "/api/promises",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: [CANARY-1054\n",
+            "/api/promises/p1/done",
+        ),
+    ] {
+        let home = prepared();
+        put(&home, file, text);
+        let errors = home.home.join("diagnostics");
+        let mut cmd = command(&home, AT, &["serve", "--port", "0"]);
+        cmd.env("CAREERBREW_EVENTS", "on")
+            .stderr(std::fs::File::create(&errors).unwrap());
+        let server = web::start(cmd);
+        let reply = if route.ends_with("/done") {
+            post(&server, route, &json!({}))
+        } else {
+            get(&server, route)
+        };
+        // A refused request has no backend. No handler ran, so it cannot
+        // report a completed act or put the damaged value in a diagnostic.
+        assert_eq!(reply.status, 502, "{route}: {}", reply.body);
+        let body = reply.json();
+        let error = body["error"].as_str().unwrap();
+        assert!(!error.is_empty() && !error.contains("check what you entered"));
+        let events = web::events(&home);
+        assert!(!events
+            .iter()
+            .any(|r| r["event"] == "web.act" && r["status"] == "ok"));
+        drop(server);
+        for output in [
+            reply.body,
+            std::fs::read_to_string(errors).unwrap(),
+            json!(web::events(&home)).to_string(),
+        ] {
+            assert!(!output.contains("CANARY-"), "{route}");
+        }
+        assert_eq!(std::fs::read_to_string(home.data.join(file)).unwrap(), text);
+    }
 }

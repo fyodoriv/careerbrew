@@ -52,11 +52,6 @@ S22 knowledge/cards/network.yaml ip:172.16.0.0 a textbook example in a study car
 S22 knowledge/cards/network.yaml ip:192.168.0.0 a textbook example in a study card
 S22 knowledge/cards/network.yaml ip:192.168.1.0 a textbook example in a study card
 S22 knowledge/cards/network.yaml ip:192.168.1.20 a textbook example in a study card
-S22 tests/unit/test_issue_266.py ip:10.1.2.3 an invented value in a unit test
-S22 tests/unit/test_issue_266.py ip:192.168.1.5 an invented value in a unit test
-S22 tests/unit/test_issue_331.py ip6:FE80::1 an invented value in a unit test
-S22 tests/unit/test_issue_331.py ip6:fe80::1 an invented value in a unit test
-S22 tests/unit/test_linkedin.py ip:10.0.0.1 an invented value in a unit test
 S22 crates/policy/tests/controls.rs host:host-01.lan an invented value in a unit test
 S22 crates/policy/tests/controls.rs ip6:fe80::1 an invented value in a unit test
 S22 crates/policy/tests/controls.rs ip:10.0.0.12 an invented value in a unit test

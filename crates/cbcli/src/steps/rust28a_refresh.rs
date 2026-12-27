@@ -174,24 +174,6 @@ pub(super) fn stale_sources(
     Some(stale)
 }
 
-/// Whether a granted refresh would read a source: one that is stale and was
-/// not checked today.
-pub(super) fn due(
-    ctx: &Ctx,
-    reading: &careerbrew_projects::views::Reading,
-    now: chrono::DateTime<chrono::FixedOffset>,
-    mut every: Records,
-) -> Option<bool> {
-    absorb::normalize_for_add(&mut every, false)?;
-    let today = now.naive_utc().date().to_string();
-    for stale in stale_sources(ctx, reading, now, &every, false)? {
-        if checked_at(&every, &stale)?.get(..10) != Some(today.as_str()) {
-            return Some(true);
-        }
-    }
-    Some(false)
-}
-
 /// `source.get("checked_at")` of the first source of this kind and ref.
 fn checked_at(every: &[(String, Canon)], stale: &Stale) -> Option<String> {
     let record = plain_map(&every.iter().find(|(n, _)| n == &stale.project)?.1)?;
@@ -208,7 +190,7 @@ fn checked_at(every: &[(String, Canon)], stale: &Stale) -> Option<String> {
 }
 
 /// One source, with every decision made that needs no request.
-enum Job {
+pub(super) enum Job {
     /// Read already: a local file.
     Done(Vec<String>),
     Repo(super::super::rust24::RepoTarget),
@@ -431,26 +413,24 @@ fn propose(
     Some(())
 }
 
-/// Every read of `research.refresh`. None hands the run to Python.
-pub(super) fn plan(
+type Prepared = (Stale, Option<String>, Result<Job, String>);
+
+/// Validate every due read before a watcher turn writes or sends anything.
+pub(super) fn prepare_jobs(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     reading: &careerbrew_projects::views::Reading,
     now: chrono::DateTime<chrono::FixedOffset>,
     read_allowed: bool,
-    loaded: Records,
-) -> Option<Refresh> {
-    let store = vault.store();
-    let mut every = loaded;
-    absorb::normalize_for_add(&mut every, false)?;
-    let stamp = absorb::utc_now(ctx, &store)?;
-    let today = stamp.get(..10)?.to_owned();
+    every: &Records,
+    today: &str,
+) -> Option<Vec<Prepared>> {
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
     let mut checked_sync = false;
-    for stale in stale_sources(ctx, reading, now, &every, false)? {
-        let checked = checked_at(&every, &stale)?;
-        if checked.get(..10) == Some(today.as_str()) {
+    for stale in stale_sources(ctx, reading, now, every, false)? {
+        let checked = checked_at(every, &stale)?;
+        if checked.get(..10) == Some(today) {
             continue;
         }
         let since = Some(checked).filter(|s| !s.is_empty());
@@ -468,7 +448,25 @@ pub(super) fn plan(
         }
         jobs.push((stale, since, job));
     }
-    savable(ctx, &every, &jobs)?;
+    savable(ctx, every, &jobs)?;
+    Some(jobs)
+}
+
+/// Every read of `research.refresh`. None hands the run to Python.
+pub(super) fn plan(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    reading: &careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    read_allowed: bool,
+    loaded: Records,
+) -> Option<Refresh> {
+    let store = vault.store();
+    let mut every = loaded;
+    absorb::normalize_for_add(&mut every, false)?;
+    let stamp = absorb::utc_now(ctx, &store)?;
+    let today = stamp.get(..10)?.to_owned();
+    let jobs = prepare_jobs(ctx, vault, reading, now, read_allowed, &every, &today)?;
     let mut memory = Vec::new();
     let mut synced = false;
     let mut sent = false;
@@ -871,21 +869,21 @@ impl Refresh {
         } else {
             with_lock(&ctx.root, write).ok()?
         };
-        let event = |action: &str, count: usize| {
+        let event = |refresh: bool, count: usize| {
             emit_json(
                 ctx,
                 "work.project",
                 &[
-                    ("action", quoted(action)),
+                    ("action", quoted(if refresh { "refresh" } else { "check" })),
                     ("count", count.to_string()),
                     ("status", quoted("ok")),
                 ],
             );
         };
         for hits in &checks {
-            event("check", *hits);
+            event(false, *hits);
         }
-        event("refresh", refreshed);
+        event(true, refreshed);
         Some((every, refreshed, proposed))
     }
 }
