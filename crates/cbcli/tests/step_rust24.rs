@@ -6905,7 +6905,7 @@ fn a_file_path_outside_ascii_matches_python() {
     let records = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
     let with_source = records.replacen(
         "sources: []",
-        &format!("sources:\n  - kind: doc\n    ref: {saved}"),
+        &format!("sources:\n    - kind: doc\n      ref: {saved}"),
         1,
     );
     assert_ne!(with_source, records);
