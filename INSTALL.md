@@ -133,8 +133,6 @@ On a machine with no `uv`, the install needs no Python and no Rust:
   ([docs/corporate-machine.md](docs/corporate-machine.md)).
 - It writes the `careerbrew` command in `~/.local/bin`, which starts the program.
 - `target/release/careerbrew-native.release` names the downloaded release.
-- The way back to Python: install `uv`, then run
-  `scripts/install-launcher.sh --python`.
 
 The program reads its data files (`knowledge/`, `config/`) from the clone, so
 keep the clone. Each downloaded archive lists the licences of the
@@ -176,6 +174,10 @@ scripts/setup.sh                                  # dev deps, local folders, git
 (cd web && npx playwright install chromium)       # the browser the web app's tests use
 scripts/check.sh fast                             # the fast gate: lint, types, unit tests
 ```
+
+On a Mac without Node, run `brew install node`, then rerun setup.
+Setup installs the native launcher when the checkout has no Python package or uv is absent.
+When the legacy launcher still points to a former checkout, setup reinstalls it.
 
 Setup retains an existing Git hook path and names `hooks/pre-commit` as this
 repository's entry point. It does not verify that the retained hook calls it.
@@ -246,7 +248,7 @@ From now on, extend careerbrew instead of building local copies.
 
 ## 7. Start careerbrew for the first time
 
-Run `/careerbrew` (or `uv run careerbrew` in the clone). It starts the
+Run `/careerbrew` (or `scripts/native.sh` in the clone). It starts the
 watcher and the web app, refreshes, and prints what needs the person:
 questions, proposals, and the next action. Walk the person through that
 first screen, one item at a time: answer the questions with them, show the
@@ -258,11 +260,11 @@ work tool, or `careerbrew init` and `careerbrew data edit profile.yaml`).
 Tell the person:
 
 - the next step the install printed (connect a work tool, then open the web
-  app); `uv run careerbrew` starts everything and prints what needs them; on a
+  app); `scripts/native.sh` starts everything and prints what needs them; on a
   corporate machine, follow
   [docs/corporate-machine.md](docs/corporate-machine.md) until
-  `uv run careerbrew machine ready` says `corporate readiness: N/N`,
-- `uv run careerbrew actions` lists every action, and the web app runs each
+  `scripts/native.sh machine ready` says `corporate readiness: N/N`,
+- `scripts/native.sh actions` lists every action, and the web app runs each
   one too,
 - list anything in the install or the doctor that could work better, and
   offer an issue or a PR for each one,
@@ -289,16 +291,17 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
 Only an install without `uv` writes the native command, because some inputs still need Python.
-To start the built native program instead:
+For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
+
+To use the native command from any folder:
 
 1. Build it: `scripts/build-native.sh`.
 2. Switch: `scripts/install-launcher.sh --native`.
-3. The way back, in one command: `scripts/install-launcher.sh --python`.
 
 A run with no flag, as the daily refresh does it, keeps the mode.
 The launcher also records whether you chose the mode (`chosen=yes`), so a later default does not move a chosen one.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
-An input that still needs Python ends with `native: unsupported`: switch back and report it.
+An input that still needs Python ends with `native: unsupported`: report the command without private data.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
 The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.
 The default stays `--python` until the [handover ledger](config/handover-ledger.csv) has 0 `port` rows.

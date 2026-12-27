@@ -237,6 +237,7 @@ dependencies = [
  "htmlize",
  "libc",
  "proc-macro2",
+ "rand_mt",
  "regex",
  "rpassword",
  "rustls",
@@ -496,11 +497,13 @@ name = "careerbrew-sources"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
  "icalendar",
+ "idna",
  "imap",
  "iso8601",
  "libc",
@@ -626,7 +629,6 @@ dependencies = [
  "html-escape",
  "indexmap",
  "libc",
- "num-bigint",
  "regex",
  "serde",
  "serde_json",
@@ -667,6 +669,7 @@ dependencies = [
  "careerbrew-vault",
  "careerbrew-workday",
  "chrono",
+ "chrono-tz",
  "libc",
  "regex",
  "serde_json",
@@ -679,6 +682,7 @@ dependencies = [
 name = "careerbrew-xtask"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-day",
  "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",

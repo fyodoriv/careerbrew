@@ -76,6 +76,19 @@ can follow.
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
+### Stories without Python
+
+The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
+```
+
+- In that pass a stand-in takes the place of `python3` and `uv`: on PATH, in `.venv`, and over each interpreter in the runner's folders, so a full path is refused too.
+- A story that tried to start Python, or that was handed over (listed or not), never counts, also when it drops the exit status.
+- It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
+- Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
+
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
@@ -197,6 +210,10 @@ saver, not a security boundary: a pull request that edits the workflow can
 write its own, and review of that edit is the guard.
 
 ## Native exercise and card checks
+
+The readability test uses the Rust reference runner for binary search.
+It passes the result to the grader with two source samples.
+A stand-in checks the lint arguments and input, so this test needs no learner interpreter or installed linter.
 
 Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
 from the repository root to validate the public curriculum. The command
@@ -435,6 +452,41 @@ A re-run keeps the old title, so push a commit after you change the title.
 **Anchor.** Fowler (2004), [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 ## Parallel parts
+
+### Rehearse without Python
+
+Use `-f rehearse=true` with one named Linux part. It defaults to false.
+Pushes, pull requests, schedules and `part=all` never use it.
+Wait for `native-cli` (three jobs) to finish before starting another part.
+Then run `native`, `xtask` and `checks` together, followed by `e2e` (two jobs).
+
+The runner still installs dependencies and builds as usual.
+Before replay and again after setup, the rehearsal masks interpreter and uv executables
+in PATH and the runner tool caches. It replaces the checkout's virtual environment
+with failing commands. Replay keeps its clean checkout and its trace checks.
+Each stand-in exits 127 and records the step, story or Rust test, caller chain and
+argument shapes. Only known program names, command prefixes and flags appear.
+Values and unknown arguments become `_`. Unknown programs appear as `other`.
+A synthetic check covers positional values, separate and joined flag values,
+and caller names supplied through arguments. A trailing `...` marks a
+Linux thread name shortened to 15 bytes. Resolve it only if the log has one match.
+Before counting calls, a control verifies that a successful parent with a bare
+test binary name still gets credit for a blocked child with an empty environment.
+
+Read the `blocked` lines even for passing cases. Count only passes without a
+blocked call or a recorded handover. Missing cases are unmeasured.
+The report continues after a failed gate step, prints each exit code and
+returns the first nonzero code after the final step. A control runs four
+synthetic steps with exits 0, 17, 23 and 0 and requires exit 17.
+Replay failures still fail the job. This run cannot satisfy `local-gate`.
+
+- **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
+- **Success**: 8 share reports and 0 blocked calls without an identified test, story or gate step.
+- **Pivot**: If 1 share is missing or 1 call has no owner, report the gap before using totals to plan removals.
+- **Anchor**: [Python removal steps 9 to 11](https://github.com/fyodoriv/careerbrew/issues/2767).
+
+### How the parts run
 
 Before environment setup, the xtask job runs five release and leak-check
 suites plus the browser receipt and wrapper suites. They need no Python
@@ -746,8 +798,8 @@ A checkout holds `scripts/check.sh` and a name: `[workspace.metadata.careerbrew]
 in `Cargo.toml`, or `pyproject.toml` until #304. With neither name, a folder that
 holds the hook's own file stays blocked, and the hook says so.
 The name, license and authors live in that `Cargo.toml` table. The version is the
-version of `crates/vault`, which the native program reports. Until #304
-`pyproject.toml` must hold the same values (`xtask/tests/project_identity.rs`).
+version of `crates/vault`, which the native program reports.
+Cargo supplies the release version. While `pyproject.toml` exists, its version must agree with Cargo (`xtask/tests/project_identity.rs`).
 The checks that need Python retire only when `pyproject.toml` and every `.py` file
 under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
 A half-done delete fails `format`, `lint`, `types` and `unit`.
@@ -841,8 +893,8 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
-`pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
-Without `pyproject.toml` (#304) both move the version in `crates/vault/Cargo.toml` and `Cargo.lock`.
+`crates/vault/Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` as a JSON object.
+While `pyproject.toml` exists, the preview and release script also update its version and the careerbrew entry in `uv.lock` when present.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release
@@ -885,7 +937,9 @@ The **Record step answers** run uses a standard Linux runner and read-only
 repository access. It never pushes. It checks the names against the
 [recorded suites](rust-migration.md#adding-a-recorded-suite), runs the
 pinned Python recorder twice in fresh folders and compares the bytes.
-In the pinned tree it first moves the two peer source paths that `peer status`
+The interpreter, model guard and legacy archive writer come from that same checkout.
+A missing guard or writer stops recording before Python setup.
+In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
@@ -1836,7 +1890,10 @@ any check fails. The input checks apply to every revision.
 
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
 It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
-S10 reads local Cargo sources, the web lock and package metadata from the checkout’s `.venv` without starting Python.
+S10 checks every external crate in `Cargo.lock` against local Cargo sources and runtime packages in `web/package-lock.json` against their locked licences.
+While `uv.lock` exists, S10 also follows its runtime dependencies and requested extras. Run `uv sync --locked` to supply the installed licence metadata.
+Run `cargo fetch --locked` if a crate is missing. The check rejects missing licences and stale exceptions.
+S16 and S20 use `scripts/native.sh` for owner checks.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.
 

@@ -1,4 +1,4 @@
-//! Native proofs for the `test_daylog.py` rows of the unit test map (#2088).
+//! Daily log, inbox and approval contracts (#2088).
 //! Native program only, synthetic data only.
 
 mod common;
@@ -64,6 +64,20 @@ fn text(home: &Home, name: &str) -> String {
     std::fs::read_to_string(home.data.join(name)).unwrap_or_default()
 }
 
+fn yaml(h: &Home, name: &str) -> Value {
+    careerbrew_setup::value::yaml_read(&text(h, name)).unwrap()
+}
+
+fn saved_task(h: &Home, id: &str) -> Value {
+    yaml(h, "work/tasks.yaml")["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == id)
+        .unwrap()
+        .clone()
+}
+
 fn open_items(home: &Home) -> Vec<Value> {
     let inbox: Value = serde_json::from_str(&text(home, "day/inbox.json")).unwrap();
     let mut items = inbox["items"].as_array().unwrap().clone();
@@ -100,6 +114,15 @@ fn the_log_is_sealed_listed_and_named_in_the_pm_update() {
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(!raw.windows(8).any(|part| part == b"Backfill"));
     assert!(run(&h, &["day", "history"]).contains("2026-10-16"));
+    let view: Value = serde_json::from_str(&run(&h, &["__web-daylog"])).unwrap();
+    assert_eq!(view["history"], json!(["2026-10-16"]));
+    assert_eq!(
+        view["log"]["done"]["Shipped"],
+        json!(["Backfill old invoices for PROJ-55"])
+    );
+    assert_eq!(view["log"]["done"]["Meetings"], json!(["Billing sync"]));
+    assert_eq!(view["log"]["tomorrow"], "2026-10-19");
+    assert!(view["markdown"].as_str().unwrap().contains("## Done today"));
     let shown = common::terminal_current(&h, &["day", "send"]).stdout;
     let (sent, _own) = shown.split_once("Why it matters").expect(&shown);
     for part in ["backfill old invoices", "next: write the queue design doc"] {
@@ -141,19 +164,86 @@ fn accepted_jira_proposals_change_the_tasks_and_never_come_back() {
         &[
             (DAY_FILE, RESULTS.to_owned()),
             ("work/tasks.yaml", task("Backfill old invoices")),
-            ("work/sources.yaml", JIRA_SOURCE.to_owned()),
+        ],
+    );
+    run(
+        &h,
+        &[
+            "connect",
+            "jira",
+            "--ref",
+            "env:CB_T",
+            "--base-url",
+            "https://jira.example.com",
+            "--email",
+            "me@example.com",
+            "--no-verify",
         ],
     );
     run(&h, &["day", "inbox"]);
     let done = id_of(&item(&h, "task-done"));
-    run(&h, &["day", "accept", &done]);
-    assert!(text(&h, "work/tasks.yaml").contains("status: done"));
     let new = id_of(&item(&h, "new-task"));
+    run(&h, &["day", "accept", &done]);
+    assert_eq!(saved_task(&h, "t001")["status"], "done");
     run(&h, &["day", "accept", &new]);
-    let tasks = text(&h, "work/tasks.yaml");
-    assert!(tasks.contains("PROJ-"), "{tasks}");
+    let tasks = yaml(&h, "work/tasks.yaml");
+    assert!(tasks["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["id"] != "t001" && t["title"].as_str().unwrap().starts_with("PROJ-")));
     run(&h, &["day", "inbox"]);
     assert!(open_items(&h).iter().all(|i| i["id"] != done.as_str()));
+}
+
+#[test]
+fn a_watch_turn_rebuilds_the_log_and_inbox_from_new_evidence() {
+    common::strict_here(FRIDAY);
+    let h = home(
+        "daylog-turn",
+        false,
+        &[(
+            "work/evidence.jsonl",
+            format!(
+                "{}\n",
+                json!({"id":"pr:9","at":"2026-10-16T15:00:00Z","kind":"pr","title":"Ship the export","origin":"user","tags":[]})
+            ),
+        )],
+    );
+    let out = run(&h, &["day", "watch", "once"]);
+    assert!(out.starts_with("cycle: 1 new result(s), "), "{out}");
+    let log = text(&h, "day/log-2026-10-16.md");
+    let done = log
+        .split_once("## Done today")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    assert!(done.contains("Ship the export"), "{log}");
+    let question = item(&h, "impact");
+    assert_eq!(question["type"], "question");
+    assert_eq!(question["data"]["title"], "Ship the export");
+}
+
+#[test]
+fn the_daily_question_limit_caps_open_questions() {
+    common::strict_here(FRIDAY);
+    let tasks:String=(1..=10).map(|i|format!("- {{id: t{i:03}, title: Task {i}, impact: 3, urgency: 3, estimate_h: 1, competencies: [], status: open, source: user}}\n")).collect();
+    let h = home(
+        "daylog-cap",
+        false,
+        &[("work/tasks.yaml", format!("tasks:\n{tasks}"))],
+    );
+    run(&h, &["config", "set", "questions_per_day", "3"]);
+    run(&h, &["day", "inbox"]);
+    assert_eq!(
+        open_items(&h)
+            .iter()
+            .filter(|i| i["type"] == "question")
+            .count(),
+        3
+    );
 }
 
 /// Each question kind takes its answer and writes it where it belongs.
@@ -181,18 +271,36 @@ fn answers_land_on_the_evidence_project_task_and_memory() {
         ],
     );
     run(&h, &["day", "inbox"]);
+    for kind in ["impact", "project", "competency", "memory"] {
+        assert_eq!(item(&h, kind)["type"], "question");
+    }
     let answer = |kind: &str, value: &str| {
         let id = id_of(&item(&h, kind));
         run(&h, &["day", "answer", &id, value]);
     };
     answer("impact", "cut invoice time from 4 h to 10 min");
-    assert!(text(&h, "work/evidence.jsonl").contains("4 h to 10 min"));
+    let evidence = text(&h, "work/evidence.jsonl");
+    let note = evidence
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|r| r["kind"] == "note")
+        .unwrap();
+    assert_eq!(note["impact"], "cut invoice time from 4 h to 10 min");
     answer("project", "billing");
-    assert!(text(&h, "work/projects.yaml").contains("PROJ-55"));
+    assert!(
+        yaml(&h, "work/projects.yaml")["projects"]["billing"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["ref"] == "PROJ-55")
+    );
     answer("competency", "delivery");
-    assert!(text(&h, "work/tasks.yaml").contains("delivery"));
+    assert_eq!(saved_task(&h, "t001")["competencies"], json!(["delivery"]));
     answer("memory", "work/billing.md");
-    assert!(text(&h, "work/projects.yaml").contains("work/billing.md"));
+    assert_eq!(
+        yaml(&h, "work/projects.yaml")["projects"]["billing"]["memory"],
+        "work/billing.md"
+    );
 }
 
 /// A dismiss that lands while a refresh waits for the inbox lock stays. A
@@ -273,17 +381,6 @@ fn web_get(h: &Home, path: &str) -> Value {
     }
 }
 
-/// The first object below `value` that holds `key`.
-fn find<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
-    match value {
-        Value::Object(map) => map
-            .get(key)
-            .or_else(|| map.values().find_map(|inner| find(inner, key))),
-        Value::Array(list) => list.iter().find_map(|inner| find(inner, key)),
-        _ => None,
-    }
-}
-
 /// The web server reads the process environment, so every web check of this
 /// file is in this one test: the plan and done rows with their details, the
 /// text of each suggestion, and the goal that only the web app approves.
@@ -317,7 +414,7 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     }
 
     let log: Value = serde_json::from_str(&run(&h, &["__web-daylog"])).unwrap();
-    let details = find(&log, "details").unwrap_or_else(|| panic!("{log}"));
+    let details = &log["log"]["details"];
     let shipped = &details["done"]["Shipped"][0];
     assert_eq!(shipped["url"], "https://github.example.com/o/r/pull/7");
     assert!(
@@ -333,6 +430,10 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     );
     assert_eq!(shipped["history"][0]["at"], "2026-10-16T11:00");
     let planned = details["planned"].as_array().unwrap();
+    assert_eq!(
+        planned.len(),
+        log["log"]["planned"].as_array().unwrap().len()
+    );
     let row = planned
         .iter()
         .find(|row| row["task"] == "t002")
@@ -388,8 +489,11 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
 
     let goal = id_of(of("goal"));
     let refused = common::observe_current(&h, &["day", "accept", &goal], &Side::Native);
-    assert_ne!(refused.code, Some(0), "{refused:?}");
-    assert!(!text(&h, "goals.yaml").contains("promotion"));
+    assert_eq!(refused.code, Some(2), "{refused:?}");
+    assert!(refused.stdout.contains("web app only"));
+    if h.data.join("goals.yaml").exists() {
+        assert_eq!(yaml(&h, "goals.yaml")["queue"], json!([]));
+    }
     let mut cmd = Command::new(common::BIN);
     cmd.args(["__web-inbox", &format!("/api/inbox/{goal}/accept")]);
     common::base(&mut cmd, &h);
@@ -404,11 +508,10 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
         answer.status.success() && answer.stdout.starts_with(b"200\n"),
         "{answer:?}"
     );
-    let goals = text(&h, "goals.yaml");
-    assert!(goals.contains("kind: promotion"), "{goals}");
+    assert_eq!(yaml(&h, "goals.yaml")["queue"][0]["kind"], "promotion");
 }
 
-/// `test_day_sessions_page.py`: a run page with no blocker and no table still
+/// A run page with no blocker and no table still
 /// has its three sections.
 #[test]
 fn the_web_day_log_reads_the_saved_pm_edits() {

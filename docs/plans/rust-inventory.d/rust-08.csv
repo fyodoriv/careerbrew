@@ -1,4 +1,3 @@
-tests/oracles/rust08.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-08 differential gate
 crates/sources/Cargo.toml,keep-native,rust-00,Component-only source crate manifest
 crates/sources/src/lib.rs,port,rust-08,Component-only source context error and secret boundary
 crates/sources/src/http.rs,port,rust-08,Bounded recorded HTTP host and redirect authorization

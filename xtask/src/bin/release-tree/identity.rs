@@ -6,7 +6,7 @@ use std::{borrow::Cow, collections::BTreeSet, env};
 use unicode_normalization::UnicodeNormalization;
 
 const SOURCES: [&str; 5] = [
-    "pyproject.toml",
+    careerbrew_xtask::project::ROOT,
     "README.md",
     "INSTALL.md",
     "CONTRIBUTING.md",
@@ -149,7 +149,7 @@ pub(crate) fn check(tree: &Tree, project: &toml::Table, release: bool) -> Findin
             return (
                 "fail",
                 0,
-                format!("no author in {}", super::project_home(tree)),
+                format!("no author in {}", careerbrew_xtask::project::ROOT),
             )
         }
         Ok(m) => m,

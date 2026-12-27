@@ -9,7 +9,7 @@
 # A section folder (scripts/checkup.sh writes one: NN-<id>.title, .cmd, .log, .rc) gives a richer page,
 # kept as a run page under private/out/reports/ (`careerbrew report latest --json`) and copied to <out.html>.
 # The page stays local (write it under an ignored folder such as .metrics/).
-# scripts/native.sh can build the renderer if the release program is absent or too old.
+# Require a built renderer. An old release can decline before its first write.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

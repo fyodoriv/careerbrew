@@ -163,11 +163,19 @@ impl Signals {
                         format!("PR {id} {state}"),
                     )
                 }
-                "github"
-                    if row["tags"]
-                        .as_array()
-                        .is_some_and(|tags| tags.iter().any(|v| v == "delivery")) =>
-                {
+                "github" => {
+                    let delivery = match &row["tags"] {
+                        Value::Array(tags) => tags.iter().any(|v| v == "delivery"),
+                        Value::String(tags) => tags.contains("delivery"),
+                        Value::Object(tags) => tags.contains_key("delivery"),
+                        // Python tests membership in (tags or []).
+                        Value::Null | Value::Bool(false) => false,
+                        Value::Number(n) if n.as_f64() == Some(0.0) => false,
+                        _ => return None,
+                    };
+                    if !delivery || keys.is_empty() {
+                        continue;
+                    }
                     ("", "PR merged or closed (GitHub)".to_owned())
                 }
                 "jira" => {
@@ -365,6 +373,26 @@ fn verb(title: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refs_read_links_pr_numbers_and_keys() {
+        let set = |parts: &[&str]| parts.iter().map(|p| (*p).to_owned()).collect::<Refs>();
+        assert_eq!(
+            refs("See https://github.com/Acme/Shop/pull/12/files and SYN-4, not UTF-8"),
+            Some(set(&[
+                "url:github.com/Acme/Shop/pull/12/files",
+                "pr:acme/shop#12",
+                "key:SYN-4",
+            ]))
+        );
+        assert_eq!(
+            refs("acme/shop#12 and https://jira.example.com/browse/SYN-9."),
+            Some(set(&[
+                "pr:acme/shop#12",
+                "url:jira.example.com/browse/SYN-9",
+                "key:SYN-9",
+            ]))
+        );
+    }
     #[test]
     fn only_the_requested_merge_is_conclusive() {
         let rows = [json!({"id":"pr:sample/demo#1","kind":"pr","state":"merged"})];

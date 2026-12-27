@@ -5,6 +5,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::ffi::OsStr;
 use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -16,6 +17,7 @@ pub const TEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn git(repo: &Path, args: &[&str], check: bool) -> Result<String> {
     let out = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(args)
@@ -134,15 +136,36 @@ fn hide_ours(process: &mut Command) {
     process.env_remove("PYTHONHOME");
 }
 
-/// `--python`, else the checkout's, as Python uses its own interpreter. The
-/// project's `.venv` is never picked: an editable install there can import
-/// the original checkout, and `check` would pass with no work done.
-fn test_python(supplied: Option<&str>, checkout: Option<&str>) -> Result<String> {
-    // `CAREERBREW_RUST12_PYTHON` is set by the tests and xtask only.
+fn executable_python(path: PathBuf) -> Option<String> {
+    let meta = path.metadata().ok()?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    // The replay runs in a clone. Keep the symlink name so a venv can
+    // find its own pyvenv.cfg.
+    std::path::absolute(path)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
+}
+
+/// Select an explicit interpreter, the Careerbrew checkout's, or Python on PATH.
+pub fn test_python(supplied: Option<&str>) -> Result<String> {
     supplied
+        .filter(|python| !python.is_empty())
         .map(str::to_owned)
-        .or_else(|| std::env::var("CAREERBREW_RUST12_PYTHON").ok())
-        .or_else(|| checkout.map(str::to_owned))
+        // This override is for synthetic fixtures and xtask.
+        .or_else(|| {
+            std::env::var("CAREERBREW_RUST12_PYTHON")
+                .ok()
+                .filter(|python| !python.is_empty())
+        })
+        .or_else(|| executable_python(careerbrew_vault::checkout::root().join(".venv/bin/python")))
+        .or_else(|| {
+            std::env::split_paths(&std::env::var_os("PATH")?)
+                .find_map(|dir| executable_python(dir.join("python3")))
+        })
         .ok_or_else(|| {
             error(
                 "ValueError",
@@ -266,7 +289,6 @@ pub fn start(
     pr: u64,
     supplied_repo: Option<&str>,
     python: Option<&str>,
-    checkout: Option<&str>,
 ) -> Result<Value> {
     let repo = repo(root, project_name, supplied_repo)?;
     let candidate = pick(&repo, pr)?;
@@ -279,7 +301,7 @@ pub fn start(
         .trim()
         .to_owned();
     // Refuses before the clone, the first write.
-    let python = test_python(python, checkout)?;
+    let python = test_python(python)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
@@ -342,7 +364,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, &test_python(python, None)?);
+    let command = command(&tests, &test_python(python)?);
     let now = careerbrew_vault::clock::raw();
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
@@ -385,15 +407,9 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
 mod tests {
     use super::*;
 
-    /// `--python`, else the checkout's, else a refusal that names the option.
-    /// The project's own environment is not an input.
     #[test]
-    fn replay_takes_the_supplied_python_then_the_checkouts() {
-        let supplied = test_python(Some("/mine/python"), Some("/checkout/python"));
+    fn replay_takes_the_supplied_python() {
+        let supplied = test_python(Some("/mine/python"));
         assert_eq!(supplied.unwrap(), "/mine/python");
-        let fallback = test_python(None, Some("/checkout/python"));
-        assert_eq!(fallback.unwrap(), "/checkout/python");
-        let refused = test_python(None, None).unwrap_err();
-        assert!(refused.message.contains("--python"), "{}", refused.message);
     }
 }

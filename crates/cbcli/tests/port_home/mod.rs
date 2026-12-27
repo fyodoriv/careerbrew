@@ -40,7 +40,7 @@ impl Home {
     pub fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.data.join(name)).unwrap()
     }
-    fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
+    pub(super) fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
         // An empty `now` leaves the clock unset.
         let mut command = Command::new(BIN);
         command
@@ -168,4 +168,35 @@ impl Home {
 pub fn column<'a>(rows: &'a Value, key: &str) -> Vec<&'a str> {
     let rows = rows.as_array().expect("a list");
     rows.iter().map(|row| row[key].as_str().unwrap()).collect()
+}
+
+// One open and close pair is one recorded connector response read. Watching
+// both events keeps two successive opens from being coalesced by the kernel.
+#[cfg(target_os = "linux")]
+pub fn watch_reads(path: &std::path::Path) -> std::fs::File {
+    use std::os::{fd::FromRawFd, unix::ffi::OsStrExt};
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the returned descriptor is new and the path is NUL-terminated.
+    unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+        let handle = std::fs::File::from_raw_fd(fd);
+        let result =
+            libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE_NOWRITE);
+        assert!(result >= 0, "{}", std::io::Error::last_os_error());
+        handle
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn assert_reads(mut watch: std::fs::File, expected: usize) {
+    use std::io::{ErrorKind, Read};
+    // A watch on a single file emits events without trailing file names.
+    let event = std::mem::size_of::<libc::inotify_event>();
+    let mut bytes = [0; 1024];
+    match watch.read(&mut bytes) {
+        Ok(n) => assert_eq!(n, expected * 2 * event),
+        Err(error) if error.kind() == ErrorKind::WouldBlock => assert_eq!(expected, 0),
+        Err(error) => panic!("{error}"),
+    }
 }

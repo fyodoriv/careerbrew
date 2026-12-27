@@ -1,0 +1,1820 @@
+{
+ "plugin_init_live::a_file_as_a_source_gets_the_clone_error#0": {
+  "code": 2,
+  "events": [],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "profile.yaml sealed",
+   "sensitive-terms.txt 13 1c8913e4d4127282",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "error: '<home>/notes.txt' does not look like a v2 or v3 bundle file"
+ },
+ "plugin_init_live::a_renamed_git_source_is_refreshed_like_python#0": {
+  "code": 0,
+  "events": [
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/acme/.git/HEAD 23 03895726e499d80d",
+   "plugins/acme/.git/config 255 40f286909a4ac7c9",
+   "plugins/acme/careerbrew-plugin.yaml 24 7154dbd423dc6973",
+   "plugins/renamed/.git/HEAD 23 03895726e499d80d",
+   "plugins/renamed/.git/config 255 40f286909a4ac7c9",
+   "plugins/renamed/careerbrew-plugin.yaml 27 badb1ae4601bf0a6",
+   "profile.yaml sealed",
+   "sensitive-terms.txt 13 1c8913e4d4127282",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "refreshed 1 plugin(s): acme\n"
+ },
+ "plugin_init_live::another_transport_is_cloned_or_refused_like_python#0": {
+  "code": 2,
+  "events": [
+   "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "profile.yaml sealed",
+   "sensitive-terms.txt 13 1c8913e4d4127282",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "error: release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)\n"
+ },
+ "plugin_init_live::another_transport_is_cloned_or_refused_like_python#1": {
+  "code": 2,
+  "events": [
+   "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "profile.yaml sealed",
+   "sensitive-terms.txt 13 1c8913e4d4127282",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "fatal: unable to connect to 127.0.0.1:\n127.0.0.1[0: 127.0.0.1]: errno=Connection refused"
+ },
+ "plugin_init_live::scaffold_prompts_and_stores_or_skips_a_connector_token#0": {
+  "code": 0,
+  "events": [
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/samplekit/README.md 316 404c76675f1b9f09",
+   "plugins/samplekit/careerbrew-plugin.yaml 488 a8a386798173edfe",
+   "plugins/samplekit/evidence.yaml 114 e839b4dcf8789982",
+   "plugins/samplekit/ladders/samplekit-eng.yaml 2811 737dcd38ae6e7e07",
+   "plugins/samplekit/sensitive-terms.txt 82 acd1c1b0f3227c28",
+   "profile.yaml sealed",
+   "sensitive-terms.txt 13 1c8913e4d4127282",
+   "settings.yaml sealed",
+   "work/connectors.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "slack token for samplekit (input hidden, Enter to skip): \nplugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: slack; policy: local model only, no export off this machine, agents may not read business data\n  slack: create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...), then run: careerbrew secret set careerbrew.p-47302e.slack\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+ },
+ "plugin_init_live::scaffold_prompts_and_stores_or_skips_a_connector_token#1": {
+  "code": 0,
+  "events": [
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/samplekit/README.md 316 404c76675f1b9f09",
+   "plugins/samplekit/careerbrew-plugin.yaml 488 a8a386798173edfe",
+   "plugins/samplekit/evidence.yaml 114 e839b4dcf8789982",
+   "plugins/samplekit/ladders/samplekit-eng.yaml 2811 737dcd38ae6e7e07",
+   "plugins/samplekit/sensitive-terms.txt 82 acd1c1b0f3227c28",
+   "profile.yaml sealed",
+   "sensitive-terms.txt 13 1c8913e4d4127282",
+   "settings.yaml sealed",
+   "work/connector-saved 0 cbf29ce484222325",
+   "work/connectors.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "slack token for samplekit (input hidden, Enter to skip): \nplugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: slack; policy: local model only, no export off this machine, agents may not read business data\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+ },
+ "plugin_init_live::scaffold_retains_the_signed_release_and_its_terms#0": {
+  "code": 0,
+  "events": [
+   "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "out/reports/latest.html 4928 7fefbe88d66fd902",
+   "out/reports/latest.json 1237 88bb51759508c206",
+   "out/reports/plugin-new-20261203-100000.html 4928 7fefbe88d66fd902",
+   "out/reports/plugin-new-20261203-100000.json 1237 88bb51759508c206",
+   "plugins.lock.json sealed",
+   "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+   "plugins/demo/terms.txt 22 80e60155b4ac222e",
+   "plugins/samplekit/README.md 316 404c76675f1b9f09",
+   "plugins/samplekit/careerbrew-plugin.yaml 481 d107ec1a84b82c61",
+   "plugins/samplekit/evidence.yaml 114 e839b4dcf8789982",
+   "plugins/samplekit/ladders/samplekit-eng.yaml 2811 737dcd38ae6e7e07",
+   "plugins/samplekit/sensitive-terms.txt 82 acd1c1b0f3227c28",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "work/connectors.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "page: <root>/live/records/out/reports/plugin-new-20261203-100000.html\nplugin-new: ok: plugin created and installed: 0 connector(s), 0 token(s) to type; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
+ },
+ "plugin_init_live::signed_refresh_hands_off_uncertain_sources_and_verifiers#0": {
+  "code": 2,
+  "events": [
+   "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+   "plugins/demo/terms.txt 22 80e60155b4ac222e",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "error: release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)\n"
+ },
+ "plugin_init_live::valid_tag_needs_both_a_signer_file_and_a_verifier#0": {
+  "code": 2,
+  "events": [
+   "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+   "plugins/demo/terms.txt 22 80e60155b4ac222e",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "error: release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)\n"
+ },
+ "plugin_init_live::valid_tag_needs_both_a_signer_file_and_a_verifier#1": {
+  "code": 0,
+  "events": [
+   "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+   "plugins/demo/terms.txt 22 80e60155b4ac222e",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "refreshed 1 plugin(s): demo\n"
+ },
+ "plugin_init_live::valid_tag_needs_both_a_signer_file_and_a_verifier#2": {
+  "code": 2,
+  "events": [
+   "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+   "plugins/demo/terms.txt 22 80e60155b4ac222e",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "error: release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)\n"
+ },
+ "plugin_init_live::valid_tag_needs_both_a_signer_file_and_a_verifier#3": {
+  "code": 2,
+  "events": [
+   "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+   "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   "day/calendars.yaml sealed",
+   "mail.yaml sealed",
+   "plugins.lock.json sealed",
+   "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+   "plugins/demo/terms.txt 22 80e60155b4ac222e",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "work/sources.yaml sealed"
+  ],
+  "stdout": "error: release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)\n"
+ },
+ "remaining_work_live::linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability#0": {
+  "code": 0,
+  "events": [
+   "event\": \"llm.unavailable\";route\": \"sample-model\";v\": \"0.1.0\";",
+   "bullets\": 1;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+   "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".metrics.jsonl.lock 0 cbf29ce484222325",
+   ".plaintext 0 cbf29ce484222325",
+   "machine.yaml 15 792977e1bf551cc3",
+   "metrics.jsonl 78 f2174f8b7ea93e56",
+   "out/linkedin.md 60 83b555c89c77c5ec",
+   "plugins.lock.json 514 2922c3d628979205",
+   "plugins/sample-model-policy/careerbrew-plugin.yaml 149 b1eba56c84b0c058",
+   "settings.yaml 18 6f8db3eef937ab3b",
+   "work/evidence.jsonl 107 a58cf9a4640a3930"
+  ],
+  "stdout": "LinkedIn block: 1 bullet(s), 57/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n\nFocused on quality.\n\n\u2022 Improved synthetic search quality.\n"
+ },
+ "remaining_work_live::project_import_resolves_a_csv_in_a_named_unix_home#0": {
+  "code": 0,
+  "events": [
+   "action\": \"import\";added\": 0;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+   "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "settings.yaml 18 6f8db3eef937ab3b",
+   "work/.projects.yaml.lock 0 cbf29ce484222325",
+   "work/projects.yaml 211 433062f9d6119986"
+  ],
+  "stdout": "1 row(s): 0 added, 1 updated, 0 unchanged, 0 tracker source(s) added\n  updated: alpha\nsee them: careerbrew work project list, or the Work view\n"
+ },
+ "work_day_live::a_day_end_with_an_empty_session_file_matches_python#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "blockers\": 0;command\": \"work-day\";done\": 0;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-12-03.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-12-03.json 40 16231a4b1d661da9",
+   "day/log-2026-12-03.md 316 2abf450775f1dc35",
+   "day/loops.json 86 7da6cd084346b788",
+   "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+   "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+   "day/work-2026-12-03.json 635 ea0e5da35ca16106",
+   "out/reports/latest.html 4634 693edf5ba5d99867",
+   "out/reports/latest.json 725 7cc7fab77db95ed6",
+   "out/reports/work-day-20261203-100000.html 4634 693edf5ba5d99867",
+   "out/reports/work-day-20261203-100000.json 725 7cc7fab77db95ed6",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/sessions.json 2 08f44b07b5901a25"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <root>/live/data/out/reports/work-day-20261203-100000.html\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::a_plugin_that_python_accepts_does_not_stop_the_day_run#0": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "plugins.lock.json 92 ad0c1ade8eb337c6",
+   "plugins/steps-co/careerbrew-plugin.yaml 1020 0059094b0ef8a15b",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [{\"path\": \"<repo>\", \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"commit\": \"<commit>\", \"duplicate_of\": \"\"}], \"watch\": [\"<repo>\"], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"/usr/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-11-20\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"<commit>\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/one\", \"from\": \"plugin:steps-co\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": true, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source_error\": \"plugin source unavailable for /one; repair its declared plugin resource before this step\", \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/two\", \"from\": \"plugin:steps-co\", \"scope\": [\"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\"], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": true, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source_error\": \"plugin source unavailable for /two; repair its declared plugin resource before this step\", \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /one, which runs alone (stage 2)\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/one\"], \"scope_free\": [\"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/one\", \"/two\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/one\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/two\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-11-20T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-11-20T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-11-19\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Fri Nov 20\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 3, \"running\": 0, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/one\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/two\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+ },
+ "work_day_live::a_plugin_that_python_accepts_does_not_stop_the_day_run#1": {
+  "code": 0,
+  "events": [
+   "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+   "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 2860 9133e677850ecde4",
+   "plugins.lock.json 92 ad0c1ade8eb337c6",
+   "plugins/steps-co/careerbrew-plugin.yaml 1020 0059094b0ef8a15b",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  <repo>  current at <commit>\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  warn  python3 /usr/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+ },
+ "work_day_live::first_day_end_grades_against_the_plugin_ladder#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 1;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 263 809506691eb10cef",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 88 40a6a629c658d521",
+   "plugins/sample/ladders/engineering.yaml 114 2563bb57ee71a8fc",
+   "plugins/sample/teams.yaml 54 7aea050eadb5e9dc",
+   "settings.yaml 44 65e31dc8d1ca0def",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_grades_the_selected_team_target_with_a_personal_override#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 52 d035cf38aa43a863",
+   "plugins/sample/teams.yaml 63 f08e8e4bdfc01341",
+   "settings.yaml 44 65e31dc8d1ca0def",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_grades_the_selected_team_target_with_a_personal_override#1": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 52 d035cf38aa43a863",
+   "plugins/sample/teams.yaml 63 f08e8e4bdfc01341",
+   "settings.yaml 76 0300d5381a83b8c7",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_grades_the_selected_team_target_with_a_personal_override#2": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 52 d035cf38aa43a863",
+   "plugins/sample/teams.yaml 41 ffb7a8e95beb415f",
+   "settings.yaml 44 65e31dc8d1ca0def",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_matches_python_with_a_calendar_and_evidence_sources#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/calendars.yaml 49 98e36d9f9e57c926",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 332 f832757ef9c96eea",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/connectors.yaml 28 b5e786ee59a17af1",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/sources.yaml 22 c1f3bbd069fc8706"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_matches_python_with_a_recorded_outlook_calendar#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 332 7074d54ab44d94f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/connectors.yaml 62 fa3cd5979a3d9948",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_matches_python_with_a_recorded_outlook_calendar#1": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 332 7074d54ab44d94f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/connectors.yaml 98 ca255b4f2a256ac4",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/outlook-auth.json 24 a71588813ebf1211"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_matches_python_with_a_recorded_outlook_calendar#2": {
+  "code": 0,
+  "events": [
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 229 fee86e5c1884fd7d",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/connectors.yaml 98 ca255b4f2a256ac4",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/outlook-auth.json 24 a71588813ebf1211"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_matches_python_with_a_recorded_outlook_calendar#3": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 203 0550e8430e3342d1",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 69 34119d22a684f296",
+   "plugins/sample/sources.yaml 59 e59ef00ed350d5e9",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/connectors.yaml 15 7a1995188fb54a37",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/outlook-auth.json 19 635a0ccc19df7362"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 52 d035cf38aa43a863",
+   "plugins/sample/teams.yaml 64 7ec689a1b23c1623",
+   "settings.yaml 127 1895084ff1ca93b5",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery#1": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n\nPersonal update 2026-11-20\nNothing recorded yet.\n\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::first_day_end_uses_the_team_pm_title#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "plugins.lock.json 79 d1b468bd911f3638",
+   "plugins/sample/careerbrew-plugin.yaml 52 d035cf38aa43a863",
+   "plugins/sample/teams.yaml 86 9093d842980745c0",
+   "settings.yaml 44 65e31dc8d1ca0def",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "{\"at\": \"2026-11-20T09:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+ },
+ "work_day_live::github_review_recheck_refuses_live_same_and_cross_origin_redirects#0": {
+  "code": 0,
+  "events": [
+   "agent\": 0;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 1;v\": \"0.1.0\";",
+   "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 298 12cebc9e0882f904",
+   "work/connectors.yaml"
+  ],
+  "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q-review\", \"step\": \"/careerbrew\", \"source\": \"agent\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"1 h\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\", \"recheck\": \"review-pr\", \"options\": 0}], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
+ },
+ "work_day_live::github_review_recheck_refuses_live_same_and_cross_origin_redirects#1": {
+  "code": 0,
+  "events": [
+   "agent\": 0;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 1;v\": \"0.1.0\";",
+   "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 298 12cebc9e0882f904",
+   "work/connectors.yaml"
+  ],
+  "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q-review\", \"step\": \"/careerbrew\", \"source\": \"agent\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"1 h\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\", \"recheck\": \"review-pr\", \"options\": 0}], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
+ },
+ "work_day_live::github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it#0": {
+  "code": 0,
+  "events": [
+   "agent\": 0;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 1;v\": \"0.1.0\";",
+   "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 300 b4eda005f1541304",
+   "work/connectors.yaml 94 23c122514360a00b"
+  ],
+  "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q-review\", \"step\": \"/careerbrew\", \"source\": \"agent\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"1 h\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\", \"recheck\": \"review-pr\", \"options\": 0}], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
+ },
+ "work_day_live::the_day_end_keeps_the_log_advice_after_hours#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 293 b9348297abb86858",
+   "day/loops.json 86 5db45303d1ea6963",
+   "day/plan-2026-11-20.json 21 a99f06a59f9cacba",
+   "day/pm-shown-2026-11-20.json 70 04d2d1498b52570c",
+   "day/work-2026-11-20.json 577 0f67e37fe23994c8",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/tasks.yaml 68 21ae518f11699e83"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_hand_written_files#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "goals.yaml 0 cbf29ce484222325",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_hand_written_files#1": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "goals.yaml 9 0fcf3c25064accac",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_hand_written_files#2": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_hand_written_files#3": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_hand_written_files#4": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/inbox.json 4 5b9bc4ba528108e4",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#0": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 1 af63f64c860218ba",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#1": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 1 af63aa4c86019796",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#10": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/inbox.json 72 d2e83a2f06fd70cd",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#11": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#2": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 3 dc72d61a20e83324",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#3": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 7 c102e06546ca03b1",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#4": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 21 a99f06a59f9cacba",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#5": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 23 b8c107ee0fae6f90",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#6": {
+  "code": 0,
+  "events": [
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 195 517c33dec47ed2cc",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 18 c7c07c48f0766d0e",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#7": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 16 679e6a1cf8b237ce",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#8": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 27 4fea6a05e3e7115e",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_plans_and_shapes_it_cannot_use#9": {
+  "code": 0,
+  "events": [
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+   "day/inbox.json 84 ecb18fcfc25ab767",
+   "day/log-2026-11-20.md 316 c13550e55d58845d",
+   "day/loops.json 86 906444fc632f76ce",
+   "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+   "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+   "day/work-2026-11-20.json 577 d1d3572e91a252d4",
+   "settings.yaml 17 4ad6317c02e51ed4",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n"
+ },
+ "work_day_live::the_day_end_serves_the_used_home#0": {
+  "code": 1,
+  "events": [
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 4;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 4;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 1;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 2;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".approvals.json.lock 0 cbf29ce484222325",
+   ".settings.yaml.lock 0 cbf29ce484222325",
+   "approvals.json sealed",
+   "career/gains.jsonl sealed",
+   "checkup.json sealed",
+   "day/.handoff-2026-12-02.json.lock 0 cbf29ce484222325",
+   "day/.handoff-2026-12-03.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-21.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-22.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-23.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-24.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-25.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-26.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-27.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-28.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-29.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-01.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-02.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/calendars.yaml sealed",
+   "day/cursors.json sealed",
+   "day/handoff-2026-12-02.json sealed",
+   "day/handoff-2026-12-03.json sealed",
+   "day/inbox.json sealed",
+   "day/inbox.lock 0 cbf29ce484222325",
+   "day/log-2026-12-02.md sealed",
+   "day/log-2026-12-03.md sealed",
+   "day/loops.json sealed",
+   "day/notifications.json sealed",
+   "day/plan-2026-12-02.json sealed",
+   "day/plan-2026-12-03.json sealed",
+   "day/pm-shown-2026-12-03.json sealed",
+   "day/suggestions.jsonl sealed",
+   "day/watch.json sealed",
+   "day/web-token.json sealed",
+   "day/web.json sealed",
+   "day/work-2026-12-02.json sealed",
+   "day/work-2026-12-03.json sealed",
+   "day/work-history.json sealed",
+   "goals.yaml sealed",
+   "growth/days.jsonl sealed",
+   "indie/.days.jsonl.lock 0 cbf29ce484222325",
+   "indie/.facts.jsonl.lock 0 cbf29ce484222325",
+   "indie/.income.jsonl.lock 0 cbf29ce484222325",
+   "indie/.measures.jsonl.lock 0 cbf29ce484222325",
+   "indie/bets.yaml sealed",
+   "indie/days.jsonl sealed",
+   "indie/facts.jsonl sealed",
+   "indie/goal.yaml sealed",
+   "indie/income.jsonl sealed",
+   "indie/measures.jsonl sealed",
+   "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+   "jobs/.search-hours.jsonl.lock 0 cbf29ce484222325",
+   "jobs/applications.jsonl sealed",
+   "jobs/search-hours.jsonl sealed",
+   "jobs/search.json sealed",
+   "learn/alpha/concepts.yaml sealed",
+   "learn/alpha/manifest.json sealed",
+   "learn/alpha/notes/02-\u00e9/\u00fcber.md sealed",
+   "learn/alpha/srs/decks/concepts.yaml sealed",
+   "learn/alpha/tours/intro.json sealed",
+   "library/notion/index.json sealed",
+   "library/notion/synthetic-a1b2c3d4.md sealed",
+   "machine.yaml sealed",
+   "mail.yaml sealed",
+   "out/reports/day-plan-20261203-100000.html 5317 790460a21b4124e5",
+   "out/reports/day-plan-20261203-100000.json 1489 92870b771a913540",
+   "out/reports/latest.html 5317 790460a21b4124e5",
+   "out/reports/latest.json 1489 92870b771a913540",
+   "prep/stories.yaml sealed",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "teach/.steps.jsonl.lock 0 cbf29ce484222325",
+   "teach/drafts.json sealed",
+   "teach/steps.jsonl sealed",
+   "tutor/.attempts.jsonl.lock 0 cbf29ce484222325",
+   "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+   "tutor/.mistakes.jsonl.lock 0 cbf29ce484222325",
+   "tutor/.readiness.jsonl.lock 0 cbf29ce484222325",
+   "tutor/attempts.jsonl sealed",
+   "tutor/card-reviews.jsonl sealed",
+   "tutor/card-state.json sealed",
+   "tutor/cards.json sealed",
+   "tutor/decks/mine.yaml sealed",
+   "tutor/decks/mistakes.yaml sealed",
+   "tutor/decks/notion.yaml sealed",
+   "tutor/mistakes.jsonl sealed",
+   "tutor/readiness.jsonl sealed",
+   "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+   "work/.projects.yaml.lock 0 cbf29ce484222325",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/.tasks.yaml.lock 0 cbf29ce484222325",
+   "work/.team.lock 0 cbf29ce484222325",
+   "work/evidence.jsonl sealed",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/feed/events.jsonl sealed",
+   "work/feed/feed-cycle.json sealed",
+   "work/feed/originals.jsonl sealed",
+   "work/projects.yaml sealed",
+   "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+   "work/proofs/records.jsonl sealed",
+   "work/sessions.json sealed",
+   "work/sources.yaml sealed",
+   "work/tasks.yaml sealed",
+   "work/team.yaml sealed"
+  ],
+  "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 1 open question(s), 1 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\n  still running session s1 (since 10:00 on 2026-12-03): send the graceful note once: Finish the current step, save work, update drafts, write the project handoff, then report. Do not start a new step. Keep the session running until the main session reads your report. Then careerbrew work session end s1 after its fresh report.\n  still running cron c1 (since 10:00 on 2026-12-03): stop it with its own tool, then careerbrew day loop stop --id c1\n  still running session sess-1 (since 10:00 on 2026-12-03): send the graceful note once: Finish the current step, save work, update drafts, write the project handoff, then report. Do not start a new step. Keep the session running until the main session reads your report. Then careerbrew work session end sess-1 after its fresh report.\n  still running session sess-9 (since 10:00 on 2026-12-03): send the graceful note once: Finish the current step, save work, update drafts, write the project handoff, then report. Do not start a new step. Keep the session running until the main session reads your report. Then careerbrew work session end sess-9 after its fresh report.\nend of day: PM draft ready (not sent), 2 handoff item(s), 0 loop(s) stopped, 4 running\n"
+ },
+ "work_day_live::the_day_end_serves_the_used_home#1": {
+  "code": 1,
+  "events": [
+   "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+   "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+   "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+   "event\": \"workday.loop\";left\": 4;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+   "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 4;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 1;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 2;v\": \"0.1.0\";",
+   "command\": \"day.end\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".approvals.json.lock 0 cbf29ce484222325",
+   ".settings.yaml.lock 0 cbf29ce484222325",
+   "approvals.json sealed",
+   "career/gains.jsonl sealed",
+   "checkup.json sealed",
+   "day/.handoff-2026-12-02.json.lock 0 cbf29ce484222325",
+   "day/.handoff-2026-12-03.json.lock 0 cbf29ce484222325",
+   "day/.loops.json.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+   "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-21.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-22.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-23.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-24.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-25.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-26.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-27.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-28.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-29.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-01.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-02.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/calendars.yaml sealed",
+   "day/cursors.json sealed",
+   "day/handoff-2026-12-02.json sealed",
+   "day/handoff-2026-12-03.json sealed",
+   "day/inbox.json sealed",
+   "day/inbox.lock 0 cbf29ce484222325",
+   "day/log-2026-12-02.md sealed",
+   "day/log-2026-12-03.md sealed",
+   "day/loops.json sealed",
+   "day/notifications.json sealed",
+   "day/plan-2026-12-02.json sealed",
+   "day/plan-2026-12-03.json sealed",
+   "day/pm-shown-2026-12-03.json sealed",
+   "day/suggestions.jsonl sealed",
+   "day/watch.json sealed",
+   "day/web-token.json sealed",
+   "day/web.json sealed",
+   "day/work-2026-12-02.json sealed",
+   "day/work-2026-12-03.json sealed",
+   "day/work-history.json sealed",
+   "goals.yaml sealed",
+   "growth/days.jsonl sealed",
+   "indie/.days.jsonl.lock 0 cbf29ce484222325",
+   "indie/.facts.jsonl.lock 0 cbf29ce484222325",
+   "indie/.income.jsonl.lock 0 cbf29ce484222325",
+   "indie/.measures.jsonl.lock 0 cbf29ce484222325",
+   "indie/bets.yaml sealed",
+   "indie/days.jsonl sealed",
+   "indie/facts.jsonl sealed",
+   "indie/goal.yaml sealed",
+   "indie/income.jsonl sealed",
+   "indie/measures.jsonl sealed",
+   "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+   "jobs/.search-hours.jsonl.lock 0 cbf29ce484222325",
+   "jobs/applications.jsonl sealed",
+   "jobs/search-hours.jsonl sealed",
+   "jobs/search.json sealed",
+   "learn/alpha/concepts.yaml sealed",
+   "learn/alpha/manifest.json sealed",
+   "learn/alpha/notes/02-\u00e9/\u00fcber.md sealed",
+   "learn/alpha/srs/decks/concepts.yaml sealed",
+   "learn/alpha/tours/intro.json sealed",
+   "library/notion/index.json sealed",
+   "library/notion/synthetic-a1b2c3d4.md sealed",
+   "machine.yaml sealed",
+   "mail.yaml sealed",
+   "out/reports/day-plan-20261203-100000.html 5317 790460a21b4124e5",
+   "out/reports/day-plan-20261203-100000.json 1489 92870b771a913540",
+   "out/reports/latest.html 5317 790460a21b4124e5",
+   "out/reports/latest.json 1489 92870b771a913540",
+   "prep/stories.yaml sealed",
+   "profile.yaml sealed",
+   "sensitive-terms.txt sealed",
+   "settings.yaml sealed",
+   "teach/.steps.jsonl.lock 0 cbf29ce484222325",
+   "teach/drafts.json sealed",
+   "teach/steps.jsonl sealed",
+   "tutor/.attempts.jsonl.lock 0 cbf29ce484222325",
+   "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+   "tutor/.mistakes.jsonl.lock 0 cbf29ce484222325",
+   "tutor/.readiness.jsonl.lock 0 cbf29ce484222325",
+   "tutor/attempts.jsonl sealed",
+   "tutor/card-reviews.jsonl sealed",
+   "tutor/card-state.json sealed",
+   "tutor/cards.json sealed",
+   "tutor/decks/mine.yaml sealed",
+   "tutor/decks/mistakes.yaml sealed",
+   "tutor/decks/notion.yaml sealed",
+   "tutor/mistakes.jsonl sealed",
+   "tutor/readiness.jsonl sealed",
+   "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+   "work/.projects.yaml.lock 0 cbf29ce484222325",
+   "work/.sessions.json.lock 0 cbf29ce484222325",
+   "work/.tasks.yaml.lock 0 cbf29ce484222325",
+   "work/.team.lock 0 cbf29ce484222325",
+   "work/evidence.jsonl sealed",
+   "work/feed/.lock 0 cbf29ce484222325",
+   "work/feed/events.jsonl sealed",
+   "work/feed/feed-cycle.json sealed",
+   "work/feed/originals.jsonl sealed",
+   "work/projects.yaml sealed",
+   "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+   "work/proofs/records.jsonl sealed",
+   "work/sessions.json sealed",
+   "work/sources.yaml sealed",
+   "work/tasks.yaml sealed",
+   "work/team.yaml sealed"
+  ],
+  "stdout": "{\"at\": \"2026-12-03T10:00+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 1, \"other\": 1}, \"page\": \"\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"<written>\"}, \"loops\": {\"stopped\": [], \"running\": [{\"kind\": \"session\", \"id\": \"s1\", \"step\": \"\"}, {\"kind\": \"cron\", \"id\": \"c1\", \"step\": \"\"}, {\"kind\": \"session\", \"id\": \"sess-1\", \"step\": \"\"}, {\"kind\": \"session\", \"id\": \"sess-9\", \"step\": \"\"}]}}\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#0": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 23 a0c42021de83e1c8",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [<commit>]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#1": {
+  "code": 0,
+  "events": [
+   "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+   "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 445 fe9155c6460f86a6",
+   "day/work-history.json 126 09876f2eb8c9575d",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#10": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/work-2026-11-19.json 1 af63ad4c86019caf",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [<commit>]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#11": {
+  "code": 0,
+  "events": [
+   "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+   "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-19.json 1 af63ad4c86019caf",
+   "day/work-2026-11-20.json 445 fe9155c6460f86a6",
+   "day/work-history.json 126 09876f2eb8c9575d",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#2": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 4 5b9bc4ba528108e4",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [<commit>]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#3": {
+  "code": 0,
+  "events": [
+   "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+   "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 445 fe9155c6460f86a6",
+   "day/work-history.json 126 09876f2eb8c9575d",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#4": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 1 af63ad4c86019caf",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [<commit>]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#5": {
+  "code": 0,
+  "events": [
+   "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+   "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-20.json 445 fe9155c6460f86a6",
+   "day/work-history.json 126 09876f2eb8c9575d",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#6": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/work-2026-11-19.json 23 a0c42021de83e1c8",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [<commit>]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#7": {
+  "code": 0,
+  "events": [
+   "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+   "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-19.json 23 a0c42021de83e1c8",
+   "day/work-2026-11-20.json 445 fe9155c6460f86a6",
+   "day/work-history.json 126 09876f2eb8c9575d",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#8": {
+  "code": 0,
+  "events": [
+   "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/work-2026-11-19.json 4 5b9bc4ba528108e4",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [<commit>]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+ },
+ "work_day_live::the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty#9": {
+  "code": 0,
+  "events": [
+   "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+   "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+  ],
+  "files": [
+   ".plaintext 0 cbf29ce484222325",
+   "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+   "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+   "day/.work-history.json.lock 0 cbf29ce484222325",
+   "day/work-2026-11-19.json 4 5b9bc4ba528108e4",
+   "day/work-2026-11-20.json 445 fe9155c6460f86a6",
+   "day/work-history.json 126 09876f2eb8c9575d",
+   "work/feed/.lock 0 cbf29ce484222325"
+  ],
+  "stdout": "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+ }
+}

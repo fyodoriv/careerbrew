@@ -16,12 +16,41 @@ use web::*;
 /// token from the environment into the server it launches.
 #[test]
 fn a_started_server_keeps_the_stored_token_across_a_restart() {
+    for sealed in [false, true] {
+        restart(sealed);
+    }
+}
+
+fn restart(sealed: bool) {
+    use careerbrew_vault::{store::Store, synthetic::key_for_data, MAGIC};
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
         .unwrap()
         .port();
     let home = home(&format!("serve_port: {port}\n"));
+    if sealed {
+        let result = command(&home, NOW, &["data", "encrypt"]).output().unwrap();
+        assert!(result.status.success(), "{result:?}");
+    }
+    let keys = |create| key_for_data(&home.data, std::path::Path::new(&home.key), create);
+    let store = Store::new(&home.data, sealed, &keys);
+    let read = |path: PathBuf| -> Option<Value> {
+        let text = store.read_text(&path, None, false).ok()??;
+        serde_json::from_str(&text).ok()
+    };
+    let saved_token = || {
+        let record = read(token_file(&home)).unwrap();
+        let token = record["token"].as_str().unwrap();
+        if sealed {
+            let raw = std::fs::read(token_file(&home)).unwrap();
+            assert!(raw.starts_with(MAGIC));
+            assert!(!raw
+                .windows(token.len())
+                .any(|part| part == token.as_bytes()));
+        }
+        token.to_owned()
+    };
     let (browser, links) = fake_browser(&home);
     let open = || {
         let out = command(&home, NOW, &["open", "--view", "today"])
@@ -44,9 +73,7 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
         );
     };
     let pid = || {
-        let state: Value =
-            serde_json::from_str(&std::fs::read_to_string(home.data.join("day/web.json")).unwrap())
-                .unwrap();
+        let state = read(home.data.join("day/web.json")).unwrap();
         assert!(
             state.get("token").is_none(),
             "web.json holds a token: {state}"
@@ -54,19 +81,15 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
         state["pid"].as_i64().unwrap().to_string()
     };
     // Stops whatever server is tracked, also when a check below fails.
-    struct Stop(PathBuf);
-    impl Drop for Stop {
+    struct Stop<F: Fn() -> Option<Value>>(F);
+    impl<F: Fn() -> Option<Value>> Drop for Stop<F> {
         fn drop(&mut self) {
-            let text = std::fs::read_to_string(&self.0).unwrap_or_default();
-            if let Some(pid) = serde_json::from_str::<Value>(&text)
-                .ok()
-                .and_then(|state| state["pid"].as_i64())
-            {
+            if let Some(pid) = (self.0)().and_then(|state| state["pid"].as_i64()) {
                 let _ = Command::new("/bin/kill").arg(pid.to_string()).output();
             }
         }
     }
-    let _stop = Stop(home.data.join("day/web.json"));
+    let _stop = Stop(|| read(home.data.join("day/web.json")));
     let server = |port| {
         Server(
             Command::new("/bin/true").spawn().unwrap(),
@@ -76,7 +99,20 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     };
 
     open();
+    assert_eq!(saved_token(), TOKEN);
     let first = pid();
+    #[cfg(target_os = "linux")]
+    {
+        // Only the child of this synthetic home. Never print environment values.
+        let child_env = std::fs::read(format!("/proc/{first}/environ")).unwrap();
+        assert!(!child_env.is_empty());
+        assert!(!child_env
+            .split(|byte| *byte == 0)
+            .any(|entry| entry.starts_with(b"CAREERBREW_SERVE_TOKEN=")));
+        assert!(!child_env
+            .windows(TOKEN.len())
+            .any(|window| window == TOKEN.as_bytes()));
+    }
     let tab = server(port);
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(
@@ -95,14 +131,14 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     open();
     assert_ne!(pid(), first, "a new server");
     assert_eq!(overview(&tab, TOKEN).status, 200, "the old tab's token");
-    assert_eq!(stored(&home), TOKEN);
+    assert_eq!(saved_token(), TOKEN);
     // A server that was given the token keeps it after a rotation.
     let rotated = command(&home, NOW, &["web", "rotate-token", "--yes"])
         .output()
         .unwrap();
     assert!(rotated.status.success(), "{rotated:?}");
     assert_eq!(overview(&tab, TOKEN).status, 401, "the server kept a copy");
-    assert_eq!(overview(&tab, &stored(&home)).status, 200);
+    assert_eq!(overview(&tab, &saved_token()).status, 200);
     let opened = lines(&links);
     assert_eq!(opened.len(), 2);
     let want = format!("http://127.0.0.1:{port}/#/today&token={TOKEN}");
@@ -110,7 +146,7 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     for name in ["events.jsonl", "web.log"] {
         let log = std::fs::read_to_string(home.data.join("logs").join(name)).unwrap_or_default();
         assert!(!log.contains(TOKEN), "{name} holds the token");
-        assert!(!log.contains(&stored(&home)), "{name} holds the new token");
+        assert!(!log.contains(&saved_token()), "{name} holds the new token");
     }
 }
 
@@ -325,8 +361,23 @@ fn the_sign_in_page_button_opens_a_signed_in_tab_without_returning_the_token() {
 fn a_sign_in_button_that_opens_no_browser_answers_409_and_logs_a_refusal() {
     let home = home("");
     // No `xdg-open` or `open` to fall back on.
-    let envs = [("BROWSER", "/bin/false"), ("PATH", "/nonexistent")];
-    let server = serve_with(&home, NOW, &envs);
+    let (browser, marker) = fake_browser(&home);
+    let canary = "synthetic browser failure";
+    std::fs::write(
+        &browser,
+        format!(
+            "#!/bin/sh\necho tried > '{}'\necho '{canary}' >&2\nexit 1\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    let errors = home.home.join("server-errors.log");
+    let mut serving = command(&home, NOW, &["serve", "--port", "0"]);
+    serving
+        .env("BROWSER", browser)
+        .env("PATH", "/nonexistent")
+        .stderr(std::fs::File::create(&errors).unwrap());
+    let server = start(serving);
     let reply = ask(
         &server,
         "POST",
@@ -335,6 +386,9 @@ fn a_sign_in_button_that_opens_no_browser_answers_409_and_logs_a_refusal() {
         "",
     );
     assert_eq!(reply.status, 409, "{}", reply.body);
+    assert_eq!(lines(&marker), ["tried"]);
+    assert!(!std::fs::read_to_string(errors).unwrap().contains(canary));
+    assert!(!reply.body.contains(canary));
     assert!(reply.body.contains("careerbrew open"), "{}", reply.body);
     assert!(!reply.body.contains(TOKEN));
     let refused = events(&home)
@@ -444,7 +498,10 @@ fn a_folder_at_the_token_path_answers_500_and_logs_its_class() {
     let reply = ask(&server, "POST", "/api/session/open", &same, "");
     assert_eq!(reply.status, 500, "{}", reply.body);
     let said = reply.json()["error"].as_str().unwrap().to_owned();
-    assert!(said.starts_with("server error: "), "{said}");
+    assert_eq!(
+        said,
+        "server error: the sign-in token cannot be read or saved, so check the data folder"
+    );
     assert_eq!(lines(&opened), Vec::<String>::new());
     let failures: Vec<(String, String, String)> = events(&home)
         .iter()
@@ -520,9 +577,18 @@ impl Drop for ReadOnly {
 
 #[test]
 fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
-    let home = home("");
+    let mut home = home("");
+    let canary = "synthetic-private-folder-840";
+    let data = home.data.with_file_name(canary);
+    std::fs::rename(&home.data, &data).unwrap();
+    home.data = data;
     let (browser, opened) = fake_browser(&home);
-    let server = serve_with(&home, NOW, &[("BROWSER", &browser)]);
+    let errors = home.home.join("server-errors.log");
+    let mut serving = command(&home, NOW, &["serve", "--port", "0"]);
+    serving
+        .env("BROWSER", &browser)
+        .stderr(std::fs::File::create(&errors).unwrap());
+    let server = start(serving);
     // No token file and a lock that opens: only the save can fail.
     std::fs::write(home.data.join("day/web.lock"), "").unwrap();
     std::fs::remove_file(token_file(&home)).unwrap();
@@ -538,13 +604,29 @@ fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
     let same = [site("same-origin")];
     let reply = ask(&server, "POST", "/api/session/open", &same, "");
     assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(!reply.body.contains(canary));
+    assert!(reply
+        .headers
+        .iter()
+        .all(|(name, value)| !name.contains(canary) && !value.contains(canary)));
+    assert_eq!(
+        reply.json()["error"],
+        "server error: the sign-in token cannot be read or saved, so check the data folder"
+    );
     assert_eq!(lines(&opened), Vec::<String>::new());
     assert_eq!(made(), before, "an unsaved token was logged as made");
     assert!(!token_file(&home).exists());
-    let failed = events(&home).iter().any(|row| {
-        row["event"] == "web.api" && row["route"] == "session" && row["error"] == "permissionerror"
-    });
-    assert!(failed, "{:?}", events(&home));
+    let printed = std::fs::read_to_string(errors).unwrap();
+    assert!(printed.contains("session open failed: PermissionError"));
+    assert!(!printed.contains(canary));
+    let session: Vec<_> = events(&home)
+        .into_iter()
+        .filter(|row| row["event"] == "web.api" && row["route"] == "session")
+        .collect();
+    assert_eq!(session.len(), 1);
+    assert_eq!(session[0]["status"], "error");
+    assert_eq!(session[0]["error"], "permissionerror");
+    assert!(!session[0].to_string().contains(canary));
 }
 
 #[test]
@@ -619,6 +701,9 @@ fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
     assert_eq!(warms[0]["status"], "fail");
     assert_eq!(warms[0]["failed"], 1);
     assert!(!warms[0].to_string().contains("synthetic-bad-date"));
+    for key in ["views", "rebuilt", "failed", "ms"] {
+        assert!(warms[0][key].is_u64(), "{key}");
+    }
     let warm = warms[0].as_object().unwrap();
     assert!(warm.keys().all(|key| {
         matches!(

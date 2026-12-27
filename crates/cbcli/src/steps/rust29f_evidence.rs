@@ -76,12 +76,20 @@ fn saved(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Value>> {
 
 /// None for a saved event or evidence row Python would read another way.
 pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<Evidence> {
-    let mut saved = saved(ctx, store)?;
-    let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store)?;
-    // Every check of `work collect`, before the turn's first write.
-    if git.collects {
-        crate::steps::rust28b2_collect::collect_ready(ctx)?;
+    // One row per id, the last copy, as the upsert leaves the file.
+    let mut saved: Vec<Value> = Vec::new();
+    for row in self::saved(ctx, store)? {
+        match saved.iter_mut().find(|held| held["id"] == row["id"]) {
+            Some(held) => *held = row,
+            None => saved.push(row),
+        }
     }
+    // The saved events and results are read before `git` starts.
+    found(ctx, store, &[])?;
+    let held = results::load(&ctx.root, day).ok()?;
+    // Every check of `work collect` comes before its first `git` call.
+    let ready = || crate::steps::rust28b2_collect::collect_ready(ctx);
+    let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store, &ready)?;
     for item in found(ctx, store, &git.rows)? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
@@ -90,7 +98,6 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
             Some(_) => {}
         }
     }
-    let held = results::load(&ctx.root, day).ok()?;
     let added = results::evidence_rows(&saved, day)
         .iter()
         .filter(|row| !held.iter().any(|held| same(held, row)))
@@ -123,10 +130,8 @@ impl Evidence {
             return Some(0);
         }
         crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+        // Python writes with no new row too: an id stored twice collapses.
         let found = found(ctx, store, &self.git.rows)?;
-        if found.is_empty() {
-            return Some(0);
-        }
         let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
         Some(new)
     }

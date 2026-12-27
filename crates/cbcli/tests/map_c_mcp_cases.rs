@@ -1,4 +1,4 @@
-//! The connector repair cases of `test_mcp_fix.py` (#2088): what stays
+//! The connector repair cases (#2088): what stays
 //! unchanged, who owns a connector, the preflight wording, the web action and
 //! the helper program. All data is made up. No Python runs.
 mod port_home;
@@ -151,7 +151,13 @@ fn only_the_known_broken_github_connector_is_repaired() {
         ];
         let (code, out, err) = home.run_with(NOW, &env, &FIX);
         assert_eq!(code, want, "{name}: {out}{err}");
-        assert!(out.contains(words), "{name}: {out}");
+        if want == 0 {
+            let reply: Value = serde_json::from_str(&out).unwrap();
+            let count = u64::from(matches!(name, "control" | "other-connector"));
+            assert_eq!(reply["changed"], count, "{name}: {out}");
+        } else {
+            assert!(out.contains(words), "{name}: {out}");
+        }
         let kept = fs::read_to_string(&file).unwrap() == text;
         assert_eq!(kept, words != "\"changed\": 1", "{name}");
     }
@@ -163,6 +169,15 @@ fn make_fifo(path: &Path) {
 
 #[test]
 fn a_source_registered_while_the_file_is_prepared_stops_the_repair() {
+    check_staged_conflict(false);
+}
+
+#[test]
+fn a_late_owner_edit_survives_the_last_registry_check() {
+    check_staged_conflict(true);
+}
+
+fn check_staged_conflict(edit: bool) {
     let text = config(|_| {});
     let (home, path, file) = repair_home(&text, EMPTY_TOKEN);
     let folder = home.base.join(".config/agentbrew");
@@ -172,14 +187,23 @@ fn a_source_registered_while_the_file_is_prepared_stops_the_repair() {
     // The repair reads the registry three times; the last read is after the
     // new file is staged. Each read gets its own pipe, so no two answers mix.
     let shown = registry.clone();
-    std::thread::spawn(move || {
+    let changed = config(|s| s["owner_edit"] = json!(true));
+    let replacement = changed.clone();
+    let target = file.clone();
+    let writer = std::thread::spawn(move || {
         let free = "mcpServers: []\n";
         let owned = "mcpServers:\n  - name: fixture\n    source: user\n";
-        for answer in [free, free, owned] {
+        for (i, answer) in [free, free, if edit { free } else { owned }]
+            .into_iter()
+            .enumerate()
+        {
             let mut pipe = fs::OpenOptions::new().write(true).open(&shown).unwrap();
             let next = shown.with_extension("next");
             make_fifo(&next);
             fs::rename(&next, &shown).unwrap();
+            if edit && i == 2 {
+                fs::write(&target, &replacement).unwrap();
+            }
             pipe.write_all(answer.as_bytes()).unwrap();
         }
     });
@@ -189,8 +213,17 @@ fn a_source_registered_while_the_file_is_prepared_stops_the_repair() {
     ];
     let (code, out, err) = home.run_with(NOW, &env, &FIX);
     assert_eq!(code, 2, "{out}{err}");
-    assert!(out.contains("agentbrew owns this connector"), "{out}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    let reason = if edit {
+        "changed during repair"
+    } else {
+        "agentbrew owns this connector"
+    };
+    assert!(out.contains(reason), "{out}");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        if edit { changed } else { text }
+    );
+    writer.join().unwrap();
     for entry in fs::read_dir(&home.base).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         assert!(!name.ends_with(".tmp"), "{name}");
@@ -297,7 +330,14 @@ fn the_web_action_lists_the_repair_and_runs_it_only_when_confirmed() {
     assert_eq!(answer["exit"], 0, "{answer}");
     let output: Value = serde_json::from_str(answer["output"].as_str().unwrap()).unwrap();
     assert_eq!(output["changed"], 1, "{answer}");
-    assert!(answer["argv"].to_string().contains("--yes"), "{answer}");
+    assert!(
+        answer["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|arg| arg == "--yes"),
+        "{answer}"
+    );
 }
 
 #[test]

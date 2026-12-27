@@ -1,8 +1,9 @@
-//! The cases of `test_run_pages.py` that had no native proof (#2531): the run
+//! Run page coverage (#2531, #2276): the run
 //! page behaviours, the web report routes, the command text and
 //! `scripts/checkup.sh` with the native program. No Python runs.
 mod port_home;
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,6 +44,182 @@ fn item<'a>(summary: &'a Value, kind: &str, id: &str) -> &'a Value {
         .iter()
         .find(|item| item["id"] == id)
         .unwrap_or_else(|| panic!("no {kind} item {id}: {summary}"))
+}
+
+#[test]
+fn a_failed_source_and_new_evidence_offer_the_fixes_in_order() {
+    let home = Home::new(&[(
+        "work/sources.yaml",
+        "sources:\n- kind: gh\n  limit: 1\n- kind: gh\n  author: synth-user\n",
+    )]);
+    let existing: String = (1..=5)
+        .map(|n| {
+            let note = serde_json::json!({"id": format!("note:{n}"), "kind": "note", "title": format!("Prior note {n}")});
+            format!("{note}\n")
+        })
+        .collect();
+    home.write("work/evidence.jsonl", &existing);
+    let prs: Vec<_> = [7,8].map(|number| serde_json::json!({
+        "number":number,"title":format!("Synthetic change {number}"),"url":format!("https://example.test/synth/repo/pull/{number}"),
+        "createdAt":"2026-10-18T10:00:00Z","closedAt":null,"state":"open","repository":{"nameWithOwner":"synth/repo"},"isDraft":false
+    })).into();
+    script(
+        &home.base.join("gh"),
+        &format!(
+            "if [ \"$6\" = 1 ]; then echo 'no auth' >&2; exit 1; fi\nprintf '%s' '{}'",
+            serde_json::to_string(&prs).unwrap()
+        ),
+    );
+    let path = format!("{}:/usr/bin:/bin", home.base.display());
+    let (code, out, err) = home.run_with(NOW, &[("PATH", &path)], &["work", "collect"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.lines().last().unwrap().starts_with("work-collect: blocked: evidence: 2 new, 7 total, 1 source error(s); 1 done, 1 blocker(s)"),"{out}");
+    let report: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert_eq!(report["counts"]["new"], 2);
+    assert_eq!(report["counts"]["total"], 7);
+    assert_eq!(
+        report["blockers"],
+        serde_json::json!([{"id":"source-1","label":"Source gh failed","why":"gh failed (fix: run `gh auth status`): no auth","command":"gh auth status"}])
+    );
+    assert_eq!(
+        port_home::column(&report["next"], "command"),
+        [
+            "careerbrew work collect",
+            "careerbrew work promo",
+            "careerbrew work gaps"
+        ]
+    );
+    assert_eq!(
+        report["done"][0]["evidence"],
+        "2 new, 7 total, 1 source error(s)"
+    );
+}
+
+#[test]
+fn setup_reports_keep_token_steps_in_order_and_names_private() {
+    let prefix = careerbrew_vault::helpers::digest(&[careerbrew_vault::canon::Canon::Str(
+        "zqfixture-lab".into(),
+    )])
+    .unwrap();
+    let command =
+        |tool: &str| format!("careerbrew secret set careerbrew.p-{}.{tool}", &prefix[..6]);
+    let create = |tools: &str| {
+        let home = Home::new(&[]);
+        let dir = home.base.join("plugin");
+        let out = home.ok(
+            NOW,
+            &[
+                "plugin",
+                "new",
+                "Zqfixture Lab",
+                "--dir",
+                dir.to_str().unwrap(),
+                "--connect",
+                tools,
+                "--jira-url",
+                "https://jira.example.com",
+                "--github-user",
+                "me",
+                "--no-prompt",
+            ],
+        );
+        assert!(!out.to_lowercase().contains("zqfixture"));
+        (home, out)
+    };
+    let (home, out) = create("jira,github");
+    let lines: Vec<_> = out.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains("/out/reports/plugin-new-"));
+    assert!(lines[1].starts_with(
+        "plugin-new: blocked: plugin created and installed: 2 connector(s), 2 token(s) to type; "
+    ));
+    let raw = home.read("out/reports/latest.json");
+    assert!(!raw.to_lowercase().contains("zqfixture"));
+    let summary: Value = serde_json::from_str(&raw).unwrap();
+    assert!(item(&summary, "done", "plugin")["label"]
+        .as_str()
+        .unwrap()
+        .to_lowercase()
+        .contains("plugin [redacted]"));
+    assert_eq!(summary["blockers"][0]["id"], "jira-email");
+    assert_eq!(
+        summary["blockers"][0]["command"],
+        "careerbrew data edit work/connectors.yaml"
+    );
+    let tokens: Vec<_> = summary["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["id"].as_str().unwrap().starts_with("token-"))
+        .collect();
+    assert_eq!(tokens.len(), 2);
+    for (token, tool) in tokens.iter().zip(["jira", "github"]) {
+        assert_eq!(token["id"], format!("token-{tool}"));
+        assert_eq!(token["command"], command(tool));
+        assert!(token["label"]
+            .as_str()
+            .unwrap()
+            .contains("create it at https://"));
+    }
+    assert_eq!(
+        item(&summary, "next", "ladder")["command"],
+        "careerbrew plugin refresh"
+    );
+    assert_eq!(
+        item(&summary, "next", "ready")["command"],
+        "careerbrew machine ready"
+    );
+
+    let (peer, _) = create("jira");
+    let repos = peer.base.join("apps");
+    for folder in ["svc-a/.git", "svc-b/.git"] {
+        std::fs::create_dir_all(repos.join(folder)).unwrap();
+    }
+    let (code, out, err) = peer.run(
+        NOW,
+        &[
+            "machine",
+            "new-user",
+            "--repos",
+            repos.to_str().unwrap(),
+            "--email",
+            "peer@example.com",
+            "--name",
+            "Pat Example",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    let lines: Vec<_> = out.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains("/out/reports/machine-new-user-"));
+    assert!(lines[1].starts_with("machine-new-user: blocked: 2 git repo(s) as evidence sources, 1 connector(s), 1 token(s) to type; corporate readiness: "));
+    let raw = peer.read("out/reports/latest.json");
+    assert!(!raw.contains("peer@example.com"));
+    let report: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(report["status"], "blocked");
+    let blockers = report["blockers"].as_array().unwrap();
+    assert!(!blockers.is_empty());
+    assert_eq!(report["counts"]["failed"], blockers.len());
+    assert!(blockers
+        .iter()
+        .all(|b| b["command"].as_str().is_some_and(|s| !s.is_empty())));
+    assert_eq!(report["done"][0]["id"], "setup");
+    assert_eq!(
+        report["done"][0]["evidence"],
+        "2 git repo(s) as evidence sources, connectors jira"
+    );
+    let next = report["next"].as_array().unwrap();
+    assert_eq!(next[0]["id"], "token-jira");
+    assert_eq!(next[0]["command"], command("jira"));
+    assert_eq!(next[next.len() - 2]["command"], "careerbrew machine ready");
+    let repo = include_str!("../../../Agentfile.yaml")
+        .lines()
+        .find_map(|l| l.strip_prefix("repo: "))
+        .unwrap();
+    assert_eq!(
+        next.last().unwrap()["command"],
+        format!("gh issue create -R {repo}")
+    );
 }
 
 #[test]
@@ -101,8 +278,19 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
 #[test]
 fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
     let home = initialised();
-    home.run(NOW, &["review"]);
-    home.run(NOW, &["review"]);
+    let written: Vec<_> = (0..22)
+        .map(|_| {
+            let (_, out, _) = home.run(NOW, &["review"]);
+            Path::new(printed_page(&out))
+                .file_stem()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    let names: BTreeSet<&String> = written.iter().collect();
+    assert_eq!(names.len(), 22, "{written:?}");
     home.ok(NOW, &["day", "plan"]);
     let latest = home.json(NOW, &["report", "latest", "--json"]);
     // The clock is the same, so the order of the writes decides.
@@ -113,11 +301,17 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
         .into_iter()
         .filter(|name| name.starts_with("review-"))
         .collect();
-    assert_eq!(ids.len(), 2, "{ids:?}");
-    assert!(
-        ids.iter().all(|name| name.len() <= id.len() + 5),
-        "{id}: {ids:?}"
-    );
+    assert_eq!(id, written.last().unwrap());
+    assert_eq!(ids.len(), 20, "{ids:?}");
+    for (i, name) in written.iter().enumerate() {
+        for ext in ["html", "json"] {
+            assert_eq!(
+                home.data.join(format!("out/reports/{name}.{ext}")).exists(),
+                i >= 2,
+                "{name}"
+            );
+        }
+    }
     for wanted in ["../../etc/passwd", "/etc/passwd"] {
         let (code, out, err) = home.run(NOW, &["report", "latest", "--run", wanted, "--json"]);
         assert_ne!(code, 0, "{wanted}: {out}{err}");
@@ -126,6 +320,35 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
         let (code, out, err) = home.run(NOW, &["open", "--report", wanted]);
         assert_eq!(code, 1, "{wanted}: {out}{err}");
     }
+}
+
+#[test]
+fn review_text_prints_evidence_fixes_and_commands_without_page_details() {
+    let home = initialised();
+    let summary = serde_json::json!({
+        "run": "review", "status": "blocked", "at": NOW, "seq": 1,
+        "done": [{"label": "Measured 3 metrics", "evidence": "2 KEEP, 1 PIVOT"}],
+        "blockers": [{"label": "estimate_ratio is PIVOT", "why": "value 4.0, pivot > 2.0", "command": "careerbrew review"}],
+        "next": [{"label": "Split the big task <script>alert(1)</script>", "command": "careerbrew open --view week"}]
+    });
+    home.write(
+        "out/reports/review-20261019-080000.json",
+        &summary.to_string(),
+    );
+    home.write(
+        "out/reports/review-20261019-080000.html",
+        "<p>private-detail-canary</p>",
+    );
+    let out = home.ok(NOW, &["report", "latest"]);
+    assert!(!out.contains("private-detail-canary"), "{out}");
+    assert_eq!(
+        out.lines().skip(2).collect::<Vec<_>>(),
+        [
+            "done     Measured 3 metrics: 2 KEEP, 1 PIVOT",
+            "blocker  estimate_ratio is PIVOT: value 4.0, pivot > 2.0 -> fix: careerbrew review",
+            "next 1. Split the big task <script>alert(1)</script> -> careerbrew open --view week",
+        ]
+    );
 }
 
 #[test]
@@ -184,6 +407,22 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
         assert!(summary.starts_with(&format!("{run}: ")), "{out}");
         assert!(summary.contains(headline), "{out}");
         let saved = home.json(NOW, &["report", "latest", "--run", run, "--json"]);
+        if matches!(run, "checkup" | "machine-ready") {
+            let blockers = saved["blockers"].as_array().unwrap();
+            let total = saved["done"].as_array().unwrap().len() + blockers.len();
+            assert_eq!(saved["counts"]["checks"], total);
+            if run == "checkup" {
+                assert_eq!(total, 11);
+                assert!(blockers
+                    .iter()
+                    .all(|b| b["command"].as_str().is_some_and(|s| !s.is_empty())));
+            } else {
+                assert_eq!(
+                    saved["next"].as_array().unwrap().last().unwrap()["command"],
+                    "careerbrew machine ready"
+                );
+            }
+        }
         let status = saved["status"].as_str().unwrap();
         assert!(summary.starts_with(&format!("{run}: {status}: ")), "{out}");
 
@@ -196,8 +435,82 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
 
 #[test]
 fn the_report_routes_need_the_token_and_serve_no_other_file() {
+    use careerbrew_day::page::{write, Item, Run};
+    use serde_json::json;
     let home = initialised();
-    home.run(NOW, &["review"]);
+    let label = "Split the big task <script>alert(1)</script>";
+    let run = Run {
+        run: "review",
+        title: "A synthetic run".into(),
+        done: vec![Item {
+            id: "m".into(),
+            label: "Measured 3 metrics".into(),
+            evidence: "2 KEEP, 1 PIVOT".into(),
+            command: "careerbrew review".into(),
+            ..Default::default()
+        }],
+        blockers: vec![Item {
+            id: "estimate_ratio".into(),
+            label: "estimate_ratio is PIVOT".into(),
+            why: "value 4.0, pivot > 2.0".into(),
+            command: "careerbrew review".into(),
+            detail: "private-blocker-2531".into(),
+            ..Default::default()
+        }],
+        next: vec![Item {
+            id: "split".into(),
+            label: label.into(),
+            command: "careerbrew open --view week".into(),
+            detail: "private-next-2531".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let at = "2026-10-19T08:00:00+00:00".parse().unwrap();
+    let written = write(&home.data, &run, at, "fixture", &str::to_owned).unwrap();
+    let html = std::fs::read_to_string(&written.page).unwrap();
+    assert!(html.contains("Split the big task &lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(!html.contains("<script"));
+    let id = written.page.file_stem().unwrap().to_str().unwrap();
+    assert!(id.starts_with("review-"));
+    assert_eq!(home.read("out/reports/latest.html"), html);
+    let saved = home.read(&format!("out/reports/{id}.json"));
+    assert_eq!(home.read("out/reports/latest.json"), saved);
+    let summary: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(summary["status"], "blocked");
+    assert_eq!(summary["personal"], true);
+    assert_eq!(summary["run"], "review");
+    assert_eq!(
+        summary["next"],
+        json!([{"id":"split","label":label,"command":"careerbrew open --view week"}])
+    );
+    assert_eq!(
+        summary["blockers"],
+        json!([{"id":"estimate_ratio","label":"estimate_ratio is PIVOT","why":"value 4.0, pivot > 2.0","command":"careerbrew review"}])
+    );
+    let text = home.ok(NOW, &["report", "latest"]);
+    assert!(text.contains("done     Measured 3 metrics: 2 KEEP, 1 PIVOT"));
+    assert!(text.contains(
+        "blocker  estimate_ratio is PIVOT: value 4.0, pivot > 2.0 -> fix: careerbrew review"
+    ));
+    assert!(text.contains(&format!("next 1. {label} -> careerbrew open --view week")));
+    let printed = home.ok(NOW, &["report", "latest", "--json"]);
+    assert_eq!(serde_json::from_str::<Value>(&printed).unwrap(), summary);
+    let (status, list) = home.get(NOW, "/api/reports").unwrap();
+    assert_eq!(status, 200);
+    assert_eq!(list["reports"], json!([summary]));
+    let list_text = list.to_string();
+    for detail in ["private-blocker-2531", "private-next-2531"] {
+        assert_eq!(html.matches(detail).count(), 1);
+        assert!(!list_text.contains(detail));
+        assert!(!saved.contains(detail) && !text.contains(detail) && !printed.contains(detail));
+    }
+    for path in [format!("/api/reports/{id}"), "/api/reports/latest".into()] {
+        let (status, one) = home.get(NOW, &path).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(one["summary"], summary);
+        assert_eq!(one["html"], html);
+    }
     let ask = |path: &str, token: &str| {
         let request = Request {
             method: "GET".into(),
@@ -220,10 +533,6 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
     let outside = "/api/reports/..%2F..%2Fsettings.yaml";
     assert_eq!(ask(outside, "synthetic-token"), 404);
 
-    let id = home.json(NOW, &["report", "latest", "--json"])["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
     let log = home.data.join("logs/events.jsonl");
     let _ = std::fs::remove_file(&log);
     // Only this test of the file answers in this process.
@@ -239,7 +548,10 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
         .map(|row| row["route"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(routes, ["reports", "reports.page"], "{rows}");
-    assert!(!rows.contains(&id), "{rows}");
+    assert!(!rows.contains(id), "{rows}");
+    home.ok(NOW, &["machine", "set", "corporate"]);
+    let folder = home.data.join("out/reports");
+    assert!(!folder.exists() || std::fs::read_dir(folder).unwrap().next().is_none());
 }
 
 #[test]
@@ -327,6 +639,12 @@ impl Checkup {
             ("native.sh", format!("exec '{BIN}' \"$@\"")),
             ("open-prs.sh", OPEN_PRS.to_owned()),
             (
+                "check.sh",
+                r#"touch "$HOME/local-gate-ran"
+echo 'check.sh: docs cached (inputs unchanged)'
+echo 'check.sh: full gate passed'"#.to_owned(),
+            ),
+            (
                 "doctor.sh",
                 "echo 'ok    git installed'\necho 'FAIL  gitleaks missing -> fix: brew install gitleaks'\nexit 1"
                     .to_owned(),
@@ -340,6 +658,10 @@ impl Checkup {
         ] {
             script(&root.join("scripts").join(name), &body);
         }
+        script(
+            &root.join("target/release/careerbrew-native"),
+            &format!("exec '{BIN}' \"$@\""),
+        );
         let bin = home.base.join("stub-bin");
         script(
             &bin.join("gh"),
@@ -443,6 +765,10 @@ fn checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line() {
         "{page}"
     );
     assert!(!page.contains("check.sh: full gate passed"), "{page}");
+    assert!(
+        !checkup.home.base.join("local-gate-ran").exists(),
+        "the hosted checkup invoked the local gate"
+    );
     let copy = checkup.home.base.join("repo/.metrics/checkup.html");
     assert_eq!(std::fs::read_to_string(copy).unwrap(), page);
 
@@ -701,11 +1027,15 @@ fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
     let checkup = Checkup::new();
     let line = |summary: &Value| {
         let items = summary["done"].as_array().unwrap().iter();
-        items
+        let item = items
             .chain(summary["blockers"].as_array().unwrap())
             .find(|item| item["id"] == "telemetry")
-            .unwrap_or_else(|| panic!("no telemetry item: {summary}"))
-            .to_string()
+            .unwrap_or_else(|| panic!("no telemetry item: {summary}"));
+        item["evidence"]
+            .as_str()
+            .or_else(|| item["why"].as_str())
+            .unwrap_or_else(|| panic!("no telemetry text: {item}"))
+            .to_owned()
     };
     let (code, out, err) = checkup.run(&[]);
     assert_eq!(code, 1, "{out}{err}");
@@ -714,22 +1044,27 @@ fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
     assert!(said.contains(want), "{said}");
     assert!(!checkup.home.data.join("telemetry.json").exists());
 
-    // `telemetry status` saves an id; the checkup keeps it off the page.
-    let status = checkup.home.ok(NOW, &["telemetry", "status"]);
-    let id = status.split("install id: ").nth(1).unwrap();
-    let id = id.split(' ').next().unwrap();
-    assert_eq!(id.len(), 32, "{status}");
-    let saved = checkup.home.read("telemetry.json");
-    checkup.run(&[]);
-    assert_eq!(checkup.home.read("telemetry.json"), saved);
-    assert!(line(&checkup.summary()).contains("pending: 0 event(s)"));
-    for page in pages(&checkup.home) {
-        let text = checkup.home.read(&format!("out/reports/{page}"));
-        assert!(
-            !text.contains(id) && !text.contains("install id:"),
-            "{page}"
-        );
-    }
+    // A home with a saved id: the page of that run holds the line and no id.
+    const ID: &str = "0123456789abcdef0123456789abcdef";
+    let other = Checkup::new();
+    let saved = format!("{{\"install_id\":\"{ID}\"}}");
+    other.home.write("telemetry.json", &saved);
+    let (code, out, err) = other.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(other.home.read("telemetry.json"), saved);
+    let path = printed_page(&out);
+    let page = std::fs::read_to_string(path).unwrap();
+    assert!(page.contains("pending: 0 event(s)"), "{page}");
+    assert!(line(&other.summary()).contains("pending: 0 event(s)"));
+    assert!(!page.contains(ID) && !page.contains("install id"), "{page}");
+    assert_eq!(other.home.read("out/reports/latest.html"), page);
+}
+
+/// The path of the `page:` line a run prints.
+fn printed_page(out: &str) -> &str {
+    out.lines()
+        .find_map(|line| line.strip_prefix("page: "))
+        .unwrap_or_else(|| panic!("no page line: {out}"))
 }
 
 /// A home with a saved yes, its time, and the plugin with `policy`.
@@ -815,6 +1150,74 @@ fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
     assert!(!page.contains("odd-output"), "{page}");
 }
 
+/// Protect the page even with a legacy native summary.
+#[test]
+fn checkup_sh_takes_the_host_and_an_odd_day_off_the_native_line() {
+    // The second value ends as a good one does: the whole value counts.
+    for odd in ["odd.example.com", "internal.example last send: never"] {
+        let checkup = Checkup::new();
+        script(
+            &checkup.home.base.join("repo/scripts/native.sh"),
+            &format!(
+                "case \"$*\" in\n'__telemetry-brief') printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: {odd}\\n' ;;\n*) exec '{BIN}' \"$@\" ;;\nesac"
+            ),
+        );
+        let (_, out, err) = checkup.run(&[]);
+        let want = "telemetry: off (the plugin policy allowed_hosts does not list the telemetry host); answer: yes; pending: 0 event(s); last send: unknown";
+        let page = checkup.home.read("out/reports/latest.html");
+        assert!(page.contains(want), "{out}{err}{page}");
+        assert!(!page.contains(".example"), "{page}");
+        assert!(!out.contains(".example"), "{out}");
+    }
+}
+
+#[test]
+fn the_checkup_line_makes_no_plugin_folder() {
+    let home = Home::new(&[
+        ("settings.yaml", "telemetry_consent: 'yes'\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        ),
+    ]);
+    let said = brief(&home, None);
+    assert!(said.starts_with("telemetry: off ("), "{said}");
+    assert!(!home.data.join("plugins").exists(), "{said}");
+}
+
+/// A `.venv` that cannot import careerbrew leaves the line to the built
+/// program, and its error text stays off the page. A current built program
+/// answers before the `.venv`.
+#[test]
+fn checkup_sh_keeps_a_broken_venv_off_the_page() {
+    let checkup = Checkup::new();
+    let root = checkup.home.base.join("repo");
+    let renderer = format!(
+        "'-m careerbrew.report html '*) shift 3; exec '{BIN}' __report-html html \"$@\" ;;"
+    );
+    script(
+        &root.join(".venv/bin").join("python"),
+        &format!(
+            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'synthetic-marker-2699' >&2; exit 1 ;;\nesac"
+        ),
+    );
+    let line = |checkup: &Checkup| {
+        let (_, out, err) = checkup.run(&[]);
+        let page = checkup.home.read("out/reports/latest.html");
+        assert!(!page.contains("synthetic-marker"), "{out}{err}{page}");
+        assert!(page.contains("pending: 0 event(s)"), "{out}{err}{page}");
+    };
+    line(&checkup);
+    script(&root.join("scripts/build-native.sh"), "exit 0");
+    script(
+        &root.join(".venv/bin").join("python"),
+        &format!(
+            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'telemetry: synthetic-marker-2699' ;;\nesac"
+        ),
+    );
+    line(&checkup);
+}
+
 /// The page runs no script and asks the network for nothing.
 fn loads_nothing(page: &str) {
     for external in [
@@ -846,11 +1249,13 @@ fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
     ];
     let (code, said) = home.tty(NOW, &[], &add);
     assert_eq!(code, 0, "{said}");
+    home.ok(NOW, &["day", "inbox"]);
     let start = ["--no-watch", "--no-web", "--no-refresh"];
     let (code, out, err) = home.run_with(NOW, &[("CAREERBREW_EVENTS", "on")], &start);
     assert_eq!(code, 0, "{out}{err}");
     let line = out.trim().lines().last().unwrap();
     assert!(line.starts_with("start: blocked: "), "{out}");
+    assert!(line.contains("agents: careerbrew report latest --json"));
 
     let printed = home.ok(NOW, &["report", "latest", "--run", "start", "--json"]);
     assert!(!printed.contains(CANARY), "{printed}");
@@ -863,21 +1268,40 @@ fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
     let text = home.ok(NOW, &["report", "latest", "--run", "start"]);
     assert!(text.contains("Task t001 is overdue"), "{text}");
     assert!(!text.contains(CANARY), "{text}");
-    let id = summary["id"].as_str().unwrap();
-    let page = home.read(&format!("out/reports/{id}.html"));
+    let next = summary["next"].as_array().unwrap();
+    let questions: Vec<&Value> = next
+        .iter()
+        .filter(|row| {
+            let label = row["label"].as_str().unwrap();
+            label.starts_with("Answer question ")
+        })
+        .collect();
+    assert!(!questions.is_empty(), "{summary}");
+    for question in questions {
+        let command = question["command"].as_str().unwrap();
+        assert!(command.starts_with("careerbrew day answer "), "{question}");
+    }
+    assert_eq!(next.last().unwrap()["command"], "careerbrew day next");
+
+    let path = printed_page(&out);
+    assert!(path.contains("/out/reports/start-"), "{out}");
+    let page = std::fs::read_to_string(path).unwrap();
     assert!(page.contains(CANARY), "the title is not on the page");
     loads_nothing(&page);
 
     let rows = home.read("logs/events.jsonl");
     assert!(!rows.contains(CANARY), "{rows}");
-    let write = rows
+    let writes: Vec<Value> = rows
         .lines()
         .map(|row| serde_json::from_str::<Value>(row).unwrap())
-        .find(|row| row["event"] == "report.write")
-        .unwrap_or_else(|| panic!("no report.write: {rows}"));
-    assert_eq!(write["command"], "start");
-    assert_eq!(write["status"], "blocked");
-    assert!(write["blockers"].as_i64() >= Some(1), "{write}");
+        .filter(|row| row["event"] == "report.write")
+        .collect();
+    assert_eq!(writes.len(), 1, "{rows}");
+    assert_eq!(writes[0]["command"], "start");
+    assert_eq!(writes[0]["status"], "blocked");
+    let count = |kind: &str| summary[kind].as_array().unwrap().len();
+    assert_eq!(writes[0]["blockers"], count("blockers"), "{rows}");
+    assert_eq!(writes[0]["next"], count("next"), "{rows}");
 }
 
 #[test]
@@ -906,22 +1330,29 @@ fn a_day_plan_from_a_calendar_shows_titles_on_the_page_only() {
     ];
     let (code, said) = home.tty(NOW, &[], &add);
     assert_eq!(code, 0, "{said}");
-    home.ok(NOW, &["day", "plan"]);
+    let planned = home.ok(NOW, &["day", "plan"]);
 
     let printed = home.ok(NOW, &["report", "latest", "--run", "day-plan", "--json"]);
     assert!(!printed.contains(CANARY), "{printed}");
     let summary: Value = serde_json::from_str(&printed).unwrap();
     let done = summary["done"].as_array().unwrap();
+    assert_eq!(summary["title"], "Plan for 2026-10-19");
     assert_eq!(done[0]["label"], "Planned 2026-10-19");
     let evidence = done[0]["evidence"].as_str().unwrap();
     assert!(evidence.contains("meeting(s)"), "{evidence}");
     assert!(!evidence.starts_with("0 meeting"), "{evidence}");
     assert!(done.iter().any(|row| row["id"] == "t001"), "{summary}");
     assert_eq!(summary["next"][0]["command"], "careerbrew day next");
-    let id = summary["id"].as_str().unwrap();
-    assert!(home
-        .read(&format!("out/reports/{id}.html"))
-        .contains(CANARY));
+    assert_eq!(summary["title"], "Plan for 2026-10-19");
+    let page = std::fs::read_to_string(printed_page(&planned)).unwrap();
+    assert!(page.contains("<h1>Plan for Mon Oct 19</h1>"), "{page}");
+    assert!(page.contains("plan for Mon Oct 19: "), "{page}");
+    assert!(page.contains(">Mon Oct 19, 08:00"), "{page}");
+
+    assert!(page.contains("<h1>Plan for Mon Oct 19</h1>"));
+    assert!(page.contains(">Mon Oct 19, 08:00"));
+    assert!(page.contains("plan for Mon Oct 19: "));
+    assert!(page.contains(CANARY), "{page}");
 }
 
 /// #2579: the line itself, a yes with no time, and the event log.
@@ -941,4 +1372,72 @@ fn the_checkup_line_stamps_no_consent_and_adds_no_event() {
     assert!(said.contains("answer: yes; pending: 0 event(s)"), "{said}");
     assert!(!home.data.join("telemetry.json").exists());
     assert_eq!(home.read("logs/events.jsonl"), row);
+}
+
+/// The renderer: its headings in order, escaped text, both themes, a set
+/// background and the exact command.
+#[test]
+fn a_page_from_a_log_escapes_text_and_keeps_its_look() {
+    let home = initialised();
+    let log = home.base.join("synthetic.log");
+    std::fs::write(
+        &log,
+        "== Alpha <script>alert(1)</script>\n1 step FAILED\n-> run `careerbrew open --view week`\ncheckup: needs work\n",
+    )
+    .unwrap();
+    let out = home.base.join("synthetic.html");
+    let args = [
+        "__report-html",
+        "html",
+        "A synthetic run",
+        log.to_str().unwrap(),
+        out.to_str().unwrap(),
+    ];
+    home.ok(NOW, &args);
+    let page = std::fs::read_to_string(&out).unwrap();
+    let at: Vec<usize> = ["blockers\">Blockers", "next\">Next", "done\">Done"]
+        .iter()
+        .map(|heading| {
+            let heading = format!("id=\"h-{heading}");
+            page.find(&heading)
+                .unwrap_or_else(|| panic!("no {heading}: {page}"))
+        })
+        .collect();
+    assert!(at.is_sorted(), "{at:?}");
+    assert!(page.contains("&lt;script&gt;"), "{page}");
+    loads_nothing(&page);
+    for wanted in [
+        "prefers-color-scheme: dark",
+        ":root[data-theme=\"dark\"]",
+        "not([data-theme=\"light\"])",
+        "body{margin:0;background:var(--bg)",
+        "<code>careerbrew open --view week</code>",
+    ] {
+        assert!(page.contains(wanted), "no {wanted}");
+    }
+}
+
+/// A section's log is on the checkup page and not in its summary.
+#[test]
+fn a_checkup_log_line_stays_on_the_page() {
+    const CANARY: &str = "synthetic-canary-2531";
+    let checkup = Checkup::new();
+    script(
+        &checkup.home.base.join("repo/scripts/metrics.sh"),
+        &format!("echo '{CANARY}'\necho 'unit 3 4.0'"),
+    );
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let page = std::fs::read_to_string(printed_page(&out)).unwrap();
+    assert!(page.contains(CANARY), "{page}");
+    let saved: Vec<String> = std::fs::read_dir(checkup.home.data.join("out/reports"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".json"))
+        .collect();
+    assert!(saved.len() > 1, "no dated summary beside latest: {saved:?}");
+    for name in saved {
+        let summary = checkup.home.read(&format!("out/reports/{name}"));
+        assert!(!summary.contains(CANARY), "{name}: {summary}");
+    }
 }

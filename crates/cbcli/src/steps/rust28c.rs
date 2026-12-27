@@ -156,6 +156,11 @@ fn planner_policy(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// False after a write or a calendar fetch: Python would repeat it.
+pub fn may_forward() -> bool {
+    !careerbrew_vault::write_mark::started() && !careerbrew_day::meetings::link_was_read()
+}
+
 /// Probe the write locks without creating a file or taking another writer's lock.
 fn lock_ready(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {
@@ -209,6 +214,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
     };
+    if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
+        args.accept(&["again", "via", "record", "json"]);
+        return Some(damaged_stop(message));
+    }
     match inputs::stops_on(&store, &ctx.root, &today, page) {
         Some(inputs::Unread::Stop(rel, code)) => {
             args.accept(&["again"]); // Nothing is sent.
@@ -1364,6 +1373,11 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if command != DayCommand::NextAfterHours {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+            return Some(Some(stop));
+        }
+    }
     let days = work_days(ctx, &store);
     let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command, days) else {
         return Some(None);
@@ -1376,6 +1390,202 @@ pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Optio
         _ => "US-24",
     };
     Some(Some(super::rust16::fail(&unread_input(&rel), story)))
+}
+
+pub(super) fn damaged_stop(message: String) -> Outcome {
+    Outcome {
+        code: 1,
+        stdout: String::new(),
+        stderr: format!("{message}\n"),
+        emit_event: false,
+    }
+}
+
+pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+    use careerbrew_day::saved_inputs::{self, Reader};
+    let log = matches!(command, DayCommand::Log | DayCommand::End);
+    if let Some(problem) =
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    {
+        return Some(damaged_stop(problem));
+    }
+    if !log {
+        return None;
+    }
+    damaged_loop(store, root)
+}
+
+/// A source failure belongs to its cursor. None still hands a supported
+/// remote account or subscription to Python before the cycle writes.
+pub(super) enum WatchSource {
+    Empty,
+    Local,
+    Failed(&'static str),
+}
+
+pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<WatchSource> {
+    use careerbrew_vault::{atomic::StoreError, pyyaml_read};
+    use WatchSource::{Empty, Failed, Local};
+    let (file, key) = match source {
+        "calendar" => (meetings::FILE, "calendars"),
+        "mail" => ("mail.yaml", "accounts"),
+        _ => return None,
+    };
+    let text = match store.read_text(&root.join(file), None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Some(Empty),
+        Err(StoreError::Utf8) => return Some(Failed("UnicodeDecodeError")),
+        Err(StoreError::Vault | StoreError::NoKey) => return Some(Failed("VaultError")),
+        Err(error) => return Some(Failed(super::unowned::store_error_name(&error))),
+    };
+    let value = match pyyaml_read::read(&text) {
+        Ok(value) => value,
+        Err(_) => return pyyaml_read::syntax_error_class(&text).map(Failed),
+    };
+    // Python calls list((saved or {}).get(key, [])), then row.get("kind").
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    if !filled(&value) {
+        return Some(Empty);
+    }
+    if !matches!(value, Canon::Map(_)) {
+        return Some(Failed("AttributeError"));
+    }
+    let Some(items) = super::rust14::get(&value, key) else {
+        return Some(Empty);
+    };
+    let rows = match items {
+        Canon::List(rows) => rows,
+        Canon::Str(_) | Canon::Map(_) if !filled(items) => return Some(Empty),
+        Canon::Str(_) | Canon::Map(_) => return Some(Failed("AttributeError")),
+        _ => return Some(Failed("TypeError")),
+    };
+    if rows.is_empty() {
+        return Some(Empty);
+    }
+    if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
+        return Some(Failed("AttributeError"));
+    }
+    (source == "calendar" && rows.iter().all(|row| {
+        matches!(super::rust14::get(row, "kind"), Some(Canon::Str(kind)) if kind == "ics")
+            && matches!(super::rust14::get(row, "path"), Some(Canon::Str(path)) if !path.is_empty())
+    }))
+    .then_some(Local)
+}
+
+impl WatchSource {
+    pub(super) fn failure(&self) -> Option<&'static str> {
+        match self {
+            Self::Failed(class) => Some(*class),
+            _ => None,
+        }
+    }
+}
+
+/// Read only the configuration needed before startup or a watcher turn.
+/// A failed parse alone is insufficient if the Python-compatible reader succeeds.
+pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_vault::{atomic::StoreError, damaged, json_yaml};
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    for (file, key) in [
+        ("machine.yaml", "role"),
+        ("work/team.yaml", "team"),
+        ("settings.yaml", "work_days"),
+    ] {
+        let (bytes, sealed) = match store.read_record(&root.join(file), false) {
+            Ok(Some(record)) => record,
+            Err(StoreError::NoKey | StoreError::Vault) => {
+                return Some(damaged_stop(damaged::message(
+                    file,
+                    &format!("item 1, key {key}"),
+                    "cannot open the sealed record",
+                    "restore the file and its matching key from a backup",
+                )));
+            }
+            _ => continue,
+        };
+        let stop = |line: usize, wrong: &str| {
+            let place = if sealed {
+                format!("item 1, key {key}")
+            } else {
+                format!("line {line}")
+            };
+            Some(damaged_stop(damaged::message(
+                file,
+                &place,
+                wrong,
+                "restore it from a backup",
+            )))
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return stop(1, &format!("invalid text in the {key} record"));
+        };
+        let Ok(saved) =
+            json_yaml::yaml_read(text).or_else(|_| careerbrew_vault::pyyaml_read::read(text))
+        else {
+            let Some(line) = json_yaml::yaml_error_line(text) else {
+                continue;
+            };
+            return stop(
+                line.clamp(1, text.lines().count().max(1)),
+                &format!("invalid YAML in the {key} record"),
+            );
+        };
+        if !filled(&saved) {
+            continue;
+        }
+        if !matches!(saved, Canon::Map(_)) {
+            return stop(1, &format!("expected a mapping for {key}"));
+        }
+        let Some(value) = super::rust14::get(&saved, key) else {
+            continue;
+        };
+        let wrong = match key {
+            "team"
+                if filled(value)
+                    && !matches!(value, Canon::List(_) | Canon::Str(_) | Canon::Map(_)) =>
+            {
+                "team must be a list"
+            }
+            "work_days"
+                if matches!(
+                    value,
+                    Canon::Str(_) | Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) | Canon::Null
+                ) =>
+            {
+                "work_days must be a list of weekday numbers"
+            }
+            _ => continue,
+        };
+        return stop(damaged::line_of(text, "yaml", &[key]).unwrap_or(1), wrong);
+    }
+    None
+}
+
+pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    startup_problem(store, root)
+        .or_else(|| damaged_day(store, root, DayCommand::Plan))
+        .or_else(|| damaged_loop(store, root))
+        .or_else(|| {
+            let day = wall_day(local_now(root)?);
+            inputs::watch_damage(store, root, &day).map(damaged_stop)
+        })
+}
+
+fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_day::saved_inputs::Record;
+    let record = Record::read(store, root, "day/loops.json")?;
+    let state: serde_json::Value = serde_json::from_str(record.text()).ok()?;
+    let rows = state.get("loops")?.as_array()?;
+    rows.iter().enumerate().find_map(|(i, row)| {
+        let key = careerbrew_workexec::watch::invalid_loop_key(row)?;
+        Some(damaged_stop(record.problem(
+            "loops",
+            i,
+            key,
+            &format!("invalid {key} field in the loop record"),
+            "restore the file from a backup",
+        )))
+    })
 }
 
 fn unread_input(rel: &str) -> String {
@@ -1412,14 +1622,18 @@ pub(super) fn after_work_hours(ctx: &Ctx) -> Option<bool> {
 /// (#1995). Python stops, or answers in another way, on other shapes, so those
 /// homes stay with it. Call it before the first write. `planner.build` never
 /// opens the sessions, inbox, handoff or shown-PM files, so they are not here.
+pub(super) fn replan_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    inputs::damage(store, root, day, None)
+}
+
 pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     // None: no such file. Some(None): Python cannot read it.
     let text = |rel: &str| {
         let path = root.join(rel);
-        std::fs::symlink_metadata(&path)
-            .is_ok()
+        // Python reads a link to a file not there yet as no file.
+        (std::fs::symlink_metadata(&path).is_ok() && !super::rust25::links_to_new_file(&path))
             .then(|| store.read_text(&path, None, false).ok().flatten())
     };
     let json = |rel: &str| {
@@ -2495,6 +2709,7 @@ fn focus_parts(
 
 /// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
 /// today's plan when it builds one, and each build emits one row.
+#[allow(clippy::too_many_arguments)]
 fn focus_writes(
     ctx: &Ctx,
     store: &Store,
@@ -2503,6 +2718,7 @@ fn focus_writes(
     parts: &focus::Build,
     day_locked: bool,
     today_row: bool,
+    why: &mut &'static str,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2513,14 +2729,24 @@ fn focus_writes(
         let _lock = if day_locked {
             None
         } else {
-            Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
+            Some(
+                careerbrew_vault::lock::acquire_parent(&path)
+                    .map_err(|error| *why = crate::steps::unowned::os_error_name(&error))
+                    .ok()?,
+            )
         };
-        let current = store.read_json(&path, Canon::Null, false).ok()?;
+        let current = store
+            .read_json(&path, Canon::Null, false)
+            .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+            .ok()?;
         // Missing, or an empty value that `next_step` builds over.
         if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
-            store.write_json_if_changed(&path, &canon).ok()?;
+            store
+                .write_json_if_changed(&path, &canon)
+                .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+                .ok()?;
         } else if !careerbrew_day::planner::same_plan(&current, canon)? {
             // Another session saved different work while this run built its report.
             return None;
@@ -2647,6 +2873,7 @@ fn focus_tasks(
         &parts,
         false,
         true,
+        &mut "",
     )
     .is_none()
     {
@@ -2712,9 +2939,16 @@ fn walk(
             continue;
         }
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
-        if replan && meta.is_symlink() {
+        if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            if super::rust16::linked_output(rel) {
+            // `changes` and `prep` hold no day input, so a bare start reads a
+            // linked one as Python does: a replan writes through it.
+            let folder = matches!(rel, "changes" | "prep") && path.is_dir();
+            if folder || (replan && super::rust16::linked_output(rel)) {
+                // Python reads a link to a file not there yet as no file.
+                if super::rust25::links_to_new_file(&path) {
+                    continue;
+                }
                 meta = std::fs::metadata(&path).ok()?;
             }
         }
@@ -2816,6 +3050,8 @@ fn coverage(n: usize) -> &'static str {
 /// `daylog.build` and `render`, and the draft `pm_report` shows.
 struct DayLog {
     text: String,
+    /// `text` without the focus advice, for a failed focus plan save.
+    unadvised: String,
     draft: String,
     /// What `runs.start` reads from the log dict: the next workday, the
     /// planned count, the due-soon count, and each overdue task's id, due
@@ -2929,6 +3165,8 @@ fn day_log(
         }
         text.push('\n');
     }
+    let mut unadvised = text.clone();
+    unadvised.pop();
     let advice = parts.advice();
     if advice.is_empty() {
         // Python joins its lines, so the last section ends with one newline.
@@ -2977,6 +3215,7 @@ fn day_log(
     };
     DayLog {
         text,
+        unadvised,
         draft,
         tomorrow: next_day,
         planned: planned.len(),
@@ -3114,16 +3353,6 @@ fn plain_task(obj: &serde_json::Map<String, serde_json::Value>, open: bool) -> O
     (!open || plain_title(obj.get("title")?.as_str()?)).then_some(())
 }
 
-/// None unless each of `ids` names a task the day log serves once it is open.
-pub(super) fn plain_once_open(root: &Path, ids: &[&str]) -> Option<()> {
-    let tasks = careerbrew_projects::priorities::load(root).ok()?;
-    for id in ids {
-        let task = tasks.iter().find(|task| task["id"].as_str() == Some(id))?;
-        plain_task(task.as_object()?, true)?;
-    }
-    Some(())
-}
-
 /// ASCII letters, spaces and `PLAIN_MARKS` only (no digit, so no ticket
 /// key, PR number, task id, estimate or claim), and no word a content
 /// check reads.
@@ -3184,7 +3413,7 @@ fn save_log(
     let day = day_plan.day;
     // `feed.personal_ids` reads the feed under its lock.
     touch(&ctx.root.join("work/feed/.lock"))?;
-    save_core(ctx, store, day_plan, parts, log)?;
+    save_core(ctx, store, day_plan, parts, log, &mut "")?;
     // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
     let prior = log.prior;
     touch(&ctx.root.join(format!("day/.pm-sent-{prior}.lock")))?;
@@ -3208,9 +3437,11 @@ fn save_core(
     day_plan: &DayPlan,
     parts: &focus::Build,
     log: &DayLog,
+    why: &mut &'static str,
 ) -> Option<()> {
     // The day log's homes hold no calendar file (`home`).
-    focus_writes(
+    let mut focus_failed = "";
+    let focused = focus_writes(
         ctx,
         store,
         day_plan,
@@ -3218,12 +3449,18 @@ fn save_core(
         parts,
         false,
         true,
-    )?;
+        &mut focus_failed,
+    );
+    // As Python: a focus plan that cannot be saved drops the advice, not
+    // the log. Another session's plan still stops the save.
+    let text = match focused {
+        Some(()) => &log.text,
+        None if !focus_failed.is_empty() => &log.unadvised,
+        None => return None,
+    };
     store
-        .write_text_if_changed(
-            &ctx.root.join(format!("day/log-{}.md", day_plan.day)),
-            &log.text,
-        )
+        .write_text_if_changed(&ctx.root.join(format!("day/log-{}.md", day_plan.day)), text)
+        .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
         .ok()?;
     emit(
         ctx,
@@ -3263,6 +3500,11 @@ impl SavedLog {
     }
 
     pub(crate) fn write(&self, ctx: &Ctx) -> Option<()> {
+        self.write_why(ctx, &mut "")
+    }
+
+    /// `write`, with the Python name of the error that stopped it in `why`.
+    pub(crate) fn write_why(&self, ctx: &Ctx, why: &mut &'static str) -> Option<()> {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         save_core(
             ctx,
@@ -3270,6 +3512,7 @@ impl SavedLog {
             &self.day_plan,
             &self.parts,
             &self.log,
+            why,
         )
     }
 }

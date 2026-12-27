@@ -54,6 +54,33 @@ pub fn read_json_like(text: &str) -> Option<Canon> {
     read(text).ok().filter(holds)
 }
 
+/// The exception class for a failed optional source. Never include parser
+/// details, which may contain saved text. A valid token stream alone does
+/// not prove that the safe loader can construct the value.
+pub fn syntax_error_class(text: &str) -> Option<&'static str> {
+    use libyaml_safer::ErrorKind;
+    quietly(|| {
+        let mut input = text.as_bytes();
+        let mut parser = Parser::new();
+        parser.set_input_string(&mut input);
+        loop {
+            match parser.parse() {
+                Ok(event) if matches!(event.data, EventData::StreamEnd) => return None,
+                Ok(_) => {}
+                Err(error) => {
+                    return match error.kind() {
+                        ErrorKind::Reader => Some("ReaderError"),
+                        ErrorKind::Scanner => Some("ScannerError"),
+                        ErrorKind::Parser => Some("ParserError"),
+                        ErrorKind::Composer => Some("ComposerError"),
+                        _ => None,
+                    }
+                }
+            }
+        }
+    })?
+}
+
 /// The value `yaml.load(text, Loader=SafeLoader)` gives.
 pub fn read(text: &str) -> Result<Canon, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -113,6 +140,20 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
                     return Err(NoValue::Refused("a comment against a block header"));
                 }
                 builder.event(event.data);
+            }
+            // Only a parser error at the end of an open flow collection
+            // proves a missing closer. A literal bracket does not open a frame.
+            Err(error)
+                if error.kind() == libyaml_safer::ErrorKind::Parser
+                    && matches!(
+                        builder.stack.last(),
+                        Some(Frame::Seq { flow: true, .. } | Frame::Map { flow: true, .. })
+                    )
+                    && error
+                        .problem_mark()
+                        .is_some_and(|mark| mark.index == text.chars().count() as u64) =>
+            {
+                return Err(NoValue::Error);
             }
             // The pure loader reads some text that this parser rejects: inside
             // brackets and after an unknown directive. The tab rule is not the
@@ -175,6 +216,38 @@ fn commented_header(event: &EventData, from: &str) -> bool {
 }
 
 const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
+
+/// Rewrite only double-quoted scalars when a surrogate prevents parsing.
+/// Scan with valid escapes of the same width to keep byte offsets intact.
+pub fn retry_quoted(text: &str, rewrite: impl Fn(&str) -> String) -> Option<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let masked = text.replace("\\ud", "\\ue").replace("\\uD", "\\uE");
+    quietly(|| {
+        let mut input = masked.as_bytes();
+        let mut scanner = Scanner::new();
+        scanner.set_input_string(&mut input);
+        let mut out = String::new();
+        let mut last = 0;
+        for token in scanner {
+            let token = token.ok()?;
+            if matches!(
+                token.data,
+                TokenData::Scalar {
+                    style: ScalarStyle::DoubleQuoted,
+                    ..
+                }
+            ) {
+                let start = token.start_mark.index as usize;
+                let end = token.end_mark.index as usize;
+                out.push_str(text.get(last..start)?);
+                out.push_str(&rewrite(text.get(start..end)?));
+                last = end;
+            }
+        }
+        out.push_str(text.get(last..)?);
+        Some(out)
+    })?
+}
 
 /// Inside brackets PyYAML takes a `?` with no space or no key after it another
 /// way than the parser. The events drop it, so read it from the tokens.

@@ -254,6 +254,13 @@ pub struct IndieBoard {
 /// `indie_dashboard.board(refresh)` over the saved records. It writes the
 /// event row. None means a record or folder this reader does not take.
 pub fn indie_dashboard(ctx: &Context, refresh: bool) -> Option<Result<IndieBoard, (u16, String)>> {
+    // Direct callers bypass the HTTP guard. Check before opening any project.
+    if ctx.role().ok()? == careerbrew_vault::sync::Role::Corporate {
+        return Some(Err((
+            403,
+            "job-hunt views are personal-only; this is a corporate machine".into(),
+        )));
+    }
     if !clock_ok(ctx) {
         return None;
     }
@@ -472,7 +479,10 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         "work.promise",
         vec![
             ("status", text("ok")),
-            ("action", text(how)),
+            (
+                "action",
+                text(if how == "done" { "done" } else { "dropped" }),
+            ),
             ("count", int(1)),
         ],
     );

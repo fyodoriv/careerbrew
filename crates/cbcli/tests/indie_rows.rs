@@ -1,4 +1,4 @@
-//! `careerbrew indie` as `tests/unit/test_indie.py` checks it (#2088), run on
+//! `careerbrew indie` regression cases (#2088), run on
 //! the native program. Synthetic repos and numbers only.
 mod common;
 
@@ -177,12 +177,19 @@ impl Indie {
             .collect()
     }
 
-    fn state(&self, name: &str) -> String {
+    fn saved_bet(&self, name: &str) -> Value {
         let path = self.home.data.join("indie/bets.yaml");
         let text = std::fs::read_to_string(path).unwrap();
         let bets = careerbrew_setup::value::yaml_read(&text).unwrap();
         let bets = bets.get("bets").unwrap_or(&bets);
-        bets[name]["state"].as_str().unwrap_or("").to_owned()
+        bets.get(name).unwrap().clone()
+    }
+
+    fn state(&self, name: &str) -> String {
+        self.saved_bet(name)["state"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned()
     }
 }
 
@@ -293,7 +300,7 @@ fn a_typed_number_needs_the_owners_yes() {
     let indie = Indie::new("indie-confirm");
     indie.scan();
     indie.activate("alpha");
-    let before = indie.readings("alpha").len();
+    let before = indie.readings("alpha");
     for args in [
         &["indie", "goal", "--monthly", "2", "--json"][..],
         &[
@@ -306,7 +313,7 @@ fn a_typed_number_needs_the_owners_yes() {
             assert!(!said.contains(word), "{args:?}: {said}");
         }
     }
-    assert_eq!(indie.readings("alpha").len(), before);
+    assert_eq!(indie.readings("alpha"), before);
     assert!(!indie.home.data.join("indie/goal.yaml").exists());
     assert!(!indie.home.data.join("indie/income.jsonl").exists());
 }
@@ -464,6 +471,7 @@ fn a_measure_command_with_shell_syntax_is_refused_before_it_is_saved() {
         let args = ["indie", "bet", "alpha", "--yes", "--measure", command];
         let said = indie.refused(&args, "no shell");
         assert!(said.contains(reason), "{command}: {said}");
+        assert_eq!(indie.saved_bet("alpha")["measure"], FIVE, "{command}");
     }
     indie.ok(&["indie", "measure", "alpha"]);
     assert_eq!(indie.readings("alpha")[0]["value"], 5.0);
@@ -533,6 +541,8 @@ fn a_bet_is_activated_only_with_a_measure_command_that_runs() {
     ]);
     let activate = ["indie", "decide", "alpha", "activate", "--yes"];
     indie.refused(&activate, "lacks measure");
+    assert_eq!(indie.state("alpha"), "proposed");
+    assert!(indie.readings("alpha").is_empty());
     indie.ok(&["indie", "bet", "alpha", "--measure", "sh -c 'exit 4'"]);
     indie.refused(&activate, "baseline reading failed");
     assert_eq!(indie.state("alpha"), "proposed");
@@ -670,6 +680,75 @@ fn a_score_is_the_payback_plus_a_bonus_for_fewer_sessions() {
     assert_eq!(score(&plan, "beta"), 0.2691, "{plan}");
     assert_eq!(score(&plan, "gamma"), 0.3806, "{plan}");
     assert!(row(&plan, "gamma")["rank"].as_u64() < row(&plan, "beta")["rank"].as_u64());
+}
+
+/// Weekly outcomes and hours per outcome for three two-hour sessions per day.
+fn simulate(seed: u32, ranked: bool) -> [(f64, f64); 8] {
+    let mut rng = rand_mt::Mt::new_with_key([seed]);
+    let yields = [0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1.2];
+    let mut plays = [0usize; 7];
+    let mut outcomes = [0.0; 7];
+    let mut weeks = [0.0; 8];
+    for day in 0..40 {
+        let mut order = [0, 1, 2, 3, 4, 5, 6];
+        if ranked {
+            let score = |i: usize| {
+                if plays[i] == 0 {
+                    return f64::INFINITY;
+                }
+                careerbrew_cli::steps::rust28b2_indie::session_score(
+                    outcomes[i],
+                    2.0 * plays[i] as f64,
+                    plays[i],
+                    day * 3,
+                )
+            };
+            order.sort_by(|&a, &b| score(b).total_cmp(&score(a)));
+        } else {
+            order.rotate_left(day * 3 % 7);
+        }
+        for &i in &order[..3] {
+            plays[i] += 1;
+            for _ in 0..8 {
+                // Python Random.random uses the high 27 and 26 bits of successive words.
+                let high = u64::from(rng.next_u32() >> 5);
+                let low = u64::from(rng.next_u32() >> 6);
+                let draw = ((high << 26) | low) as f64 / (1u64 << 53) as f64;
+                if draw < yields[i] / 4.0 {
+                    outcomes[i] += 1.0;
+                    weeks[day / 5] += 1.0;
+                }
+            }
+        }
+    }
+    let cost = |n: f64| careerbrew_career::py::round(30.0 / n.max(1.0), 3);
+    weeks.map(|n| (n, cost(n)))
+}
+
+#[test]
+fn ranking_beats_round_robin_over_eight_weeks() {
+    assert_eq!(simulate(7, true), simulate(7, true));
+    let periods = |weeks: [(f64, f64); 8]| {
+        [0, 6].map(|i| (weeks[i].0 + weeks[i + 1].0, weeks[i].1 + weeks[i + 1].1))
+    };
+    let mut gains = Vec::new();
+    let (mut early, mut late, mut baseline) = (0.0, 0.0, 0.0);
+    let (mut first_cost, mut last_cost) = (0.0, 0.0);
+    for seed in 100..300 {
+        let [first, last] = periods(simulate(seed, true));
+        let control = periods(simulate(seed, false))[1];
+        early += first.0;
+        late += last.0;
+        baseline += control.0;
+        first_cost += first.1;
+        last_cost += last.1;
+        gains.push(1.0 - last.1 / control.1);
+    }
+    gains.sort_by(f64::total_cmp);
+    assert!(gains[0] > 0.0 && gains[20] >= 0.20, "{gains:?}");
+    assert!(gains.iter().sum::<f64>() / 200.0 >= 0.30);
+    assert!(last_cost < 0.85 * first_cost);
+    assert!(late > 1.15 * early && late > 1.4 * baseline);
 }
 
 /// Every file under `root`.
@@ -868,7 +947,13 @@ fn only_the_owner_changes_a_stored_command_or_line() {
         assert_eq!(std::fs::read_to_string(&bets).unwrap(), before);
         assert!(!indie.home.data.join("indie/facts.jsonl").exists());
         indie.ok(&["indie", "bet", "alpha", flag, value, "--yes"]);
-        assert_ne!(std::fs::read_to_string(&bets).unwrap(), before);
+        let saved = indie.saved_bet("alpha");
+        let field = &saved[flag.trim_start_matches("--")];
+        if flag == "--measure" {
+            assert_eq!(field, value);
+        } else {
+            assert_eq!(field.as_f64(), Some(value.parse().unwrap()));
+        }
     }
 }
 
@@ -943,6 +1028,11 @@ fn a_session_starts_on_the_default_or_chosen_model_and_effort() {
     let words: Vec<&str> = effort.split_whitespace().take(3).collect();
     assert_eq!(words, ["indie_session_effort", "medium", "settings.yaml"]);
     assert!(start.get("warning").is_none(), "{start}");
+    indie.ok(&["config", "set", "indie_session_model", "haiku"]);
+    let start = indie.plan()["session_start"].clone();
+    assert_eq!(start["model"], "haiku", "{start}");
+    assert_eq!(start["model_id"], shipped("haiku"), "{start}");
+    assert!(start.get("warning").is_none(), "{start}");
 }
 
 #[test]
@@ -956,6 +1046,7 @@ fn a_bad_session_effort_or_model_is_refused_and_the_old_value_stays() {
         said.contains("use one of low, medium, high, xhigh, max"),
         "{said}"
     );
+    assert_eq!(std::fs::read(&settings).unwrap(), before);
     let (code, said) = indie.run(&["config", "set", "indie_session_model", "claude-opus-5-5"]);
     assert_ne!(code, 0, "{said}");
     assert!(said.contains("use one of"), "{said}");

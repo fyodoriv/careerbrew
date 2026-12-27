@@ -87,6 +87,7 @@ pub fn projects(root: &Path) -> Result<Vec<String>> {
 
 fn git(repo: &Path, args: &[&str]) -> String {
     Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(args)

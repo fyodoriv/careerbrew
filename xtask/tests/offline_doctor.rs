@@ -203,10 +203,6 @@ fn installed() -> tempfile::TempDir {
         "scripts/build-native.sh",
         "rust-toolchain.toml",
     ] {
-        // The Node installer is Python until #2464 replaces it.
-        if name.ends_with(".py") && careerbrew_xtask::project::retired_here() {
-            continue;
-        }
         fs::copy(source.join(name), root.join(name)).unwrap();
     }
     let bin = root.join("bin");
@@ -481,10 +477,62 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 }
 
 #[test]
+fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
+    let dir = installed();
+    let root = dir.path();
+    for path in ["pyproject.toml", "bin/python3", "bin/uv", "bin/node"] {
+        fs::remove_file(root.join(path)).unwrap();
+    }
+    fs::write(root.join("web/package.json"), "{}").unwrap();
+    let (out, calls) = run_script(root, "scripts/setup.sh", &[], 1);
+    assert!(out.trim().ends_with("(brew install node)."), "{out}");
+    assert_eq!(out.lines().count(), 1);
+    assert!(calls.is_empty(), "{calls}");
+
+    stub(&root.join("bin/node"), "echo v22.13.0");
+    stub(&root.join("bin/npm"), r#"echo "npm $*" >> ../calls"#);
+    stub(&root.join(DOCTOR), "exit 0");
+    stub(
+        &root.join("scripts/install-launcher.sh"),
+        r#"[ "$*" = --native ]"#,
+    );
+    let (out, calls) = run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_RELEASE", "1")], 0);
+    assert!(calls.contains("npm ci --no-audit --no-fund"), "{calls}");
+    assert!(calls.contains("npm run build"), "{calls}");
+    assert!(out.contains("Ready."), "{out}");
+}
+
+#[test]
+fn setup_repairs_legacy_launchers_after_a_move() {
+    let dir = installed();
+    let root = dir.path();
+    fs::remove_file(root.join("Cargo.toml")).unwrap();
+    stub(&root.join(DOCTOR), "exit 0");
+    stub(&root.join("scripts/install-launcher.sh"), r#"[ "$#" = 0 ]"#);
+    stub(&root.join("bin/uv"), r#"printf 'uv %s\n' "$*" >> calls"#);
+    let bin = root.join(".venv/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let pytest = bin.join("pytest");
+    fs::write(&pytest, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
+    let (out, calls) = run_script(root, "scripts/setup.sh", &[], 0);
+    assert!(
+        out.contains("venv scripts point at an old folder: reinstalling"),
+        "{out}"
+    );
+    assert_eq!(calls, "uv sync\nuv sync --reinstall\n");
+
+    fs::write(pytest, format!("#!{}\n", bin.join("python").display())).unwrap();
+    let (_, calls) = run_script(root, "scripts/setup.sh", &[], 0);
+    assert_eq!(calls, "uv sync\n");
+}
+
+#[test]
 fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
     let dir = installed();
     let root = dir.path();
     // The doctor's native program check passes (crates/cbcli/tests/map_native_build.rs covers it).
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    stub(&root.join("target/release/careerbrew-native"), "exit 1");
     stub(&root.join("scripts/build-native.sh"), "exit 0");
     for case in [
         "good",

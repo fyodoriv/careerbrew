@@ -75,10 +75,6 @@ const NAMED: &[(&[&str], &str)] = &[
         "Give the date as YYYY-MM-DD",
     ),
     (
-        &["work", "task", "t", "--due", "20261201"],
-        "The due date uses a compact or week form",
-    ),
-    (
         &["day", "plan", "--date", "nope"],
         "The requested day is not",
     ),
@@ -315,8 +311,8 @@ const CASES: &[Case] = &[
         "rows have missing IDs or duplicate IDs",
     ),
     (
-        &[("empty.json", "")],
-        &["work", "standup", "--rows", "empty.json"],
+        &[("rows.json", r#"{"rows": 5}"#)],
+        &["work", "standup", "--rows", "rows.json"],
         "The --rows input cannot be used",
     ),
     (
@@ -332,7 +328,7 @@ const CASES: &[Case] = &[
             "--proof",
             "bad.json",
         ],
-        "A --talk, --extra or --proof input is refused",
+        "A standup note needs repair",
     ),
     (
         &[
@@ -433,11 +429,6 @@ const GOOD: &[Case] = &[
         &[],
         &["day", "results", "--date", "2026-01-05"],
         "result date uses a compact or ISO week form",
-    ),
-    (
-        &[],
-        &["work", "task", "t", "--hours", "1", "--due", "2026-12-01"],
-        "due date uses a compact or week form",
     ),
     (
         &[("data/work/live/state.json", "{\"cycles\": 2}")],

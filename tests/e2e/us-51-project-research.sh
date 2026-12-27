@@ -25,7 +25,7 @@ expect "$(cb work project absorb billing "$SCRATCH/kickoff-billing.md")" "absorb
 expect "$(cb work project absorb billing '#billing-eng')" "absorbed chat #billing-eng" "absorb a channel"
 cb work task "Backfill old invoices" --hours 2 >/dev/null
 expect "$(cb work project absorb billing t001)" "absorbed task t001" "absorb a task id"
-notes="$("$ROOT/.venv/bin/python" -c 'from careerbrew import paths, store; print(store.read_text(paths.data_root() / "work" / "billing-notes.md"))')"
+notes="$(data_cat work/billing-notes.md)"
 expect "$notes" "PR #41 merged: Ship billing ledger" "one PR's title and state"
 expect "$notes" "freeze the schema" "file key lines in memory"
 expect "$notes" "cut over on 2026-11-15" "doc comments in memory"

@@ -1,0 +1,360 @@
+{
+  "cases": {
+    "web-accept/digit": {
+      "answer": {
+        "answer": "200\n{\"item\": {\"created_at\": \"2026-11-20T10:00:00+00:00\", \"data\": {\"source\": \"agent\", \"task\": \"t002\", \"title\": \"cut the build time by 3 steps\", \"why\": \"synthetic follow up\"}, \"id\": \"agent-task-synthetic\", \"kind\": \"agent-task\", \"status\": \"accepted\", \"text\": \"Plan t002: cut the build time by 3 steps (added by agent: synthetic follow up)\", \"type\": \"proposal\", \"why\": \"an agent added it: synthetic follow up\", \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 2, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t002\", \"title\": \"cut the build time by 3 steps\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: cut the build time by 3 steps and write the synthetic doc.\", \"draft\": \"Other: next: cut the build time by 3 steps and write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: cut the build time by 3 steps and write the synthetic doc.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+        "events": [
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          }
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"cut the build time by 3 steps\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t002: cut the build time by 3 steps (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    }\n  ]\n}",
+          "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"impact 4\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t002\",\n      \"title\": \"cut the build time by 3 steps\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+          "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: cut the build time by 3 steps and write the synthetic doc.\",\n  \"shown\": \"Other: next: cut the build time by 3 steps and write the synthetic doc.\"\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: cut the build time by 3 steps\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n"
+        }
+      },
+      "start": "4408cf84c02dd9b851f1248c5abcf99a0e76f5ed580e53b60d58b23c487642f7"
+    },
+    "web-accept/emoji": {
+      "answer": {
+        "answer": "200\n{\"item\": {\"created_at\": \"2026-11-20T10:00:00+00:00\", \"data\": {\"source\": \"agent\", \"task\": \"t002\", \"title\": \"ship the new page \\ud83d\\ude80\", \"why\": \"synthetic follow up\"}, \"id\": \"agent-task-synthetic\", \"kind\": \"agent-task\", \"status\": \"accepted\", \"text\": \"Plan t002: ship the new page \\ud83d\\ude80 (added by agent: synthetic follow up)\", \"type\": \"proposal\", \"why\": \"an agent added it: synthetic follow up\", \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 2, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t002\", \"title\": \"ship the new page \\ud83d\\ude80\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\", \"draft\": \"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\", \"dims\": [\"delivery\"]}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [\"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\"], \"coverage\": \"some\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\", \"hint\": \"say the senior-level part of this line with true facts only (the bar: Ships multi-week projects end to end with little guidance.)\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+        "events": [
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 6,
+            "status": "ok",
+            "strong": 0
+          }
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"ship the new page \\ud83d\\ude80\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t002: ship the new page \\ud83d\\ude80 (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    }\n  ]\n}",
+          "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"closes promotion gap ; impact 4\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t002\",\n      \"title\": \"ship the new page \\ud83d\\ude80\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+          "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\",\n  \"shown\": \"Other: next: ship the new page \\ud83d\\ude80 and write the synthetic doc.\"\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: ship the new page 🚀\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n"
+        }
+      },
+      "start": "4ac276149f08d935c76ed8f462054facc1caca0ec558f77a2de3c1fd462461ff"
+    },
+    "web-accept/group": {
+      "answer": {
+        "answer": "200\n{\"result\": {\"group\": \"grp-4c1fbc02da\", \"action\": \"accept\", \"kind\": \"agent-task\", \"decided\": 4, \"failed\": [], \"left\": 0}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 5, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This week: move the billing job\", \"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t004\", \"title\": \"ship the new page \\ud83d\\ude80\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t003\", \"title\": \"fix PROJ-123 login timeout\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [\"PROJ-123\"], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t002\", \"title\": \"cut the build time by 3 steps\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t005\", \"title\": \"move the billing job\", \"url\": \"https://jira.example.com/browse/PROJ-9\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [\"PROJ-9\"], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This week: move the billing job\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"PROJ: next: fix login timeout.\\nOther: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\", \"draft\": \"PROJ: next: fix login timeout.\\nOther: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"PROJ: next: fix login timeout.\", \"dims\": [\"quality\"]}, {\"line\": \"Other: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\", \"dims\": [\"delivery\"]}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [\"Other: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\"], \"coverage\": \"some\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [\"PROJ: next: fix login timeout.\"], \"coverage\": \"some\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"Other: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\", \"hint\": \"say the senior-level part of this line with true facts only (the bar: Ships multi-week projects end to end with little guidance.)\"}, {\"id\": \"quality\", \"line\": \"PROJ: next: fix login timeout.\", \"hint\": \"say the senior-level part of this line with true facts only (the bar: code quality and reliability)\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"PROJ\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}, {\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+        "events": [
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "action": "accept",
+            "event": "day.inbox.group",
+            "failed": 0,
+            "items": 4,
+            "source_kind": "agent-task",
+            "status": "ok",
+            "story": "us-74"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 5
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 5
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 5
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 2,
+            "none": 5,
+            "status": "ok",
+            "strong": 0
+          }
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"cut the build time by 3 steps\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-4c1fbc02da@2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t002: cut the build time by 3 steps (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    },\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\",\n        \"title\": \"fix PROJ-123 login timeout\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-4c1fbc02da@2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic-1\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t003: fix PROJ-123 login timeout (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    },\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t004\",\n        \"title\": \"ship the new page \\ud83d\\ude80\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-4c1fbc02da@2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic-2\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t004: ship the new page \\ud83d\\ude80 (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    },\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t005\",\n        \"title\": \"move the billing job\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-4c1fbc02da@2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic-3\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t005: move the billing job (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    }\n  ]\n}",
+          "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This week: move the billing job\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"closes promotion gap ; impact 4\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t004\",\n      \"title\": \"ship the new page \\ud83d\\ude80\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"closes promotion gap ; impact 4\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t003\",\n      \"title\": \"fix PROJ-123 login timeout\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T13:10+00:00\",\n      \"reason\": \"impact 4\",\n      \"start\": \"2026-11-20T12:10+00:00\",\n      \"task\": \"t002\",\n      \"title\": \"cut the build time by 3 steps\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T14:15+00:00\",\n      \"reason\": \"impact 4\",\n      \"start\": \"2026-11-20T13:15+00:00\",\n      \"task\": \"t005\",\n      \"title\": \"move the billing job\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T15:20+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T14:20+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+          "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"PROJ: next: fix login timeout.\\nOther: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\",\n  \"shown\": \"PROJ: next: fix login timeout.\\nOther: next: ship the new page \\ud83d\\ude80, cut the build time by 3 steps, and 2 more.\"\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: cut the build time by 3 steps\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t003\n  title: fix PROJ-123 login timeout\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t004\n  title: ship the new page 🚀\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t005\n  title: move the billing job\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links:\n  - https://jira.example.com/browse/PROJ-9\n"
+        }
+      },
+      "start": "a60549e7cbdfd22d848283767a9980166b31f53a3df45d3ec8a16eec1ca3238e"
+    },
+    "web-accept/group-id": {
+      "answer": "grp-4c1fbc02da",
+      "start": "3056c4962e2c873766ad9bbbdbfd8dfc81a462f6c16f163b5c797f48075fa074"
+    },
+    "web-accept/link": {
+      "answer": {
+        "answer": "200\n{\"item\": {\"created_at\": \"2026-11-20T10:00:00+00:00\", \"data\": {\"source\": \"agent\", \"task\": \"t002\", \"title\": \"read https://example.com/notes/42 for the cache\", \"why\": \"synthetic follow up\"}, \"id\": \"agent-task-synthetic\", \"kind\": \"agent-task\", \"status\": \"accepted\", \"text\": \"Plan t002: read https://example.com/notes/42 for the cache (added by agent: synthetic follow up)\", \"type\": \"proposal\", \"why\": \"an agent added it: synthetic follow up\", \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 2, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t002\", \"title\": \"read https://example.com/notes/42 for the cache\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: read https://example.com/notes/42 for the cache and write the synthetic doc.\", \"draft\": \"Other: next: read https://example.com/notes/42 for the cache and write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: read https://example.com/notes/42 for the cache and write the synthetic doc.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+        "events": [
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          }
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"read https://example.com/notes/42 for the cache\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t002: read https://example.com/notes/42 for the cache (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    }\n  ]\n}",
+          "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"impact 4\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t002\",\n      \"title\": \"read https://example.com/notes/42 for the cache\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+          "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: read https://example.com/notes/42 for the cache and write the synthetic doc.\",\n  \"shown\": \"Other: next: read https://example.com/notes/42 for the cache and write the synthetic doc.\"\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: read https://example.com/notes/42 for the cache\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n"
+        }
+      },
+      "start": "fbc15a12b0ece23165dab459096beedfc9774ab9bd3937bac252d6ca07fb7260"
+    },
+    "web-accept/saved-links": {
+      "answer": {
+        "answer": "200\n{\"item\": {\"created_at\": \"2026-11-20T10:00:00+00:00\", \"data\": {\"source\": \"agent\", \"task\": \"t002\", \"title\": \"move the billing job\", \"why\": \"synthetic follow up\"}, \"id\": \"agent-task-synthetic\", \"kind\": \"agent-task\", \"status\": \"accepted\", \"text\": \"Plan t002: move the billing job (added by agent: synthetic follow up)\", \"type\": \"proposal\", \"why\": \"an agent added it: synthetic follow up\", \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 2, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t002\", \"title\": \"move the billing job\", \"url\": \"https://jira.example.com/browse/PROJ-9\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [\"PROJ-9\"], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: move the billing job and write the synthetic doc.\", \"draft\": \"Other: next: move the billing job and write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: move the billing job and write the synthetic doc.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+        "events": [
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          }
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"move the billing job\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t002: move the billing job (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    }\n  ]\n}",
+          "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"impact 4\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t002\",\n      \"title\": \"move the billing job\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+          "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: move the billing job and write the synthetic doc.\",\n  \"shown\": \"Other: next: move the billing job and write the synthetic doc.\"\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: move the billing job\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links:\n  - https://jira.example.com/browse/PROJ-9\n"
+        }
+      },
+      "start": "d0005c8e5335069fd04759415efd9738f95d9f6be229c56c205294975afddbf1"
+    },
+    "web-accept/ticket": {
+      "answer": {
+        "answer": "200\n{\"item\": {\"created_at\": \"2026-11-20T10:00:00+00:00\", \"data\": {\"source\": \"agent\", \"task\": \"t002\", \"title\": \"fix PROJ-123 login timeout\", \"why\": \"synthetic follow up\"}, \"id\": \"agent-task-synthetic\", \"kind\": \"agent-task\", \"status\": \"accepted\", \"text\": \"Plan t002: fix PROJ-123 login timeout (added by agent: synthetic follow up)\", \"type\": \"proposal\", \"why\": \"an agent added it: synthetic follow up\", \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 2, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t002\", \"title\": \"fix PROJ-123 login timeout\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by agent: synthetic follow up\", \"related\": [\"PROJ-123\"], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by agent\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"PROJ: next: fix login timeout.\\nOther: next: write the synthetic doc.\", \"draft\": \"PROJ: next: fix login timeout.\\nOther: next: write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"PROJ: next: fix login timeout.\", \"dims\": [\"quality\"]}, {\"line\": \"Other: next: write the synthetic doc.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [\"PROJ: next: fix login timeout.\"], \"coverage\": \"some\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"PROJ: next: fix login timeout.\", \"hint\": \"say the senior-level part of this line with true facts only (the bar: code quality and reliability)\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"PROJ\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}, {\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+        "events": [
+          {
+            "event": "day.inbox.accept",
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "day.plan",
+            "meetings": 0,
+            "status": "ok",
+            "tasks": 2
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 2,
+            "none": 6,
+            "status": "ok",
+            "strong": 0
+          }
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"fix PROJ-123 login timeout\",\n        \"why\": \"synthetic follow up\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"agent-task-synthetic\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t002: fix PROJ-123 login timeout (added by agent: synthetic follow up)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic follow up\"\n    }\n  ]\n}",
+          "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"closes promotion gap ; impact 4\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t002\",\n      \"title\": \"fix PROJ-123 login timeout\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+          "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"PROJ: next: fix login timeout.\\nOther: next: write the synthetic doc.\",\n  \"shown\": \"PROJ: next: fix login timeout.\\nOther: next: write the synthetic doc.\"\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: fix PROJ-123 login timeout\n  impact: 4\n  urgency: 4\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n"
+        }
+      },
+      "start": "02fc3f218d966f6df9bfb492043d42695222754d31aa0fe2778788b55b92e0c2"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

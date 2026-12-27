@@ -183,9 +183,9 @@ fn odd_breaks(text: &str) -> bool {
     })
 }
 
-fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
+fn missing_results_key(command: &str, ctx: &Ctx) -> Option<Outcome> {
     ctx.python_error(
-        "day.results",
+        command,
         "vaulterror",
         "the key is missing but data files are encrypted (fix: restore the key from your password manager)",
     )
@@ -227,7 +227,7 @@ fn results(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(Outcome, bool)
             careerbrew_vault::atomic::StoreError::Vault
             | careerbrew_vault::atomic::StoreError::NoKey,
         ) if !vault.key_file.try_exists().ok()? => {
-            return Some((missing_results_key(ctx)?, false));
+            return Some((missing_results_key("day.results", ctx)?, false));
         }
         Err(_) => return Some((results_recovery(), false)),
     };
@@ -328,8 +328,18 @@ fn result_titles(
     Some(())
 }
 
-pub(super) fn summary(root: &std::path::Path, day: &str) -> Option<(usize, String)> {
-    result_summary(&result_rows(&store_of()?.store(), root, day).ok()?)
+/// The counts of a day's log for `command`, or its answer when the key of a
+/// sealed log is gone.
+pub(super) fn summary(command: &str, ctx: &Ctx, day: &str) -> Option<Result<String, Outcome>> {
+    use careerbrew_vault::atomic::StoreError;
+    let vault = store_of()?;
+    match result_rows(&vault.store(), &ctx.root, day) {
+        Ok(rows) => result_summary(&rows).map(|(_, text)| Ok(text)),
+        Err(StoreError::Vault | StoreError::NoKey) if !vault.key_file.try_exists().ok()? => {
+            missing_results_key(command, ctx).map(Err)
+        }
+        Err(_) => None,
+    }
 }
 
 fn result_rows(
@@ -2859,11 +2869,7 @@ mod learnw {
                 Arg::Missing => None,
                 _ => Some(args.text("python")?).filter(|python| !python.is_empty()),
             };
-            let checkout = crate::steps::rust28a::checkout_python();
-            let checkout = checkout.as_deref().and_then(std::path::Path::to_str);
-            let task = pinned(root, || {
-                replay::start(root, project, pr, supplied, python, checkout)
-            })?;
+            let task = pinned(root, || replay::start(root, project, pr, supplied, python))?;
             let task = match task {
                 Ok(task) => task,
                 Err(error) => return learn_fail(ctx, "learn.replay", error),

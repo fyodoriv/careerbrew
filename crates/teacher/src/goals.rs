@@ -189,7 +189,7 @@ fn int(value: &Value) -> Option<i64> {
                 .filter(|f| f.is_finite())
                 .map(|f| f.trunc() as i64)
         }),
-        Value::String(text) => text.trim().parse::<i64>().ok(),
+        Value::String(text) => careerbrew_projects::views::int_text(text),
         _ => None,
     }
 }

@@ -106,6 +106,13 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Every other command here reads each installed plugin, so a refused
+    // manifest, a bad `verify` or `timeout` included, stops it first (#2276).
+    if !name.starts_with("work.session.") && name != "day.active" {
+        if let Some(stop) = ctx.refused_plugin(name) {
+            return Some(stop);
+        }
+    }
     let recheck = name == "day.question.recheck";
     let show_questions = recheck
         && if ctx.terminal() {
@@ -1518,7 +1525,7 @@ fn kept_plan_file(rel: &str) -> bool {
         .is_some_and(day_form)
 }
 
-fn pm_plan_file(rel: &str) -> bool {
+pub(super) fn pm_plan_file(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("day/") else {
         return false;
     };
@@ -1721,6 +1728,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         }
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
         "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
+        "work_end" if opts.clock_end => value.as_str().is_some_and(super::rust16::wrap_clock_form),
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
         "work_days" if opts.used => value.as_array().is_some_and(|days| {
@@ -2079,7 +2087,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
-            || (opts.records && (other_record(root, rel) || unread_search(rel)))
+            || (opts.records && (unread_search(rel) || other_record(root, rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth

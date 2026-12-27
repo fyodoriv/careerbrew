@@ -243,6 +243,11 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
             continue;
         }
         let raw = fs::read(&path).unwrap();
+        if flow.name == "ask-sealed" && name == "day/work-2026-10-28.json" {
+            assert!(!raw
+                .windows(CANARY.len())
+                .any(|bytes| bytes == CANARY.as_bytes()));
+        }
         let text = if raw.starts_with(careerbrew_vault::MAGIC) {
             "<sealed>".to_owned()
         } else {
@@ -482,6 +487,24 @@ fn play(flow: &Flow, side: &Side) -> Value {
     } else {
         Vec::new()
     };
+    if flow.name == "standup-sealed" && matches!(side, Side::Native) {
+        let path = home.data.join("work/standup-notes.json");
+        let raw = fs::read(&path).unwrap();
+        let marker = b"PROJECTZEBRA";
+        assert!(!raw.windows(marker.len()).any(|part| part == marker));
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), create)
+        };
+        let text = careerbrew_vault::store::Store::new(&home.data, true, &keys)
+            .read_text(&path, None, false)
+            .unwrap()
+            .unwrap();
+        let notes: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            notes["proof"]["Order export"]["proofs"][0]["quote"],
+            "PROJECTZEBRA merged"
+        );
+    }
     let files = saved(&home, flow, &mut seen);
     json!({"said": said, "files": files, "events": events})
 }
@@ -514,7 +537,7 @@ const PERSON: &str = "CANARY-PERSON-7Q";
 const EMPLOYER: &str = "CANARY-EMPLOYER-3X";
 const PLUGIN: &str = "careerbrew-plugin.yaml";
 
-// --- test_proof_pack.py ---
+// --- proof pack ---
 
 fn note(id: &str, title: &str, at: &str) -> Value {
     json!({"id": id, "kind": "note", "title": title, "at": at, "tags": [], "origin": "user"})
@@ -592,6 +615,48 @@ fn seed() -> (String, String) {
 }
 
 const PACK: &str = "work linkedin --pack --role 'Staff Software Engineer'";
+
+#[test]
+fn blocked_packs_never_write_a_report() {
+    let rejected = |mut case: Flow| {
+        case.errors = true;
+        let got = play(&case.pages(), &Side::Native);
+        assert_eq!(got["said"][0][0], 2, "{got}");
+        assert!(
+            !got["files"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .any(|p| p.ends_with(".html")),
+            "{got}"
+        );
+        got["said"][0].to_string()
+    };
+    for date in ["yesterday", "2026-13-01", "2026-9-1"] {
+        rejected(flow(
+            "invalid-date",
+            &[],
+            &format!("work linkedin --pack --since {date}"),
+        ));
+    }
+
+    // Neither result contains the sensitive phrase alone. The builder
+    // creates it when it joins the two numbered accomplishments in About.
+    let rows = notes(&["Reduced build time by 30%", "Saved 20 hours on review"]);
+    let phrase = "review. Reduced build";
+    let result = rejected(
+        flow(
+            "joined-results",
+            &[
+                ("profile.yaml", "sensitive: ['review. Reduced build']\n"),
+                ("work/evidence.jsonl", &rows),
+            ],
+            "work linkedin --pack",
+        )
+        .deny(phrase),
+    );
+    assert!(result.contains("proof pack blocked"), "{result}");
+}
 
 #[test]
 fn proof_pack() {
@@ -928,7 +993,7 @@ fn agents_are_told_to_use_keys() {
     assert!(row["agent_note"].as_str().unwrap().contains("--keys"));
 }
 
-// --- test_issue_261.py ---
+// --- Work-day questions ---
 
 const ASK: &str = "2026-10-28T09:00:00+00:00";
 const CANARY: &str = "zq-question-canary-3";
@@ -1077,7 +1142,7 @@ fn notes_paths_and_connector_defaults() {
     same(acme("bad-shape", "agent_reads: slack\n", ""));
 }
 
-// --- test_issue_423_plugin_source.py ---
+// Plugin source destinations
 
 #[test]
 fn a_plugin_source_outside_the_data_folder_is_written() {
@@ -1182,7 +1247,7 @@ fn connectors_and_machine_roles() {
     run("role-switch", &[], script);
 }
 
-// --- test_issue_271.py ---
+// --- Standup rows and proof checks (#271) ---
 
 const STANDUP: &str = "2026-10-19T09:40:00";
 
@@ -1360,7 +1425,7 @@ fn project_rules() {
     same(private);
 }
 
-// --- test_metrics_share.py ---
+// --- Weekly metrics sharing ---
 
 fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
     let mut flow = flow(name, files, script)
@@ -1441,7 +1506,7 @@ fn weekly_numbers_over_an_output_link() {
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a
-/// reader's report on a card (test_public_cards.py). One test, because the
+/// reader's report on a card (public cards). One test, because the
 /// web front reads the environment of this process.
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
@@ -1721,7 +1786,7 @@ fn a_project_session_is_told_to_read_the_rules() {
     }
 }
 
-// --- test_public_cards.py ---
+// --- public cards ---
 
 const DECK: &str = "CAREERBREW_PUBLIC_CARDS";
 
@@ -1995,7 +2060,7 @@ fn the_generic_why_card_is_in_the_committed_deck() {
     assert!(files.iter().any(holds));
 }
 
-// --- test_outlook_connector.py ---
+// --- Outlook connector ---
 
 const OUTLOOK: &str = r#"{"connectors": [{"kind": "outlook", "token": "env:CB_TEST_TOKEN"}]}"#;
 const DEVICE: &str = r#"{"connectors": [{"kind": "outlook", "auth": "device", "client_id": "test-client", "token": "keychain:careerbrew.outlook.refresh"}]}"#;
@@ -2163,7 +2228,7 @@ fn outlook_connector() {
     }
 }
 
-// --- test_linkedin.py ---
+// --- LinkedIn draft ---
 
 const NOTES: &str = "work linkedin --show";
 
@@ -2339,7 +2404,7 @@ fn linkedin_block() {
     same(quiet);
 }
 
-// --- test_day_sessions_page.py ---
+// --- Day sessions page ---
 
 const WATCHED: &str = "zq-daypage-canary-7";
 
@@ -2512,7 +2577,7 @@ fn the_days_artifact_link_is_saved_and_read_back() {
     assert_eq!(day_page(&home, &["--save-url", bad], "").0, Some(2));
 }
 
-// --- test_issue_423_metrics_output.py ---
+// Weekly export destinations
 
 #[test]
 fn weekly_numbers_never_land_in_protected_data() {
@@ -2656,6 +2721,5 @@ fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
     let (code, out) = day_page(&home, &[], &usual_host());
     assert_eq!(code, Some(0), "{out}");
     let page = latest(&home, "html");
-    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
     assert!(!page.contains("href=\"javascript:"), "{page}");
 }

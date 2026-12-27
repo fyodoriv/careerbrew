@@ -312,6 +312,16 @@ fn work_linkedin_role_survives_a_model_that_answers() {
             &["work", "linkedin", "--role", role, "--show"],
             &Side::Native,
         );
+        assert_eq!(tty.code, Some(0), "{role}: {}", tty.stdout);
+        let saved = std::fs::read_to_string(h.data.join("out/linkedin.md")).unwrap();
+        assert!(
+            saved
+                .lines()
+                .next()
+                .unwrap()
+                .starts_with(&format!("{role}. ")),
+            "{role}: {saved}"
+        );
         assert!(
             tty.stdout
                 .contains(&format!("{role}. Delivered platform outcomes.")),
@@ -964,4 +974,159 @@ fn import_control(
         oracle::observed(saved[0].clone()),
         saved[1].as_str().unwrap().to_owned(),
     )
+}
+
+fn sheet_redirect(
+    h: &Home,
+    cmd: &mut std::process::Command,
+    listener: std::net::TcpListener,
+) -> std::thread::JoinHandle<()> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    let dir = h._dir.path();
+    let made = std::process::Command::new("openssl")
+        .current_dir(dir)
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=docs.google.com",
+            "-addext",
+            "subjectAltName=DNS:docs.google.com",
+            "-addext",
+            "basicConstraints=critical,CA:FALSE",
+            "-keyout",
+            "server.key",
+            "-out",
+            "server.pem",
+        ])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    cmd.env("SSL_CERT_FILE", dir.join("server.pem"));
+    let tls = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from_pem_file(dir.join("server.pem")).unwrap()],
+            PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap(),
+        )
+        .unwrap();
+
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        fn headers(input: &mut impl BufRead) -> String {
+            let mut line = String::new();
+            input.read_line(&mut line).unwrap();
+            loop {
+                let mut next = String::new();
+                assert!(input.read_line(&mut next).unwrap() > 0);
+                if next == "\r\n" {
+                    return line;
+                }
+            }
+        }
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        assert!(
+            headers(&mut BufReader::new(&mut stream)).starts_with("CONNECT docs.google.com:443 ")
+        );
+        stream
+            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .unwrap();
+        let mut link =
+            rustls::StreamOwned::new(rustls::ServerConnection::new(tls.into()).unwrap(), stream);
+        assert!(headers(&mut BufReader::new(&mut link)).starts_with("GET /spreadsheets/"));
+        link.write_all(b"HTTP/1.1 302 Found\r\nLocation: https://blocked.invalid/private\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+        link.flush().unwrap();
+    })
+}
+
+#[test]
+fn refused_sheet_names_the_host_and_csv_recovery() {
+    strict(NOW);
+    for (redirect, sensitive) in [(false, false), (true, false), (true, true)] {
+        const fn files(policy: &'static str) -> [(&'static str, &'static str); 4] {
+            [
+                ZONE,
+                PLAIN,
+                (
+                    "plugins.lock.json",
+                    r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+                ),
+                ("plugins/demo/careerbrew-plugin.yaml", policy),
+            ]
+        }
+        const DIRECT: [(&str, &str); 4] =
+            files("name: demo\nversion: '1'\npolicy:\n  allowed_hosts: [example.invalid]\n");
+        const REDIRECT: [(&str, &str); 4] =
+            files("name: demo\nversion: '1'\npolicy:\n  allowed_hosts: [docs.google.com]\n");
+        let h = if redirect {
+            home("redirect-sheet", &REDIRECT)
+        } else {
+            home("blocked-sheet", &DIRECT)
+        };
+        restore(&h);
+        if sensitive {
+            std::fs::write(h.data.join("sensitive-terms.txt"), "blocked.invalid\n").unwrap();
+        }
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        cmd.env(
+            "HTTPS_PROXY",
+            format!("http://{}", proxy.local_addr().unwrap()),
+        );
+        let server = redirect.then(|| sheet_redirect(&h, &mut cmd, proxy.try_clone().unwrap()));
+        let got = cmd
+            .args([
+                "work",
+                "project",
+                "import",
+                "https://docs.google.com/spreadsheets/d/synthetic/edit",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(got.status.code(), Some(2));
+        let out = String::from_utf8(got.stdout).unwrap();
+        let host = if sensitive {
+            "[REDACTED]"
+        } else if redirect {
+            "blocked.invalid"
+        } else {
+            "docs.google.com"
+        };
+        assert_eq!(
+            out,
+            format!("error: host {host} is not in the plugin policy allowed_hosts\n")
+        );
+        if let Some(server) = server {
+            server.join().unwrap();
+        }
+        proxy.set_nonblocking(true).unwrap();
+        assert_eq!(
+            proxy.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let errors: Vec<_> = events
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|row| row["event"] == "cli.error")
+            .collect();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0]["error"], "connectorerror");
+        let err = String::from_utf8(got.stderr).unwrap();
+        assert!(err.contains("download the sheet as CSV"), "{err}");
+        if sensitive {
+            assert!(!out.contains("blocked.invalid"));
+            assert!(!err.contains("blocked.invalid"));
+        }
+        assert!(!h.data.join("work/projects.yaml").exists());
+    }
 }

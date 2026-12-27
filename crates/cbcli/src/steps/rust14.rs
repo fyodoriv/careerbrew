@@ -485,8 +485,16 @@ fn notify_inputs_ok(root: &Path) -> bool {
     if !notify_settings_ok(&settings) {
         return false;
     }
-    let Some(state) = read_json(root, "day/notifications.json") else {
-        return false;
+    let state = match read_json(root, "day/notifications.json") {
+        Some(state) => state,
+        // Python's notify step fails on these, and so does the native one.
+        None if careerbrew_vault::transfer::Context::from_env().is_ok_and(|context| {
+            crate::steps::rust13::watch::broken_notices(&context.store(), root)
+        }) =>
+        {
+            Canon::Map(Vec::new())
+        }
+        None => return false,
     };
     if !matches!(state, Canon::Map(_)) {
         return false;
@@ -1250,7 +1258,11 @@ pub(in crate::steps) struct LiveReady {
 }
 
 /// Every check of a running feed's cycle. None of them writes.
-pub(in crate::steps) fn live_ready(ctx: &Ctx, terms: &[String]) -> Option<LiveReady> {
+pub(in crate::steps) fn live_ready(
+    ctx: &Ctx,
+    terms: &[String],
+    allow_empty_sources: bool,
+) -> Option<LiveReady> {
     use careerbrew_live::live;
     if !event_version_ok() {
         return None;
@@ -1262,7 +1274,7 @@ pub(in crate::steps) fn live_ready(ctx: &Ctx, terms: &[String]) -> Option<LiveRe
     if (show && !super::unowned::utf8_stdout())
         || terms.iter().any(|term| term.contains('\n'))
         || !plain(&state)
-        || sources.is_empty()
+        || (!allow_empty_sources && sources.is_empty())
     {
         return None;
     }
@@ -1364,7 +1376,7 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Canon::Map(_) => match get(&state, "running") {
             Some(Canon::Bool(true)) => {
                 use careerbrew_live::cli;
-                let LiveReady { sources, show } = live_ready(ctx, terms)?;
+                let LiveReady { sources, show } = live_ready(ctx, terms, false)?;
                 return Some(match run_live(ctx, terms, show) {
                     Ok(rec) => {
                         let feed = if show

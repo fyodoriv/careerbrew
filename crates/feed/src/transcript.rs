@@ -445,9 +445,12 @@ fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
 /// The texts `store` parses from the replies of mapped tools: each reply,
 /// or the saved-output file it points to. A caller checks them before the
 /// first write.
-pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
+pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(usize, String)>> {
     let found = replies_by_source(path, pairs, "")?;
-    Ok(found.into_iter().map(|(_, text)| text).collect())
+    Ok(found
+        .into_iter()
+        .map(|(line, _, text)| (line, text))
+        .collect())
 }
 
 /// Whether every call id and copied event field has a type that Python saves
@@ -473,7 +476,7 @@ pub fn plain_types(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
             }
         }
     }
-    for (source, text) in replies_by_source(path, pairs, "")? {
+    for (_, source, text) in replies_by_source(path, pairs, "")? {
         let data = unwrap(&parse(&text));
         // A raw search reply goes through `feed.raw_events` instead.
         if feed::raw_events(&data, &source)?.is_none() && !candidates(&data).iter().all(plain_event)
@@ -553,7 +556,7 @@ pub fn calls_ingest(path: &Path, pairs: &[(String, String)], cut: &str) -> Resul
 }
 
 fn any_reply(path: &Path, pairs: &[(String, String)], cut: &str, quiet: bool) -> Result<bool> {
-    for (source, text) in replies_by_source(path, pairs, cut)? {
+    for (_, source, text) in replies_by_source(path, pairs, cut)? {
         let data = unwrap(&parse(&text));
         let keeps = match feed::raw_events(&data, &source)? {
             Some((events, skipped, _)) => !events.is_empty() || (quiet && skipped == 0),
@@ -632,11 +635,11 @@ fn replies_by_source(
     path: &Path,
     pairs: &[(String, String)],
     cut: &str,
-) -> Result<Vec<(String, String)>> {
+) -> Result<Vec<(usize, String, String)>> {
     let path = expand(path);
     let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
     let mut texts = Vec::new();
-    mapped_replies(&path, pairs, cut, |_, source, content| {
+    mapped_replies(&path, pairs, cut, |line, source, content| {
         let value = content_text(content);
         let value = match saved_output(&value, &folder) {
             Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
@@ -644,7 +647,7 @@ fn replies_by_source(
             Some(None) => return Ok(()),
             None => value,
         };
-        texts.push((source.to_owned(), value));
+        texts.push((line, source.to_owned(), value));
         Ok(())
     })?;
     Ok(texts)

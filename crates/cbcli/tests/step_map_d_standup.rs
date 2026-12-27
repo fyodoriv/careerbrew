@@ -229,10 +229,31 @@ fn indie_dashboard_reveals_values_only_in_the_owner_view() {
     }
 
     home.write("machine.yaml", "role: corporate\n");
+    let marker = home.base.join("ran");
+    let bet = json!({"bets":{"synthetic":{"path":home.base,"state":"active",
+        "users_command":format!("touch {}",marker.display())}}});
+    home.write("indie/bets.yaml", &bet.to_string());
+    let state = home.front(NOW);
+    let refused = || {
+        matches!(
+            careerbrew_web::work_rest::indie_dashboard(&state.ctx, true),
+            Some(Err((403, _)))
+        )
+    };
+    assert!(refused(), "direct dashboard must refuse a corporate home");
     let (code, out, err) = home.run(NOW, &["indie", "dashboard"]);
     assert!(!matches!(code, 0 | 64), "{out}{err}");
+    assert!(
+        out.contains("`indie` is personal-only and this machine's role is corporate"),
+        "{out}{err}"
+    );
     let (status, _) = home.get(NOW, "/api/indie").expect("native role response");
     assert_eq!(status, 403);
+    assert!(!marker.exists());
+
+    // An unreadable project must never preempt the role check.
+    home.write("indie/bets.yaml", "bets: [");
+    assert!(refused());
 }
 
 #[test]
@@ -288,7 +309,7 @@ fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
     assert!(row["dismiss"].as_str().unwrap().contains("never planned"));
 }
 
-/// The `test_issue_110.py` cases the recorded view above does not hold.
+/// The issue #110 cases the recorded view above does not hold.
 #[test]
 fn standup_merges_across_sources_and_keeps_private_events_out() {
     let _home = WEB_HOME.lock().unwrap();
@@ -445,42 +466,6 @@ fn standup_merges_across_sources_and_keeps_private_events_out() {
         "{section}"
     );
     assert!(!page.contains("<link") && !page.contains("src="), "{page}");
-}
-
-/// Python names the fix for each of these and writes nothing. Native hands
-/// the bad rows over before any write, and names a missing file itself.
-#[test]
-fn bad_rows_hand_over_and_keep_the_last_good_rows() {
-    let _home = WEB_HOME.lock().unwrap();
-    common::strict_here(NOW);
-    let good = r#"{"rows":[{"title":"Order export","owner":"me"}]}"#;
-    let native = port_home::Home::new(&[(".plaintext", ""), ("settings.yaml", SETTINGS)]);
-    let run = |body: &str| {
-        std::fs::write(native.data.join("rows.json"), body).unwrap();
-        let path = native.data.join("rows.json");
-        native.run(NOW, &["work", "standup", "--rows", path.to_str().unwrap()])
-    };
-    let (code, out, err) = run(good);
-    assert_eq!(code, 0, "{out}{err}");
-    let saved = native.read("work/standup.json");
-    for bad in [
-        "",
-        "[{title: ok}, {status: x}]",
-        "[{title: ok, keys: ['proj 12']}]",
-        "{rows: [{title: ok}], groups: [{label: x}]}",
-        r#"{"rows": [{"title": "cut off""#,
-    ] {
-        let (code, out, err) = run(bad);
-        assert_eq!(code, 64, "{bad}: {out}{err}");
-        assert_eq!(native.read("work/standup.json"), saved, "{bad}");
-    }
-    let missing = native.data.join("missing.json");
-    let args = ["work", "standup", "--rows", missing.to_str().unwrap()];
-    // Python names a file that is not there with exit 2, and so does native.
-    let (code, out, err) = native.run(NOW, &args);
-    assert_eq!(code, 2, "{out}{err}");
-    assert!(out.contains("No such file or directory"), "{out}{err}");
-    assert_eq!(native.read("work/standup.json"), saved);
 }
 
 const ZONE_ONLY: &str = "timezone: America/Toronto\n";

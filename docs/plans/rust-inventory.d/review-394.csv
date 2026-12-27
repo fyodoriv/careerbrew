@@ -1,2 +1,1 @@
 src/careerbrew/workday/review_cycle.py,port,rust-16,Deadline-bound review offers with invocation-owned inventory process cleanup
-tests/unit/test_issue_394.py,port,rust-27,Typed review recheck and transport compatibility controls

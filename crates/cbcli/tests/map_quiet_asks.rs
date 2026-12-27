@@ -1,4 +1,4 @@
-//! The notification cases of `tests/unit/test_issue_409.py`: a quiet project
+//! A quiet project
 //! holds its own asks, never an unrelated one. Each case has the steps and the
 //! expected values of one Python test. A fake notification program counts the
 //! pop-ups. The cases run in one test because they share the process variables.

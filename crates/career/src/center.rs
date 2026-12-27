@@ -40,6 +40,7 @@ const PREFERENCES: &str = "jobs/preferences-2027.yaml";
 pub fn build(
     ctx: &Context,
     knowledge: Option<&Path>,
+    public_cards: &Path,
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<J> {
     let source = Io {
@@ -47,7 +48,6 @@ pub fn build(
         root: ctx.root.clone(),
     };
     let root = source.root.as_path();
-    search::tutor_blank(root)?;
     // `center._today` keeps the pinned offset; `compute` reads it as `at`.
     let now = py_now(root)?;
     let today = day_number(&when::iso_seconds(&now)[..10])?;
@@ -61,10 +61,8 @@ pub fn build(
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
     let switch = switch::read(&source, today, check_measurement)?;
-    let extras = search::Extras {
-        plan: switch.as_ref().and_then(|plan| plan.target(today)),
-        ..search::Extras::default()
-    };
+    let mut extras = search::practice(&source, public_cards)?;
+    extras.plan = switch.as_ref().and_then(|plan| plan.target(today));
     let data = search::compute_with_applications(&source, metrics, &extras)?;
     let latest = latest_stages(&apps)?;
     let plan = current_strategy(
@@ -1006,13 +1004,16 @@ fn opens_a_flow_and_ends(text: &str) -> bool {
 /// keys, never values. None where the file cannot be read here.
 pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
     let path = source.jobs("preferences-2027.yaml")?;
-    if second_mark(source, &path)? {
+    let text = source.store().read_text(&path, None, false).ok()?;
+    if text
+        .as_deref()
+        .is_some_and(careerbrew_vault::json_yaml::stray_mark)
+    {
         return Some(Err(format!(
             "income-per-hour: {} (careerbrew data edit {PREFERENCES})",
             mark_problem(PREFERENCES)
         )));
     }
-    let text = source.store().read_text(&path, None, true).ok()?;
     let prefs = match text.as_deref().map(careerbrew_vault::pyyaml_read::read) {
         None => Canon::Null,
         Some(Ok(value)) => value,

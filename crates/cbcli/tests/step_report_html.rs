@@ -288,7 +288,7 @@ fn a_carriage_return_ends_a_line_and_an_empty_verdict_has_words() {
     assert!(empty.contains("<strong>Verdict:</strong> Blocked: fix the blockers first"));
 }
 
-/// The open-work cases of `test_run_pages.py`: a failed check, a landed and a
+/// The open-work cases for run pages: a failed check, a landed and a
 /// retired branch, and a landed branch whose worktree has files.
 #[test]
 fn open_work_is_told_as_python_tells_it() {
@@ -521,6 +521,14 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
     let output = render("64", true);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(home.read("repo/out/copy.html").contains("status-ok"));
+    assert!(!home.path("repo/unexpected").exists());
+    std::fs::remove_file(home.path("repo/target/release/careerbrew-native")).unwrap();
+    let missing = render("0", false);
+    assert!(missing.status.success(), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("scripts/native-program.sh"));
+    // The page of an earlier run must not pass for this one.
+    let recovery = home.read("repo/out/copy.html");
+    assert!(recovery.contains("could not start") && !recovery.contains("status-ok"));
     assert!(!home.path("repo/unexpected").exists());
     assert_eq!(home.read("repo/attempts"), "call\ncall\ncall\n");
 }

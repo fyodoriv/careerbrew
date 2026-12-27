@@ -37,6 +37,13 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
     use careerbrew_web::watch_acts::Control;
     let action = args.text("action")?;
+    if matches!(action, "status" | "once") {
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        if let Some(stop) = super::rust28c::watch_problem(&vault.store(), &ctx.root) {
+            args.accept(&["interval"]);
+            return Some(stop);
+        }
+    }
     // Before any write: a folder where the loop's pid file goes (#1498).
     if matches!(action, "on" | "off" | "pause" | "resume" | "reload") {
         let path = ctx.root.join(careerbrew_workexec::watch::LOOP_LOCK);
@@ -120,7 +127,10 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     super::rust16::pin_clock(&ctx.root)?;
     let today = careerbrew_workday::today().to_string();
-    let (_, summary) = super::rust17::summary(&ctx.root, &today)?;
+    let summary = match super::rust17::summary("day.watch", ctx, &today)? {
+        Ok(summary) => summary,
+        Err(refused) => return Some(refused),
+    };
     let summary = if summary.is_empty() {
         "nothing yet"
     } else {

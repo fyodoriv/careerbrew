@@ -1,5 +1,5 @@
-//! Recorded scenarios for `tests/unit/test_project_import.py`,
-//! `test_issue_263.py`, `test_issue_268.py` and `test_notion_import.py`.
+//! Recorded scenarios for project imports,
+//! work-day timing (#263), sent promises (#268) and Notion imports.
 //! Project records hold a random
 //! `incarnation_id`, so a chain compares its output, events, file names and
 //! the project records without that field.
@@ -430,31 +430,123 @@ fn a_notion_bundle_lands_in_each_feature() {
     let evidence = rows("work/evidence.jsonl");
     assert_eq!(evidence.len(), 2);
     for row in evidence {
-        assert!(row["tags"].to_string().contains("leadership"), "{row}");
+        assert_eq!(row["origin"], "notion");
+        assert!(row["tags"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("leadership")));
         assert!(row["at"].as_str().unwrap().ends_with("+00:00"), "{row}");
     }
-    let profile = read("profile.yaml");
-    for skill in ["python: 4", "typescript: 3", "graphql: 4"] {
-        assert!(profile.contains(skill), "{profile}");
+    let yaml = |name: &str| {
+        careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&read(name)).unwrap(),
+        )
+    };
+    let profile = yaml("profile.yaml");
+    for (skill, rating) in [("python", 4), ("typescript", 3), ("graphql", 4)] {
+        assert_eq!(profile["skills"][skill], rating);
     }
     let terms = read("sensitive-terms.txt");
-    assert!(
-        terms.contains("Qqperson") && terms.contains("Zzlegacy"),
-        "{terms}"
-    );
-    let board = read("jobs/notion-board.json");
-    for company in ["Zzalpha", "Zzbeta", "Zzgamma", "Zzdelta"] {
-        assert!(board.contains(company), "{board}");
+    for term in ["Qqperson", "Zzlegacy"] {
+        assert!(terms.lines().any(|line| line == term));
     }
-    assert!(read("prep/stories.yaml").contains("Sample story one"));
-    let deck = read("tutor/decks/notion.yaml");
-    assert!(deck.contains("What is a ^heap? Why useMemo?"), "{deck}");
+    let board: Vec<Value> = serde_json::from_str(&read("jobs/notion-board.json")).unwrap();
+    assert_eq!(
+        board
+            .iter()
+            .map(|job| job["company"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Zzalpha", "Zzbeta", "Zzgamma", "Zzdelta"]
+    );
+    let pages: Vec<Value> = serde_json::from_str(&read("library/notion/index.json")).unwrap();
+    for section in ["career", "how-to", "plan", "past-job"] {
+        assert!(pages.iter().any(|p| p["section"] == section));
+    }
+    assert!(pages
+        .iter()
+        .any(|p| p["id"] == "st1" && p["section"] == "story"));
+    assert!(strategy(3).contains("sample step"));
+    let jobs: Vec<_> = pages.iter().filter(|p| p["section"] == "job").collect();
+    assert_eq!(jobs.len(), 2);
+    for title in ["Zzalpha: Sample role A", "Zzgamma: Sample role C"] {
+        assert!(jobs
+            .iter()
+            .any(|p| p["title"] == title
+                && p["status"].as_str().is_some_and(|stage| !stage.is_empty())));
+    }
+    let verify =
+        || {
+            let stories = yaml("prep/stories.yaml");
+            assert_eq!(stories["stories"].as_array().unwrap().len(), 1);
+            assert_eq!(stories["stories"][0]["title"], "Sample story one");
+            let deck = yaml("tutor/decks/notion.yaml");
+            let cards = deck["cards"].as_array().unwrap();
+            assert_eq!(cards.len(), 4);
+            assert!(cards.iter().any(|card| card["id"] == "notion-f1"
+                && card["question"] == "What is a ^heap? Why useMemo?"));
+        };
+    verify();
+    let native = |args: &[&str]| {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{out:?}");
+        out.stdout
+    };
+    native(&["cards", "grade", "notion-f1", "good"]);
+    let saved = || {
+        [
+            "jobs/applications.jsonl",
+            "work/evidence.jsonl",
+            "tutor/card-reviews.jsonl",
+        ]
+        .map(rows)
+    };
+    let before = saved();
+    native(&["import", "notion"]);
+    assert_eq!(saved(), before);
+    verify();
+    assert!(native(&["cards", "stats"]).contains("reviewed today 1 "));
 
     // A lost deck fails the check.
     fs::remove_dir_all(h.data.join("tutor/decks")).unwrap();
     let check = observe_current(&h, &["import", "notion", "--check"], &Side::Native);
     assert_eq!(check.code, Some(1), "{}", check.stdout);
     assert!(check.stdout.contains("flashcards 0/4"), "{}", check.stdout);
+}
+
+#[test]
+fn a_fresh_import_creates_the_profile_and_discounts_empty_cards() {
+    strict("2025-01-01T09:00:00+00:00");
+    let h = notion("a6-notion-empty");
+    restore(&h);
+    let profile = h.data.join("profile.yaml");
+    fs::remove_file(&profile).unwrap();
+    for name in ["flashcards", "manifest"] {
+        let file = h.data.join(format!("imports/notion/{name}.json"));
+        let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        if name == "flashcards" {
+            data.as_array_mut()
+                .unwrap()
+                .push(json!({"id":"blank","question":"","answer":"","tags":[]}));
+        } else {
+            data["counts"]["flashcards"] = json!(5);
+        }
+        fs::write(file, data.to_string()).unwrap();
+    }
+    for args in [&["import", "notion"][..], &["import", "notion", "--check"]] {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{out:?}");
+        assert!(out.stdout.contains("blank cards skipped: 1"), "{out:?}");
+        if args.len() == 2 {
+            assert!(out.stdout.contains("cards in the notion deck: 4 "));
+        }
+    }
+    let saved = careerbrew_setup::value::from_canon(
+        &careerbrew_vault::json_yaml::yaml_read(&fs::read_to_string(profile).unwrap()).unwrap(),
+    );
+    for field in ["name", "current_level", "sensitive"] {
+        assert!(saved.get(field).is_some());
+    }
+    assert_eq!(saved["skills"]["graphql"], 4);
 }
 
 /// Native stops on a manifest whose counts differ, as Python does
@@ -518,6 +610,10 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
             .expect("an action of this server")
     };
     let source = repo().join(SHEET);
+    let (status, message) =
+        action("work.project.import", json!({"values":{"source":source}})).unwrap_err();
+    assert!(status == 400 && message.contains("confirm"), "{message}");
+    assert!(!h.data.join("work/projects.yaml").exists());
     let values = json!({"source": source.to_str().unwrap(), "dry_run": true});
     let (status, message) = action("work.project.import", json!({"values": values})).unwrap_err();
     assert!(status == 400 && message.contains("confirm"), "{message}");
@@ -527,7 +623,9 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
     );
     let dry = careerbrew_web::json::dumps(&dry.unwrap());
     assert!(
-        dry.contains("6 row(s): 6 added") && dry.contains("nothing written"),
+        serde_json::from_str::<Value>(&dry).unwrap()["exit"] == 0
+            && dry.contains("6 row(s): 6 added")
+            && dry.contains("nothing written"),
         "{dry}"
     );
     assert!(!h.data.join("work/projects.yaml").exists());
@@ -696,6 +794,23 @@ fn step_times_build_a_history_that_flags_a_slow_run() {
         ],
     ));
     chain(&h, &commands);
+    let path = h.data.join("day/work-history.json");
+    let mut history: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let deploy = &history["days"]["2026-10-27"]["/deploy"];
+    assert_eq!(deploy, &json!({"seconds":720, "status":"done"}));
+    // The recorded week ties on failures. Put the alphabetically later step first.
+    history["days"]["2026-10-26"]["/standup"] = json!({"seconds":240,"status":"failed"});
+    fs::write(path, history.to_string()).unwrap();
+    let got = observe_current(
+        &h,
+        &["day", "history", "--json", "--days", "7"],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let report: Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(report["steps"][0]["step"], "/standup");
+    assert_eq!(report["steps"][0]["failed"], 2);
+    assert_eq!(report["steps"][1]["failed"], 1);
 }
 
 #[test]
@@ -750,6 +865,18 @@ fn a_step_that_never_ran_or_timed_out_or_has_little_history_is_kept_so() {
     let raw = fs::read(h.data.join("day/work-history.json")).unwrap();
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(!raw.windows(5).any(|part| part == b"/slow"));
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let saved = careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .read_text(&h.data.join("day/work-history.json"), None, false)
+        .unwrap()
+        .unwrap();
+    let history: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        history["days"]["2026-10-28"]["/slow"],
+        json!({"seconds":360,"status":"failed"})
+    );
 }
 
 #[test]
@@ -858,7 +985,10 @@ fn a_damaged_history_is_set_aside_and_an_old_day_is_dropped() {
         serde_json::from_str(&fs::read_to_string(h.data.join(HISTORY)).unwrap()).unwrap();
     let kept = saved["days"].as_object().unwrap();
     assert_eq!(kept.len(), 120);
-    assert!(kept.contains_key("2026-10-28") && !kept.contains_key("2026-05-24"));
+    let mut newest = days.keys().rev().take(119).collect::<Vec<_>>();
+    newest.reverse();
+    assert_eq!(kept.keys().take(119).collect::<Vec<_>>(), newest);
+    assert!(kept.contains_key("2026-10-28"));
 
     // Python writes over a day that is not a mapping. Native refuses (ledger).
     fs::write(h.data.join(HISTORY), r#"{"days": {"2026-10-27": "junk"}}"#).unwrap();

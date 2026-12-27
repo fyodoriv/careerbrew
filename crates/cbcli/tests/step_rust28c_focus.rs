@@ -121,9 +121,9 @@ const PRINTED_IMPACT: (&str, &str) = (
   estimate_h: 1
 ",
 );
-/// Python joins these mapping keys, so the whole home stays with it.
+/// A collection with colliding keys cannot be printed without losing an entry.
 #[test]
-fn an_impact_mapping_with_joined_keys_is_handed_over() {
+fn focus_rejects_impact_mappings_with_joined_keys() {
     strict("2026-11-30T10:00:00");
     for (id, value) in [
         ("focus-key-bool-int", "{1: a, true: b}"),
@@ -145,7 +145,16 @@ fn an_impact_mapping_with_joined_keys_is_handed_over() {
                 cli: &[],
                 files,
             });
-            common::assert_refused_unwritten(&home, args, id);
+            if args[0] == "work" {
+                common::restore(&home);
+                common::assert_damage(
+                    &home,
+                    args,
+                    "error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.",
+                );
+            } else {
+                common::assert_refused_unwritten(&home, args, id);
+            }
         }
     }
 }
@@ -239,24 +248,97 @@ const HUGE_IMPACT: (&str, &str) = (
 ",
 );
 
-/// An infinite impact reads as Python's default; a row cannot hold the
-/// exponent form of a number of 1e15 or more.
 #[test]
-fn an_impact_of_1e15_or_more_is_handed_over() {
+fn scores_written_by_work_task_are_valid() {
     strict("2026-11-30T10:00:00");
-    let home = prepare_setup(&Setup {
+    let home = common::prepare_setup(&Setup {
+        id: "large-task-scores",
+        cli: &[],
+        files: &[PLAIN, SETTINGS],
+    });
+    for field in ["--impact", "--urgency"] {
+        for args in ALL {
+            common::restore(&home);
+            common::mark_test_owner(&home.data);
+            let task = common::observe_configured(
+                &home,
+                &[
+                    "work",
+                    "task",
+                    "Synthetic task",
+                    field,
+                    "1000000000000000",
+                    "--hours",
+                    "1",
+                ],
+                &common::Side::Native,
+                |cmd| {
+                    cmd.env("CAREERBREW_TEST_OWNER", "1");
+                },
+            );
+            assert_eq!(task.code, Some(0));
+            let path = home.data.join("work/tasks.yaml");
+            let saved = std::fs::read_to_string(&path).unwrap();
+            assert!(saved.contains(&format!("{}: 1000000000000000", &field[2..])));
+            let seen = common::observe_current(&home, args, &common::Side::Native);
+            // The unconfigured sender returns the draft without sending.
+            let code = if args[1] == "send" { 2 } else { 0 };
+            assert_eq!(seen.code, Some(code), "{field} {args:?}: {}", seen.stdout);
+            assert_eq!(std::fs::read_to_string(path).unwrap(), saved);
+        }
+    }
+}
+
+#[test]
+fn unsupported_score_representations_hand_over_before_writes() {
+    strict("2026-11-30T10:00:00");
+    let home = common::prepare_setup(&Setup {
+        id: "large-text-scores",
+        cli: &[],
+        files: &[PLAIN, SETTINGS, HUGE_IMPACT],
+    });
+    for field in [
+        "impact: '1e16'",
+        "urgency: '1e15'",
+        "impact: 999999999999999999999999",
+    ] {
+        common::restore(&home);
+        std::fs::write(
+            home.data.join(HUGE_IMPACT.0),
+            HUGE_IMPACT.1.replace("impact: '1e16'", field),
+        )
+        .unwrap();
+        let before = common::data_tree(&home.data);
+        let seen = common::observe_current(&home, &["work", "focus"], &common::Side::Native);
+        assert_eq!(seen.code, Some(64), "{field}");
+        assert!(seen.stdout.is_empty());
+        assert_eq!(common::data_tree(&home.data), before);
+    }
+}
+
+#[test]
+fn malformed_task_scores_stop_before_writes() {
+    strict("2026-11-30T10:00:00");
+    let home = common::prepare_setup(&Setup {
         id: "focus-infinite-impact",
         cli: &[],
         files: &[PLAIN, SETTINGS, INFINITE_IMPACT],
     });
-    assert_same(&home, &["work", "focus"], true, "focus-infinite-impact");
-    // This needs no recorded answer: the refusal itself is the proof.
-    let home = common::prepare_setup(&Setup {
-        id: "focus-huge-impact",
-        cli: &[],
-        files: &[PLAIN, SETTINGS, HUGE_IMPACT],
-    });
-    common::assert_refused_unwritten(&home, &["work", "focus"], "focus-huge-impact");
+    for value in [".inf", "[2026-01-01]"] {
+        common::restore(&home);
+        let path = home.data.join(INFINITE_IMPACT.0);
+        std::fs::write(&path, INFINITE_IMPACT.1.replace(".inf", value)).unwrap();
+        common::assert_damage(
+            &home,
+            &["work", "focus"],
+            "error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.",
+        );
+        std::fs::write(path, INFINITE_IMPACT.1.replace(".inf", "3")).unwrap();
+        assert_eq!(
+            common::observe_current(&home, &["work", "focus"], &common::Side::Native).code,
+            Some(0)
+        );
+    }
 }
 
 /// A ref can hold a line break inside a private term, and inside the host of

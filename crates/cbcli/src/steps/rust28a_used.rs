@@ -85,6 +85,8 @@ pub(super) fn start(
         // As the watcher's turn: a saved record Python reads another way
         // hands over before any write.
         read_as_python(ctx, &store)?;
+        // The start page reads the notices too.
+        (!crate::steps::rust13::watch::broken_notices(&store, root)).then_some(())?;
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
         Some(refresh::plan_work(
@@ -92,7 +94,9 @@ pub(super) fn start(
         )?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
-    if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
+    if ready.calendar_error.is_none()
+        && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)?
+    {
         return None;
     }
     // The read leaves the clock as the cycle's steps find it: a pin it sets
@@ -140,6 +144,25 @@ pub(super) fn start(
         for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
             item.evidence = format!("{} new item(s)", stats.added);
         }
+    }
+    // Startup saves the day log after refresh. A failed calendar cannot
+    // tell us which hours are free, even if a previous plan is on disk.
+    if let Some(class) = ready.calendar_error {
+        super::emit_fields(
+            root,
+            "cli.error",
+            &[
+                ("command", super::key(super::RUN)),
+                ("error", super::key(&class.to_ascii_lowercase())),
+                ("via", super::key(ctx.env.caps.via)),
+            ],
+        );
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: "error: day/calendars.yaml: cannot read calendars (fix: restore the file from a backup). The plan and log were not updated.\n".to_owned(),
+            code: 1,
+            emit_event: false,
+        });
     }
     // The research step is over: the log and the lists read the start's clock,
     // not the machine's.

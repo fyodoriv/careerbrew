@@ -48,7 +48,7 @@ Take P0 first, then bugs, then the rest by priority.
 ### Ship each item end to end
 
 1. Claim it before you start: `gh issue edit <N> --add-assignee @me`.
-2. Make its own worktree from `origin/main`, outside the main checkout: `git fetch origin && git worktree add ../wt.noindex/cb-<id> -b <type>/<id>-<slug> origin/main`. Run `uv sync` and `(cd web && npm ci)` there. Never edit the main checkout.
+2. Make its own worktree from `origin/main`, outside the main checkout: `git fetch origin && git worktree add ../wt.noindex/cb-<id> -b <type>/<id>-<slug> origin/main`. Run `scripts/build-native.sh` and `(cd web && npm ci)` there. Never edit the main checkout.
 3. Write the Hypothesis, Measurement, Success, and Pivot before the code.
 4. A bug starts with a failing test that reproduces it. A feature gets its story in `docs/user-stories.md` and an e2e test per case in `tests/e2e/`. Meet every acceptance criterion in the issue.
 5. Update the docs in the same commit (`AGENTS.md` "Where to change what"). The lesson goes in the PR body (Predicted / Observed / Lesson); add no file to the learnings folder.

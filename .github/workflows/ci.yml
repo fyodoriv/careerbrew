@@ -37,8 +37,16 @@ on:
         description: Space-separated test names for record-steps or a short native-cli run (e.g. step_one_reader), or story names for a short e2e run (e.g. us-62-notifications)
         type: string
         default: ""
+      rehearse:
+        description: block Python after setup in a named checks, native, native-cli, xtask or e2e run
+        type: boolean
+        default: false
       cold:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
+        type: boolean
+        default: false
+      no_python:
+        description: after the e2e parts, run the stories again with no python3 and no uv (a report)
         type: boolean
         default: false
       rust_cache:
@@ -55,6 +63,10 @@ concurrency:
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
     || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
+
+# Parallel read-only Git calls must leave the index stable for the terms scan.
+env:
+  GIT_OPTIONAL_LOCKS: "0"
 
 jobs:
   restic:
@@ -205,8 +217,11 @@ jobs:
         (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
       # Only a one-part e2e run can be short, so no run that reports local-gate skips a story.
       stories: ${{ inputs.part == 'e2e' && inputs.suites != 'all' && inputs.suites || '' }}
+      rehearse: ${{ inputs.rehearse == true && (inputs.part == 'checks' || inputs.part == 'e2e') }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
+      # The stories without Python (#2246): every night, and by hand with the switch.
+      no_python: ${{ github.event_name == 'schedule' || inputs.no_python == true }}
       unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}
@@ -313,6 +328,7 @@ jobs:
       shard: ${{ matrix.part.shard || '' }}
       # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.
       suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && inputs.suites || '' }}
+      rehearse: ${{ inputs.rehearse == true && (inputs.part == 'native' || inputs.part == 'native-cli' || inputs.part == 'xtask') }}
       steps: ${{ matrix.part.steps }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}

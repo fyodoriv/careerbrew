@@ -433,9 +433,9 @@ fn pm_checks_need_facts_and_each_edited_line_gets_a_rule() {
         "billing: Build dashboard. In draft\nhiring: Shared interview tool",
     );
     assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got
+    assert!(got.iter().all(|r| ["rule", "before", "after"]
         .iter()
-        .all(|r| r["rule"] != "" && r["before"] != "" && r["after"] != ""));
+        .all(|key| r[*key].as_str().is_some_and(|text| !text.is_empty()))));
     assert!(got
         .iter()
         .any(|r| r["rule"].as_str().unwrap().contains("draft")));

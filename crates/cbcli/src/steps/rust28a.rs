@@ -47,7 +47,7 @@ use std::time::Duration;
 #[path = "rust28a_start.rs"]
 mod start;
 pub(in crate::steps) use start::evidence_source;
-pub use start::run_watcher;
+pub use start::{run_watcher, watch_turn_with_notifier};
 pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
@@ -55,27 +55,11 @@ mod checkup;
 #[path = "rust28a_refresh.rs"]
 mod refresh;
 
-/// `research.refresh(read_allowed=False)` for the watcher's turn: every read
-/// is refused, so each stale source is marked unread and no request is made.
-/// With `write` off it only checks. None when only Python can do it.
-pub(super) fn refresh_unread(ctx: &super::Ctx, write: bool) -> Option<()> {
+/// Validate project inputs during planning. Only a rebuild performs reads.
+pub(super) fn watch_refresh(ctx: &super::Ctx, write: bool) -> Option<()> {
     let vault = super::rust24::vault_context()?;
     let every = super::rust24::load_projects(&vault.store(), &ctx.root)?;
     refresh_records(ctx, &vault, every, write)
-}
-
-/// Whether a plugin lets Python's refresh read a source of `records`. The
-/// refresh above reads none, so a watcher turn must not run it then.
-pub(super) fn read_due(
-    ctx: &super::Ctx,
-    records: impl FnOnce() -> Option<Vec<(String, careerbrew_vault::canon::Canon)>>,
-) -> Option<bool> {
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if policy["agent_may_read_business"] != true {
-        return Some(false);
-    }
-    let reading = super::rust24::project_reading(ctx, &policy)?;
-    refresh::due(ctx, &reading, super::rust18::py_now_utc(ctx)?, records()?)
 }
 
 /// The checks of that refresh on records not saved yet; it writes nothing.
@@ -95,9 +79,21 @@ fn refresh_records(
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::rust24::project_reading(ctx, &policy)?;
     let now = super::rust18::py_now_utc(ctx)?;
-    let planned = refresh::plan(ctx, vault, &reading, now, false, every)?;
+    let allowed = policy["agent_may_read_business"] == true;
     if write {
-        planned.apply(ctx)?;
+        refresh::plan(ctx, vault, &reading, now, allowed, every)?.apply(ctx)?;
+    } else {
+        let mut every = every;
+        super::rust28absorb::normalize_for_add(&mut every, false)?;
+        refresh::prepare_jobs(
+            ctx,
+            vault,
+            &reading,
+            now,
+            allowed,
+            &every,
+            &now.naive_utc().date().to_string(),
+        )?;
     }
     Some(())
 }
@@ -1056,17 +1052,21 @@ fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
     }
 }
 
-/// `int(config.get("serve_port"))`; a saved value other than a plain int refuses.
+/// The server uses int(config.get("serve_port")), even for a quoted port.
+fn port_number(value: &Canon) -> Option<i64> {
+    let number = match value {
+        Canon::Int(n) => n.to_string().parse().ok()?,
+        Canon::Str(s) => careerbrew_projects::views::int_text(s)?,
+        _ => return None,
+    };
+    (1024..=65535).contains(&number).then_some(number)
+}
+
 fn serve_port(vault: &Context) -> Option<i64> {
     let saved = token::settings(vault)?;
     match field(&saved, "serve_port") {
         None => Some(DEFAULT_PORT),
-        Some(Canon::Int(n)) => n
-            .to_string()
-            .parse::<i64>()
-            .ok()
-            .filter(|p| (1024..=65535).contains(p)),
-        Some(_) => None,
+        Some(value) => port_number(value),
     }
 }
 
