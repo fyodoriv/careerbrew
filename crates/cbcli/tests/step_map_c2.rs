@@ -286,7 +286,53 @@ fn play(flow: &Flow, side: &Side) -> Value {
         .map(|line| mask(line, &home, &mut seen))
         .collect();
     let files = saved(flow, &home, &mut seen);
+    if flow.name == "wizard-scaffold" && matches!(side, Side::Native) {
+        assert_plugin_summary(&home);
+    }
     json!({"said": said, "files": files, "events": events})
+}
+
+fn assert_plugin_summary(home: &Home) {
+    let got = observe_configured(
+        home,
+        &["report", "latest", "--run", "plugin-new", "--json"],
+        &Side::Native,
+        |cmd| {
+            cmd.env("CAREERBREW_NOW", NOW);
+        },
+    );
+    assert_eq!(got.code, Some(0));
+    let summary: Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(summary["run"], "plugin-new");
+    let text = summary.to_string().to_lowercase();
+    assert!(!text.contains("globex corp") && !text.contains("globex-corp"));
+    assert!(text.contains("plugin [redacted]"));
+    let blocker = &summary["blockers"][0];
+    assert_eq!(blocker["id"], "jira-email");
+    assert_eq!(
+        blocker["command"],
+        "careerbrew data edit work/connectors.yaml"
+    );
+    let next = summary["next"].as_array().unwrap();
+    let tokens: Vec<_> = next
+        .iter()
+        .filter(|item| item["id"].as_str().unwrap().starts_with("token-"))
+        .collect();
+    assert_eq!(tokens.len(), 2);
+    for (item, tool) in tokens.iter().zip(["jira", "github"]) {
+        assert_eq!(item["id"], format!("token-{tool}"));
+        assert_eq!(
+            item["command"],
+            format!("careerbrew secret set careerbrew.p-c0627b.{tool}")
+        );
+        assert!(item["label"]
+            .as_str()
+            .unwrap()
+            .contains("create it at https://"));
+    }
+    for command in ["careerbrew plugin refresh", "careerbrew machine ready"] {
+        assert!(next.iter().any(|item| item["command"] == command));
+    }
 }
 
 /// Compares the whole flow with Python.

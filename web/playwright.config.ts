@@ -9,7 +9,7 @@ export const TOKEN = "e2e-token-not-secret";
 // The seeded server's pinned clock. Tests derive every date from it, so the suite passes on any CAREERBREW_NOW.
 export const NOW = process.env.CAREERBREW_NOW ?? "2026-10-19T09:00";
 // Playwright's trace recorder injects a snapshot script into every frame; Chrome blocks it in the Reports view's
-// sandboxed run-page frame and logs this. The run page itself has no script (tests/unit/test_run_pages.py).
+// sandboxed run-page frame and logs this. The run page itself has no script (crates/cbcli/tests/map_2531_run_pages.rs).
 export const TRACE_IN_SANDBOX = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/;
 
 // The suite drives the built app served by `careerbrew serve` over a synthetic data root.

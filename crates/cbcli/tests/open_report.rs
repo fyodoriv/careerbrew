@@ -170,7 +170,14 @@ fn a_built_web_app_opens_the_newest_page_with_its_token() {
     );
     assert!(!said.contains("token"), "{said}");
     let opened = std::fs::read_to_string(base.join("seen")).unwrap();
-    let want = format!("http://127.0.0.1:{port}/#/reports/{NEWER}");
-    assert!(opened.starts_with(&want), "{opened}");
-    assert!(opened.contains("token="), "{opened}");
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(data.join("day/web-token.json")).unwrap()).unwrap();
+    let token = record["token"].as_str().unwrap();
+    assert!(!token.trim().is_empty());
+    assert!(!said.contains(token) && !String::from_utf8_lossy(&out.stderr).contains(token));
+    let want = format!("http://127.0.0.1:{port}/#/reports/{NEWER}&token={token}\n");
+    assert!(
+        opened == want,
+        "expected the newest report with this server's token"
+    );
 }
