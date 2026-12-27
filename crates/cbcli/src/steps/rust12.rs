@@ -1146,7 +1146,12 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let project = args.text("project")?;
     let given = args.text("path")?;
     // Python's `if a.set:` treats an empty value as no value.
-    let set = args.text("set").filter(|value| !value.is_empty());
+    // Python reads `str(Path(a.set))`, so `./x` is `x` in its error text.
+    let set = args
+        .text("set")
+        .filter(|value| !value.is_empty())
+        .map(super::rust28b2_indie::py_path);
+    let set = set.as_deref();
     let consume = args.flag("consume");
     let root = &ctx.root;
     // Python reads the `--set` file before it looks up the project.
@@ -1161,14 +1166,10 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if let Some(source) = set {
-        // A mistyped `--set` file is Python's first error, for a path that
-        // `str(Path(..))` prints as typed.
-        let printed = !source.contains("//")
-            && !source.ends_with('/')
-            && !source.starts_with("./")
-            && !source.contains("/./")
-            && !source.chars().any(char::is_control);
-        if printed && matches!(Path::new(source).try_exists(), Ok(false)) {
+        // A mistyped `--set` file is Python's first error.
+        if !source.chars().any(char::is_control)
+            && matches!(Path::new(source).try_exists(), Ok(false))
+        {
             return ctx.python_error(
                 "learn.note",
                 "filenotfounderror",
@@ -2308,7 +2309,10 @@ fn may_anchor(text: &str) -> bool {
 /// that writes only `concepts.yaml` and the deck.
 fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let project = args.text("project")?;
-    let file = args.text("file")?;
+    let given = args.text("file")?;
+    // Python reads `str(Path(a.file))`.
+    let file = super::rust28b2_indie::py_path(given);
+    let file = file.as_str();
     let check = args.flag("check");
     let consume = args.flag("consume");
     let root = &ctx.root;
@@ -2318,7 +2322,7 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?
         .store()
         .encryption_enabled();
-    if (sealed && !key_present()) || file.is_empty() {
+    if (sealed && !key_present()) || given.is_empty() {
         return None;
     }
     // The learn crate globs under the root; a pattern character breaks it.
@@ -2328,13 +2332,8 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    // A mistyped path, printed as `str(Path(..))` prints it.
-    let printed = !file.contains("//")
-        && !file.ends_with('/')
-        && !file.starts_with("./")
-        && !file.contains("/./")
-        && !file.chars().any(char::is_control);
-    if printed && matches!(Path::new(file).try_exists(), Ok(false)) {
+    // A mistyped path.
+    if !file.chars().any(char::is_control) && matches!(Path::new(file).try_exists(), Ok(false)) {
         return ctx.python_error(
             "learn.concepts",
             "filenotfounderror",
@@ -2350,10 +2349,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    // Anchors make PyYAML share objects (and write `&id001`); a BOM, tabs,
-    // directives and control characters are where the two YAML readers could
-    // part.
-    if !plain_text(&text)
+    // PyYAML skips one byte order mark at the start.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    // Anchors make PyYAML share objects (and write `&id001`); a second BOM,
+    // tabs, directives and control characters are where the two YAML readers
+    // could part.
+    if !plain_text(text)
         || text.contains('\t')
         || may_anchor(&text)
         || text.lines().any(|line| line.starts_with('%'))
