@@ -15,14 +15,18 @@ use wait_timeout::ChildExt;
 
 fn installer(root: &Path, current: &str) -> Command {
     fs::create_dir(root.join("scripts")).unwrap();
-    for name in ["scripts/install.sh", "scripts/telemetry-install.sh"] {
+    for name in [
+        "scripts/install.sh",
+        "scripts/install-launcher.sh",
+        "scripts/telemetry-install.sh",
+    ] {
         fs::copy(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name),
             root.join(name),
         )
         .unwrap();
     }
-    for name in ["git", "uv", "careerbrew"] {
+    for name in ["git", "careerbrew"] {
         let file = root.join(name);
         fs::write(
             &file,
@@ -34,6 +38,9 @@ if [ "$1 $2" = "machine show" ]; then echo "role: $CURRENT label: -"; fi
         .unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    let uv = root.join("uv");
+    fs::write(&uv, "#!/bin/sh\nexit 97\n").unwrap();
+    fs::set_permissions(uv, fs::Permissions::from_mode(0o700)).unwrap();
     // Only a saved role is kept. This text has no role line, so the program must read it.
     if current != "personal" {
         fs::create_dir(root.join("private")).unwrap();

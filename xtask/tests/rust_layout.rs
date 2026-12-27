@@ -699,7 +699,9 @@ fn the_launcher_prints_its_checkout_and_runs_careerbrew_there() {
     let place = Command::new(&launcher).arg("where").output().unwrap();
     assert_eq!(stdout(&place).trim(), root.to_str().unwrap());
     let source = fs::read_to_string(&launcher).unwrap();
-    assert!(source.contains(r#"uv run --project "$root" careerbrew"#));
+    assert!(source.contains(r#"program="$root/target/release/careerbrew-native""#));
+    assert!(source.contains(r#"exec "$program" "$@""#));
+    assert!(!source.contains("uv run"));
 }
 
 #[test]
