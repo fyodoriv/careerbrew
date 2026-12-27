@@ -292,8 +292,21 @@ For reports, install telemetry, the LinkedIn MCP server and the doctor, install 
 Update an older launcher with `scripts/install-launcher.sh`.
 If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
-The watcher logs unsupported turns and tries again on its next tick. Web requests receive the refusal as JSON.
-For LinkedIn, install the pinned MCP upstream on PATH or configure `CAREERBREW_LINKEDIN_UPSTREAM`.
+The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
+To restore the earlier Python launcher, use a separate checkout with uv installed.
+
+```sh
+git worktree add --detach ../careerbrew-rollback e282cc78b
+cd ../careerbrew-rollback
+uv sync --locked
+CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python
+```
+
+Keep that worktree while using its launcher. To switch back, run `scripts/install-launcher.sh --native` from the original checkout.
+A failed start check during a local build restores the previous executable.
+
+For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
+The default launcher checks package metadata before starting the server. An explicit `CAREERBREW_LINKEDIN_UPSTREAM` selects a custom command.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
 

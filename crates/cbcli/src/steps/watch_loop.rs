@@ -804,9 +804,29 @@ fn maybe_plan(
     notify(root, &ready)
 }
 
-fn refused_turn() -> u64 {
+enum Turn {
+    Completed(u64),
+    Refused,
+}
+
+impl Turn {
+    fn wait(self, base: u64, every: u64) -> u64 {
+        match self {
+            Self::Completed(added) => next_wait(base, every, added),
+            Self::Refused => base,
+        }
+    }
+}
+
+#[test]
+fn refusals_retry_at_the_base_interval() {
+    assert_eq!(Turn::Completed(0).wait(60, 60), 120);
+    assert_eq!(Turn::Refused.wait(60, 120), 60);
+}
+
+fn refused_turn() -> Turn {
     log(careerbrew_web::refusal::lines("day.watch", "route", None).trim_end());
-    0
+    Turn::Refused
 }
 
 /// `watch.turn(interval)`: the new rows when a cycle ran, else None.
@@ -815,7 +835,7 @@ fn turn(
     vault: &careerbrew_vault::transfer::Context,
     interval: Option<u64>,
     notify: SuggestionNotifier<'_>,
-) -> Option<u64> {
+) -> Option<Turn> {
     let store = &vault.store();
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
@@ -824,22 +844,22 @@ fn turn(
     if interval.is_some() {
         if let Some(problem) = interval_problem(ctx, store) {
             log(&problem);
-            return Some(0);
+            return Some(Turn::Refused);
         }
     }
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, vault) {
         log(&problem);
-        return Some(0);
+        return Some(Turn::Refused);
     }
     if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
-        return Some(0);
+        return Some(Turn::Refused);
     }
     if interval.is_none() {
         let Some(s) = settings(ctx, store) else {
             if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
                 log(&problem);
-                return Some(0);
+                return Some(Turn::Refused);
             }
             return Some(refused_turn());
         };
@@ -864,9 +884,13 @@ fn turn(
         careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
     }) {
         log(&error);
-        return Some(0);
+        return Some(Turn::Refused);
     }
-    Some(native_turn(ctx, interval.is_some(), notify).unwrap_or_else(refused_turn))
+    Some(
+        native_turn(ctx, interval.is_some(), notify)
+            .map(Turn::Completed)
+            .unwrap_or_else(refused_turn),
+    )
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
@@ -1136,8 +1160,8 @@ fn watch(
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &vault, interval, notify) {
-            every = next_wait(base, every, added);
+        if let Some(result) = turn(ctx, &vault, interval, notify) {
+            every = result.wait(base, every);
             ran += 1;
             if turns == Some(ran) {
                 break;

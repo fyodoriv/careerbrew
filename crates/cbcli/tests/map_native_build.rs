@@ -160,6 +160,20 @@ fn a_build_that_leaves_no_program_is_not_a_success() {
 }
 
 #[test]
+fn a_failed_final_start_restores_the_previous_program() {
+    shell(
+        r##"
+        build
+        pull
+        tool cp 'case "$2" in */.careerbrew-native.*) printf "#!/bin/sh\nexit 1\n" >"$2"; chmod +x "$2"; exit 0 ;; esac
+exec /bin/cp "$@"'
+        says 1 'no program that runs'
+        [ "$($P --version)" = built ]
+        old"##,
+    );
+}
+
+#[test]
 fn a_failed_copy_leaves_no_partial_file() {
     shell(
         r#"
