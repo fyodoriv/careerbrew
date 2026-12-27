@@ -65,8 +65,7 @@ const TITLE: &str = "careerbrew checkup";
 const AGAIN_OFFLINE: &str = "careerbrew checkup --offline";
 const AGAIN_ONLINE: &str = "careerbrew checkup";
 /// `arch_step`'s fix.
-const ARCH_FIX: &str =
-    "rm -rf .venv && uv venv --python cpython-3.12-macos-aarch64-none && uv sync";
+const ARCH_FIX: &str = "rebuild for this CPU with scripts/build-native.sh in a native terminal";
 
 /// `platform.machine()` as Python names this binary's CPU.
 fn own_arch() -> Option<&'static str> {
@@ -102,7 +101,7 @@ fn file_arch(path: &Path) -> Option<&'static str> {
 }
 
 const NO_KEY: &str = "The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.";
-const OTHER_CPU: &str = "The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.";
+const OTHER_CPU: &str = "The Python in .venv is built for another CPU, so move the old .venv out of the checkout and run `careerbrew checkup` again.";
 const NO_TOOL: &str = "A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.";
 
 /// A machine state the checkup cannot work in: say what to do, write nothing.

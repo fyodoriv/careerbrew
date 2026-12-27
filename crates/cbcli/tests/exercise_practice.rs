@@ -21,10 +21,15 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     std::env::set_var("CAREERBREW_EVENTS", "on");
     std::env::remove_var("LEETCODE_SESSION");
     std::env::remove_var("LEETCODE_CSRF");
+    // A leftover application environment must never select the exercise interpreter.
+    let stale = home.path().join(".venv/bin");
+    std::fs::create_dir_all(&stale).unwrap();
+    std::os::unix::fs::symlink("/bin/false", stale.join("python")).unwrap();
+    let runner = careerbrew_exercises::runner::PythonPractice::find(home.path()).expect("python3");
+    assert_eq!(runner.interpreter.file_name().unwrap(), "python3");
     let mut providers = seams::Seams::synthetic(&repo).unwrap();
     // The solutions are Python code. Use the interpreter the product finds.
-    providers.runner =
-        Box::new(careerbrew_exercises::runner::PythonPractice::find(&repo).expect("python3"));
+    providers.runner = Box::new(runner);
     let ctx = Ctx::from_env(&repo, providers).unwrap();
     let id = "contains-duplicate";
     let bad = "def contains_duplicate(nums):\n    return False\n";

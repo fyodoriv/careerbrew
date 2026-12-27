@@ -38,8 +38,8 @@ CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
 # The normal run blocks interpreter commands in each story's private bin.
-# scripts/e2e.sh also replaces absolute paths in its hosted report. Only the
-# exact exit-64 rows in handovers.tsv can use the checkout's console script.
+# scripts/e2e.sh also replaces absolute paths in its hosted report. An exit of 64
+# records the refusal and fails the command without retrying it.
 NATIVE="$ROOT/target/release/careerbrew-native"
 unset E2E_PYTHON_STARTS E2E_HANDOVERS
 if [ -n "${E2E_LOGS:-}" ] && [ -f "$E2E_LOGS/.e2e-runner" ] && [ ! -L "$E2E_LOGS/.e2e-runner" ]; then
@@ -47,9 +47,6 @@ if [ -n "${E2E_LOGS:-}" ] && [ -f "$E2E_LOGS/.e2e-runner" ] && [ ! -L "$E2E_LOGS
   E2E_HANDOVERS="$E2E_LOGS/$(basename "$0" .sh).handovers"
   export E2E_HANDOVERS
 fi
-python_start() { # python_start <by> <command words>
-  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\t%s\n' "$(basename "$0" .sh)" "$*" "${E2E_WHY:-}" >> "$E2E_PYTHON_STARTS"
-}
 # The invocation without its values: the command words and flag names.
 shape_of() {
   local word out=""
@@ -94,15 +91,8 @@ handover_cb() {
     printf "unlisted native hand-over: %s\n" "$row" >&2
     return 64
   fi
-  python_start "${1:-start}" "${2:-}"
-  HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"
-}
-# Replay stdin only for a listed hand-over.
-reads_stdin() {
-  case "${1:-} ${2:-}" in "drill session"|"cards review"|"day sessions-page"|"pair join"|"work live") return 0 ;; esac
-  local word
-  for word in "$@"; do [ "$word" != - ] || return 0; done
-  return 1
+  printf 'The native program refused this story command. Check its usage with careerbrew --help.\n' >&2
+  return 64
 }
 # The read-only registry has a frozen Python answer (the same one as
 # crates/cbcli/tests/cli.rs). A disabled route reads that answer. An unavailable
@@ -150,25 +140,16 @@ cb() {
       if [ "$status" = 64 ]; then E2E_WHY=streamed handover_cb "$@"; return; fi
       return "$status" ;;
   esac
-  local errors piped=""
+  local errors
   errors="$(mktemp "$SCRATCH/cb-errors.XXXXXX")"
-  if [ ! -t 0 ] && reads_stdin "$@"; then
-    piped="$(mktemp "$SCRATCH/cb-stdin.XXXXXX")"
-    cat > "$piped"
-    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" < "$piped" 2>"$errors" || status=$?
-  else
-    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" 2>"$errors" || status=$?
-  fi
+  HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" 2>"$errors" || status=$?
+  cat "$errors" >&2
   if [ "$status" = 64 ]; then
     local E2E_WHY
     E2E_WHY="$(why_of "$errors")"
-    rm -f "$errors"
-    status=0
-    if [ -n "$piped" ]; then handover_cb "$@" < "$piped" || status=$?; else handover_cb "$@" || status=$?; fi
-  else
-    cat "$errors" >&2
+    handover_cb "$@" || status=$?
   fi
-  rm -f "$errors" ${piped:+"$piped"}
+  rm -f "$errors"
   return "$status"
 }
 # Build the release program. scripts/build-native.sh does nothing when it is current, and otherwise

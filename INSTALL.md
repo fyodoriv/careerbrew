@@ -285,6 +285,11 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
+Only learner exercises need Python. On macOS, install it with `brew install python`.
+Use `python3 -m venv ~/.careerbrew-practice`, then `source ~/.careerbrew-practice/bin/activate` and `python3 -m pip install ruff`.
+Start careerbrew from that shell. Exercises use the first python3 on PATH.
+If Ruff cannot run, the grade reports the skipped readability check.
+
 After upgrading an old checkout, run `scripts/install-launcher.sh` to replace the generated launcher. Leave any active virtual environment and run `careerbrew --version`. The installer leaves `.venv` intact.
 
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.

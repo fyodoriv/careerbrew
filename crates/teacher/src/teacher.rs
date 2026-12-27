@@ -950,7 +950,9 @@ fn complete_exercise(
             None => String::new(),
         };
         let style = careerbrew_tutor::strings(field(&g, "style"));
-        let tidy = if style.is_empty() {
+        let tidy = if let Some(warning) = g["readability_warning"].as_str() {
+            format!(" {warning}")
+        } else if style.is_empty() {
             " Clean code.".to_owned()
         } else {
             format!(" Tidy: {}.", style.join(", "))
