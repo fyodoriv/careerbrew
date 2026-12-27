@@ -41,30 +41,8 @@ fn page_damage(
     page: Option<Page>,
     watching: bool,
 ) -> Option<String> {
-    use careerbrew_vault::damaged::{line_of, message};
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
-        let format = rel.rsplit('.').next().unwrap_or("");
-        let line = store
-            .read_record(&root.join(rel), false)
-            .ok()
-            .flatten()
-            .and_then(|(bytes, sealed)| {
-                if sealed {
-                    None
-                } else {
-                    line_of(std::str::from_utf8(&bytes).ok()?, format, path)
-                }
-            });
-        let place = line.map_or_else(
-            || format!("item {item}, key {key}"),
-            |n| format!("line {n}"),
-        );
-        message(
-            rel,
-            &place,
-            &format!("invalid {key}"),
-            "restore it from a backup",
-        )
+        input_problem(store, root, rel, path, item, key)
     };
     for (rel, key) in [
         ("goals.yaml", "long_term"),
@@ -181,7 +159,11 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" if page.is_some() => hashable_tags(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
-                    _ if watching && !matches!(value, Canon::Str(text) if careerbrew_web::watch_input::evidence_time(text)) => false,
+                    _ if watching
+                        && !matches!(value, Canon::Str(text) if careerbrew_web::watch_input::evidence_time(text)) =>
+                    {
+                        false
+                    }
                     _ if page.is_some() => evidence_time_reads(&row, || {
                         ladder.get_or_init(|| ladder_competencies(root))
                     }),
@@ -317,6 +299,52 @@ fn page_damage(
         }
         return None;
     }
+    plan_damage(store, root, today, page.is_some())
+}
+
+fn input_problem(
+    store: &Store<'_>,
+    root: &Path,
+    rel: &str,
+    path: &[&str],
+    item: usize,
+    key: &str,
+) -> String {
+    use careerbrew_vault::damaged::{line_of, message};
+
+    let format = rel.rsplit('.').next().unwrap_or("");
+    let line = store
+        .read_record(&root.join(rel), false)
+        .ok()
+        .flatten()
+        .and_then(|(bytes, sealed)| {
+            if sealed {
+                None
+            } else {
+                line_of(std::str::from_utf8(&bytes).ok()?, format, path)
+            }
+        });
+    let place = line.map_or_else(
+        || format!("item {item}, key {key}"),
+        |n| format!("line {n}"),
+    );
+    message(
+        rel,
+        &place,
+        &format!("invalid {key}"),
+        "restore it from a backup",
+    )
+}
+
+pub(super) fn plan_damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    focus: bool,
+) -> Option<String> {
+    let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
+        input_problem(store, root, rel, path, item, key)
+    };
     let record = format!("day/plan-{today}.json");
     let key = "schedule";
     if root.join(&record).exists() {
@@ -325,7 +353,7 @@ fn page_damage(
             return Some(problem(&record, &[key], 1, key));
         };
         if let Some(rows) = get(&plan, key) {
-            if page.is_some() && items_are(rows, |_| false) {
+            if focus && items_are(rows, |_| false) {
                 return None;
             }
             let Canon::List(rows) = rows else {
@@ -336,7 +364,7 @@ fn page_damage(
                     key
                 } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
                     "carry_over"
-                } else if (page.is_none() && !when_present(row, "title", is_text))
+                } else if (!focus && !when_present(row, "title", is_text))
                     || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))
                         && get(row, "title").is_none())
                 {
