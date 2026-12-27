@@ -413,6 +413,10 @@ fn turn_files(h: &Home) -> Vec<String> {
 }
 
 fn same_turn(h: &Home, label: &str) {
+    same_turn_except(h, label, &[]);
+}
+
+fn same_turn_except(h: &Home, label: &str, native_files: &[&str]) {
     let start = oracle::start_with(h, &["day", "watch", "once"], |name, text| {
         if !matches!(name, "day/watch.json" | "day/cursors.json") {
             return text;
@@ -421,7 +425,7 @@ fn same_turn(h: &Home, label: &str) {
         mask_json(&mut value);
         value.to_string()
     });
-    let want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
+    let mut want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
         oracle::result(&one_turn(h, &Side::Python))
     });
     let direct = one_turn(h, &Side::Native);
@@ -429,7 +433,16 @@ fn same_turn(h: &Home, label: &str) {
         direct.events.iter().any(|e| e.contains("day.cycle")),
         "{label}: no cycle"
     );
-    assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
+    let mut got = oracle::result(&direct);
+    if !native_files.is_empty() {
+        for result in [&mut got, &mut want] {
+            result["files"].as_array_mut().unwrap().retain(|row| {
+                let path = row.as_str().unwrap().split_once(' ').unwrap().0;
+                !native_files.contains(&path)
+            });
+        }
+    }
+    assert_eq!(got, want, "{label}: the turn natively");
 }
 
 /// `day/watch.json` as compact JSON, sealed or not.
@@ -3523,6 +3536,10 @@ fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
 fn saved_turn(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     keep(h);
     same_turn(h, label);
+    assert_connector_saved(h, label, row, title, found);
+}
+
+fn assert_connector_saved(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
     let events = read("logs/events.jsonl");
     let saved = read("work/evidence.jsonl");
@@ -3831,10 +3848,10 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
     }
 }
 
-/// The pinned Python reader calls a company "companie" and misses the
-/// prep marks (#2430). Check both writes in the same native turn.
+/// A company change in a turn that reads a connector re-assesses the case
+/// with the connector's new rows.
 #[test]
-fn a_change_beside_a_connector_marks_prep_and_collects_evidence() {
+fn a_company_change_beside_a_connector_marks_prep_stale() {
     strict(NOW);
     let id = "rust29f-connector-change";
     let mut h = connected(id, CONNECTOR);
@@ -3842,26 +3859,42 @@ fn a_change_beside_a_connector_marks_prep_and_collects_evidence() {
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
     keep(&h);
-    let turn = one_turn(&h, &Side::Native);
-    assert_eq!(turn.code, Some(0), "{turn:?}");
-    for event in ["connector.run", "changes.pivot", "day.cycle"] {
-        assert_eq!(
-            turn.events.iter().filter(|row| row.contains(event)).count(),
-            1,
-            "{event}: {turn:?}"
-        );
-    }
-    let read = |path: &str| std::fs::read_to_string(h.data.join(path)).unwrap();
-    let saved = read("work/evidence.jsonl");
-    assert_eq!(saved.matches("Sample connector change").count(), 1);
-    assert!(!saved.contains(CANARY) && !read("logs/events.jsonl").contains(CANARY));
-    let results = read("day/2026-11-30.jsonl");
-    assert_eq!(results.matches("pivot:company:").count(), 3);
+    let day = "day/2026-11-30.jsonl";
+    let events = "changes/events.jsonl";
+    // #2430 fixes the company kind. Compare the rest of the turn to Python.
+    same_turn_except(&h, id, &[day, events, "prep/stale.json"]);
+    assert_connector_saved(&h, id, "changes.pivot", "Sample connector change", true);
+
     let marks = prep_marks(&h);
-    let marks = marks.as_object().unwrap();
-    assert_eq!(marks.len(), 2);
     for reason in ["company changed", "company added"] {
-        assert!(marks.values().any(|mark| mark["reason"] == reason));
+        assert!(marks
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|mark| mark["reason"] == reason));
+    }
+    let rows = |file| {
+        std::fs::read_to_string(h.data.join(file))
+            .unwrap()
+            .lines()
+            .map(|row| serde_json::from_str::<serde_json::Value>(row).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let day_rows = rows(day);
+    let changes = rows(events);
+    for change in ["added", "changed", "removed"] {
+        let row = changes
+            .iter()
+            .find(|row| row["kind"] == "company" && row["change"] == change)
+            .unwrap();
+        let company = row["id"].as_str().unwrap();
+        let title = format!(
+            "{change} company {company}: {}",
+            row["action"].as_str().unwrap()
+        );
+        assert!(day_rows
+            .iter()
+            .any(|row| row["source"] == "changes" && row["title"] == title));
     }
 }
 
