@@ -1138,7 +1138,7 @@ fn a_good_learned_review_saves_the_returned_whole_day_interval() {
     assert_eq!(state["c1"]["due"], due);
     // FSRS: stability 12, difficulty 5, 12 elapsed days. The new stability
     // rounds to 38 days. The 34..42 fuzz bounds permit 43 on rounding.
-    let at = chrono::DateTime::parse_from_rfc3339("2026-11-20T10:00:00+00:00").unwrap();
+    let at = careerbrew_vault::clock::aware_at("2026-11-20T10:00:00+00:00").unwrap();
     assert!(
         (34..=43).any(|days| (at + chrono::Duration::days(days)).to_rfc3339() == due),
         "{due}"
