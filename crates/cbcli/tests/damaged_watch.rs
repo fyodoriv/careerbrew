@@ -267,6 +267,17 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
 }
 
 #[test]
+fn unreadable_plugin_lock_stops_before_a_turn_and_recovers() {
+    let extra = format!("{}0{}", "[".repeat(130), "]".repeat(130));
+    check_turn(
+        "plugins.lock.json",
+        &format!(r#"{{"plugins":{{}},"extra":{extra}}}"#),
+        "item 1, key record",
+        "cannot read the JSON file",
+    );
+}
+
+#[test]
 fn damaged_plugin_lock_stops_before_a_turn_and_recovers() {
     check_turn(
         "plugins.lock.json",
@@ -337,13 +348,6 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
     if file == "plugins.lock.json" {
         assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
-        // Only the plugin map matters to the watcher. Preserve other fields.
-        let extra = format!("{}0{}", "[".repeat(130), "]".repeat(130));
-        let lock = format!(r#"{{"plugins":{{}},"extra":{extra}}}"#);
-        h.write(file, &lock);
-        assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
-        assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
-        assert_eq!(h.read(file), lock);
     }
 }
 

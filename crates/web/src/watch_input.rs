@@ -390,11 +390,10 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
 /// Check the lock before the watcher reads team hours or redaction terms.
 pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
     let file = Record::read(store, root, "plugins.lock.json")?;
-    let data = file.json().or_else(|| {
-        let lock = json_yaml::plugin_map(file.raw.as_deref()?)?;
-        Some(careerbrew_setup::value::to_canon(&lock))
-    });
-    if let Some(Canon::Map(entries)) = data.as_ref().and_then(|value| get(value, "plugins")) {
+    let Some(data) = file.json() else {
+        return Some(file.invalid(&[], 0, "record", "cannot read the JSON file", RESTORE));
+    };
+    if let Some(Canon::Map(entries)) = get(&data, "plugins") {
         if entries
             .iter()
             .all(|(_, entry)| matches!(entry, Canon::Map(_)))

@@ -832,7 +832,7 @@ fn read_manifest(ctx: &Context, root: &Path, create_key: bool) -> Result<Value> 
 /// Use only validated relative paths and schema names in the diagnostic.
 pub fn team_file_problem(ctx: &Context, selected: Option<&str>) -> Option<String> {
     use careerbrew_vault::damaged;
-    let lock = read_installation(ctx, false).ok()?;
+    let lock = read_lock(ctx, false).ok()?;
     let plugins = ctx.root.join("plugins");
     for name in lock_entries(&lock).ok()?.keys() {
         let root = plugins.join(name);
@@ -893,7 +893,7 @@ pub struct RefusedManifest {
 
 /// The first refused manifest, read without a key, folder or mode change.
 pub fn refused_manifest(ctx: &Context) -> Option<RefusedManifest> {
-    let lock = read_installation(ctx, false).ok()?;
+    let lock = read_lock(ctx, false).ok()?;
     for name in lock_entries(&lock).ok()?.keys() {
         let root = ctx.root.join("plugins").join(name);
         let manifest = read_manifest(ctx, &root, false).ok()?;
@@ -1284,22 +1284,6 @@ fn read_lock(ctx: &Context, create_key: bool) -> Result<Value> {
     Ok(value::from_canon(&value))
 }
 
-/// Installation checks only read plugin entries. Writers need the full lock.
-fn read_installation(ctx: &Context, create_key: bool) -> Result<Value> {
-    let Some(text) = ctx
-        .store()
-        .read_text(&lock_path(&ctx.root), None, create_key)?
-    else {
-        return Ok(json!({"plugins": {}}));
-    };
-    use careerbrew_vault::json_yaml;
-    match json_yaml::json_read(&text) {
-        Ok(lock) => Ok(value::from_canon(&lock)),
-        Err(_) => json_yaml::plugin_map(&text)
-            .ok_or_else(|| careerbrew_vault::atomic::StoreError::Codec("json").into()),
-    }
-}
-
 /// Check every entry before any caller uses plugin metadata.
 pub fn lock_entries(lock: &Value) -> Result<&Map<String, Value>> {
     let entries = lock
@@ -1320,7 +1304,7 @@ pub fn lock(ctx: &Context) -> Result<Value> {
 
 /// Check installation metadata without creating a key or plugin directory.
 pub fn incomplete_installation(ctx: &Context) -> Result<bool> {
-    let lock = read_installation(ctx, false)?;
+    let lock = read_lock(ctx, false)?;
     let root = ctx.root.join("plugins");
     Ok(lock_entries(&lock)?
         .keys()
@@ -1753,7 +1737,7 @@ pub fn installed_with_check(check: bool) -> Result<Vec<Installed>> {
 
 /// The plugins of one data root.
 pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
-    let lock = read_installation(ctx, true)?;
+    let lock = read_lock(ctx, true)?;
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = ctx.root.join("plugins").join(name);

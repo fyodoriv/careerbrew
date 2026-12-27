@@ -62,11 +62,11 @@ A plugin that sets only `policy.allowed_hosts` also runs natively.
 The watcher saves the reason a link went unread when business reading is off.
 The `checkup_refresh` suite checks that reason for a host containing `~`.
 The day log uses the same reader policy to omit an unlisted host containing `_`.
-A damaged plugin lock stops the turn and identifies the plugins key.
+A damaged plugin lock stops the turn. If the JSON reader fails, the message
+names the unreadable file. Only a readable lock with a missing or malformed
+plugin map gets the message about the `plugins` key.
 Status also stops because it needs the plugin's redaction terms before printing.
 Restore the lock from a backup before retrying.
-The watcher reads the plugin map even if unrelated lock fields exceed the
-JSON nesting limit. Status and once leave those fields intact.
 Start and watcher turns check the same policy and named team settings.
 An unmatched team selection leaves the plugin defaults in effect.
 
