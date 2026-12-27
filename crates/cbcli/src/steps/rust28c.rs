@@ -1463,15 +1463,13 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     .then_some(Local)
 }
 
-/// Keep the optional source failure out of the log and plan readers.
-fn watch_calendar(store: &Store, root: &Path, plan: &mut DayPlan) -> Option<()> {
-    if matches!(
-        watch_source(store, root, "calendar")?,
-        WatchSource::Failed(_)
-    ) {
-        plan.calendar_snapshot = Some(meetings::Calendar::default());
+impl WatchSource {
+    pub(super) fn failure(&self) -> Option<&'static str> {
+        match self {
+            Self::Failed(class) => Some(*class),
+            _ => None,
+        }
     }
-    Some(())
 }
 
 /// Read only the configuration needed before startup or a watcher turn.
@@ -2042,13 +2040,9 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    build_task_plan(
-        ctx,
-        date,
-        &|rel| super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel),
-        false,
-        false,
-    )
+    task_plan_with(ctx, date, &|rel| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    })
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -2057,13 +2051,13 @@ pub(super) fn task_plan_with(
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<TaskPlan> {
-    build_task_plan(ctx, date, also, false, true)
+    build_task_plan(ctx, date, also, false)
 }
 
 /// Today's plan for the replan of `changes`: it takes linked outputs and
 /// reads no inbox.
 pub(super) fn replan_task_plan(ctx: &Ctx, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
-    build_task_plan(ctx, None, also, true, false)
+    build_task_plan(ctx, None, also, true)
 }
 
 fn build_task_plan(
@@ -2071,7 +2065,6 @@ fn build_task_plan(
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
     replan: bool,
-    watch: bool,
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
@@ -2121,9 +2114,6 @@ fn build_task_plan(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
-    if watch {
-        watch_calendar(&store, root, &mut clock)?;
-    }
     let home = home(
         root,
         clock.day,
@@ -2347,7 +2337,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true, false)?;
+    let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2375,7 +2365,6 @@ pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
     write: bool,
-    watch: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
@@ -2398,9 +2387,6 @@ pub(super) fn next_step(
     today.remote_calendars = true;
     today.refresh_outlook = true;
     today.python_due = true;
-    if watch {
-        watch_calendar(&store, &ctx.root, &mut today)?;
-    }
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,
@@ -3537,8 +3523,7 @@ pub(crate) fn prepare_save(
     } else {
         return None;
     };
-    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
-    watch_calendar(&store, &ctx.root, &mut day_plan)?;
+    let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let home = home(
         &ctx.root,
         day_plan.day,

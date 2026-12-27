@@ -514,7 +514,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let saved = super::super::rust28c::prepare_save(ctx, false, &extra);
+    let calendar_error = crate::steps::rust28c::watch_source(&store, &root, "calendar")?.failure();
+    let saved = if calendar_error.is_none() {
+        super::super::rust28c::prepare_save(ctx, false, &extra)
+    } else {
+        None
+    };
     let handoff = earlier_handoff(ctx, &store)?;
     let text = if pages {
         None
@@ -532,6 +537,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((show, terms))
     };
     let mut ready = Ready {
+        calendar_error,
         text,
         no_refresh: args.flag("no_refresh"),
         handoff,
@@ -694,6 +700,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// What a start found before it writes: both paths share it.
 struct Ready {
+    calendar_error: Option<&'static str>,
     /// Run pages are off: whether the text lines show the business texts,
     /// and the terms each line is redacted with.
     text: Option<(bool, Vec<String>)>,

@@ -15530,7 +15530,8 @@ Mail and calendar collection are optional.
 `start --no-refresh --no-watch` and `day watch status` skip mail.
 A refresh checks the due sources. A failed source records its error class and `ok: false` in `day/cursors.json`.
 Mail keeps the previous successful check time so the next attempt can cover the missed interval.
-Other sources continue. If the calendar configuration fails, the watcher and startup build the log and plan without that calendar.
+Other sources continue. If calendar settings fail, the watcher records the failed check and skips the log, plan and suggestions for that turn.
+Startup stops at the log step after refresh. Both paths preserve the existing plan and log so meeting time never appears free by mistake.
 
 Each line names the condition on CE, an example and its writer.
 The numbers identify related work, including drafts that CE does not yet contain.

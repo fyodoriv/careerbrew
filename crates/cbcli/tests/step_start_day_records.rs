@@ -212,7 +212,13 @@ fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check()
                 ),
             );
             let result = run(&h, args, &Side::Native, false);
-            assert_eq!(result.code, Some(0), "{args:?} {file}: {}", result.stdout);
+            let code = i32::from(args == START && source == "calendar");
+            assert_eq!(
+                result.code,
+                Some(code),
+                "{args:?} {file}: {}",
+                result.stdout
+            );
             let cursors: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap())
                     .unwrap();
@@ -233,8 +239,78 @@ fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check()
             } else {
                 assert_eq!(cursors["mail"]["ok"], true);
             }
-            assert!(h.data.join("day/log-2026-11-30.md").is_file());
+            assert_eq!(
+                h.data.join("day/log-2026-11-30.md").is_file(),
+                source == "mail"
+            );
+            if source == "calendar" {
+                assert!(!h.data.join("day/plan-2026-11-30.json").exists());
+                assert!(result
+                    .events
+                    .iter()
+                    .any(|event| event.contains("day.source.error") && event.contains("\"log\"")));
+            }
         }
+    }
+}
+
+#[test]
+fn a_broken_calendar_preserves_meetings_logs_and_suggestion_state() {
+    strict(NOW);
+    let plan = (
+        "day/plan-2026-11-30.json",
+        r#"{"day":"2026-11-30","schedule":[],"meetings":[{"title":"Synthetic meeting","start":"2026-11-30T09:00+00:00","end":"2026-11-30T10:00+00:00"}]}"#,
+    );
+    let log = ("day/log-2026-11-30.md", "# Synthetic meeting\n");
+    for args in [
+        START,
+        ONCE,
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+    ] {
+        let h = used("start-preserve-calendar", &[PLAIN, TASKS]);
+        for file in [
+            plan,
+            log,
+            // Fresh evidence forces a rebuild even with a log on disk.
+            (
+                "work/evidence.jsonl",
+                r#"{"at":"2026-11-30T08:20:00Z","id":"note:new","kind":"note","origin":"user","tags":["delivery"],"title":"Synthetic change"}
+"#,
+            ),
+            ("day/calendars.yaml", "calendars: 3\n"),
+            (
+                "day/watch.json",
+                r#"{"state":"on","last_plan_day":"2026-11-29","last_suggestion":"task:previous"}"#,
+            ),
+        ] {
+            late(&h, file);
+        }
+        let result = run(&h, args, &Side::Native, false);
+        assert_eq!(
+            result.code,
+            Some(i32::from(args == START)),
+            "{args:?} {}",
+            result.stdout
+        );
+        for (file, text) in [plan, log] {
+            assert_eq!(
+                std::fs::read(h.data.join(file)).unwrap(),
+                text.as_bytes(),
+                "{args:?} {file}"
+            );
+        }
+        let read = |path: &str| {
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(h.data.join(path)).unwrap())
+                .unwrap()
+        };
+        let cursors = read("day/cursors.json");
+        assert_eq!(cursors["calendar"]["ok"], false, "{args:?} {cursors}");
+        assert_eq!(cursors["mail"]["ok"], true);
+        assert!(h.data.join("day/2026-11-30.jsonl").is_file(), "{args:?}");
+        let state = read("day/watch.json");
+        assert_eq!(state["last_plan_day"], "2026-11-29");
+        assert_eq!(state["last_suggestion"], "task:previous");
+        assert!(!h.data.join("day/suggestions.jsonl").exists());
     }
 }
 

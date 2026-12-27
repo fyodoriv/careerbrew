@@ -192,6 +192,8 @@ struct Work {
 
 /// One planned cycle, checked before any write.
 pub(super) struct Refresh {
+    /// Planning needs a readable calendar even between source polls.
+    pub(super) calendar_error: Option<&'static str>,
     day: String,
     /// The evidence source of a work turn.
     evidence: evidence::Evidence,
@@ -587,7 +589,9 @@ pub(super) fn plan_work(
         if logged.date_naive().to_string() != cycle.day {
             return None;
         }
-        if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
+        if cycle.calendar_error.is_none()
+            && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)?
+        {
             return None;
         }
         let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
@@ -791,11 +795,10 @@ pub(super) fn local_calendar(
     day: chrono::NaiveDate,
 ) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
     // No calendar needs no home folder and no zone.
-    if !matches!(
-        watch_source(store, &ctx.root, "calendar")?,
-        WatchSource::Local
-    ) {
-        return Some((Vec::new(), Vec::new()));
+    match watch_source(store, &ctx.root, "calendar")? {
+        WatchSource::Local => (),
+        WatchSource::Empty => return Some((Vec::new(), Vec::new())),
+        WatchSource::Failed(_) => return None,
     }
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
     let zone = crate::steps::rust18::zone_file_name(ctx)?;
@@ -1007,8 +1010,10 @@ fn plan_as(
     } else {
         (None, None)
     };
+    let calendar = watch_source(store, root, "calendar")?;
+    let calendar_error = calendar.failure();
     let meetings = if runs.contains(&"calendar") {
-        match watch_source(store, root, "calendar")? {
+        match calendar {
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
                 (Vec::new(), Vec::new())
@@ -1095,6 +1100,7 @@ fn plan_as(
     };
     let projects = projects_ready(ctx, store, root)?;
     Some(Refresh {
+        calendar_error,
         day: day.to_string(),
         evidence,
         sent,
@@ -1470,11 +1476,16 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            let mut why = "OSError";
-            let saved =
-                crate::steps::rust28c::daylog::save_for_watch_why(ctx, wall, &also, true, &mut why);
-            if saved != Some(true) {
-                step_failed(root, "log", why);
+            if let Some(class) = self.calendar_error {
+                step_failed(root, "log", class);
+            } else {
+                let mut why = "OSError";
+                let saved = crate::steps::rust28c::daylog::save_for_watch_why(
+                    ctx, wall, &also, true, &mut why,
+                );
+                if saved != Some(true) {
+                    step_failed(root, "log", why);
+                }
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);
@@ -1513,11 +1524,15 @@ impl Refresh {
                 }
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            let mut why = "OSError";
-            let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
-                .and_then(|saved| saved.write_why(ctx, &mut why));
-            if saved.is_none() {
-                step_failed(root, "log", why);
+            if let Some(class) = self.calendar_error {
+                step_failed(root, "log", class);
+            } else {
+                let mut why = "OSError";
+                let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                    .and_then(|saved| saved.write_why(ctx, &mut why));
+                if saved.is_none() {
+                    step_failed(root, "log", why);
+                }
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);

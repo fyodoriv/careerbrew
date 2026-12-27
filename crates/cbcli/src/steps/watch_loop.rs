@@ -347,7 +347,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
             return Some(0);
         }
     };
-    if maybe_plan(ctx, &store, &today, &plan).is_none() {
+    if cycle.calendar_error.is_none() && maybe_plan(ctx, &store, &today, &plan).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -605,11 +605,13 @@ fn work_turn(
     // Every refusal of the plan and the next step comes before the first
     // write.
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
-    if !planned {
-        crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
-        refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
+    if cycle.calendar_error.is_none() {
+        if !planned {
+            crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
+            refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
+        }
+        crate::steps::rust28c::next_step(ctx, &extra, false)?;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false, true)?;
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {
@@ -619,6 +621,9 @@ fn work_turn(
             return Some(0);
         }
     };
+    if cycle.calendar_error.is_some() {
+        return Some(stats.added as u64);
+    }
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
@@ -662,7 +667,7 @@ fn plan_work(
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
 fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true, true)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
     let Some(nudge) = nudge else {
         return Some(());
     };
@@ -804,8 +809,11 @@ fn prepare_cycle(
     if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra);
     }
-    crate::steps::rust28c::prepare_save(ctx, true, extra)?;
-    refresh::plan(ctx, &store, vault, false, true)
+    let cycle = refresh::plan(ctx, &store, vault, false, true)?;
+    if cycle.calendar_error.is_none() {
+        crate::steps::rust28c::prepare_save(ctx, true, extra)?;
+    }
+    Some(cycle)
 }
 
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
