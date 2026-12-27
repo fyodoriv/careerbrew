@@ -186,7 +186,10 @@ impl Transport {
                 )
                 // `urllib` raises HTTPError for a redirect loop.
                 .map_err(|error| match error.message.as_str() {
-                    "too many redirects" => SourceError::new("HTTPError", error.message),
+                    "too many redirects" => SourceError {
+                        class: "HTTPError",
+                        ..error
+                    },
                     _ => error,
                 })?;
                 if !(200..300).contains(&code) {
@@ -291,7 +294,7 @@ impl Transport {
             return Err(status_error(answer.code, &why));
         };
         if hops >= http::MAX_REDIRECTS {
-            return Err(SourceError::connector("too many redirects"));
+            return Err(SourceError::connector("too many redirects").with_status(answer.code));
         }
         let mut names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
         // `urllib`'s redirect policy counts the proxy's password as a secret.
@@ -303,7 +306,8 @@ impl Transport {
             &urllib_url(&next).clean,
             &names,
             allowed,
-        )?;
+        )
+        .map_err(|error| error.with_status(answer.code))?;
         self.follow_as_urllib(&next, headers, allowed, hops + 1)
     }
 
@@ -1894,7 +1898,8 @@ fn exchange(
         .collect::<Vec<_>>();
     // How often `urllib` was sent to each address.
     let mut visited = std::collections::BTreeMap::<String, u32>::new();
-    for _ in 0..=http::MAX_REDIRECTS {
+    let mut redirects_left = http::MAX_REDIRECTS;
+    loop {
         let parsed = http::parse_url(&url)?;
         let host = &parsed.host;
         let authority = url.split('/').nth(2).unwrap_or(host).to_ascii_lowercase();
@@ -2015,18 +2020,26 @@ fn exchange(
                 }
                 target(&url, location)
             }) {
-                url = http::redirect(&url, &next, &names, allowed)?;
+                url = http::redirect(&url, &next, &names, allowed)
+                    .map_err(|error| error.with_status(code))?;
+                if redirects_left == 0 {
+                    return Err(SourceError::connector("too many redirects").with_status(code));
+                }
+                redirects_left -= 1;
                 if limits == Limits::EachStep {
                     let times = visited.entry(url.clone()).or_default();
                     if *times >= 4 {
-                        break;
+                        return Err(SourceError::connector("too many redirects").with_status(code));
                     }
                     *times += 1;
                     // `urllib` reads the body before it goes on.
                     std::io::copy(&mut response.into_reader(), &mut std::io::sink()).map_err(
-                        |error| match stalled(&error) {
-                            true => timed_out(),
-                            false => SourceError::new("OSError", "redirect answer was cut off"),
+                        |error| {
+                            match stalled(&error) {
+                                true => timed_out(),
+                                false => SourceError::new("OSError", "redirect answer was cut off"),
+                            }
+                            .with_status(code)
                         },
                     )?;
                 }
@@ -2040,10 +2053,8 @@ fn exchange(
                 .header("location")
                 .and_then(|location| target(&url, location))
             {
-                http::redirect(&url, &next, &names, allowed).map_err(|error| SourceError {
-                    status: Some(code),
-                    ..error
-                })?;
+                http::redirect(&url, &next, &names, allowed)
+                    .map_err(|error| error.with_status(code))?;
             }
         }
         // An incomplete error body must not hide a received status.
@@ -2084,7 +2095,6 @@ fn exchange(
         }
         return Ok((code, reason, data));
     }
-    Err(SourceError::connector("too many redirects"))
 }
 
 /// `secrets._check_policy`: call it before every secret read.
