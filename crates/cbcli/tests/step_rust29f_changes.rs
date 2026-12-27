@@ -116,6 +116,61 @@ fn a_start_after_a_company_change_keeps_stale_marks() {
 }
 
 #[test]
+fn a_failed_strategy_write_keeps_the_company_change_due() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-company-strategy",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            (
+                "career-ops/reports/007-synthetic-co.md",
+                "# Evaluation: Synthetic Co \u{2014} Staff Engineer\n**Score:** 4/5\n",
+            ),
+            ("out/strategy.md", "old"),
+        ],
+    );
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    let snapshot = h.data.join("changes/snapshot.json");
+    let before = fs::read(&snapshot).unwrap();
+    let page = h.data.join("out/strategy.md");
+    // The mode passes the read-only preflight but denies the owner's write.
+    fs::set_permissions(&page, fs::Permissions::from_mode(0o466)).unwrap();
+    let output = observe_current(&h, ARGS, &Side::Native);
+    fs::set_permissions(&page, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(output.code, Some(0), "{output:?}");
+    assert!(output.stdout.contains("start: ok"), "{output:?}");
+    assert_eq!(fs::read_to_string(&page).unwrap(), "old");
+    assert_eq!(fs::read(&snapshot).unwrap(), before);
+    let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events.lines().any(|line| {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            row["event"] == "day.source.error"
+                && row["source_kind"] == "changes"
+                && row["error"] == "permissionerror"
+        }),
+        "{events}"
+    );
+    let cursors: serde_json::Value =
+        serde_json::from_slice(&fs::read(h.data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["changes"]["ok"], false, "{cursors}");
+    assert_eq!(cursors["changes"]["error"], "PermissionError", "{cursors}");
+    age_cursors(&h);
+    let retry = observe_current(&h, ARGS, &Side::Native);
+    assert_eq!(retry.code, Some(0), "{retry:?}");
+    assert_ne!(fs::read(snapshot).unwrap(), before);
+    assert_ne!(fs::read_to_string(page).unwrap(), "old");
+    assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
+}
+
+#[test]
 fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
     use std::os::unix::fs::PermissionsExt;
 
