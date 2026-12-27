@@ -625,16 +625,6 @@ fn runnable(repo: &str, c: &Candidate, python: &str) -> Option<(bool, String)> {
     })
 }
 
-/// The interpreter for the test runs: `--python`, else the one Python's
-/// `sys.executable` names (the checkout's, `rust28a::checkout_python`).
-fn replay_python(args: &Parsed) -> Option<String> {
-    if let Some(p) = args.text("python") {
-        return Some(p.to_owned());
-    }
-    let path = super::rust28a::checkout_python()?;
-    Some(path.to_str()?.to_owned())
-}
-
 /// `repr(float)` for a share in [0, 1].
 fn share_repr(x: f64) -> Option<String> {
     if !(0.0..=1.0).contains(&x) {
@@ -650,7 +640,7 @@ fn share_repr(x: f64) -> Option<String> {
 
 /// `learn replay measure`: `replay.measure`, with every git step, clone and
 /// test run done here. The first git log error is printed with plugin terms
-/// redacted. A `~user` repo, later git failure, missing interpreter or invalid
+/// redacted. A `~user` repo, later git failure or invalid
 /// UTF-8 in test output is refused before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let repo = args.text("repo")?;
@@ -670,7 +660,12 @@ fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let limit = args.int("limit").unwrap_or(50);
     let found = candidates(resolved, limit)?;
     let python = if found.iter().any(runs_tests) {
-        replay_python(args)?
+        match careerbrew_learn::replay::test_python(args.text("python")) {
+            Ok(python) => python,
+            Err(error) => {
+                return Some(cli_error(ctx, "learn.replay", "valueerror", &error.message))
+            }
+        }
     } else {
         String::new()
     };
