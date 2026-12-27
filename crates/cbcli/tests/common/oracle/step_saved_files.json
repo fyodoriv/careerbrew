@@ -255,6 +255,131 @@
       "served": true,
       "start": "4037afd1a0be788128cd5ae5089702a8156e903cb6a6d4dc0868d33b20fe5b5b"
     },
+    "init_paths#4": {
+      "args": [
+        "init"
+      ],
+      "label": "plaintext trailing slashes",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "c90de9a2ad0912f6194928d1805f2687025633dc23771e1d5b0984a332177879"
+    },
+    "linked_tasks#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "linked tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 27 d3507d51b2443863",
+          "work/original 77 0d4078d3343280eb",
+          "work/tasks.yaml 77 0d4078d3343280eb"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. Sample           Sample                           1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "e01c49daa263c70d38215b567ecae23a8593c28352404d1f67e43ef0a977c51f"
+    },
+    "linked_tasks#1": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--who",
+        "ops"
+      ],
+      "label": "linked tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 27 d3507d51b2443863",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/original 77 0d4078d3343280eb",
+          "work/tasks.yaml 109 c9f2e03f0b1dea2e"
+        ],
+        "stdout": "t001: expected impact set (who); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "2de70b8afe9f7cce4d17b09b919565fa275ec70579fa9bfab1747ecfe08f5b7f"
+    },
+    "linked_tasks#2": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "linked tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "original/tasks.yaml 77 0d4078d3343280eb",
+          "settings.yaml 27 d3507d51b2443863",
+          "work/tasks.yaml 77 0d4078d3343280eb"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. Sample           Sample                           1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "bf61fd03073c3dfacb0834d4f5a5abefccad49c73cd1bfbfdd68a1a4fa5fc38f"
+    },
+    "linked_tasks#3": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--who",
+        "ops"
+      ],
+      "label": "linked tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "original/.tasks.yaml.lock 0 cbf29ce484222325",
+          "original/tasks.yaml 109 c9f2e03f0b1dea2e",
+          "settings.yaml 27 d3507d51b2443863",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 109 c9f2e03f0b1dea2e"
+        ],
+        "stdout": "t001: expected impact set (who); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "d77bce5ff2056742aa7061be6a6c12d6313cdab66e137eaab894895d3ac49008"
+    },
     "marked_machine#0": {
       "args": [
         "machine",
