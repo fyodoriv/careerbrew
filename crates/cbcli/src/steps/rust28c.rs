@@ -208,7 +208,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let wall = if sender || grading {
+        report_wall(&ctx.root)?
+    } else {
+        local_now(&ctx.root)?
+    };
+    let mut day_plan = DayPlan::new(wall);
     let today = day_plan.day.to_string();
     // Only a local calendar can rule out a free window before a request.
     // Otherwise prepare every saved block that a subscription could select.
@@ -771,7 +776,7 @@ fn send_saved_day(
     use careerbrew_day::{pm_checks, pm_learn, pm_report};
     let owner = ctx.business_visibility()?;
     let store = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let wall = wall_now(ctx)?;
+    let wall = report_wall(&ctx.root)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
     let via = args.text("via").unwrap_or(cfg.via);
@@ -943,7 +948,7 @@ fn grade_saved_day(
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
-    let wall = wall_now(ctx)?;
+    let wall = report_wall(&ctx.root)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
     let ladder = cfg.inputs.promotion_target().0.to_owned();
@@ -1245,6 +1250,14 @@ fn send_marks_file(rel: &str) -> bool {
 }
 
 /// `calendar.now()` for this process: its pin and the home's zone.
+/// PM reports and end-of-day use the wall clock of an explicit pin.
+pub(super) fn report_wall(root: &Path) -> Option<i64> {
+    if let Some(at) = careerbrew_vault::clock::aware() {
+        return Some(at.naive_local().and_utc().timestamp_micros());
+    }
+    local_now(root)
+}
+
 fn local_now(root: &Path) -> Option<i64> {
     let pin = careerbrew_vault::clock::read().ok();
     careerbrew_day::loader::local_now(pin.as_deref(), careerbrew_tutor::local_zone(root))

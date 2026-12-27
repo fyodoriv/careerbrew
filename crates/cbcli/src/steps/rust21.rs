@@ -426,6 +426,11 @@ fn owner_goal(
         "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
         "minutes_per_day":args.int("minutes")?,
     });
+    if matches!(goal["kind"].as_str(), Some("interview" | "job-search"))
+        && matches!(vault.role(), Ok(careerbrew_vault::sync::Role::Corporate))
+    {
+        return ok("This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.\n".to_owned(),1);
+    }
     match careerbrew_web::goals_act::set_owner_goal(
         vault,
         &repo()?,

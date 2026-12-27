@@ -50,7 +50,7 @@ refute "$(cb work growth --json | tr '[:upper:]' '[:lower:]')" "zebrafinch" "and
 
 # job-hunt data stays blocked on this machine
 out="$(cb goals set "Onsite" --kind interview 2>&1 || true)"
-expect "$out" "corporate" "a job-hunt goal is still refused"
+expect "$out" "This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine." "a job-hunt goal is still refused"
 
 # job-hunt practice stays blocked on this machine
 for blocked in "drill next" "cards next" "interview prep"; do
