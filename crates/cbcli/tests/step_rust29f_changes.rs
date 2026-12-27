@@ -76,40 +76,49 @@ fn a_company_change_marks_prep_stale_on_start() {
             cli: &[ARGS],
             files,
         });
-        // An unchanged setup file must fail the rebuild checks.
-        plant(
-            &h,
-            &[
-                (
-                    "day/inbox.json",
-                    r#"{"items":[{"id":"retired-question","type":"question","kind":"impact","status":"open","text":"Previous question","created_at":"2026-11-29T09:00:00+00:00"}]}"#,
-                ),
-                ("day/log-2026-11-30.md", "# Previous work log\n"),
-                ("day/plan-2026-11-30.json", "{}"),
-            ],
-        );
+        // Leave a valid but stale copy of each record in the home's format.
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+        };
+        let store = careerbrew_vault::store::Store::new(&h.data, files.is_empty(), &keys);
+        let read = |rel| serde_json::from_str::<serde_json::Value>(&saved_text(&h, rel)).unwrap();
+        let inbox_path = "day/inbox.json";
+        let plan_path = "day/plan-2026-11-30.json";
+        let mut inbox = read(inbox_path);
+        let goal = inbox["items"][0]["id"].as_str().unwrap().to_owned();
+        inbox["items"][0]["id"] = "retired-goal".into();
+        let mut plan = read(plan_path);
+        let connected = plan["calendar_connected"].as_bool().unwrap();
+        plan["calendar_connected"] = (!connected).into();
+        for (rel, text) in [
+            (inbox_path, inbox.to_string()),
+            ("day/log-2026-11-30.md", "# Previous work log\n".into()),
+            (plan_path, plan.to_string()),
+        ] {
+            store.write_text(&h.data.join(rel), &text).unwrap();
+        }
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
+        assert_eq!(want.code, Some(0), "{id}: {want:?}");
         assert!(
             want.events.iter().any(|e| e.contains("changes.pivot")),
             "{id}: {:?}",
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
-        assert_eq!(want.code, Some(0));
-        let inbox: serde_json::Value =
-            serde_json::from_str(&saved_text(&h, "day/inbox.json")).unwrap();
+        let inbox = read(inbox_path);
+        assert_eq!(inbox["items"][0]["id"], goal);
         assert!(inbox["items"]
             .as_array()
             .unwrap()
             .iter()
-            .all(|row| row["id"] != "retired-question"));
+            .all(|row| row["id"] != "retired-goal"));
         let log = saved_text(&h, "day/log-2026-11-30.md");
         assert!(log.starts_with("# Work log 2026-11-30\n"));
         assert!(log.contains("\n## Done today\n"));
-        let plan: serde_json::Value =
-            serde_json::from_str(&saved_text(&h, "day/plan-2026-11-30.json")).unwrap();
+        let plan = read(plan_path);
+        assert_eq!(plan["calendar_connected"], connected);
         assert_eq!(plan["day"], "2026-11-30");
         assert!(plan["schedule"].is_array() && plan["unplaced"].is_array());
         let marks = prep_marks(&h);
