@@ -10,11 +10,11 @@ use crate::registry::{Json, Registry};
 use std::collections::BTreeMap;
 
 mod argparse;
-pub(crate) use argparse::DATA_SET;
 pub use argparse::{read, Read};
+pub(crate) use argparse::{read_with_extras, DATA_SET};
 mod measurement;
 mod unread;
-pub(crate) use measurement::{accepts_measurement, DEFAULT_GROUPS, START_FLAGS};
+pub(crate) use measurement::{accepts_measurement, option_like, DEFAULT_GROUPS, START_FLAGS};
 pub(crate) use unread::unread;
 
 /// One parsed value. A flag that was not given holds its registry default

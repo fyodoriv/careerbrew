@@ -30,7 +30,7 @@ pub(super) static FLOAT: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) static INT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\A[+-]?[0-9](?:_?[0-9])*\z").unwrap());
 
-pub(super) fn option_like(value: &str) -> bool {
+pub(crate) fn option_like(value: &str) -> bool {
     value.starts_with('-') && value != "-" && !value.contains(' ') && !NEGATIVE.is_match(value)
 }
 

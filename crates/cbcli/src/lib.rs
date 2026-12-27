@@ -205,7 +205,7 @@ impl Invocation {
                 }
                 break;
             };
-            if word.starts_with('-') && word != "-" {
+            if args::option_like(&word) {
                 if word == "-h" || (word.len() > 2 && "--help".starts_with(&word)) {
                     return Some(
                         if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
@@ -261,28 +261,19 @@ impl Invocation {
             self.path.push(word);
         }
         if !unknown.is_empty() {
-            // Never feed a misplaced switch to a handler that might accept
-            // it as a leaf option. Only inspect the leaf for help or errors.
             let name = self.path.join(".");
-            match args::read(reg, &name, &self.rest) {
-                Some(args::Read::Help) => {
-                    return Some(done(reg.help(&self.path.join(" "))?.to_owned()))
+            return match args::read_with_extras(reg, &name, &self.rest, unknown) {
+                Some(args::Read::Help) => Some(done(reg.help(&self.path.join(" "))?.to_owned())),
+                Some(args::Read::Error(message))
+                    if message == args::DATA_SET || message.starts_with(args::UNRECOGNIZED) =>
+                {
+                    group_error("", &message, reg, env)
                 }
                 Some(args::Read::Error(message)) => {
-                    if let Some(extra) = message.strip_prefix(args::UNRECOGNIZED) {
-                        unknown.push(extra.to_owned());
-                    } else {
-                        return group_error(&self.path.join(" "), &message, reg, env);
-                    }
+                    group_error(&self.path.join(" "), &message, reg, env)
                 }
-                _ => {}
-            }
-            return group_error(
-                "",
-                &format!("unrecognized arguments: {}", unknown.join(" ")),
-                reg,
-                env,
-            );
+                _ => Some(unsupported(&self.path, reg)),
+            };
         }
         None
     }

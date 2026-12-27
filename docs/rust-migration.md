@@ -16275,3 +16275,6 @@ For example, `--no-web telemetry send --dry-run` leaves queued events local.
 The `cli_orders` suite compares the exit status, output stream and text digest for all orders of up to three inputs against the pinned parser.
 The telemetry dry run stays together in every order.
 Startup-only cases use help in this table and start in controlled homes in `start_profile`.
+Negative integers and decimals such as `day -1.5` are positional choices.
+The parser hides unknown option values for `data set` even before the last command word.
+The `day history` and `telemetry users` diagnostics also omit an invalid `--days` value.
