@@ -630,11 +630,15 @@ fn save<T>(
     };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
-    let stored_tasks;
+    let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
     } else {
         stored_tasks = priorities::load(root).ok()?;
+        // Log details read the task rows again, separately from the planner.
+        if watch && !stored_tasks.is_empty() {
+            plan::saved_texts(root, &store)?.read_dues(&mut stored_tasks);
+        }
         &stored_tasks
     };
     let projects_file = match today.projects.as_ref() {

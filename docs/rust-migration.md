@@ -14292,6 +14292,7 @@ An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
 A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
+A watcher turn keeps these marks even when a connector collects evidence in the same turn.
 The watcher and explicit check share a lock for the snapshot and prep marks.
 The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
 They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.
@@ -15631,6 +15632,43 @@ The browser still checks confirmation, reopens the promise and reads both due da
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: issue #2246 (2026)
+
+### Repairing startup and watcher inputs (#1835 and #2083)
+
+With run pages off, startup checks the checklist, inbox and project sources
+before it prints steps. An invalid record stops the command with exit 1.
+The message identifies a file and a line or item without quoting saved data.
+Restore the named file from a backup and retry. The web watcher control
+returns the same repair in the error box before it starts a process.
+
+Startup replaces an unreadable token under the web lock and treats empty
+server state as a fresh start. If the local web server cannot start, run
+`careerbrew start --no-web` to continue without the web app.
+
+A watcher turn checks the saved work records, results, tasks, goals,
+day plan, mail cursor and user sources before it collects anything.
+An empty evidence time means no time. A null time needs repair.
+Broken notification JSON only interrupts the steps that use it.
+The watcher uses the same date text for planning, blockers and risks,
+even when a task stores the date as a number.
+A calendar export with a byte-order mark keeps its usual parsing note.
+A damaged work record leaves the turn idle. The watcher logs one repair per
+turn and retries on the next turn. Check the watcher log for the repair.
+A turn and `day watch once` check focus inputs, including task scores, before collection.
+Status reads watcher state, cursors and results even if a work record is broken.
+With an explicit `--interval`, the loop skips the work-hours gate.
+An invalid hour can still prevent planning without stopping collection.
+For sealed records the message identifies an item and a key because
+the encrypted file has no editable line numbers.
+
+Watcher status counts today's results by kind even when a row has no ID.
+A refresh needs each ID to match saved results before it appends new rows.
+With a saved plan and a usable end hour, an interval turn can still suggest
+a task despite a malformed start hour. Python handles that turn before any
+native collection. The web watcher checks that the source and connector
+files are readable and their collections are lists before starting.
+If the watcher cannot open a sealed record, restore the matching backup
+key. The watcher keeps the sealed file and retries on the next turn.
 
 ### GitHub delivery evidence (#2560)
 
