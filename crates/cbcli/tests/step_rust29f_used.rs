@@ -126,6 +126,7 @@ fn start_uses_personal_then_team_then_plugin_hours() {
     strict(NOW);
     for (id, selected, teams) in [
         ("chosen-no-plugin", SELECTED, None),
+        ("future-team", SELECTED, Some("example:\n  future_setting: enabled\n")),
         ("chosen-hours", SELECTED, Some(HOURS)),
         ("chosen-workflow", SELECTED, Some("example:\n  work_days: [0, 2, 4]\n  standup_minutes: 10\n  notify_min_priority: 2\n")),
         ("chosen-null", "selected_team: null\n", Some(HOURS)),
@@ -141,6 +142,15 @@ fn start_uses_personal_then_team_then_plugin_hours() {
         restore(&h);
         same(&h, ARGS, false, id);
     }
+}
+
+#[test]
+fn start_accepts_an_empty_lock_without_a_plugin_directory() {
+    strict(NOW);
+    let h = chosen_team("empty-plugin-lock", "", None);
+    std::fs::write(h.data.join("plugins.lock.json"), r#"{"plugins":{}}"#).unwrap();
+    keep(&h);
+    same(&h, ARGS, false, "empty-plugin-lock");
 }
 
 #[test]
@@ -275,12 +285,6 @@ fn start_reports_unsupported_inputs_before_writing() {
             "work/sources.yaml",
             "sources:\n- kind: []\n",
             "handler",
-        ),
-        (
-            "future-team",
-            "plugins/demo/teams.yaml",
-            "example:\n  future_setting: enabled\n",
-            "team",
         ),
     ] {
         let h = chosen_team(id, SELECTED, Some(HOURS));

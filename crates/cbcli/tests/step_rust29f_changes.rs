@@ -1730,7 +1730,7 @@ fn selected_team_sets_the_first_work_block_like_python() {
             ("work/tasks.yaml", TASKS),
             (
                 "plugins/demo/teams.yaml",
-                "example:\n  work_start: '10:30'\n  target_level: staff\n  pm_report_title: Team update\n",
+                "example:\n  work_start: '10:30'\n  target_level: staff\n  pm_report_title: Team update\n  future_team: [a, b]\n",
             ),
             ("plugins/demo/evidence.yaml", "sources: []\n"),
             ("plugins/demo/commands/sync.md", "List the current tasks.\n"),
@@ -1743,6 +1743,7 @@ settings_defaults:
   work_end: '17:00'
   ladder: generic-swe
   standup_minutes: 15
+  future_default: {nested: true}
 provides:
   evidence_sources: evidence.yaml
   commands: commands/
@@ -1764,7 +1765,14 @@ policy:
         let _ = std::fs::remove_file(h.data.join(rel));
     }
     age_cursors(&h);
+    let files = [
+        "plugins/demo/teams.yaml",
+        "plugins/demo/careerbrew-plugin.yaml",
+    ];
+    let read = || files.map(|path| std::fs::read(h.data.join(path)).unwrap());
+    let before = read();
     same_turn(&h, "rust29f-selected-team");
+    assert_eq!(read(), before);
     let saved = std::fs::read(h.data.join("day/plan-2026-11-30.json")).unwrap();
     let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
     assert_eq!(plan["schedule"][0]["start"], "2026-11-30T10:30+00:00");
@@ -1902,9 +1910,8 @@ fn a_turn_beside_team_file_hours_like_python() {
     same_turn(&h, "rust29f-team-file");
 }
 
-/// A granted source runs natively. Only known team settings can pass preflight.
 #[test]
-fn a_rebuild_reads_due_sources_but_hands_over_unknown_team_keys() {
+fn a_rebuild_reads_due_sources_and_ignores_unselected_team_keys() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1923,7 +1930,6 @@ fn a_rebuild_reads_due_sources_but_hands_over_unknown_team_keys() {
 
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
-    // Validate raw settings even for a team that is not selected.
     let teams = "plugins/demo/teams.yaml";
     plant(&team, &[(teams, "example:\n  target_level: staff\n")]);
     keep(&team);
@@ -1931,7 +1937,7 @@ fn a_rebuild_reads_due_sources_but_hands_over_unknown_team_keys() {
     restore(&team);
     plant(&team, &[(teams, "example:\n  future_setting: 1\n")]);
     keep(&team);
-    assert_refused_unwritten(&team, args, "an unknown team setting");
+    assert_eq!(run(&team, args, &Side::Native, false).code, Some(0));
 }
 
 /// Without an interval the loop turns only in work hours. 07:00 is inside the

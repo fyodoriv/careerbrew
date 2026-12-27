@@ -950,35 +950,17 @@ fn meeting_rows(
     Some((rows, notes))
 }
 
-/// Installed manifests have already passed plugin validation. Check the raw
-/// keys here because team_settings::layers drops unknown keys. The source
-/// and policy readers check their own inputs before the turn runs.
-fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
-    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
-    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
-    if let Some(defaults) = plugin
-        .manifest
-        .get("settings_defaults")
-        .filter(|v| !v.is_null())
-    {
-        if !defaults
-            .as_object()
-            .is_some_and(|map| map.keys().all(|k| known(k)))
-        {
-            return false;
+/// Installed manifests have passed validation. As in Python, the settings
+/// loader reads only known workflow keys and leaves the other keys alone.
+fn watcher_plugin(ctx: &Ctx) -> Option<()> {
+    for plugin in careerbrew_setup::redaction::installed()? {
+        if !careerbrew_setup::redaction::plain_tree(&plugin.root) {
+            return None;
         }
     }
-    let Some(file) = plugin.manifest.get("team_settings") else {
-        return true;
-    };
-    file.as_str()
-        .and_then(|path| read_team_settings(&plugin.root, path))
-        .is_some_and(|teams| {
-            teams.iter().all(|(_, settings)| {
-                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
-                matches!(key, Canon::Str(name) if known(name))))
-            })
-        })
+    ctx.team_layers()?;
+    careerbrew_setup::plugins::effective_policy().ok()?;
+    Some(())
 }
 
 /// `quiet`: the rebuild and the page's goal of a home with no work.
@@ -995,29 +977,7 @@ fn plan_as(
     let root = ctx.root.as_path();
     // Both refresh paths use the installed team's work hours and read policy.
     if ctx.plugins_present() {
-        if !root.join("plugins").is_dir() {
-            return None;
-        }
-        for plugin in careerbrew_setup::redaction::installed()? {
-            let mut plugin = plugin;
-            // The collector validates the original source files and execution
-            // grant. Only unrelated manifest settings can change this plan.
-            let manifest = plugin.manifest.as_object_mut()?;
-            if manifest
-                .get("provides")
-                .and_then(serde_json::Value::as_object)
-                .is_some_and(|items| items.len() == 1 && items.contains_key("evidence_sources"))
-            {
-                manifest.remove("provides");
-                manifest.remove("description");
-                manifest.remove("requires");
-            }
-            if !watcher_plugin(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
-                return None;
-            }
-        }
-        ctx.team_layers()?;
-        careerbrew_setup::plugins::effective_policy().ok()?;
+        watcher_plugin(ctx)?;
     }
     // A home with no work collects no source.
     if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {

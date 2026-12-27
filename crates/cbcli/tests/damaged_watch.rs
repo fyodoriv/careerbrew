@@ -259,6 +259,19 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
         assert_eq!(snapshot(&h.data), before);
         fs::remove_file(h.data.join(file)).unwrap();
     }
+    h.write(
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    );
+    h.write("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  future_default: true\n");
+    let teams = "plugins/demo/teams.yaml";
+    h.write(teams, "example:\n  work_start: [\n");
+    let before = snapshot(&h.data);
+    let (status, body) = post("on");
+    assert_eq!(status, 400);
+    assert_eq!(body["error"], "error: plugins/demo/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.");
+    assert_eq!(snapshot(&h.data), before);
+    h.write(teams, "example:\n  future_team: [1, 2]\n");
     let (status, body) = post("on");
     let stopped = post("off");
     assert_eq!(status, 200, "{body}");
