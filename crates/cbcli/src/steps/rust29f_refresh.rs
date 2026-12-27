@@ -925,6 +925,37 @@ fn meetings(
     Some((rows, notes))
 }
 
+/// Installed manifests have already passed plugin validation. Check the raw
+/// keys here because team_settings::layers drops unknown keys. The source
+/// and policy readers check their own inputs before the turn runs.
+fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
+    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
+    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
+    if let Some(defaults) = plugin
+        .manifest
+        .get("settings_defaults")
+        .filter(|v| !v.is_null())
+    {
+        if !defaults
+            .as_object()
+            .is_some_and(|map| map.keys().all(|k| known(k)))
+        {
+            return false;
+        }
+    }
+    let Some(file) = plugin.manifest.get("team_settings") else {
+        return true;
+    };
+    file.as_str()
+        .and_then(|path| read_team_settings(&plugin.root, path))
+        .is_some_and(|teams| {
+            teams.iter().all(|(_, settings)| {
+                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
+                matches!(key, Canon::Str(name) if known(name))))
+            })
+        })
+}
+
 /// `quiet`: the rebuild and the page's goal of a home with no work.
 /// `early`: the caller's checks, run before a configured source starts `git`.
 fn plan_as(
@@ -956,30 +987,27 @@ fn plan_as(
                 manifest.remove("description");
                 manifest.remove("requires");
             }
-            if !careerbrew_setup::redaction::watch_served(&plugin)
-                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
-            {
+            let takes = if watched {
+                careerbrew_setup::redaction::watch_served
+            } else {
+                watcher_plugin
+            };
+            if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
             }
         }
-        // A team file can set more than the manifest does.
-        // Startup builds its log with settings_for_end, including the
-        // promotion target. A watcher also needs the next-step planner.
-        let supported = |name: &String| {
-            matches!(name.as_str(), "work_start" | "work_end")
-                || (!watched
-                    && matches!(
-                        name.as_str(),
-                        "work_days"
-                            | "work_wrap_minutes"
-                            | "project_priority"
-                            | "ladder"
-                            | "target_level"
-                            | "pm_report_title"
-                    ))
-        };
-        if !ctx.team_layers()?.keys().all(supported) {
+        // The startup log reads all workflow settings. The watched next
+        // step currently accepts only work hours here.
+        let layers = ctx.team_layers()?;
+        if watched
+            && !layers
+                .keys()
+                .all(|name| matches!(name.as_str(), "work_start" | "work_end"))
+        {
             return None;
+        }
+        if !watched {
+            careerbrew_setup::plugins::effective_policy().ok()?;
         }
     }
     // A home with no work collects no source.

@@ -381,8 +381,9 @@ fn supported_sources(root: &Path) -> bool {
     match super::field(&saved, "sources") {
         None => true,
         Some(Canon::List(rows)) => rows.iter().all(|row| {
-            matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
-                || crate::steps::rust29b_connectors::turn_ready(row,"user")
+            matches!(super::field(row, "kind"), Some(Canon::Str(kind))
+                if matches!(kind.as_str(), "git" | "gh" | "command")
+                    || crate::steps::rust29b_connectors::KINDS.contains(&kind.as_str()))
         }),
         _ => false,
     }
@@ -458,10 +459,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    if let Some(problem) = careerbrew_setup::plugins::team_file_problem(&vault) {
-        args.accept(&["no_refresh", "no_watch", "no_web"]);
-        return Some(crate::steps::rust28c::damaged_stop(problem));
-    }
     if let Some(stop) = crate::steps::rust28c::startup_problem(&store, &root) {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
         return Some(stop);
@@ -474,6 +471,14 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // A start takes the settings a watcher turn takes.
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
+    let selected = match super::field(&saved_settings, "selected_team") {
+        Some(Canon::Str(team)) => Some(team.as_str()),
+        _ => None,
+    };
+    if let Some(problem) = careerbrew_setup::plugins::team_file_problem(&vault, selected) {
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return Some(crate::steps::rust28c::damaged_stop(problem));
+    }
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     let skip_collection = args.flag("no_refresh") && !want_watch;
@@ -534,7 +539,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Err(message) => return Some(super::super::rust05::settings_refusal(message)),
         };
         let terms = if want_web {
-            Some(ctx.say_terms()?)
+            Some(super::open_terms(ctx).ok()?)
         } else {
             None
         };
@@ -561,7 +566,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let show = ctx.business_visibility()?;
         // Python's `say` redacts every line. The terms are read before the
         // first write.
-        let terms = ctx.say_terms()?;
+        let terms = super::open_terms(ctx).ok()?;
         // Every list the text prints must be readable before the first write.
         // The read leaves the clock as the watcher's turn finds it.
         let stops = args.flag("no_refresh");
@@ -669,7 +674,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let stamp = stamp(&ready)?;
     // Python redacts every field of the summary and every line it says.
     let terms = if own_terms {
-        ctx.say_terms()?
+        super::open_terms(ctx).ok()?
     } else {
         Vec::new()
     };

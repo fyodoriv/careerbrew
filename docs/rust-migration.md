@@ -15227,6 +15227,13 @@ which override the plugin defaults. With no matching team the defaults
 still apply. A damaged team file stops startup before any write and
 names the file, line and repair.
 
+The startup checks in `step_rust29f_used` set `CAREERBREW_NATIVE_REASON=1`.
+They check the selected team with a local ladder, a roster, a personal
+machine, work hours, a promotion target and an empty source list.
+Startup reads only the sources list in a source file. A comment-only
+file means no sources. The run summary and terminal use the same
+privacy terms as the open command.
+
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.
 - Success: files and events equal Python's in the 3 synthetic homes (team file hours, a source checked today, saved meetings).

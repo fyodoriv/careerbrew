@@ -75,7 +75,7 @@ fn settings_served(store: &Store<'_>, watched: bool, interval: bool) -> Option<b
             }
             "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
             "pm_email" => matches!(value, Canon::Str(_)),
-            "selected_team" => watched && matches!(value, Canon::Str(_)),
+            "selected_team" => watched && matches!(value, Canon::Str(_) | Canon::Null),
             "run_pages" => matches!(value, Canon::Bool(_)),
             "work_steps" => matches!(value, Canon::List(items) if items
                 .iter()
