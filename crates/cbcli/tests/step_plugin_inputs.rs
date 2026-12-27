@@ -460,7 +460,12 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     fs::write(plugin.join("inputs.yaml"), "sources: []\n").unwrap();
     fs::write(plugin.join("members.yaml"), "team: []\n").unwrap();
     refuses(&h, &["work", "live", "start"]);
-    refuses(&h, &["work", "live", "status"]);
+    oracle::assert_same(
+        &h,
+        &["work", "live", "status"],
+        true,
+        "status reads an empty plugin source list",
+    );
     oracle::assert_same(
         &h,
         &["work", "feed", "rules"],
