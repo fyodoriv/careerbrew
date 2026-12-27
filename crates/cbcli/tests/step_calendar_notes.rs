@@ -507,18 +507,34 @@ fn a_subscribed_link_is_like_python() {
     put(&h, "cal.ics", Some(EVENT.as_bytes()));
     compare_live(&h, &["day", "plan"], true, "link then file");
 
-    // A nested component in a subscription is damage before a day is claimed.
     let h = linked("deep", &format!("{base}/deep.ics"));
-    common::restore(&h);
-    let mut cmd = std::process::Command::new(common::BIN);
-    common::base(&mut cmd, &h);
     let before = requests("/deep.ics");
-    let out = cmd.args(["day", "plan"]).output().unwrap();
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(requests("/deep.ics"), before + 1);
-    assert_eq!(String::from_utf8(out.stderr).unwrap(),
-        "error: day/calendars.yaml, item 1, line 9: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.\n");
-    assert!(!h.data.join("day/plan-2026-11-30.json").exists());
+    let (plan, _) = compare_live(&h, &["day", "plan"], true, "nested calendar");
+    assert!(plan.stdout.contains("3 meeting(s)"), "{plan:?}");
+    // Recording runs Python, native and the console. Replay runs native once.
+    if !recording() {
+        assert_eq!(requests("/deep.ics"), before + 1);
+    }
+}
+
+#[test]
+fn a_calendar_zone_preserves_the_second_0130() {
+    common::strict_here("2026-11-01T05:00:00");
+    let h = prepare_setup(&Setup {
+        id: "calendar-second-0130",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nwork_days: [0, 1, 2, 3, 4, 5, 6]\nwork_start: '05:00'\n"),
+            ("day/calendars.yaml", "calendars:\n- {kind: ics, path: '~/fold.ics'}\n"),
+        ],
+    });
+    let calendar = "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:second\r\nDTSTART:20261101T063000Z\r\nDTEND:20261101T070000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    put(&h, "fold.ics", Some(calendar.as_bytes()));
+    compare_live(&h, &["day", "plan"], true, "second Toronto 01:30");
+    let bytes = std::fs::read(h.data.join("day/plan-2026-11-01.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(plan["meetings"][0]["start"], "2026-11-01T06:30+00:00");
 }
 
 /// A day end claims the day and then reads its calendars, so it stays native

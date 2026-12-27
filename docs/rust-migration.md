@@ -15459,6 +15459,8 @@ An owner value of `0.0` gives no addresses.
 Calendar files accept a carriage return as a line ending. A subscription keeps it inside a value.
 Folded properties can cross a blank line, and component markers can have parameters.
 Damage reports use the original line numbers. A zone name with no mapping or definition uses local time.
+With `X-WR-TIMEZONE`, a UTC instant keeps its place in the repeated hour when clocks go back.
+Local files and subscriptions can contain nested calendars. The reader walks their events in file order and fetches each subscription once.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
 Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.

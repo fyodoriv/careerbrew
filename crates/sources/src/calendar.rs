@@ -657,11 +657,6 @@ fn in_calendar_zone(calendar: &mut Calendar) {
     else {
         return;
     };
-    let local = |time: &str| {
-        let naive = NaiveDateTime::parse_from_str(time, "%Y%m%dT%H%M%S").ok()?;
-        let at = Utc.from_utc_datetime(&naive).with_timezone(&zone);
-        Some(at.format("%Y%m%dT%H%M%S").to_string())
-    };
     let events = calendar.components.iter_mut();
     for event in events.filter(|component| component.name.as_str() == "VEVENT") {
         for property in &mut event.properties {
@@ -676,17 +671,23 @@ fn in_calendar_zone(calendar: &mut Calendar) {
             if !timed || (tzid.is_some() && !utc) {
                 continue;
             }
-            let value = property
-                .val
-                .as_str()
-                .split_inclusive([',', '/'])
-                .map(|part| {
-                    let (time, mark) = part.split_at(part.trim_end_matches([',', '/']).len());
-                    let time_utc = time.strip_suffix('Z').or(utc.then_some(time));
-                    let moved = time_utc.and_then(&local);
-                    moved.unwrap_or_else(|| time.to_owned()) + mark
-                });
-            property.val = value.collect::<String>().into();
+            // Preserve the instant, including the second occurrence of a
+            // repeated hour. Mark explicit UTC values before changing TZID.
+            if utc {
+                let values = property
+                    .val
+                    .as_str()
+                    .split_inclusive([',', '/'])
+                    .map(|part| {
+                        let (time, mark) = part.split_at(part.trim_end_matches([',', '/']).len());
+                        if time.contains('T') && !time.starts_with('P') && !time.ends_with('Z') {
+                            format!("{time}Z{mark}")
+                        } else {
+                            part.to_owned()
+                        }
+                    });
+                property.val = values.collect::<String>().into();
+            }
             property
                 .params
                 .retain(|param| !param.key.as_str().eq_ignore_ascii_case("TZID"));
@@ -717,7 +718,12 @@ fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
             if let Some(utc) = raw.strip_suffix('Z') {
                 let naive = NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S")
                     .map_err(|_| SourceError::value("bad calendar time"))?;
-                return Ok((Tz::UTC.from_utc_datetime(&naive), false));
+                // X-WR-TIMEZONE supplies the recurrence clock, not a new instant.
+                let clock = tzid
+                    .as_deref()
+                    .and_then(|name| tzid_zone(name).ok())
+                    .unwrap_or(Tz::UTC);
+                return Ok((clock.from_utc_datetime(&naive), false));
             }
             let naive = NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S")
                 .map_err(|_| SourceError::value("bad calendar time"))?;

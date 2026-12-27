@@ -32,7 +32,7 @@ pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
         let key = head.split(';').next()?.trim();
         let value = value.trim().to_ascii_uppercase();
         if key.eq_ignore_ascii_case("BEGIN") {
-            if value == "VCARD" || value == "VCALENDAR" && !stack.is_empty() {
+            if value == "VCARD" {
                 return Some(bad(n, "BEGIN"));
             }
             if closed {
@@ -54,9 +54,12 @@ pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
                     if kind != "VCALENDAR" {
                         return Some(bad(line, "BEGIN"));
                     }
-                    closed = true;
-                    // Keep the reader's existing two-complete-calendar note.
-                    trailing = None;
+                    // Closing an inner calendar leaves the outer one open.
+                    if stack.is_empty() {
+                        closed = true;
+                        // Keep the reader's existing two-complete-calendar note.
+                        trailing = None;
+                    }
                 } else {
                     return Some(bad(n, "END"));
                 }
