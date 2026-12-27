@@ -1,12 +1,16 @@
-//! Saved-input failures, checked against the Python CLI and HTTP handler.
+//! Saved-input failures, checked against recorded CLI and HTTP answers.
 mod common;
+#[path = "common/odd_record.rs"]
+mod odd_record;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use common::*;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Command, Stdio};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-12-03T09:00:00";
 const TOKEN: &str = "synthetic-token";
@@ -27,12 +31,9 @@ fn plain_home(id: &'static str, files: &[(&str, &str)]) -> Home {
 }
 
 fn rejects_without_writing(home: &Home, args: &[&str], code: i32, label: &str) {
-    assert_eq!(
-        observe(home, args, &Side::Python).code,
-        Some(code),
-        "{label}"
-    );
+    assert_eq!(oracle::control(home, args).code, Some(code), "{label}");
     assert_refused_unwritten(home, args, label);
+    restore(home);
 }
 
 #[test]
@@ -137,17 +138,14 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
         ("empty list", "[]", 200, None),
     ] {
         let home = plain_home("bad-web-machine", &[("machine.yaml", text)]);
-        let mut cmd = Command::new(repo().join(".venv/bin/python"));
-        base(&mut cmd, &home);
-        let mut child = cmd
-            .args(["-c", "import sys\nfrom careerbrew import server\ns = server.make_server(0, sys.argv[1])\nprint(s.server_address[1], flush=True)\ns.serve_forever()", TOKEN])
-            .env("CAREERBREW_NATIVE", "off")
-            .stdout(Stdio::piped()).spawn().unwrap();
-        let mut line = String::new();
-        BufReader::new(child.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        let port: u16 = line.trim().parse().unwrap();
+        let paths = ["/api/jobs/search", "/api/tab-key"];
+        let expected = oracle::answer(
+            &oracle::next_case(),
+            serde_json::json!([oracle::start(&home, &paths), TOKEN, text]),
+            || odd_record::statuses(&home, &paths, TOKEN),
+        );
+        assert_eq!(expected.as_array().unwrap().len(), paths.len());
+        let port = 8080;
         std::env::set_var("HOME", &home.home);
         std::env::set_var("CAREERBREW_HOME", &home.data);
         std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
@@ -157,16 +155,15 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
             Some(TOKEN.into()),
             "web/dist".into(),
         );
-        let responses: Vec<_> = ["/api/jobs/search", "/api/tab-key"].into_iter().map(|path| {
-            let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-            write!(stream, "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {TOKEN}\r\n\r\n").unwrap();
-            let mut answer = String::new();
-            stream.read_to_string(&mut answer).unwrap();
-            let python: u16 = answer.split_whitespace().nth(1).unwrap().parse().unwrap();
+        for (i, path) in paths.into_iter().enumerate() {
+            assert_eq!(expected[i], status, "{label}: {path}: recorded status");
             let request = Request {
                 method: "GET".into(),
                 target: path.into(),
-                headers: vec![("Host".into(), format!("127.0.0.1:{port}")), ("X-Careerbrew-Token".into(), TOKEN.into())],
+                headers: vec![
+                    ("Host".into(), format!("127.0.0.1:{port}")),
+                    ("X-Careerbrew-Token".into(), TOKEN.into()),
+                ],
                 http09: false,
             };
             let before = data_tree(&home.data);
@@ -174,12 +171,6 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
             if repair_line.is_some() {
                 assert_eq!(data_tree(&home.data), before, "{label}: {path}");
             }
-            (path, python, outcome)
-        }).collect();
-        child.kill().unwrap();
-        child.wait().unwrap();
-        for (path, python, outcome) in responses {
-            assert_eq!(python, status, "{label}: {path}: Python");
             match outcome {
                 Outcome::Answer(response) if status == 500 || path == "/api/tab-key" => {
                     assert_eq!(response.status, status, "{label}: {path}");
