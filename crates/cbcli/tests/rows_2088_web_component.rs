@@ -138,11 +138,8 @@ fn files_only(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
 fn a_watch_state_rust_does_not_read_is_not_served_and_nothing_changes() {
     let _held = env();
     for (state, control) in [
+        // `web_rows_server.rs` checks an odd version and an odd pid.
         (r#"{"state": "on", "running": true, "version": 2}"#, "pause"),
-        (r#"{"state": "on", "version": "2"}"#, "pause"),
-        (r#"{"state": "on", "version": 2.0}"#, "pause"),
-        (r#"{"state": "on", "pid": "7", "version": 2}"#, "off"),
-        (r#"{"state": "on", "pid": -7, "version": 2}"#, "off"),
         (r#"{"state": "#, "pause"),
     ] {
         let home = Home::new(&[("day/watch.json", state)]);

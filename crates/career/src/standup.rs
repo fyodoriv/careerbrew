@@ -473,7 +473,8 @@ fn collect(
                 continue;
             }
             let stamp = field(&r["at"])?;
-            if stamp.trim().is_empty() {
+            // Python drops a time it cannot read; with no digit it cannot.
+            if !stamp.bytes().any(|b| b.is_ascii_digit()) {
                 continue;
             }
             let stamp = w.stamp(stamp)?;

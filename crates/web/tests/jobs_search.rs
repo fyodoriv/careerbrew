@@ -196,8 +196,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "career-ops/data/applications.md",
             "\u{1c}",
         ),
-        ("tutor clocks", "tutor/cards.json", "{}"),
-        ("a teach log", "teach/steps.jsonl", ""),
         (
             "a date Python cannot compare",
             "goals.yaml",
@@ -215,6 +213,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    practice_time_counts(&recorded, filled);
     // Pay saved as text counts, as Python reads it: 96000 / (40 x 48).
     let worded = home(&recorded, filled);
     write(
@@ -344,4 +343,21 @@ fn switch_files_that_python_refuses(recorded: &Value) {
         None,
         "a damaged sealed file"
     );
+}
+
+/// Timed practice counts toward the week's search hours, and an empty deck
+/// folder stays native.
+fn practice_time_counts(recorded: &Value, filled: &Value) {
+    let now = filled["now"].as_str().unwrap();
+    let week = |rows: &str| {
+        let home = home(recorded, filled);
+        fs::create_dir_all(home.data.join("tutor/decks")).unwrap();
+        write(&home.data, "teach/steps.jsonl", rows);
+        let (status, body, _) = ask(&front(recorded, now, &home)).expect("practice is native");
+        assert_eq!(status, 200);
+        let body: Value = serde_json::from_str(&body).unwrap();
+        body["hours"]["week"].as_f64().unwrap()
+    };
+    let lesson = json!({"kind": "lesson", "at": now, "seconds": 7200});
+    assert_eq!(week(&format!("{lesson}\n")), week("") + 2.0);
 }

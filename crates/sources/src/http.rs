@@ -65,7 +65,7 @@ pub fn parse_url(url: &str) -> Result<Url> {
     }
     Ok(Url {
         scheme,
-        host: host.to_ascii_lowercase(),
+        host: host.to_lowercase(),
         port,
         path: path.to_owned(),
     })
@@ -121,7 +121,7 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
     let host = if url_or_host.contains("://") {
         parse_url(url_or_host)?.host
     } else {
-        url_or_host.to_ascii_lowercase()
+        url_or_host.to_lowercase()
     };
     if host_allowed(&host, allowed) {
         Ok(())

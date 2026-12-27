@@ -279,7 +279,8 @@ replay|hosted)
     mkdir "$scratch/bin"
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
-    for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
+    # The sheet server makes its certificate with openssl.
+    for tool in cat dirname git openssl; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
     # A hanging test must not wait for the job limit. A plain Mac has neither tool: no limit holds there.
     seconds=${REPLAY_SUITE_SECONDS:-900}
     limit=()

@@ -67,7 +67,7 @@ expect "$(cb day question list)" "questions: 1 open" "a newly ready PR creates o
 cb day loop pass >/dev/null
 expect "$(cb day question list)" "questions: 1 open" "the next pass leaves one review offer"
 # Another pass holds the lock: a second one exits at once.
-"$ROOT/.venv/bin/python" -c "import fcntl,sys,time; f=open(sys.argv[1],'a+'); fcntl.flock(f,fcntl.LOCK_EX); open(sys.argv[2],'w').close(); time.sleep(20)" \
+perl -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $h, ">", $ARGV[1]) or die; close $h; sleep 20' \
   "$CAREERBREW_HOME/day/.loop.lock" "$SCRATCH/held" &
 holder=$!
 for _ in $(seq 1 100); do [ -e "$SCRATCH/held" ] && break; sleep 0.1; done

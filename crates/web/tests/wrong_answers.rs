@@ -70,6 +70,7 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
             r#"{"title":"x","due":"next week"}"#,
             Some(400),
         ),
+        // Eight characters, as `YYYYMMDD` has, and no date.
         ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":-3}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":0}"#, Some(400)),

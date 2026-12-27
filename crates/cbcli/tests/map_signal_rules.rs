@@ -1,4 +1,4 @@
-//! `tests/unit/test_issue_185_signals.py`, the rules with no command of
+//! Feedback rules with no command of
 //! their own (#2088). Only one test sets this binary's environment.
 use careerbrew_day::{inbox, signals};
 use careerbrew_setup::value::{from_canon, to_canon};

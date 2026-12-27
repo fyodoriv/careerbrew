@@ -8,7 +8,7 @@ mkdir -p "$SCRATCH/plugin-steps"
 printf 'name: steps-co\nversion: 1.0.0\nwork_steps: [/review-prs, {step: /team-sync, about: Sync with the synthetic team}]\n' >"$SCRATCH/plugin-steps/careerbrew-plugin.yaml"
 cb plugin add "$SCRATCH/plugin-steps" >/dev/null
 plan="$(cb day run --json)"
-order="$(python3 -c 'import json,sys; p=json.load(sys.stdin); print(" ".join(s["step"]+"@"+s["from"] for s in p["steps"]))' <<<"$plan")"
+order="$(jq -er '[.steps[] | .step + "@" + .from] | join(" ")' <<<"$plan")"
 expect "$order" "/careerbrew@careerbrew /standup@settings /review-prs@settings /team-sync@plugin:steps-co" "plan: careerbrew, then settings, then the plugin; first declaration wins"
 expect "$plan" '"title": "Work day Wed Oct 28"' "the dashboard has the day's title"
 expect "$(cb day run)" "4 step(s); 0 done, 0 running, 4 waiting" "the text plan counts the rows"

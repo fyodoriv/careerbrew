@@ -1,29 +1,33 @@
 #!/usr/bin/env bash
 # US-55: a coworker sets themselves up on their own corporate machine with the shared company plugin, in one command.
 source "$(dirname "$0")/lib.sh"
-PY="$ROOT/.venv/bin/python"
 # Synthetic names made at runtime: a fixed name in a tracked file would trip the repo-term check.
-org="Zq$("$PY" -c 'import secrets, string; print("".join(secrets.choice(string.ascii_lowercase) for _ in range(8)))')"
+org="Zq$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n' | tr 0-9 g-p)"  # 8 random letters
 owner_email="owner-$org@example.com" peer_email="peer-$org@example.com"
 # The owner builds the shared plugin once (as in US-40).
 export CAREERBREW_HOME="$SCRATCH/owner"
 cb machine set corporate >/dev/null
 plug="$SCRATCH/plugins/careerbrew-org"
 cb plugin new "$org Corp" --dir "$plug" --connect jira,github --jira-url "https://jira.$org.example.com" --email "$owner_email" --github-user owner --no-prompt >/dev/null
-"$PY" - "$plug" <<'PY'
-import sys, pathlib, yaml
-root = pathlib.Path(sys.argv[1])
-lad = next((root / "ladders").glob("*.yaml"))
-d = yaml.safe_load(lad.read_text())
-names = {"mid": "L4", "senior": "L5", "staff": "L6"}
-d["levels"] = [names.get(lv, lv) for lv in d["levels"]]
-for c in d["competencies"]:
-    c["expect"] = {names.get(k, k): v for k, v in c["expect"].items()}
-lad.write_text(yaml.safe_dump(d, sort_keys=False))
-m = yaml.safe_load((root / "careerbrew-plugin.yaml").read_text())
-m["settings_defaults"]["target_level"] = "L5"
-(root / "careerbrew-plugin.yaml").write_text(yaml.safe_dump(m, sort_keys=False))
-PY
+# The company's own level names: in the ladder's level list and in what each competency expects, nowhere else.
+ladder="$(ls "$plug"/ladders/*.yaml | head -1)"
+awk '
+  function rename(line) { gsub(/mid/, "L4", line); gsub(/senior/, "L5", line); gsub(/staff/, "L6", line); return line }
+  { indent = match($0, /[^ ]/) - 1 }
+  block == "levels" && $0 ~ /^ *- / { print rename($0); next }
+  block == "expect" && indent > depth { print rename($0); next }
+  { block = "" }
+  /^levels:/ { block = "levels"; print rename($0); next }
+  /^ +expect:/ { block = "expect"; depth = indent; print rename($0); next }
+  { print }
+' "$ladder" > "$SCRATCH/ladder.yaml"
+mv "$SCRATCH/ladder.yaml" "$ladder"
+grep -qE '(- |\[)L5' "$ladder" || fail "the ladder lists the company levels"
+grep -qE '(^ +|\{|, )L5: ' "$ladder" || fail "the ladder expects evidence by company level"
+manifest="$plug/careerbrew-plugin.yaml"
+awk '{ print } /^settings_defaults:$/ { print "  target_level: L5" }' "$manifest" > "$SCRATCH/manifest.yaml"
+mv "$SCRATCH/manifest.yaml" "$manifest"
+grep -qx '  target_level: L5' "$manifest" || fail "the manifest names the target level"
 printf '%s-codename\n%s-internal.example.com\n' "$org" "$org" >> "$plug/sensitive-terms.txt"
 git -C "$plug" add -A && git -C "$plug" -c user.name=t -c user.email=t@example.com commit -qm "feat: company plugin"
 if grep -rqF "$owner_email" "$plug"; then fail "the owner's email is in the shared plugin"; fi
@@ -40,7 +44,7 @@ expect "$page" "Type your jira token in your terminal" "token steps for the cowo
 expect "$page" "-> careerbrew secret set careerbrew.p-" "each with its exact command"
 expect "$page" "gh issue create" "how to report bugs from a pull-only machine"
 refute "$page" "$peer_email" "the coworker's email stays off the agent summary"
-mine="$("$PY" -c 'from careerbrew import paths, store; print(store.read_text(paths.data_root()/"work"/"connectors.yaml")); print(store.read_text(paths.data_root()/"work"/"sources.yaml"))')"
+mine="$(data_cat work/connectors.yaml; data_cat work/sources.yaml)"
 expect "$mine" "$peer_email" "the coworker's own email"
 case "$mine" in *"$owner_email"*|*"owner"*) fail "an owner value reached the coworker's settings";; esac
 # Error case: no plugin installed.
