@@ -82,10 +82,16 @@ pub fn aware_at(text: &str) -> Option<DateTime<FixedOffset>> {
 /// zero, and a NUL character at the end of the time or of the offset: Python
 /// stops reading there and takes the text (`12\0`, `12:00\0+00:00`).
 pub fn parse(text: &str) -> std::result::Result<(NaiveDateTime, Option<FixedOffset>), String> {
-    iso(text).ok_or_else(|| format!("Invalid isoformat string: {text:?}"))
+    iso(text, false).ok_or_else(|| format!("Invalid isoformat string: {text:?}"))
 }
 
-fn iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
+/// For comparisons only: account for a fractional UTC offset by moving
+/// its microseconds into the clock. Never use this to reformat saved text.
+pub fn comparison_time(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
+    iso(text, true)
+}
+
+fn iso(text: &str, comparison: bool) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
     let bytes = text.as_bytes();
     if bytes.len() < 7 {
         return None;
@@ -99,27 +105,32 @@ fn iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
     let rest = rest.as_str();
     let at = rest.find(['Z', '+', '-']).unwrap_or(rest.len());
     let (clock, zone) = rest.split_at(at);
-    let ([hour, minute, second, micros], follows) = fields(clock.as_bytes())?;
+    let trimmed = |s: &str| if comparison { s.strip_suffix('\0').unwrap_or(s).len() } else { s.len() };
+    let ([hour, minute, second, micros], follows) = fields(&clock.as_bytes()[..trimmed(clock)])?;
     if follows && zone.is_empty() {
         return None;
     }
     let time = NaiveTime::from_hms_micro_opt(hour, minute, second, micros)?;
+    let mut local = day.and_time(time);
     let offset = match zone {
         "" => None,
         "Z" => Some(Utc.fix()),
         _ if zone.starts_with('Z') => return None,
         _ => {
-            let ([hour, minute, second, micros], follows) = fields(&zone.as_bytes()[1..])?;
+            let ([hour, minute, second, micros], follows) = fields(&zone.as_bytes()[1..trimmed(zone)])?;
             let seconds = i32::try_from(hour * 3600 + minute * 60 + second).ok()?;
             // Python reads an offset of zero seconds as UTC, fraction or not.
-            if follows || (micros != 0 && seconds != 0) {
+            if follows || (!comparison && micros != 0 && seconds != 0) {
                 return None;
             }
             let sign = if zone.starts_with('-') { -1 } else { 1 };
+            if seconds != 0 && micros != 0 {
+                local = local.checked_sub_signed(chrono::Duration::microseconds(i64::from(sign) * i64::from(micros)))?;
+            }
             Some(FixedOffset::east_opt(sign * seconds)?)
         }
     };
-    Some((day.and_time(time), offset))
+    Some((local, offset))
 }
 
 /// Where Python ends the date and looks for the separator.

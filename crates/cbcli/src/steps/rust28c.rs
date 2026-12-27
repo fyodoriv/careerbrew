@@ -208,9 +208,19 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
+    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let today = day_plan.day.to_string();
+    // Only a local calendar can rule out a free window before a request.
+    // Otherwise prepare every saved block that a subscription could select.
+    let saved_focus = name == "work.focus" && ctx.root.join(format!("day/plan-{today}.json")).exists();
+    if saved_focus {
+        day_plan.calendar_snapshot = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan);
+    }
     let (page, story) = match name {
-        "work.focus" if after_work_hours(ctx) == Some(true) => {
+        "work.focus" if after_work_hours(ctx) == Some(true) && (!saved_focus ||
+            day_plan.calendar_snapshot.as_ref().is_some_and(|calendar| !matches!(
+                plan::Planner::calendar_moment(calendar,day_plan.day.0,day_plan.now,0),
+                plan::Moment::Free(minutes) if minutes>0))) => {
             (inputs::Page::FocusAfterHours, "US-88")
         }
         "work.focus" => (inputs::Page::Focus, "US-88"),
@@ -246,7 +256,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some("email") => "email",
         Some(_) => return None,
     };
-    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
     day_plan.remote_calendars = name == "work.focus";
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
@@ -414,7 +423,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if impact || other_target {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
-    let (planner, sources) = planner_with_sources(
+    let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
+    if pending_calendar {
+        day_plan.calendar_snapshot = Some(meetings::Calendar::default());
+    }
+    let (mut planner, sources) = planner_with_sources(
         ctx,
         &store,
         &day_plan,
@@ -423,21 +436,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name != "work.focus",
     )?;
     if name == "work.focus" {
-        // A later meeting can leave a free window even past work_end.
-        // Use the calendar already fetched by the planner, just as next_step does.
-        let home = if page == inputs::Page::FocusAfterHours
-            && matches!(planner.moment(day.0, day_plan.now), plan::Moment::Free(minutes) if minutes > 0)
-            && ctx.root.join(format!("day/plan-{day}.json")).exists()
-        {
-            if let Some(message) = inputs::plan_damage(&store, &ctx.root, &today, true) {
-                return Some(damaged_stop(message));
-            }
-            read_saved_plan(home, &store, &ctx.root, day, SavedPlan::Read, &|rel| {
-                matches!(rel, GOALS | PROJECTS)
-            })?
-        } else {
-            home
-        };
+        if let Some(index) = missing_plan_reason(&home, &planner, &day_plan, pending_calendar) {
+            return Some(damaged_stop(inputs::missing_reason(&store,&ctx.root,&today,index)));
+        }
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
@@ -447,6 +448,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             daylog::open_hosts(ctx),
             &terms,
         )?;
+        if pending_calendar {
+            planner.inputs.calendar = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan)?;
+        }
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
             .stdout
@@ -1171,6 +1175,7 @@ struct Home {
     questions: Option<Vec<String>>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
+    schedule_rows: Vec<usize>,
     /// The stored title of each kept gate and study block, by id.
     block_titles: Vec<(String, String)>,
 }
@@ -1668,6 +1673,7 @@ fn home(
             },
             questions: Some(Vec::new()),
             study_ends: Vec::new(),
+            schedule_rows: Vec::new(),
             block_titles: Vec::new(),
         });
     }
@@ -1742,12 +1748,44 @@ fn home(
         },
         questions,
         study_ends: Vec::new(),
+            schedule_rows: Vec::new(),
         block_titles: Vec::new(),
     };
     if !kept || uses == SavedPlan::Unread {
         return Some(home);
     }
     read_saved_plan(home, &ctx.store(), root, day, uses, extra)
+}
+
+/// A local calendar tells us which row wins. Before a remote read, a later
+/// row can only win in a window too short for every earlier row.
+fn missing_plan_reason(home: &Home, planner: &plan::Planner, today: &DayPlan, pending: bool) -> Option<usize> {
+    let Plan::Kept(ids, reasons) = &home.plan else { return None; };
+    if reasons.iter().all(Option::is_some) {
+        return None;
+    }
+    let day = today.day.0;
+    let mut window = if pending {
+        ((day+1)*plan::DAY_US-today.now).div_euclid(60_000_000)
+    } else {
+        match planner.moment(day,today.now) {
+            plan::Moment::Free(minutes) => minutes,
+            _ => return None,
+        }
+    };
+    for (index,id) in ids.iter().enumerate() {
+        if home.study_ends.iter().any(|(task,end)| task == id && *end <= today.now) {
+            continue;
+        }
+        let Some((need, uses_reason)) = planner.saved_window(id,day,today.now) else {continue};
+        if need > window { continue; }
+        if uses_reason && reasons[index].is_none() {
+            return Some(home.schedule_rows[index]);
+        }
+        if !pending {break;}
+        window = need-1;
+    }
+    None
 }
 
 fn read_saved_plan(
@@ -1779,6 +1817,7 @@ fn read_saved_plan(
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
     let mut study_ends = Vec::new();
+    let mut schedule_rows = Vec::new();
     let mut block_titles = Vec::new();
     for (key, value) in &pairs {
         if !matches!(key, Canon::Str(k) if k == "schedule") {
@@ -1790,7 +1829,7 @@ fn read_saved_plan(
             Canon::Str(rows) if rows.is_empty() => &[],
             _ => return None,
         };
-        for item in items {
+        for (index,item) in items.iter().enumerate() {
             let Canon::Map(fields) = item else {
                 return None;
             };
@@ -1806,20 +1845,17 @@ fn read_saved_plan(
                 Some(other) if !matches!(other, Canon::List(_) | Canon::Map(_)) => continue,
                 _ => return None,
             };
-            reasons.push(match get("reason") {
-                Some(Canon::Str(reason)) => Some(reason.clone()),
-                _ => None,
-            });
+            schedule_rows.push(index);
+            reasons.push(get("reason").map(super::rust19levels::py_str));
             if (task.starts_with("goal:") && !extra(GOALS))
                 || (task.starts_with("gate:") && !extra(PROJECTS))
             {
                 return None;
             }
             if task.starts_with("goal:") {
-                let Some(Canon::Str(end)) = get("end") else {
-                    return None;
-                };
-                study_ends.push((task.clone(), study_end(root, end)?));
+                // Python treats an absent or unparseable end as a closed block.
+                let end = get("end").and_then(|v| study_end(root, &super::rust19levels::py_str(v)));
+                study_ends.push((task.clone(),end.unwrap_or(i64::MIN)));
             }
             if task.starts_with("goal:") || task.starts_with("gate:") {
                 if let Some(title) = get("title") {
@@ -1837,6 +1873,7 @@ fn read_saved_plan(
     Some(Home {
         plan: Plan::Kept(ids, reasons),
         study_ends,
+        schedule_rows,
         block_titles,
         ..home
     })
