@@ -1,5 +1,30 @@
 {
   "cases": {
+    "a_job_hunt_goal_on_a_work_machine_matches_python#0": {
+      "args": [
+        "goals",
+        "set",
+        "Screen",
+        "--kind",
+        "interview",
+        "--date",
+        "20261220"
+      ],
+      "label": "2767 corporate goal",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "interview and job-search goals are personal-only and this machine's role is corporate. Set them on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": true,
+      "start": "0cdfd478a02783f798c9bdf5387229c7e8bab6049d94ec103a59e2fbb77dbcc2"
+    },
     "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#0": {
       "args": [
         "config",
@@ -511,6 +536,29 @@
       },
       "served": true,
       "start": "128f1d5edd4e9992088ad3646704f517a09e26b96dbc3f30e97b0cf08a44e940"
+    },
+    "telemetry_off_with_a_list_in_the_state_file_matches_python#0": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "2767 telemetry list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 24 9a2d6bc0d5e907d6",
+          "telemetry.json 4 7f54fc65ea8ef72a"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true,
+      "start": "9bfc5cf391063bb6b045fcb4217fbbd2cd1efbf53e012971c0d54b3afb8891b3"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
