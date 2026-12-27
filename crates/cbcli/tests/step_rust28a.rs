@@ -2397,8 +2397,8 @@ fn open_replaces_an_old_server_with_the_named_front() {
 #[test]
 fn open_replaces_an_old_server_started_from_a_link() {
     for (id, named, started) in [
-        ("rows2088-linked", "linked-front", "linked-front"),
-        ("rows2088-written", "./bin/my-front", "bin/my-front"),
+        ("rows2088-linked", "linked-front", None),
+        ("rows2088-written", "./bin/my-front", Some("bin/my-front")),
     ] {
         let port = free_port();
         let mut h = start_home(id, port);
@@ -2408,6 +2408,12 @@ fn open_replaces_an_old_server_started_from_a_link() {
         std::os::unix::fs::symlink(&front, h.home.join("linked-front")).unwrap();
         let browser = fake_browser(&h.home);
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+        // The link is named in full; the other value as a user writes it.
+        let link = h.home.join("linked-front").display().to_string();
+        let (named, started) = match started {
+            Some(started) => (named, started),
+            None => (link.as_str(), link.as_str()),
+        };
         with_env(&mut h, "CAREERBREW_WEB_BIN", named);
         let shown = front.canonicalize().unwrap().display().to_string();
         let _front = Front(h.data.clone(), shown.clone());
