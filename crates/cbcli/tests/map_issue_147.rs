@@ -468,13 +468,13 @@ const OVER_A_YEAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID
     DTSTART:20261001T130000Z\r\nDTEND:20271201T140000Z\r\nSUMMARY:Synthetic leave\r\n\
     END:VEVENT\r\nEND:VCALENDAR\r\n";
 
-/// A calendar inside a calendar.
-const NESTED: &str = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\n\
-    END:VCALENDAR\r\nEND:VCALENDAR\r\n";
+/// A lone event with a property line after it, which only Python reads.
+const AFTER_EVENT: &str = "BEGIN:VEVENT\r\nUID:after\r\nDTSTART:20261007T130000Z\r\n\
+    DTEND:20261007T140000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nX-AFTER:1\r\n";
 
 #[test]
 fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
-    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, NESTED] {
+    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, AFTER_EVENT] {
         let home = researched();
         let rows = proposals(&cycle(&home, JIRA_NOW), "source");
         let id = rows[0]["id"].as_str().unwrap();
