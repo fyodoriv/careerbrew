@@ -247,11 +247,15 @@ fn an_update_from_a_python_install_switches_to_the_program() {
         return;
     }
     let machine = machine();
-    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
-    assert!(std::fs::read_to_string(machine.launcher())
-        .unwrap()
-        .contains("\nmode=python\n"));
     machine.install();
+    let old = std::fs::read_to_string(machine.launcher()).unwrap();
+    assert!(old.contains("\nmode=native\nchosen=no\n"));
+    std::fs::write(
+        machine.launcher(),
+        old.replace("mode=native", "mode=python"),
+    )
+    .unwrap();
+    refresh(&machine);
     machine.works_without_python();
 }
 
@@ -296,9 +300,33 @@ fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
     ok(machine
         .command("bash")
         .args(["scripts/install-launcher.sh", "--python"]));
-    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    machine.install();
+    let start = || {
+        machine
+            .command(machine.launcher())
+            .arg("--version")
+            .output()
+            .unwrap()
+    };
+    let done = start();
+    assert!(done.status.success(), "{}", text(&done));
+    assert_eq!(
+        String::from_utf8_lossy(&done.stdout).trim(),
+        format!("careerbrew {}", careerbrew_cli::events::version())
+    );
+    assert_eq!(
+        done.stderr,
+        b"Python mode needs uv and the careerbrew Python package. Using Rust for this run.\n"
+    );
+    refresh(&machine);
     let launcher = std::fs::read_to_string(machine.launcher()).unwrap();
     assert!(launcher.contains("\nmode=python\nchosen=yes\n"));
+    script(&machine.fake.join("uv"), "echo chosen-mode");
+    let package = machine.checkout.join("src/careerbrew");
+    std::fs::create_dir_all(&package).unwrap();
+    assert_eq!(start().stdout, b"chosen-mode\n");
+    std::fs::rename(&package, machine.checkout.join("unavailable")).unwrap();
+    assert_eq!(start().stderr, done.stderr);
 }
 
 /// A machine with a downloaded program. The daily update pulls with `--no-tags`,
@@ -688,8 +716,7 @@ fn a_normal_install_and_its_refresh_run_nothing_through_uv() {
     machine.install();
     let calls = || std::fs::read_to_string(&log).unwrap_or_default();
     assert_eq!(calls(), "");
-    // A person with uv gets no native launcher while some inputs need Python.
-    assert!(!machine.launcher().exists());
+    machine.works_without_python();
     let said = refresh(&machine);
     assert!(!said.contains("\"dependencies\""), "{said}");
     assert_eq!(calls(), "");

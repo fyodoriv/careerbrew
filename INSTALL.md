@@ -176,7 +176,7 @@ scripts/check.sh fast                             # the fast gate: lint, types, 
 ```
 
 On a Mac without Node, run `brew install node`, then rerun setup.
-Setup installs the native launcher when the checkout has no Python package or uv is absent.
+Setup and daily update use the native launcher unless you chose Python.
 When the legacy launcher still points to a former checkout, setup reinstalls it.
 
 Setup retains an existing Git hook path and names `hooks/pre-commit` as this
@@ -289,22 +289,23 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
-With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
-Only an install without `uv` writes the native command, because some inputs still need Python.
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
-
-To use the native command from any folder:
+`~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
+A launcher that nobody chose a mode for moves to it at the next daily update.
+To choose a mode yourself:
 
 1. Build it: `scripts/build-native.sh`.
 2. Switch: `scripts/install-launcher.sh --native`.
 
-A run with no flag, as the daily refresh does it, keeps the mode.
-The launcher also records whether you chose the mode (`chosen=yes`), so a later default does not move a chosen one.
+Daily refresh keeps explicitly chosen modes (`chosen=yes`). Other launchers follow the default.
+To switch back, run `scripts/install-launcher.sh --python`. Python mode needs `uv` and the careerbrew Python package in the checkout.
+If either is missing, the launcher announces that it will use Rust for this run. It keeps your choice and resumes Python when both are available.
+An unknown input exits with code 64 and prints `scripts/install-launcher.sh --python`. Check `careerbrew __handovers` for the rolling seven-day total.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: report the command without private data.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
 The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.
-The default stays `--python` until the [handover ledger](config/handover-ledger.csv) has 0 `port` rows.
+The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
 
 ### Native launcher staging (#303)

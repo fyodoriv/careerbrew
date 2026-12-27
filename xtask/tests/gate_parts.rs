@@ -1401,7 +1401,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         (
             &steps[rust],
             cli_only,
-            r#"scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}"#,
+            r#"bash scripts/no-python.sh replay scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}"#,
         ),
         (
             &steps[yaml],
@@ -1571,6 +1571,43 @@ fn the_replay_part_saves_no_shared_cache() {
     assert_eq!(text(&uv["if"]), "inputs.rust_group != 'broken-inputs'");
     let save = named_step(&flow["jobs"]["part"], "name", "Save locked Cargo downloads");
     assert!(text(&save["if"]).starts_with("inputs.rust_group != 'cli-replay' &&"));
+}
+
+#[test]
+fn linux_runs_the_python_guard_by_default() {
+    let flow = workflow(CI);
+    let jobs = &flow["jobs"];
+    assert_eq!(jobs["linux-rust"]["with"]["rehearse"].as_bool(), Some(true));
+    assert_eq!(
+        text(&jobs["linux"]["with"]["rehearse"]),
+        "${{ matrix.part.steps == 'e2e' || (inputs.rehearse == true && inputs.part == 'checks') }}"
+    );
+    let part = workflow("gate-part.yml");
+    let gate = named_step(
+        &part["jobs"]["part"],
+        "name",
+        "Gate part (scripts/check.sh)",
+    );
+    assert_eq!(text(&gate["env"]["REHEARSE"]), "${{ inputs.rehearse }}");
+    assert!(text(&gate["run"]).contains("exec bash scripts/no-python.sh gate"));
+    let steps = list(&part["jobs"]["part"]["steps"]);
+    let guarded: Vec<_> = steps
+        .iter()
+        .filter(|step| {
+            step["if"].as_str().is_some_and(|condition| {
+                condition.contains("xtask-nextest")
+                    && condition.starts_with("inputs.rust_group == 'xtask' ")
+            }) || step["id"].as_str() == Some("yaml-replay")
+        })
+        .collect();
+    assert_eq!(guarded.len(), 5);
+    for step in guarded {
+        assert_eq!(
+            text(&step["shell"]),
+            "bash scripts/no-python.sh replay bash -e {0}"
+        );
+        assert_eq!(text(&step["env"]["REHEARSE"]), "${{ inputs.rehearse }}");
+    }
 }
 
 #[test]
@@ -2269,7 +2306,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         }
         let mut expected: Vec<&str> = if os == "linux" {
             vec![
-                "nextest run -p careerbrew-xtask --no-fail-fast",
+                "nextest run -p careerbrew-xtask --no-fail-fast -E not ((binary(=browser_fixtures) and test(=server_is_ready_only_when_listening_even_if_web_build_is_missing)) or (binary(=browser_fixtures) and test(=occupied_port_never_announces_readiness)) or (binary(=gen_registry) and test(=the_policy_tables_keep_the_recorded_bytes)) or (binary(=repo_controls) and test(=feedback_destination_matches_the_live_package_and_author)) or (binary(=rust_layout) and test(=the_console_script_prints_its_checkout_from_another_directory)))",
                 "test --doc -p careerbrew-xtask",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a))",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a))",
@@ -2284,7 +2321,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             ]
         } else {
             vec![
-                "test -p careerbrew-xtask --no-fail-fast",
+                "test -p careerbrew-xtask --no-fail-fast -- --exact --skip server_is_ready_only_when_listening_even_if_web_build_is_missing --skip occupied_port_never_announces_readiness --skip the_policy_tables_keep_the_recorded_bytes --skip feedback_destination_matches_the_live_package_and_author --skip the_console_script_prints_its_checkout_from_another_directory",
                 "test --workspace --exclude careerbrew-xtask --no-fail-fast -- --skip new_user",
                 "test --workspace --exclude careerbrew-xtask --no-fail-fast -- new_user",
             ]

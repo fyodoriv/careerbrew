@@ -3,6 +3,7 @@
 source "$(dirname "$0")/lib.sh"
 cp -R "$FIX/plugin-acme" "$SCRATCH/company-plugin"
 cp -R "$FIX/plugin-acme-platform" "$SCRATCH/team-plugin"
+export CAREERBREW_BIN="$NATIVE"
 # Person A (already a user): personal machine with the company plugin
 export CAREERBREW_HOME="$SCRATCH/alice-personal"
 cd "$ROOT" && SETUP_SKIP_DEPS=1 scripts/install.sh --role personal --plugin "$SCRATCH/company-plugin" >/dev/null

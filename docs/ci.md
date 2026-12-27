@@ -461,18 +461,28 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Rehearse without Python
 
-Use `-f rehearse=true` with one named Linux part. It defaults to false.
-Pushes, pull requests, schedules and `part=all` never use it.
-Wait for `native-cli` (three jobs) to finish before starting another part.
-Then run `native`, `xtask` and `checks` together, followed by `e2e` (two jobs).
+Linux runs native, native-cli, xtask and e2e with the guard on by default.
+A blocked call fails the job even when the parent ignores the exit code.
+Only named learner suites and stories can run the isolated exercise harness
+or its exact Ruff grading command. The guard compares the harness bytes
+with the checked-in source. It logs caller names, never the learner's code.
+The checks part still needs the Python linters. Its gate-tests step runs the
+installed console, feedback destination, generated policy table and browser
+server tests by exact name. The xtask part excludes those names only.
+Python program still ships, goes with step 12.
+Use `-f part=checks -f rehearse=true` to measure that remaining dependency.
 
 The runner still installs dependencies and builds as usual.
+Each replay command and the gate after setup use private Linux mount namespaces. The guard covers
+children with a cleared environment and excludes unrelated host services.
 Before replay and again after setup, the rehearsal masks interpreter and uv executables
 in PATH and the runner tool caches. It replaces the checkout's virtual environment
 with failing commands. Replay keeps its clean checkout and its trace checks.
-Each stand-in exits 127 and records one row with the step and caller names.
-For a story it writes the verified story filename. For a Rust test it checks
-up to six parent processes for a test binary in Cargo's canonical debug
+Each blocked command exits 127 and records one row with the step and caller names.
+For a story it checks the file Bash has open in the checkout and verifies
+that the checkout's e2e runner started it directly or through its xargs worker.
+A control runs a foreign script with an allowed name and environment. For a Rust test it checks
+up to sixteen parent processes for a test binary in Cargo's canonical debug
 dependency directory. Cargo can also place tests under `target/debug/build`.
 In rehearsal the test runner opens one marker file per suite before launch,
 so the shim can attribute those binaries too. The test process holds the
@@ -489,7 +499,10 @@ blocked call or a recorded handover. Missing cases are unmeasured.
 The report continues after a failed gate step, prints each exit code and
 returns the first nonzero code after the final step. A control runs four
 synthetic steps with exits 0, 17, 23 and 0 and requires exit 17.
-Replay failures still fail the job. This run cannot satisfy `local-gate`.
+A blocked call changes a successful exit to 1 and preserves an earlier error code.
+If the environment cannot be restored, the guard keeps the saved directory
+and prints its location in the cleanup diagnostic.
+Replay failures still fail the job. Only the full gate can satisfy `local-gate`.
 
 - **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
