@@ -625,7 +625,16 @@ the number of newly recorded rows and accepts new ports. Mark closed rows
 because the remote baseline can move.
 The same command checks that each row of `config/python-need.csv` has a command,
 a home, `native` or `python`, and a reason. The draft quick job runs it too, so
-a broken row fails before the census, which takes about 20 minutes (#2204).
+a broken row fails before the census (#2204).
+
+**Parallel census timing (#2894)**
+
+- **Hypothesis**: Independent temporary homes let CLI probes overlap and cut the second job from 29m38s to at most 20 minutes.
+- **Measurement**: Compare `gh run view 52144998028 --json jobs` with the first complete native-cli run on this branch. Use job start and end times and the nextest times for each census.
+- **Success**: At most 1200 seconds for native-cli-2 with 0 case changes and 0 new failures.
+- **Pivot**: If at least 2 cases fail only in parallel, keep them serial and split the others.
+- **Anchor**: Issue #2894 and [nextest partitioning](https://nexte.st/docs/ci-features/partitioning/) (2026).
+
 macOS has no nextest and runs
 `careerbrew-xtask`. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
