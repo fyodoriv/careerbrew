@@ -39,8 +39,15 @@ fn a_study_block_or_prep_gate_never_reaches_the_log() {
         zone: chrono_tz::UTC,
     })
     .unwrap();
-    let root = tempfile::tempdir().unwrap();
-    let pm = careerbrew_day::pm_report::lines(root.path(), &day, &[], &|_| true, false)
+    // This is the only test in this process. The report also resolves its store from the environment.
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    std::fs::create_dir(&root).unwrap();
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_ENCRYPT", "off");
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    let pm = careerbrew_day::pm_report::lines(&root, &day, &[], &|_| true, false)
         .unwrap()
         .join("\n");
     assert!(
