@@ -34,10 +34,11 @@ fn a_gone_terms_file_is_not_handed_over() {
     assert!(error.contains("plugin demo names a terms file"), "{error}");
     assert!(stopped.stdout.is_empty());
 
-    // With the file in place the handover happens again.
+    // With the file in place the parser can report the invalid command.
     fs::write(plugin.join("terms.txt"), "Cinderholt\n").unwrap();
-    let handed = run(root, &["no-such-command"]);
-    assert_eq!(handed.status.code(), Some(64));
+    let parsed = run(root, &["no-such-command"]);
+    assert_eq!(parsed.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&parsed.stderr).contains("invalid choice"));
 }
 
 /// Why the install path reads no other plugin's terms: with a plugin already

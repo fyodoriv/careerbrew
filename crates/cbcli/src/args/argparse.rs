@@ -40,7 +40,7 @@ pub fn read(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
         || (name == "ops.run" && rest.iter().any(|word| word == "--"));
     match super::parse_command(reg, name, rest) {
         Some(Ok(parsed)) if !whole => Some(Read::Parsed(parsed)),
-        _ => full(reg, name, rest),
+        _ => read_with_extras(reg, name, rest, Vec::new()),
     }
 }
 
@@ -84,7 +84,14 @@ struct Parser<'a> {
     refused: Option<String>,
 }
 
-fn full(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
+/// Options collected by parent parsers stay unknown even if the leaf
+/// accepts that flag. Apply the leaf's error policy to all extras together.
+pub(crate) fn read_with_extras(
+    reg: &Registry,
+    name: &str,
+    rest: &[String],
+    extras: Vec<String>,
+) -> Option<Read> {
     let row = reg
         .rows
         .iter()
@@ -111,7 +118,7 @@ fn full(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
         given: BTreeSet::new(),
         supplied: BTreeMap::new(),
         positionals,
-        extras: Vec::new(),
+        extras,
         refused: None,
     };
     Some(match parser.run(rest) {

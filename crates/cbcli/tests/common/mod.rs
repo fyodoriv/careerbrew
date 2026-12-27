@@ -1290,3 +1290,69 @@ pub fn assert_field_machine_label(label: &str, salt: &str) {
         "field label must match the salt and host"
     );
 }
+
+/// An invalid group invocation can add only its local, content-free tally.
+/// Compare directories and links as well as the contents of every file.
+pub fn parser_output(
+    home: &Home,
+    command: &mut Command,
+    invalid: bool,
+    allowed: &[&str],
+) -> std::process::Output {
+    restore(home);
+    let live = home.home.parent().unwrap();
+    let tally = home.home.join(".local/state/careerbrew/handovers");
+    let args: Vec<_> = command
+        .get_args()
+        .map(|a| a.to_str().unwrap().to_owned())
+        .collect();
+    let before = invalid.then(|| {
+        std::fs::create_dir_all(&tally).unwrap();
+        data_tree(live)
+    });
+    let out = command
+        .env("CAREERBREW_EVENTS", if invalid { "on" } else { "off" })
+        .output()
+        .unwrap();
+    if let Some(mut expected) = before {
+        if args
+            .iter()
+            .find(|word| !word.starts_with('-'))
+            .map(String::as_str)
+            != Some("backup")
+        {
+            let count = std::fs::read_dir(tally)
+                .unwrap()
+                .next()
+                .expect("missing tally")
+                .unwrap()
+                .path();
+            chrono::NaiveDate::parse_from_str(
+                count.file_name().unwrap().to_str().unwrap(),
+                "%Y-%m-%d",
+            )
+            .unwrap();
+            let bytes = std::fs::read(&count).unwrap();
+            assert!(
+                allowed
+                    .iter()
+                    .any(|name| bytes == format!("{name}\tpipe\tnative\n").as_bytes()),
+                "{args:?}"
+            );
+            expected.push((count, bytes));
+            expected.sort();
+        }
+        let after = data_tree(live);
+        assert!(
+            after.iter().all(
+                |(path, bytes)| !path.to_string_lossy().contains("syntheticprobe")
+                    && !bytes
+                        .windows(b"syntheticprobe".len())
+                        .any(|w| w == b"syntheticprobe")
+            ),
+            "{args:?}"
+        );
+        assert_eq!(after, expected, "{args:?}");
+    }
+    out
+}

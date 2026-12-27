@@ -40,7 +40,12 @@ fn a_refusal_never_counts_as_a_python_launch() {
     let home = tempfile::tempdir().expect("home");
     let home = home.path();
     assert_eq!(run(home, &["actions"], &[]).status.code(), Some(0));
-    assert_eq!(run(home, &[CANARY, "--x"], &[]).status.code(), Some(64));
+    assert_eq!(
+        run(home, &["backup", "create", "--unknown", CANARY], &[])
+            .status
+            .code(),
+        Some(64)
+    );
     assert_eq!(lines(home), ["actions\tpipe\tnative"]);
     // Older installations wrote Python rows. The report still reads them.
     let day = std::fs::read_dir(home.join(".local/state/careerbrew/handovers"))
@@ -54,14 +59,14 @@ fn a_refusal_never_counts_as_a_python_launch() {
         .append(true)
         .open(day)
         .unwrap()
-        .write_all(b"other\tpipe\tpython\n")
+        .write_all(b"backup.create\tpipe\tpython\n")
         .unwrap();
     assert!(!home.join("data/state").exists());
     let summary =
         "Hand-overs: 50% of 2 calls stayed native in the last 7 days; 1 went to Python.\n";
     assert_eq!(
         report(home, &["__handovers"]),
-        format!("{summary}    1  other\n")
+        format!("{summary}    1  backup create\n")
     );
     assert_eq!(report(home, &["__handovers", "line"]), summary);
     // The report itself is not a call.
