@@ -88,9 +88,15 @@ fn hidden_line(prompt: &str) -> std::io::Result<String> {
     if unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &quiet) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
+    // On Ctrl-C `rpassword` puts the quiet state back and raises SIGINT.
+    // Ignore it, so the process lives to turn the echo on again.
+    // SAFETY: `signal` sets and restores a disposition; no handler runs.
+    let interrupt = unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
     let typed = rpassword::prompt_password(prompt);
     // SAFETY: puts back the attributes read above.
     unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &saved) };
+    // SAFETY: restores the value `signal` returned above.
+    unsafe { libc::signal(libc::SIGINT, interrupt) };
     typed
 }
 
@@ -408,6 +414,16 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
                     stderr: String::new(),
                     code: 130,
                     emit_event: false,
+                });
+            }
+            // Python's `EOFError`: Ctrl-D on an empty line.
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+                return failed("eoferror", "the input ended, so nothing was saved").map(|ended| {
+                    Outcome {
+                        stdout: format!("\n{}", ended.stdout),
+                        code: 1,
+                        ..ended
+                    }
                 });
             }
             Err(_) => {

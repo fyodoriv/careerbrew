@@ -4771,10 +4771,8 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     if !valid_name(name) {
         // `cmd_work_project` warns about an overlap before `add` refuses.
-        let overlap = !printable(name) && {
-            let every = load_projects(&store, &ctx.root)?;
-            overlaps_inactive(&every, name, parent)?
-        };
+        let every = load_projects(&store, &ctx.root)?;
+        let overlap = overlaps_inactive(&every, name, parent)?;
         let mut said = writer_early_error(
             ctx,
             "a project name uses lowercase letters, digits, and dashes (max 40)",
