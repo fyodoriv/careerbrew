@@ -16435,13 +16435,13 @@ A plugin's evidence file with an empty map still stops, because Python fails the
 
 ## Five inputs that still reached Python (#2915)
 
-Each input below is now served natively.
+None of the inputs below reaches Python now.
 
 | Input | Native answer |
 |---|---|
 | `work project source NAME KIND REF` with a ref outside ASCII | The same as Python. |
 | `goals remove` and the Goals page with a long-term goal dated in YAML (`by: 2027-06-01`) | The same as Python. The file keeps the date, and JSON shows it as text. |
-| `work agent event --status VALUE` with a wrong value outside ASCII | The same error as Python, on a UTF-8 terminal. |
+| `work agent event --status VALUE` with a wrong value outside ASCII | Native before this change. A test now pins it. |
 | `learn start` with a source path that starts with `~name` | Native differs on purpose: one clear refusal, before any write. |
 
 Why `~name` is refused:
