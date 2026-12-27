@@ -446,8 +446,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/web/src/watch_input.rs",
-        [0, 0, 0, 1, 0],
-        "asks whether a plugin is installed before it checks the team file",
+        [0, 0, 0, 2, 0],
+        "checks the plugin list, then asks whether a plugin is installed",
     ),
     (
         "crates/web/src/work_views.rs",
