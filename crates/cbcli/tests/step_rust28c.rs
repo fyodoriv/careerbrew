@@ -128,7 +128,13 @@ fn unreadable_session_records_are_refused() {
                 r#"{"questions":[{"id":[]},{"id":{}}]}"#
             };
             std::fs::write(home.data.join(rel), repaired).unwrap();
-            assert_eq!(observe_current(&home,args,&Side::Native).code,Some(0),"{id}");
+            let answer = observe_current(&home,args,&Side::Native);
+            if args[1] == "send" {
+                assert_eq!(answer.code, Some(2), "{id}");
+                assert!(answer.stdout.contains("not sent: add --yes"), "{id}");
+            } else {
+                assert_eq!(answer.code, Some(0), "{id}");
+            }
         }
     }
 }
@@ -377,11 +383,7 @@ fn shapes_python_reads_are_served() {
             _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
         for args in forms {
-            if id.starts_with("note-") {
-                check_damage(&home, args, rel, "at", "line 1");
-            } else {
-                assert!(assert_same(&home, args, true, id));
-            }
+            assert!(assert_same(&home, args, true, id));
         }
     }
 }

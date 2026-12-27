@@ -15720,3 +15720,5 @@ Review follow-up for #2276
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
 
 PM grading and sending now identify an unreadable work record, a bad session or claim field, or a question ID that cannot index the open questions. They stop before updating the draft or sending a message. Empty question IDs are skipped as in Python. A sealed record uses the item and key when the line is unavailable.
+
+For focus and PM commands, a note that matches no ladder competency needs no time comparison. An unparseable time string falls back to the assessment time. A matching note with an offset-free date still stops before any write.

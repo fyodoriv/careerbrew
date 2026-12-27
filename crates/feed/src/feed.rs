@@ -101,37 +101,8 @@ fn said(value: Option<&Value>) -> String {
     text(value.filter(|value| truthy(Some(value))))
 }
 
-// Python uses str(value) for an event field, and repr for its children.
-// Preserve the original JSON types for the separate originals file.
-fn field_repr(value: &Value) -> String {
-    use careerbrew_policy::approvals::py_repr;
-    match value {
-        Value::Null => "None".into(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::String(s) => py_repr(s),
-        Value::Number(n) => crate::compact(value).unwrap_or_else(|_| n.to_string()),
-        Value::Array(items) => format!(
-            "[{}]",
-            items.iter().map(field_repr).collect::<Vec<_>>().join(", ")
-        ),
-        Value::Object(items) => {
-            let fields = items
-                .iter()
-                .map(|(key, v)| format!("{}: {}", py_repr(key), field_repr(v)))
-                .collect::<Vec<_>>();
-            format!("{{{}}}", fields.join(", "))
-        }
-    }
-}
-
 fn short(value: &Value, limit: usize) -> String {
-    let displayed = match value {
-        Value::String(s) => s.clone(),
-        _ if !truthy(Some(value)) => String::new(),
-        _ => field_repr(value),
-    };
-    displayed
+    said(Some(value))
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

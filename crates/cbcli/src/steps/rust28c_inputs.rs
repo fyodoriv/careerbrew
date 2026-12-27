@@ -155,6 +155,7 @@ pub(super) fn damage(
         let Ok(Some(body)) = store.read_text(&root.join(rel), None, false) else {
             return Some(problem(rel, &[], 1, "evidence"));
         };
+        let ladder = std::cell::OnceCell::new();
         for (i, text) in body.lines().filter(|l| !l.trim().is_empty()).enumerate() {
             let index = i.to_string();
             let Ok(row @ Canon::Map(_)) = json_yaml::json_read(text) else {
@@ -167,6 +168,9 @@ pub(super) fn damage(
                 let ok = match key {
                     "title" => is_text(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
+                    _ if page.is_some() => evidence_time_reads(&row, || {
+                        ladder.get_or_init(|| ladder_competencies(root))
+                    }),
                     _ => {
                         // Python reads an empty time as no time.
                         matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
@@ -949,17 +953,22 @@ fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
         {
             return false;
         }
-        let odd_time = get(row, "at").is_some_and(|at| match at {
-            Canon::Str(text) => without_offset(text),
-            _ => true,
-        });
-        !odd_time || {
-            let row = careerbrew_setup::value::from_canon(row);
-            !ladder
-                .iter()
-                .any(|competency| careerbrew_career::promo::matches(&row, competency))
-        }
+        evidence_time_reads(row, || &ladder)
     })
+}
+
+// promo.assess only subtracts a time for matching notes. An unparseable
+// string falls back to now, but a parsed naive time cannot be subtracted.
+fn evidence_time_reads<'a>(row: &Canon, ladder: impl FnOnce() -> &'a [serde_json::Value]) -> bool {
+    match get(row, "at") {
+        None => return true,
+        Some(Canon::Str(text)) if !without_offset(text) => return true,
+        _ => {}
+    }
+    let item = careerbrew_setup::value::from_canon(row);
+    !ladder()
+        .iter()
+        .any(|comp| careerbrew_career::promo::matches(&item, comp))
 }
 
 /// The competencies of the saved ladder; none for a ladder that is unknown.
