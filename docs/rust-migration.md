@@ -15178,7 +15178,7 @@ Watcher turns and startup use the work collector for GitHub, Jira, Slack, Google
 The collector skips unregistered kinds and checks plugin policy before reading a credential.
 Use HTTPS for remote servers. HTTP is available on localhost and 127.0.0.1.
 The reader accepts a quoted day count. Invalid windows count as failed sources and the turn continues.
-A malformed token reference, query, day count or server address fails only that source. Other readers still run at startup and on each turn. Use `work collect` to see the reason. Jira checks the day count before its first request. Remote servers require HTTPS. HTTP is allowed on localhost, 127.0.0.1 and ::1.
+A malformed token reference, query, day count or server address fails only that source. Other readers still run at startup and on each turn. Use `work collect` to see the reason. The Jira evidence reader checks the day count before its first request. The inbox uses its own search for open assignments, so a bad `days` or `jql` setting does not hide tickets. Remote servers require HTTPS. HTTP is allowed on localhost, 127.0.0.1 and ::1.
 Each saved row keeps its connector's origin, also in `work collect` (#2526).
 
 With a `jira` source, the inbox rebuild of the turn asks for the open tickets assigned to you, as Python's does.

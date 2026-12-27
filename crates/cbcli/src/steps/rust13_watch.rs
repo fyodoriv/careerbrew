@@ -52,7 +52,10 @@ fn jira_source(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
         .map(|(_, source)| source)
         .find(|source| cstr(source, "kind") == Some("jira"))
         .filter(|source| {
-            crate::steps::rust29b_connectors::validate_settings("jira", source).is_ok()
+            // TicketSearch checks the credentials and uses its own query.
+            // Only the evidence reader needs the configured days and JQL.
+            cstr(source, "base_url")
+                .is_some_and(crate::steps::rust29b_connectors::connector_address)
         });
     Some(jira)
 }

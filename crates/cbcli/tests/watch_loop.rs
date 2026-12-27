@@ -351,6 +351,49 @@ fn handover_files() -> Vec<(&'static str, String)> {
     ]
 }
 
+const ASSIGNED_JIRA: &str =
+    r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
+
+/// Evidence uses the configured search window and JQL. Assignments use
+/// a separate query for open tickets and must survive either source error.
+#[test]
+fn a_bad_jira_evidence_query_still_proposes_assigned_tickets() {
+    for setting in ["days: 'bad'", "jql: 3"] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write(
+            "work/connectors.yaml",
+            &format!("connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n  {setting}\n"),
+        );
+        let fixtures = home.dir.path().join("replies");
+        let jira = fixtures.join("jira.example.invalid");
+        fs::create_dir_all(&jira).unwrap();
+        fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+        fs::write(jira.join("rest_api_3_search_jql.json"), ASSIGNED_JIRA).unwrap();
+        let output = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{setting}: {output:?}");
+        assert!(home.python_starts().is_empty(), "{setting}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.collect.error" && e["source_kind"] == "jira"),
+            "{setting}: {events:?}"
+        );
+        assert!(events
+            .iter()
+            .any(|e| e["event"] == "work.collect" && e["errors"] == 1));
+        let inbox = fs::read_to_string(home.data().join("day/inbox.json")).unwrap();
+        assert!(inbox.contains("Add a task for SYN-2"), "{setting}: {inbox}");
+    }
+}
+
 #[test]
 fn a_failed_jira_source_does_not_block_github_at_start_or_during_a_turn() {
     for args in [
@@ -370,7 +413,7 @@ fn a_failed_jira_source_does_not_block_github_at_start_or_during_a_turn() {
             ("remote.example.invalid/rest_api_3_myself", "{}"),
             (
                 "remote.example.invalid/rest_api_3_search_jql",
-                r#"{"issues":[]}"#,
+                ASSIGNED_JIRA,
             ),
             (
                 "[::1]:8123/search_issues",
@@ -401,6 +444,8 @@ fn a_failed_jira_source_does_not_block_github_at_start_or_during_a_turn() {
             .any(|e| e["event"] == "work.collect" && e["errors"] == 1));
         let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
         assert!(evidence.contains("Healthy source"), "{evidence}");
+        let inbox = fs::read_to_string(home.data().join("day/inbox.json")).unwrap_or_default();
+        assert!(!inbox.contains("SYN-2"), "{args:?}: {inbox}");
     }
 }
 

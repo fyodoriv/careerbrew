@@ -1231,10 +1231,17 @@ fn as_urllib(url: &str, headers: &[(&str, String)]) -> R<Value> {
     serde_json::from_slice(body).map_err(|_| Fail::Refuse)
 }
 
+/// Evidence and assignment requests share the same transport restriction.
+pub(super) fn connector_address(address: &str) -> bool {
+    use careerbrew_sources::http::{parse_url, policy_host};
+    parse_url(address).is_ok_and(|url| {
+        url.scheme == "https" || matches!(policy_host(&url.host), "localhost" | "127.0.0.1" | "::1")
+    })
+}
+
 /// Check each optional reader before proxy selection, token lookup or requests.
 /// The caller keeps the failure in source order alongside healthy readers.
 pub(super) fn validate_settings(kind: &str, cfg: &Canon) -> Result<(), String> {
-    use careerbrew_sources::http::{parse_url, policy_host};
     let fields: &[&str] = match kind {
         "github" | "outlook" | "pagerduty" => &["api", "token"],
         "jira" => &["base_url", "token", "jql"],
@@ -1247,12 +1254,7 @@ pub(super) fn validate_settings(kind: &str, cfg: &Canon) -> Result<(), String> {
         let Canon::Str(value) = value else {
             return Err(format!("{key} must be text"));
         };
-        if matches!(key, "api" | "base_url")
-            && !parse_url(value).is_ok_and(|url| {
-                url.scheme == "https"
-                    || matches!(policy_host(&url.host), "localhost" | "127.0.0.1" | "::1")
-            })
-        {
+        if matches!(key, "api" | "base_url") && !connector_address(value) {
             return Err(format!("{key} needs HTTPS or a loopback HTTP address"));
         }
     }
