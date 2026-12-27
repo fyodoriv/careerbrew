@@ -3,7 +3,7 @@
 //!
 //! It serves the usual run natively: either machine role (a corporate one
 //! adds the pull-only, cloud-sync and readiness rows), a
-//! project refresh `rust28a_refresh` can make, a clean privacy scan of the
+//! project refresh `rust28a_refresh` can make, a privacy scan of the
 //! checkout, and a promo coverage `promo.assess` reads as Rust does
 //! (`rust18::coverage_assessment`). It writes `checkup.json`, the `checkup` event
 //! row and the run page as Python does.
@@ -22,16 +22,14 @@
 //! run as Python's `UnicodeDecodeError` does (`error: ...`, one
 //! `cli.error` row, exit 2).
 //!
-//! Every other run returns None, and `rust28a` hands it over to the
-//! checkout's Python as before: a run without `--offline` that has an
-//! evidence source to read (see `collect_free`), a
-//! source the refresh cannot read as Python does, a privacy finding or an unfinished scan, an unknown
-//! ladder or level, unreadable goals, a `checkup.json` that is not a map
-//! with a number or null `coverage`, a venv Python built for another CPU
-//! than this binary, a plugin or terms input
-//! `careerbrew_setup::redaction` refuses, a plugin step whose command is
-//! not found, a sealed home with no key file, and a clock, zone or data root
-//! Python could read another way.
+//! Scan findings, including an incomplete scan, add a count and repair
+//! to the report. Coverage still runs. A missing key, incompatible CPU
+//! or missing plugin command stops setup before a write.
+//!
+//! Hand-over can still occur before collection for sources the refresh or
+//! collector cannot read, unknown ladders or levels, unreadable goals,
+//! invalid checkup history or coverage, plugin or redaction inputs the
+//! reader refuses, or unsupported saved zones, clocks or data paths.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
 //! `evidence.collect`). It is served when there is nothing to read: a
@@ -791,14 +789,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter(|(_, same)| !same)
         .count();
-    if !plugins.is_empty()
-        && (!absent(&ctx.root.join("goals.yaml")) || !absent(&ctx.root.join("work/projects.yaml")))
-    {
-        let layers = ctx.team_layers()?;
-        if layers.contains_key("ladder") || layers.contains_key("target_level") {
-            return None;
-        }
-    }
     let repo = repo_root()?;
     let (pull_only, cloud, ready) = if corporate {
         (
@@ -859,9 +849,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Vec::new()
     };
     let root_text = shown_root(ctx)?;
-    if !root_text.is_ascii() {
-        return None;
-    }
 
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
@@ -871,9 +858,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let web = web_row(&repo.join("web"))?;
     let scan = careerbrew_setup::leak_check::scan_repo(&repo, false, &scan_terms);
-    if !scan.findings.is_empty() {
-        return None;
-    }
+    let findings = scan.findings.len();
     let status = careerbrew_vault::bulk::status(&store).ok()?;
     let mut asm = rust18::coverage_assessment(args, ctx)?;
     let state = ctx.root.join("checkup.json");
@@ -920,7 +905,15 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             },
         ),
         ready,
-        row("privacy scan 0 finding(s)", true, ""),
+        row(
+            &format!("privacy scan {findings} finding(s)"),
+            findings == 0,
+            if findings == 0 {
+                ""
+            } else {
+                "careerbrew privacy scan"
+            },
+        ),
         encryption_row(&status),
     ];
     // Python catches errors per step. Once collection starts a hand-over

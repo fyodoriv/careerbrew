@@ -7,16 +7,25 @@ use std::path::Path;
 pub fn system_zone() -> chrono_tz::Tz {
     let system = std::env::var("TZ").unwrap_or_default();
     resolve_system_zone(&system, || {
-        std::fs::canonicalize("/etc/localtime")
-            .ok()
-            .and_then(|path| {
-                path.to_string_lossy()
-                    .split("/zoneinfo/")
-                    .nth(1)
-                    .map(str::to_owned)
-            })
-            .unwrap_or_default()
+        // A test may choose the localtime link only with a pinned clock.
+        let path = careerbrew_vault::clock::text()
+            .and_then(|_| std::env::var_os("CAREERBREW_TEST_LOCALTIME"))
+            .unwrap_or_else(|| "/etc/localtime".into());
+        localtime_name(Path::new(&path))
     })
+}
+
+fn localtime_name(path: &Path) -> String {
+    std::fs::canonicalize(path)
+        .ok()
+        .map(|path| {
+            // An empty name takes the same warning path as an unknown name.
+            path.to_string_lossy()
+                .split_once("/zoneinfo/")
+                .map_or("", |(_, name)| name)
+                .to_owned()
+        })
+        .unwrap_or_default()
 }
 
 fn resolve_system_zone(system: &str, machine: impl FnOnce() -> String) -> chrono_tz::Tz {
@@ -26,7 +35,19 @@ fn resolve_system_zone(system: &str, machine: impl FnOnce() -> String) -> chrono
     } else {
         system.to_owned()
     };
-    name.parse().unwrap_or_else(|_| zone_fallback())
+    // The macOS posixrules file carries the New York transitions.
+    if name.eq_ignore_ascii_case("posixrules") {
+        return chrono_tz::America::New_York;
+    }
+    name.parse()
+        .ok()
+        .or_else(|| {
+            chrono_tz::TZ_VARIANTS
+                .iter()
+                .copied()
+                .find(|zone| zone.name().eq_ignore_ascii_case(&name))
+        })
+        .unwrap_or_else(zone_fallback)
 }
 
 // Python warns once per process, even when both the clock and the
@@ -52,6 +73,38 @@ pub fn local_zone(root: &Path) -> chrono_tz::Tz {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_copied_localtime_file_without_a_zone_name_means_utc() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert_eq!(localtime_name(&path), "");
+        assert_eq!(
+            resolve_system_zone("", || localtime_name(&path)),
+            chrono_tz::UTC
+        );
+    }
+
+    #[test]
+    fn machine_aliases_follow_winter_and_summer_transitions() {
+        for name in ["america/toronto", ":AMERICA/TORONTO", "posixrules"] {
+            for zone in [
+                resolve_system_zone(name, String::new),
+                resolve_system_zone("", || name.trim_start_matches(':').into()),
+            ] {
+                for (at, hour) in [
+                    ("2026-01-20T08:00:00Z", "03:00"),
+                    ("2026-07-20T08:00:00Z", "04:00"),
+                ] {
+                    let at = careerbrew_vault::clock::aware_at(at).unwrap();
+                    assert_eq!(
+                        at.with_timezone(&zone).format("%H:%M").to_string(),
+                        hour,
+                        "{name}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn colon_only_tz_uses_the_machine_zone_even_on_a_utc_runner() {
         let zone = resolve_system_zone(":", || "America/Toronto".to_owned());
