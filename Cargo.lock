@@ -257,6 +257,7 @@ dependencies = [
  "careerbrew-career",
  "careerbrew-feed",
  "careerbrew-memory",
+ "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
  "careerbrew-sources",
