@@ -379,6 +379,106 @@ fn a_broken_subscription_does_not_hide_a_healthy_calendar_at_startup() {
 const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
+#[test]
+fn fractional_cursors_keep_the_fresh_source_and_poll_the_due_one() {
+    for (fresh, due) in [("mail", "feed"), ("feed", "mail")] {
+        let home = Home::new();
+        let later = "2099-12-03T08:00:00.123456";
+        let earlier = "2020-12-03T08:00:00.5";
+        let saved =
+            serde_json::json!({(fresh):{"at":later,"ok":true}, (due):{"at":earlier,"ok":true}});
+        home.write("day/cursors.json", &saved.to_string());
+        let turn = home.run(&["day", "watch", "once"]);
+        assert!(turn.status.success(), "{turn:?}");
+        assert!(home.python_starts().is_empty());
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        assert_eq!(cursors[fresh], saved[fresh]);
+        assert_eq!(cursors[due]["ok"], true);
+        assert_ne!(cursors[due]["at"], earlier);
+    }
+}
+
+#[test]
+fn one_bad_slack_feed_leaves_the_other_reader_running() {
+    for (field, days, after) in [
+        ("token: 3", "'7'", "2026-11-25"),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_queries: 3",
+            "3.75",
+            "2026-11-29",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: bad",
+            "true",
+            "2026-12-01",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: '99999999999999999999'",
+            "false",
+            "2026-12-02",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: null",
+            "-1.9",
+            "2026-12-03",
+        ),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write("work/connectors.yaml",&format!("connectors:\n- {{kind: slack, {field}}}\n- {{kind: slack, token: env:CB_SYNTH_ITEM, api: 3, feed_queries: [3], feed_days: {days}}}\n"));
+        let fixtures = home.dir.path().join("replies");
+        let slack = fixtures.join("slack.com");
+        fs::create_dir_all(&slack).unwrap();
+        fs::write(
+            slack.join("api_auth.test.json"),
+            r#"{"ok":true,"user_id":"U0"}"#,
+        )
+        .unwrap();
+        fs::write(
+            slack.join("api_search.messages.json"),
+            r#"{"ok":true,"messages":{"matches":[]}}"#,
+        )
+        .unwrap();
+        // Only the second feed searches this exact window. Evidence and default queries see no messages.
+        fs::write(
+            slack.join(format!("api_search.messages@query=3%20after%3A{after}&count=100.json")),
+            r#"{"ok":true,"messages":{"matches":[{"ts":"1796288400.000001","user":"U1","text":"Synthetic second reader","channel":{"id":"D2","is_im":true}}]}}"#,
+        ).unwrap();
+        let output = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{field}: {output:?}");
+        assert!(home.python_starts().is_empty(), "{field}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.feed.error" && e["source_kind"] == "slack"),
+            "{field}: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.feed.pull" && e["sources"] == 2 && e["errors"] == 1),
+            "{field}: {events:?}"
+        );
+        let feed = fs::read_to_string(home.data().join("work/feed/events.jsonl")).unwrap();
+        assert!(
+            feed.lines()
+                .any(|line| serde_json::from_str::<Value>(line).unwrap()["id"]
+                    == "slack:D2:1796288400.000001"),
+            "{days}: {feed}"
+        );
+        assert!(home.data().join("day/plan-2026-12-03.json").is_file());
+    }
+}
+
 /// Evidence uses the configured search window and JQL. Assignments use
 /// a separate query for open tickets and must survive either source error.
 #[test]

@@ -467,6 +467,7 @@ fn fixed_saved_inputs_match_the_matrix() {
     for (command, file) in [
         ("work.feed.pull", "plugins.lock.json"),
         ("day.watch", "day/watch.json"),
+        ("start", "day/calendars.yaml"),
         ("indie.run", "indie/measures.jsonl"),
         ("work.live.status", "work/feed/direct-cycle.json"),
         ("work.live.status receipt", "work/feed/direct-cycle.json"),

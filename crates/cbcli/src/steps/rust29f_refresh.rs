@@ -223,7 +223,7 @@ pub(super) struct Refresh {
     projects: bool,
     backend: String,
     /// The goal proposal the page lists after the cycle.
-    pub(super) goal: Option<Item>,
+    goal: Option<Item>,
 }
 
 fn absent(path: &Path) -> bool {
@@ -845,9 +845,7 @@ pub(super) fn local_calendar(
     }
     if checked.linked {
         // The feed classifier must be ready before any remote read.
-        if !absent(&ctx.root.join("work/team.yaml")) {
-            return None;
-        }
+        careerbrew_projects::team::load(&ctx.root).ok()?;
         careerbrew_feed::feed::rules(&ctx.root).ok()?;
         careerbrew_day::results::load(&ctx.root, day).ok()?;
     }
@@ -1019,9 +1017,6 @@ fn plan_as(
                 Some(_) => return None,
             };
             if let Some(last) = last {
-                if last.len() != 19 {
-                    return None;
-                }
                 let (last, None) = careerbrew_vault::clock::parse(&last).ok()? else {
                     return None;
                 };
@@ -1137,17 +1132,6 @@ fn plan_as(
     } else if absent(&log) || added > 0 || mail.is_some() {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
-        // A model that fails leaves the stored goal and no rebuild, and the
-        // page is made before the call: both goals must read the same.
-        if pivots.is_some_and(|p| p.calls_model()) && !absent(&log) {
-            let shown = |goal: &Option<Item>| {
-                goal.as_ref()
-                    .map(|item| (item.label.clone(), item.detail.clone()))
-            };
-            if shown(&stored_goal(store, root)?) != shown(&goal) {
-                return None;
-            }
-        }
         // A notice may pop up: `watch.notify` runs `osascript` from PATH.
         let (p, q) = open_counts(&items);
         if p + q > 0 && pops_up() && which("osascript").is_none() {
@@ -1323,6 +1307,28 @@ pub(super) struct CycleStats {
 }
 
 impl Refresh {
+    /// Only startup previews the goal before the model runs. If a failed replan
+    /// would leave a different goal, startup builds the page after the work turn.
+    pub(super) fn page_goal(&mut self, store: &Store<'_>, root: &Path) -> Option<Option<Item>> {
+        if self.rebuild.is_some()
+            && self
+                .changes
+                .as_ref()
+                .and_then(|c| c.pivots.as_ref())
+                .is_some_and(|p| p.calls_model())
+            && !absent(&root.join(format!("day/log-{}.md", self.day)))
+        {
+            let shown = |goal: &Option<Item>| {
+                goal.as_ref()
+                    .map(|item| (item.label.clone(), item.detail.clone()))
+            };
+            if shown(&stored_goal(store, root)?) != shown(&self.goal) {
+                return None;
+            }
+        }
+        Some(self.goal.take())
+    }
+
     /// A fresh cursor skips the poll. Fetch only if a later plan needs it.
     pub(super) fn calendar_snapshot(
         &self,

@@ -3039,6 +3039,28 @@ fn a_failed_replan_counts_nothing_like_python() {
     );
     same(&h, ARGS, false, "rust29f-model-fails");
 
+    // A quiet watcher has no startup page to preview. A failed model leaves the old goal intact.
+    let h = local_model_home("quiet-watch-goal");
+    let mut inbox: serde_json::Value =
+        serde_json::from_str(&saved_text(&h, "day/inbox.json")).unwrap();
+    inbox["items"][0]["id"] = "previous-goal".into();
+    std::fs::write(h.data.join("day/inbox.json"), inbox.to_string()).unwrap();
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let turn = run(&h, &["day", "watch", "once"], &Side::Native, false);
+    assert_eq!(turn.code, Some(0), "{turn:?}");
+    assert!(
+        turn.events
+            .iter()
+            .any(|e| e.contains("day.source.error") && e.contains("changes")),
+        "{:?}",
+        turn.events
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&saved_text(&h, "day/inbox.json")).unwrap(),
+        inbox
+    );
+
     let h = local_model_home("rust29f-work-model-fails");
     std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
     edit_state(&h, |state| {

@@ -56,6 +56,52 @@ impl Day {
     }
 }
 
+fn calendar_problem(
+    store: &careerbrew_vault::store::Store,
+    root: &std::path::Path,
+    class: &str,
+) -> Outcome {
+    use careerbrew_vault::{damaged, json_yaml, pyyaml_read};
+    const FILE: &str = "day/calendars.yaml";
+    let text = store
+        .read_text(&root.join(FILE), None, false)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut line = damaged::line_of(&text, "yaml", &["calendars"]).unwrap_or(1);
+    let wrong = match class {
+        "TypeError" => "calendars must be a list",
+        "AttributeError" => match pyyaml_read::read(&text) {
+            Ok(saved @ Canon::Map(_)) => {
+                if let Some(Canon::List(rows)) = crate::steps::rust14::get(&saved, "calendars") {
+                    if let Some(index) = rows.iter().position(|row| !matches!(row, Canon::Map(_))) {
+                        line = damaged::line_of(&text, "yaml", &["calendars", &index.to_string()])
+                            .unwrap_or(line);
+                    }
+                    "each entry in calendars must be a mapping"
+                } else {
+                    "calendars must be a list"
+                }
+            }
+            _ => "expected a mapping for calendars",
+        },
+        "UnicodeDecodeError" => "invalid text in the calendars record",
+        _ if !text.is_empty() => {
+            line = json_yaml::yaml_error_line(&text)
+                .unwrap_or(line)
+                .clamp(1, text.lines().count().max(1));
+            "invalid YAML in the calendars record"
+        }
+        _ => "cannot read the calendars record",
+    };
+    crate::steps::rust28c::damaged_stop(damaged::message(
+        FILE,
+        &format!("line {line}"),
+        wrong,
+        "restore the file from a backup",
+    ))
+}
+
 pub(super) fn start(
     args: &Parsed,
     ctx: &Ctx,
@@ -67,6 +113,10 @@ pub(super) fn start(
     let home = ready.root.clone();
     let root = home.as_path();
     let store = vault.store();
+    // Startup needs a calendar to build the day log. Stop before opening a run or polling sources.
+    if let Some(class) = ready.calendar_error {
+        return Some(calendar_problem(&store, root, class));
+    }
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
         (!no_refresh && refresh::WORK_RECORDS.contains(&rel))
@@ -97,9 +147,7 @@ pub(super) fn start(
         )?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
-    if ready.calendar_error.is_none()
-        && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)?
-    {
+    if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
         return None;
     }
     // The read leaves the clock as the cycle's steps find it: a pin it sets
@@ -147,25 +195,6 @@ pub(super) fn start(
         for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
             item.evidence = format!("{} new item(s)", stats.added);
         }
-    }
-    // Startup saves the day log after refresh. A failed calendar cannot
-    // tell us which hours are free, even if a previous plan is on disk.
-    if let Some(class) = ready.calendar_error {
-        super::emit_fields(
-            root,
-            "cli.error",
-            &[
-                ("command", super::key(super::RUN)),
-                ("error", super::key(&class.to_ascii_lowercase())),
-                ("via", super::key(ctx.env.caps.via)),
-            ],
-        );
-        return Some(Outcome {
-            stdout: String::new(),
-            stderr: "error: day/calendars.yaml: cannot read calendars (fix: restore the file from a backup). The plan and log were not updated.\n".to_owned(),
-            code: 1,
-            emit_event: false,
-        });
     }
     // The research step is over: the log and the lists read the start's clock,
     // not the machine's.
