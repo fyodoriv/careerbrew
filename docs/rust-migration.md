@@ -15536,3 +15536,10 @@ Review follow-up for #2276
 - **Success**: 1 canonical row, 1 secret lookup and 1 request and 0 failed focused tests.
 - **Pivot**: Revisit the fixture if 1 assertion misses its target.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Missing document privacy review for #2276
+- **Hypothesis**: With business reading off, a missing alias yields one canonical result without opening project memory or connecting to any configured service.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=map_c_worker2` checks the missing alias and repeats it with an unreadable document.
+- **Success**: Both commands finish within 10 seconds each, with 0 connections and 0 saved project changes.
+- **Pivot**: Investigate 1 timeout, 1 connection or 1 changed record before retiring the proof.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
