@@ -52,6 +52,9 @@ pub(super) fn check(mut commands: Cases) {
             .set_times(fs::FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))
             .unwrap();
         let result = home::run(&h, Command::new(common::BIN).args(words), name, "odd");
+        if name == "serve" && !matches!(result, "exit-64" | "python-exec") {
+            assert_eq!(result, "ok", "serve did not answer for {file} {text}");
+        }
         let read =
             fs::metadata(path).and_then(|m| m.accessed()).ok() != Some(SystemTime::UNIX_EPOCH);
         (matches!(result, "exit-64" | "python-exec"), read)
@@ -76,19 +79,26 @@ pub(super) fn check(mut commands: Cases) {
     let cases = settings();
     let mut failures = Vec::new();
     let mut readers = Vec::new();
+    let mut skipped = Vec::new();
     for (name, words) in &commands {
         let mut missed = Vec::new();
         let (failed, read) = probe(name, words, "settings.yaml", "synthetic_unknown: 1");
         if failed {
             missed.push("synthetic_unknown".to_owned());
         }
-        if read && name != "serve" {
+        if read || name == "serve" {
             readers.push(name.as_str());
             for text in &cases {
                 if probe(name, words, "settings.yaml", text).0 {
                     missed.push(text.clone());
                 }
             }
+        } else {
+            println!(
+                "SKIPPED {name} variations={} reason=settings.yaml was never read",
+                cases.len()
+            );
+            skipped.push(name);
         }
         for file in ["tasks", "sources", "connectors", "team"] {
             let path = format!("work/{file}.yaml");
@@ -103,13 +113,16 @@ pub(super) fn check(mut commands: Cases) {
     }
     writers::stop_writers(&h.data);
     println!(
-        "CENSUS commands={} readers={} variations={} missed={}",
+        "CENSUS commands={} readers={} skipped={} variations={} missed={}",
         commands.len(),
         readers.len(),
+        skipped.len(),
         cases.len(),
         failures.iter().map(|(_, n)| n).sum::<usize>()
     );
+    assert_eq!(skipped.len(), 31, "skipped forms {skipped:?}");
     for name in [
+        "serve",
         "day.plan",
         "day.send",
         "day.run",

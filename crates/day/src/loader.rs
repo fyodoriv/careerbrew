@@ -371,9 +371,7 @@ fn planner_settings(
                     let n: usize = n.to_string().parse().ok()?;
                     *days.get_mut(n)? = true;
                 }
-                if !days.contains(&true) {
-                    return None;
-                }
+                // An explicit empty schedule has no working days.
                 cfg.inputs.days = days;
             }
             "ladder" => cfg.ladder = display()?,

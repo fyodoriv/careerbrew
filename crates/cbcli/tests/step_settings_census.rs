@@ -15,7 +15,27 @@ fn check(id: &'static str, file: &'static str, text: &'static str, commands: &[&
     });
     day_home::day_tools(&mut h);
     for args in commands {
-        assert!(oracle::assert_same(&h, args, true, id));
+        if id == "invalid-team" {
+            // Keep Python's status and words. The damaged setting must not emit cli.error.
+            let expected = if oracle::recording() {
+                let result = oracle::result(&observe(&h, args, &Side::Python));
+                oracle::record(
+                    &oracle::next_case(),
+                    serde_json::json!({"start":oracle::start(&h,args),"args":args,"label":id,"served":true,"python":result}),
+                );
+                result
+            } else {
+                oracle::replay_case(&h, args, id)["python"].take()
+            };
+            let native = observe(&h, args, &Side::Native);
+            let actual = oracle::result(&native);
+            for field in ["code", "stdout", "files"] {
+                assert_eq!(actual[field], expected[field]);
+            }
+            assert!(native.events.is_empty());
+        } else {
+            assert!(oracle::assert_same(&h, args, true, id));
+        }
     }
 }
 
@@ -104,6 +124,17 @@ fn work_records_keep_unknown_fields() {
         "synthetic_unknown: 1\n",
         &[&["work", "team", "list"]],
     );
+}
+
+#[test]
+fn invalid_wrap_hour_is_private_and_writes_no_event() {
+    strict("2026-12-03T10:00:00");
+    let h = oracle::prepare_setup(&Setup {
+        id: "private-hour",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "work_end: 987654\n")],
+    });
+    assert_damage(&h,&["day","wrap"],"error: settings.yaml, line 1: work_end must be HH:MM, for example 09:00 (fix: careerbrew config set work_end \"08:00\"). Nothing was changed.");
 }
 
 #[test]
@@ -247,9 +278,69 @@ fn saved_setting_reader_table() {
         }
         rows
     });
+    let mut differences = vec![];
     for &(command, keys) in READERS {
+        let args = command.split_whitespace().collect::<Vec<_>>();
         for key in keys.split_whitespace() {
-            assert_eq!(table[command][key].as_object().unwrap().len(), VALUES.len());
+            for &value in VALUES {
+                let row = &table[command][key][value];
+                set_one(&h, key, value);
+                let before = data_tree(&h.data);
+                let native = observe_current(&h, &args, &Side::Native);
+                let case = format!("{command} {key}={value}");
+                // A boolean used as a count and a path split into letters are
+                // unsafe even if the reference happened to finish successfully.
+                let count = matches!(
+                    careerbrew_purevec::setting_type(key),
+                    Some(careerbrew_purevec::SettingType::Number { .. })
+                ) && !matches!(
+                    key,
+                    "work_step_timeout"
+                        | "work_claim_minutes"
+                        | "live_source_max_age_minutes"
+                        | "work_session_cap"
+                        | "serve_port"
+                );
+                let unsafe_value =
+                    count && value == "yes" || key == "work_checkouts" && value == r#""sample""#;
+                // The reference quotes the offending text in conversion errors.
+                let private_error = row["code"] == 2
+                    && (count
+                        || matches!(
+                            key,
+                            "work_start"
+                                | "work_end"
+                                | "standup_time"
+                                | "standup_tz"
+                                | "timezone"
+                                | "notify_quiet_hours"
+                        )
+                        || key == "standup_days" && value == r#""sample""#);
+                if row["traceback"] == true || unsafe_value || private_error {
+                    if native.code != Some(1)
+                        || !native.stdout.is_empty()
+                        || !native.events.is_empty()
+                        || data_tree(&h.data) != before
+                    {
+                        differences.push(format!(
+                            "{case}: expected clean stop, got {:?}",
+                            native.code
+                        ));
+                    }
+                } else if json!(native.code) != row["code"]
+                    || row["output"]
+                        .as_str()
+                        .is_some_and(|digest| careerbrew_day::sha256_hex(&native.stdout) != digest)
+                {
+                    differences.push(format!(
+                        "{case}: expected {}, got {:?}, output {}",
+                        row["code"],
+                        native.code,
+                        careerbrew_day::sha256_hex(&native.stdout)
+                    ));
+                }
+            }
         }
     }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

@@ -290,6 +290,11 @@ fn web_app(h: &Home, cmd: &mut Command, name: &str) -> u16 {
         .local_addr()
         .unwrap()
         .port();
+    // Leave the setting being tested intact. Only open needs the saved port.
+    if name == "serve" {
+        cmd.args(["--port", &port.to_string()]);
+        return port;
+    }
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
     let path = h.data.join("settings.yaml");
@@ -302,10 +307,7 @@ fn web_app(h: &Home, cmd: &mut Command, name: &str) -> u16 {
     }
     settings.push_str(&format!("serve_port: {port}\n"));
     store.write_text(&path, &settings).unwrap();
-    // `serve` reads no setting: it takes the port from its option alone.
-    if name == "serve" {
-        cmd.args(["--port", &port.to_string()]);
-    }
+
     port
 }
 
@@ -430,9 +432,21 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         "checkup" => 180,
         _ => 120,
     };
-    let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
-    // Ask a running server before it is stopped.
-    let answers = name == "serve" && status.is_none() && pings(h, &port);
+    let mut answers = false;
+    let mut status = None;
+    let polls = if name == "serve" { 20 } else { 1 };
+    for _ in 0..limit * polls {
+        status = child
+            .wait_timeout(Duration::from_millis(1000 / polls))
+            .unwrap();
+        if status.is_some() {
+            break;
+        }
+        if name == "serve" && pings(h, &port) {
+            answers = true;
+            break;
+        }
+    }
     if status.is_none() {
         let _ = child.kill();
         child.wait().unwrap();

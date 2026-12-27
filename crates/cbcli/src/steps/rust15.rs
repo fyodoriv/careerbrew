@@ -1726,16 +1726,19 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "run_pages" => {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
+        "work_step_timeout" if opts.report_timeout => true,
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
         // `workexec::timing` flags a slow step with it.
-        "work_slow_percent" => value.as_i64().is_some_and(|n| (110..=1000).contains(&n)),
+        "work_slow_percent" => value.as_i64().is_some_and(|n| (0..=1000).contains(&n)),
         "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
             value.is_string()
         }
         "feed_tool_sources" if opts.clock_end => strings_ok(value),
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
         "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
-        "work_end" if opts.clock_end => value.as_str().is_some_and(super::rust16::wrap_clock_form),
+        "work_end" if opts.clock_end || opts.report_timeout => {
+            value.as_str().is_some_and(super::rust16::wrap_clock_form)
+        }
         "work_start" if opts.used && !opts.ending => true,
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "live_source_max_age_minutes" if opts.used => small_int(value),
@@ -2066,6 +2069,8 @@ pub(super) struct Opts {
     /// A status file that is no map reads as empty on every day, as Python
     /// reads it: `day run` and `day update` (#2413).
     pub(super) empty_days: bool,
+    // The plan reports the raw default. Only running steps need arithmetic.
+    pub(super) report_timeout: bool,
     /// Settings work steps may declare every field: `day check` and `day
     /// update` (#2346).
     pub(super) all_step_fields: bool,
@@ -2208,8 +2213,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .unwrap_or_else(|| Value::Array(Vec::new()));
     let timeout = settings
         .get("work_step_timeout")
-        .and_then(Value::as_i64)
-        .unwrap_or(30);
+        .cloned()
+        .unwrap_or_else(|| Value::from(30));
     let sets = plugin_steps(&installed);
     let found = match careerbrew_workday::steps::declared(root, &configured, &sets, timeout) {
         Ok(found) => found,

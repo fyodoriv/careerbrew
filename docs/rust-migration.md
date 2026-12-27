@@ -16266,6 +16266,17 @@ A missing ladder leaves the plan without promotion bonuses. PM grading reports t
 ### Saved setting types (#2767)
 
 The CLI checks a command's inputs before the handler can write.
+The hosted reader table varies each setting in a synthetic home and records the pinned command's exit status, traceback flag and stable output digest.
+The registry census starts `serve` on a free port, checks its authenticated ping and stops it for every variation.
+It reports and counts command forms that never read settings.
+
+The planner requires text hours. The wrap clock also reads a whole ISO hour such as `17` as 17:00.
+Empty quiet hours disable the quiet period. An empty standup zone uses local time and an empty window uses the previous day.
+These defaults also apply to a saved zero.
+A conversion failure that would reveal the value gives a repair before any event or data write.
+A source-only update reads checkouts and step declarations. It still refreshes a stale declaration's sources and leaves the success stamp unset.
+Both day run formats use the same plan. JSON keeps the declared timeout even when no step is running.
+Disabling the watcher at start still permits the requested refresh. A single watcher turn skips the sleep interval.
 A numeric flag such as `run_pages: 1` enables the flag. Empty timezone and mail settings are unset.
 An unquoted hour can become an integer in YAML. Run `careerbrew config set work_start "08:00"` to save a time as text.
 For a boolean in a whole-number setting, the error shows the parser's range and a command that saves its default.
