@@ -14,10 +14,6 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 native="$root/target/release/careerbrew-native"
-if [ ! -x "$native" ] && [ ! -x "${CAREERBREW_NATIVE_BIN:-}" ]; then
-  echo "Report unavailable. Run scripts/native-program.sh in the checkout." >&2
-  exit 127
-fi
 if [ -x "$native" ]; then
   code=0
   "$native" __report-html html "$@" || code=$?

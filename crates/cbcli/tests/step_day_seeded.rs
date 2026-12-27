@@ -126,7 +126,7 @@ fn end_result(h: &Home, side: &Side) -> serde_json::Value {
     got
 }
 
-/// Where no calendar is fetched, an Outlook connector is still Python's.
+/// A connector without a token adds no Graph calendar.
 const OUTLOOK: Setup = Setup {
     id: "outlook-connector",
     cli: &[],
@@ -138,9 +138,41 @@ const OUTLOOK: Setup = Setup {
 };
 
 #[test]
-fn an_outlook_connector_is_handed_over() {
+fn day_plan_skips_an_outlook_connector_without_a_token() {
     strict(NOW);
-    assert_refused(&prepare_setup(&OUTLOOK), &["day", "plan"], "outlook");
+    let h = prepare_setup(&OUTLOOK);
+    let got = observe(&h, &["day", "plan"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, concat!(
+        "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\n",
+        "day-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; ",
+        "1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+    ));
+    let mut files = OUTLOOK
+        .files
+        .iter()
+        .map(|(path, text)| common::file_line(path, text.as_bytes()))
+        .collect::<Vec<_>>();
+    files.extend(
+        [
+            "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+            "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+            "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+            "out/reports/latest.html 4619 ed89d19e968a4894",
+            "out/reports/latest.json 892 69e74662ff73aef8",
+        ]
+        .map(str::to_owned),
+    );
+    files.sort();
+    assert_eq!(got.files, files);
+    assert_eq!(
+        got.events,
+        [
+            r#"event": "day.plan";meetings": 0;status": "ok";tasks": 0;v": "0.1.0";"#,
+            r#"blockers": 0;command": "day-plan";done": 1;event": "report.write";next": 1;status": "ok";v": "0.1.0";"#,
+            r#"command": "day.plan";event": "cli.run";saves": "day_plan";status": "ok";v": "0.1.0";via": "cli";"#,
+        ]
+    );
 }
 
 #[test]
