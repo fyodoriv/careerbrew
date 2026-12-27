@@ -218,9 +218,7 @@ fn notice_error(item: &Canon) -> Option<&'static str> {
 
 fn list_error(field: &str, item: &Canon) -> Option<(&'static str, String)> {
     let (key, why) = match field {
-        "tasks" if !matches!(get(item,"id"),Some(Canon::Str(id)) if !id.is_empty()) => {
-            ("id", "id must be nonempty text")
-        }
+        "tasks" if !matches!(item, Canon::Map(_)) => ("tasks", "each task must be a map"),
         "tasks"
             if !match get(item, "links") {
                 None | Some(Canon::Null) => true,
@@ -294,12 +292,7 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
             } else {
                 3
             };
-            let repair = if field == "tasks" && key == "id" {
-                "give the task a unique text id"
-            } else {
-                RESTORE
-            };
-            return Some(file.invalid(&path[..len], i, key, &why, repair));
+            return Some(file.invalid(&path[..len], i, key, &why, RESTORE));
         }
     }
     None
@@ -337,30 +330,28 @@ fn mail(store: &Store, root: &Path) -> Option<String> {
 }
 
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
+    use careerbrew_day::saved_inputs::{self, Reader};
     if let Some(problem) = plugin_lock(store, root) {
         return Some(problem);
     }
-    // Only a refresh upserts the results. Status summarizes them by kind.
-    rows(store, root, &format!("day/{today}.jsonl")).or_else(|| status(store, root, today))
-}
-
-/// Check fields shared by watcher status and the daily planner.
-pub fn day_problem(store: &Store, root: &Path) -> Option<String> {
-    rows(store, root, "work/evidence.jsonl")
-        .or_else(|| list(store, root, "work/tasks.yaml", "tasks"))
-        .or_else(|| list(store, root, "goals.yaml", "long_term"))
-}
-
-pub fn status(store: &Store, root: &Path, today: &str) -> Option<String> {
-    if let Some(problem) = day_problem(store, root) {
+    if let Some(problem) =
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    {
         return Some(problem);
     }
-    for name in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
+    for name in [
+        &format!("day/{today}.jsonl"),
+        "work/evidence.jsonl",
+        "work/feed/events.jsonl",
+        "work/feed/originals.jsonl",
+    ] {
         if let Some(problem) = rows(store, root, name) {
             return Some(problem);
         }
     }
     for (name, field) in [
+        ("work/tasks.yaml", "tasks"),
+        ("goals.yaml", "long_term"),
         ("work/feed-rules.yaml", "rules"),
         ("day/notifications.json", "items"),
     ] {

@@ -464,24 +464,24 @@ fn work_turn(
     // Every refusal of the plan and the next step comes before the first
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
     if crate::steps::rust28c::watch_source(&store, root, "calendar")?
         .failure()
         .is_none()
     {
-        if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
+        if !planned {
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
         crate::steps::rust28c::next_step(ctx, &extra, false)?;
     }
-    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
     if today != day {
         return None;
     }
-    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {
@@ -679,7 +679,7 @@ fn prepare_cycle(
     })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, true, extra);
+        return refresh::plan_work(ctx, &store, vault, false, true, extra, None);
     }
     let cycle = refresh::plan(ctx, &store, vault, false, true)?;
     if cycle.calendar_error.is_none() {
@@ -703,6 +703,9 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault.store()) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
+        return Some(stop);
     }
     let terms = ctx.say_terms()?;
     let examples = super::examples()?;
@@ -843,6 +846,10 @@ fn turn(
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
+        log(&problem);
+        return Some(0);
+    }
     if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
         return Some(0);
@@ -876,10 +883,6 @@ fn turn(
         careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
     }) {
         log(&error);
-        return Some(0);
-    }
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
-        log(&problem);
         return Some(0);
     }
     native_turn(ctx, interval.is_some(), notify)

@@ -98,19 +98,12 @@ pub(in crate::steps) fn lists(store: &Store, root: &Path) -> Option<String> {
 }
 
 pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
-    if let Some(file) = Record::read(store, root, "day/web-token.json") {
-        if !matches!(file.json(), Some(Canon::Map(_))) {
-            return Some(file.invalid(
-                &["token"],
-                0,
-                "token",
-                "cannot read the web token",
-                "run careerbrew web rotate-token --yes",
-            ));
-        }
-    }
     let file = Record::read(store, root, "day/web.json")?;
-    if !matches!(file.json(), Some(Canon::Map(_))) {
+    if file
+        .json()
+        .and_then(crate::steps::rust28a::server_pairs)
+        .is_none()
+    {
         return Some(file.invalid(
             &[],
             0,

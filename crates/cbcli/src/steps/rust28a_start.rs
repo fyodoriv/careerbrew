@@ -1646,20 +1646,15 @@ fn start_loop(
 }
 
 /// `server.start_background()`'s checks before any write: Some(true) when
-/// the first token must be written. None refuses (Python runs it): a switch
-/// of a tracked server to Python's, an unreadable token file, a `web.json` token to adopt, a new token with a tracked port, or an
-/// unavailable launcher for a server that must start.
+/// the first token must be written. Startup replaces an unreadable token
+/// under the web lock once it knows the server can start.
 pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
         .store()
         .read_json(&root.join("day/web.json"), Canon::Null, false)
         .ok()?;
-    let pairs = match state {
-        Canon::Null => Vec::new(),
-        Canon::Map(pairs) => pairs,
-        _ => return None,
-    };
+    let pairs = super::server_pairs(state)?;
     let stored = token::stored_token(vault);
     // A token here counts only while none is stored: `running_url` then
     // settles one first, as `open` does, and adopts it.
@@ -1693,12 +1688,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             }
             false
         }
-        None => {
-            if super::token_broken(vault, root) {
-                return None;
-            }
-            true
-        }
+        None => true,
     };
     super::background_serve_command(ctx, port16)?;
     Some(first)

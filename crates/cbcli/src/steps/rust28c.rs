@@ -1582,14 +1582,12 @@ pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
 }
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    // The watcher already checked the saved tasks and goals before planning.
     startup_problem(store, root)
-        .or_else(|| damaged_day(store, root, DayCommand::Plan))
         .or_else(|| damaged_loop(store, root))
         .or_else(|| {
             let day = wall_day(local_now(root)?);
-            careerbrew_web::watch_input::day_problem(store, root)
-                .or_else(|| inputs::watch_damage(store, root, &day))
-                .map(damaged_stop)
+            inputs::watch_damage(store, root, &day).map(damaged_stop)
         })
 }
 

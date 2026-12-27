@@ -83,19 +83,53 @@ const SERVER:&str="error: The careerbrew web server could not start (fix: run ca
 
 #[test]
 fn text_start_checks_the_web_files_before_launch() {
-    for raw in ["[1]", "5", r#""secret""#, "[]", "0", r#""""#, "{"] {
+    for raw in ["[1]", "5", r#""secret""#, "{"] {
         let h = Home::new(&[("settings.yaml", SETTINGS), ("day/web.json", raw)]);
         guarded(&h,START,"error: day/web.json, item 1, key server: expected a JSON object for the web server (fix: restore it from a backup). Nothing was changed.\n");
         h.write("day/web.json", "{}");
         guarded(&h, START, SERVER);
     }
-    let h = Home::new(&[("settings.yaml", SETTINGS), ("day/web-token.json", "{")]);
-    guarded(&h,START,"error: day/web-token.json, item 1, key token: cannot read the web token (fix: run careerbrew web rotate-token --yes). Nothing was changed.\n");
-    h.ok(NOW, &["web", "rotate-token", "--yes"]);
-    let token: serde_json::Value = serde_json::from_str(&h.read("day/web-token.json")).unwrap();
-    assert!(!token["token"].as_str().unwrap().is_empty());
-    guarded(&h, START, SERVER);
+    let h = Home::new(&[("settings.yaml", SETTINGS)]);
     h.ok(NOW, &["start", "--no-web", "--no-watch", "--no-refresh"]);
+}
+
+#[test]
+fn text_start_replaces_a_cut_token_and_accepts_empty_server_state() {
+    for raw in ["[]", "0", r#""""#, "null", "false"] {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let h = Home::new(&[
+            ("settings.yaml", &format!("{SETTINGS}serve_port: {port}\n")),
+            ("day/web.json", raw),
+            ("day/web-token.json", "{"),
+        ]);
+        let dist = h.base.join("dist");
+        fs::create_dir(&dist).unwrap();
+        fs::write(dist.join("index.html"), "").unwrap();
+        let (code, _, err) = h.run_with(
+            NOW,
+            &[("CAREERBREW_WEB_DIST", dist.to_str().unwrap())],
+            START,
+        );
+        let state: serde_json::Value = serde_json::from_str(&h.read("day/web.json")).unwrap();
+        if let Some(pid) = state["pid"].as_u64().filter(|pid| *pid > 1) {
+            assert!(std::process::Command::new("/bin/kill")
+                .arg(pid.to_string())
+                .status()
+                .unwrap()
+                .success());
+        }
+        assert_eq!(code, 0, "{raw}: {err}");
+        assert_eq!(state["port"], port);
+        assert_eq!(state["kind"], "native");
+        let token: serde_json::Value = serde_json::from_str(&h.read("day/web-token.json")).unwrap();
+        assert!(careerbrew_web::token::token_shape(
+            token["token"].as_str().unwrap()
+        ));
+    }
 }
 
 #[test]
@@ -273,8 +307,9 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     guarded(&h, &["day", "watch", "once"], &message);
     if file == "plugins.lock.json" {
         guarded(&h, &["day", "watch", "on"], &message);
-    }
-    if file == "day/2026-10-19.jsonl" {
+        // Status loads the plugin's redaction terms before it prints anything.
+        guarded(&h, &["day", "watch", "status"], &message);
+    } else if file == "day/2026-10-19.jsonl" {
         // Summary counts by kind, even for rows an append cannot match.
         let status = h.ok(NOW, &["day", "watch", "status"]);
         assert!(
@@ -282,7 +317,7 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
             "{status}"
         );
     } else {
-        guarded(&h, &["day", "watch", "status"], &message);
+        assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
     }
     if matches!(
         file,
@@ -296,10 +331,13 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
         fs::remove_file(path).unwrap()
     }
     assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
+    if file == "plugins.lock.json" {
+        assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
+    }
 }
 
 #[test]
-fn a_damaged_turn_and_status_name_the_record_and_resume_after_restore() {
+fn refresh_refuses_damaged_records_while_status_still_answers() {
     for case in [
         (
             "work/evidence.jsonl",

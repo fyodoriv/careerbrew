@@ -49,6 +49,7 @@ The watcher saves the reason a link went unread when business reading is off.
 The `checkup_refresh` suite checks that reason for a host containing `~`.
 The day log uses the same reader policy to omit an unlisted host containing `_`.
 A damaged plugin lock stops the turn and identifies the plugins key.
+Status also stops because it needs the plugin's redaction terms before printing.
 Restore the lock from a backup before retrying.
 
 [Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
@@ -15820,15 +15821,21 @@ The message identifies a file and a line or item without quoting saved data.
 Restore the named file from a backup and retry. The web watcher control
 returns the same repair in the error box before it starts a process.
 
-For an unreadable web token, run `careerbrew web rotate-token --yes`.
-This signs out open tabs. If the local web server cannot start, run
+Startup replaces an unreadable token under the web lock and treats empty
+server state as a fresh start. If the local web server cannot start, run
 `careerbrew start --no-web` to continue without the web app.
 
 A watcher turn checks the saved work records, results, tasks, goals,
 day plan, mail cursor and user sources before it collects anything.
-A damaged record leaves the turn idle. The watcher logs one repair per
-turn and retries on the next turn. Run `careerbrew day watch status`
-to see the same problem. Restore the named file from a backup.
+An empty evidence time means no time. A null time needs repair.
+Broken notification JSON only interrupts the steps that use it.
+The watcher uses the same date text for planning, blockers and risks,
+even when a task stores the date as a number.
+A calendar export with a byte-order mark keeps its usual parsing note.
+A damaged work record leaves the turn idle. The watcher logs one repair per
+turn and retries on the next turn. Check the watcher log for the repair.
+A turn and `day watch once` check focus inputs, including task scores, before collection.
+Status reads watcher state, cursors and results even if a work record is broken.
 With an explicit `--interval`, the loop skips the work-hours gate.
 An invalid hour can still prevent planning without stopping collection.
 For sealed records the message identifies an item and a key because
@@ -15840,6 +15847,8 @@ With a saved plan and a usable end hour, an interval turn can still suggest
 a task despite a malformed start hour. Python handles that turn before any
 native collection. The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.
+If the watcher cannot open a sealed record, restore the matching backup
+key. The watcher keeps the sealed file and retries on the next turn.
 
 ### GitHub delivery evidence (#2560)
 

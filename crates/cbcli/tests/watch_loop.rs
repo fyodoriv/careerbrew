@@ -1406,10 +1406,11 @@ fn a_damaged_day_retries_in_the_same_watcher() {
     home.write(file, damaged);
     let mut watcher = start_logged(&home, &log);
     until("the first refusal", || said(&log, message) >= 1);
-    let before = common::data_tree(&home.data());
     let status = home.run(&["day", "watch", "status"]);
-    assert_eq!(status.status.code(), Some(1));
-    assert_eq!(status.stderr, format!("{message}\n").as_bytes());
+    assert!(status.status.success(), "{status:?}");
+    assert!(String::from_utf8_lossy(&status.stdout).contains("today:"));
+    // Status emits its own cli.run event. Compare the retry in isolation.
+    let before = common::data_tree(&home.data());
     let state = home.state();
     watcher.signal("-USR1");
     until("the second refusal", || said(&log, message) >= 2);
@@ -2872,36 +2873,19 @@ fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
 }
 
 #[test]
-fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
-    let home = Home::new();
-    home.write(
-        "work/tasks.yaml",
-        "tasks:\n- id: t1\n  title: Synthetic\n  impact: '1e15'\n",
+fn each_damaged_turn_logs_once_then_retries_without_restarting() {
+    check_damaged_turn(r#"{"id": "#, "cannot read the JSON record");
+    check_damaged_turn(
+        r#"{"id":"private","at":null}"#,
+        "at must be a nonempty timestamp",
     );
-    let log = home.dir.path().join("watcher.log");
-    let watcher = start_logged(&home, &log);
-    let error="error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.";
-    until("the bad score", || said(&log, error) > 0);
-    for action in ["once", "status"] {
-        let out = home.run(&["day", "watch", action]);
-        assert_eq!(out.status.code(), Some(1));
-        assert_eq!(String::from_utf8(out.stderr).unwrap(), format!("{error}\n"));
-    }
-    assert_eq!(home.cycles(), 0);
-    assert!(!home.data().join("day/inbox.json").exists());
-    home.write("work/tasks.yaml", "tasks: []\n");
-    watcher.signal("-USR1");
-    until("a successful retry", || home.cycles() == 1);
-    assert!(home.python_starts().is_empty());
-    assert_eq!(said(&log, error), 1);
 }
 
-#[test]
-fn each_damaged_turn_logs_once_then_retries_without_restarting() {
+fn check_damaged_turn(record: &str, reason: &str) {
     let home = Home::new();
-    home.write("work/evidence.jsonl", r#"{"id":"private","at":null}"#);
+    home.write("work/evidence.jsonl", record);
     let log = home.dir.path().join("retry.log");
-    let message="error: work/evidence.jsonl, line 1: at must be a nonempty timestamp (fix: restore it from a backup). Nothing was changed.";
+    let message = &format!("error: work/evidence.jsonl, line 1: {reason} (fix: restore it from a backup). Nothing was changed.");
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
     let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
     until("first refusal", || said(&log, message) == 1);
@@ -2962,4 +2946,33 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() 
     ] {
         assert!(!home.data().join(path).exists(), "{path}");
     }
+}
+
+#[test]
+fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
+    let home = Home::new();
+    home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Synthetic\n  impact: .inf\n",
+    );
+    let log = home.dir.path().join("watcher.log");
+    let watcher = start_logged(&home, &log);
+    let error="error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.";
+    until("the bad score", || said(&log, error) > 0);
+    let once = home.run(&["day", "watch", "once"]);
+    assert_eq!(once.status.code(), Some(1));
+    assert_eq!(once.stderr, format!("{error}\n").as_bytes());
+    let status = home.run(&["day", "watch", "status"]);
+    assert!(status.status.success(), "{status:?}");
+    assert!(status.stderr.is_empty(), "{status:?}");
+    assert!(String::from_utf8(status.stdout)
+        .unwrap()
+        .contains("today: nothing yet"));
+    assert_eq!(home.cycles(), 0);
+    assert!(!home.data().join("day/inbox.json").exists());
+    home.write("work/tasks.yaml", "tasks: []\n");
+    watcher.signal("-USR1");
+    until("a successful retry", || home.cycles() == 1);
+    assert!(home.python_starts().is_empty());
+    assert_eq!(said(&log, error), 1);
 }
