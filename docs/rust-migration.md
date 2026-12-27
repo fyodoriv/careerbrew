@@ -85,6 +85,12 @@ Test names below refer to `crates/cbcli/tests`.
 | `conftest.py` | Native tests create their own homes. | Retired with the Python unit suite. |
 | `__init__.py` | The unit folder had an empty Python package marker. | Retired with the Python unit suite. |
 
+The native proofs also check how data reaches the output.
+
+- `upsert_rows::two_writers_lose_no_row` starts separate processes against the same day file and compares every saved ID, including the shared one.
+- `wrong_answers_1812c::a_kept_promise_keeps_its_chore_in_a_crowded_line` reads the pull request URL from evidence. Only a completed promise with that exact URL keeps the chore visible in a crowded PM draft.
+- `day_rows::the_plan_and_prep_gate_notices_are_private_and_run_once` checks the captured notices for both a profile marker and a separate task title marker.
+
 ### Earlier review
 
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
