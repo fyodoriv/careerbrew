@@ -202,7 +202,7 @@ fn python_server_at(home: &Home, now: &str) -> Server {
     let pages = home.data.join(".rust25-dist");
     common::copy_tree(&home.base.join("dist"), &pages);
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    cmd.args(["-I", "-B"])
+    cmd.args(["-P", "-s", "-B"])
         .arg(repo().join("tests/oracles/rust25.py"))
         .args(["--serve-python", &port.to_string()]);
     environment(&mut cmd, home, "off");

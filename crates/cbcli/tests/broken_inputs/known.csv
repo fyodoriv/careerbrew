@@ -44,3 +44,8 @@ start,records/work/evidence.jsonl,tags: zero,py=1 rust=0 output+events+files[rec
 start,records/work/evidence.jsonl,title: empty list,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md],#2217
 start,records/work/tasks.yaml,tasks[0].links[0]: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md],#2217
 start,records/work/tasks.yaml,tasks[0].links[0]: list in place of a map,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md],#2217
+start,records/day/calendars.yaml,a list,py=1 rust=1 output,#1835
+start,records/day/calendars.yaml,calendars: zero,py=1 rust=1 output,#1835
+start,records/day/calendars.yaml,calendars[0]: huge number,py=1 rust=1 output,#1835
+start,records/day/calendars.yaml,calendars[0]: list in place of a map,py=1 rust=1 output,#1835
+start,records/day/calendars.yaml,raw not UTF-8,py=2 rust=1 output,#1835

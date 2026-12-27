@@ -15,9 +15,9 @@ fn past_guard_flags(text: &str) -> usize {
 }
 
 /// `-I` and `-E` drop `PYTHONPATH`, and `-S` skips `sitecustomize`: each
-/// turns the guard off without a word, so no test may pass one. `cli.rs`
-/// keeps its three probes: they build their own environment and only parse
-/// the arguments or render help.
+/// turns the guard off without a word, so no test may pass one. The
+/// recorder in `cli_reference.rs` keeps its probe: it builds its own
+/// environment and only parses the arguments or renders help.
 #[test]
 fn no_test_starts_python_past_the_guard() {
     fn visit(dir: &Path, seen: &mut usize) {
@@ -29,7 +29,7 @@ fn no_test_starts_python_past_the_guard() {
             } else if name.ends_with(".rs") && name != "model_guard.rs" {
                 let text = std::fs::read_to_string(&path).unwrap();
                 let found = past_guard_flags(&text);
-                let allowed = if name == "cli.rs" { 3 } else { 0 };
+                let allowed = usize::from(name == "cli_reference.rs");
                 assert_eq!(found, allowed, "{name}: use -P and -s, not -I, -E or -S");
                 *seen += 1;
             }
