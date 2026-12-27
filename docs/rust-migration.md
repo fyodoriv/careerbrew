@@ -14857,7 +14857,7 @@ A home with no work and saved evidence, a feed, or a marked event of today still
 A watcher turn with a setting that no native turn read handed over, so one saved value kept each later turn on Python.
 The turn now serves each daily setting that it does not read, with the type that `config set` writes.
 It honors `questions_per_day`, `inbox_expire_done` and `notify_backend`.
-`notify_events: true` still hands over, because the native turn sends no pop-up about single events.
+`notify_events: true` is served too ([below](#a-watcher-turn-sends-the-pop-ups-about-single-events-1835)).
 A test in `crates/cbcli/tests/watch_loop.rs` fails when a setting of `config.DEFAULTS` is not one the turn knows.
 A value of another type still hands over.
 Six of them also stopped the day log, which does not read them: `questions_per_day`, `inbox_expire_done`, `inbox_group_min`, `standup_me`, `growth_share_max` and `feed_ask_overdue_hours`. It now passes them.
@@ -15362,6 +15362,24 @@ A changed native answer now fails the case; write the new fact by hand, with the
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A start sends the pop-ups about single events (#1835)
+
+With `notify_events: true`, `start` now runs natively and sends the pop-up, as the watcher turn does.
+The same check runs before the first write: a home whose notices only Python reads still hands over.
+A home with stored notifications takes the work turn's plan.
+
+Delivery now matches Python in the watcher turn and in `start`:
+
+- A notifier that started counts as sent, whatever it exits with.
+- A timeout also logs `notify.error`; only an `osascript` timeout restores the pop-up.
+- An alerter helper that cannot start restores the pop-up too.
+
+- Hypothesis: a saved `notify_events: true` needs no Python in a start, and delivery gives Python's records.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: 0 differences from Python in the recorded pop-up cases.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 ## Remove live Python from eight CLI test suites (#2247, #2632)
 
