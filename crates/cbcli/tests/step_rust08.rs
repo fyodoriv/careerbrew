@@ -10,7 +10,10 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::{assert_same, prepare_setup};
+#[path = "common/terminal.rs"]
+mod terminal;
+use oracle::{assert_same, prepare_setup, result};
+use terminal::observe_typed;
 
 use common::*;
 use std::os::unix::fs::PermissionsExt;
@@ -100,6 +103,43 @@ fn pair_join_replaces_an_existing_key() {
         true,
         "pair.join"
     ));
+}
+
+/// #2901 row 21: with no key argument at a terminal, `join` asks for the key
+/// without showing it, as `getpass` does.
+#[test]
+fn pair_join_reads_a_hidden_key_at_a_terminal() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "pair-join-terminal",
+        cli: &[],
+        files: &[],
+    });
+    for (typed, label) in [(KEY, "a key"), ("not-a-pairing-key", "not a key")] {
+        let python = observe_typed(&home, &["pair", "join"], &Side::Python, typed);
+        let native = observe_typed(&home, &["pair", "join"], &Side::Native, typed);
+        assert_eq!(result(&native), result(&python), "{label}");
+        assert!(!native.stdout.contains(typed), "{label}: shown");
+    }
+    observe_typed(&home, &["pair", "join"], &Side::Native, KEY);
+    assert_eq!(std::fs::read_to_string(pair_key(&home)).unwrap(), KEY);
+}
+
+/// #2901 row 25: a `HOME` that ends in `/` names the same key file.
+#[test]
+fn pair_init_takes_a_home_that_ends_in_a_slash() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "pair-home-slash",
+        cli: &[],
+        files: &[],
+    });
+    let spelled = format!("{}/", home.home.display());
+    with_env(&mut home, "HOME", &spelled);
+    assert!(assert_same(&home, &["pair", "init"], true, "pair.init"));
+    let native = observe(&home, &["pair", "init"], &Side::Native);
+    assert_eq!(native.code, Some(0));
+    assert_eq!(std::fs::read_to_string(pair_key(&home)).unwrap().len(), 44);
 }
 
 /// Both commands print through `say`: with terms to redact, the native
