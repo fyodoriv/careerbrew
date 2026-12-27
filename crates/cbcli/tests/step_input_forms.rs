@@ -82,6 +82,22 @@ fn refuses(root: &Path, args: &[&str], want: &str) {
     );
     assert_eq!(snapshot(root), before);
 }
+/// Python's own words for a line without a field. Only its log row is saved.
+fn lacks(root: &Path, args: &[&str], key: &str) {
+    let data = || {
+        let mut files = snapshot(root);
+        files.retain(|(path, _)| !path.starts_with(root.join("logs")));
+        files
+    };
+    let before = data();
+    let out = run(root, args);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("error: line 3: missing {key} (fix: every event needs id, at, and title)\n")
+    );
+    assert_eq!(data(), before);
+}
 fn repaired(root: &Path, args: &[&str]) {
     let out = run(root, args);
     assert!(out.status.success(), "{out:?}");
@@ -98,10 +114,15 @@ fn feed_checks_every_line_before_ingest() {
         for value in ["[]", "{}", "false", "null"] {
             let bad = row.replace(&format!("\"{old}\""), value);
             put(root, "input.jsonl", &format!("{row}\n\n{bad}\n"));
-            refuses(root, &args, &format!("input.jsonl, line 3: key {key} is missing or empty (fix: supply id, at and title)"));
+            lacks(root, &args, key);
         }
     }
-    for value in ["true", "[]", "{}", "[1]", r#"{"x":1}"#, "1.50"] {
+    for value in ["[]", "{}"] {
+        let bad = row.replace("\"2026-11-20T08:00:00Z\"", value);
+        put(root, "input.jsonl", &format!("{row}\n\n{bad}\n"));
+        lacks(root, &args, "at");
+    }
+    for value in ["true", "[1]", r#"{"x":1}"#, "1.50"] {
         let bad = row.replace("\"2026-11-20T08:00:00Z\"", value);
         put(root, "input.jsonl", &format!("{row}\n\n{bad}\n"));
         refuses(root,&args,"input.jsonl, line 3: key at is not an ISO time (fix: write at as 2026-10-21T14:03:00Z)");
