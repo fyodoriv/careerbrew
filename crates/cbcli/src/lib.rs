@@ -130,6 +130,15 @@ fn group_input(args: &[String], env: &Env, reg: &registry::Registry) -> Option<O
                     format!("the following arguments are required: {dest}")
                 }
             }
+            // Joined paths and help for an unknown page still need the dispatcher.
+            Some(name)
+                if (name.contains(' ') && reg.help(name).is_some())
+                    || words.as_slice().iter().any(|word| {
+                        matches!(word.as_str(), "-h" | "--help" | "--he" | "--hel" | "--h")
+                    }) =>
+            {
+                return None;
+            }
             Some(name) => format!(
                 "argument {dest}: invalid choice: {} (choose from {})",
                 careerbrew_career::py::repr(name),

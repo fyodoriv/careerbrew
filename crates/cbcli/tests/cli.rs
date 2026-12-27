@@ -234,9 +234,11 @@ fn help_prints_the_stored_page_and_wins_over_unknown_arguments() {
 #[test]
 fn argv_outside_the_pilot_exits_64() {
     let home = tempfile::tempdir().unwrap();
+    let prefixed = native(home.path(), &["--no-watch", "actions"]);
+    assert!(prefixed.status.success());
+    assert_eq!(prefixed.stdout, native(home.path(), &["actions"]).stdout);
     for args in [
         &["config", "show"][..],
-        &["--no-watch", "actions"][..],
         &["actions", "--"][..],
         &["actions", "--json=1"][..],
         &["actions", "-hx"][..],
