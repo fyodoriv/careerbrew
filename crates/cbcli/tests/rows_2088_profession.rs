@@ -1444,14 +1444,17 @@ fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
             let connection = rustls::ServerConnection::new(tls.clone()).unwrap();
             let mut stream = rustls::StreamOwned::new(connection, socket);
             let request = head(&mut stream);
-            let path = request.split_whitespace().nth(1).unwrap();
-            let url = format!("https://{host}{path}");
-            let ext = if path.ends_with(".csv") {
+            // The HTTP proxy receives an absolute request target.
+            let url = request.split_whitespace().nth(1).unwrap();
+            let target = careerbrew_sources::http::parse_url(url).unwrap();
+            assert_eq!(target.scheme, "https");
+            assert_eq!(target.host, host);
+            let ext = if target.path.ends_with(".csv") {
                 ".csv"
             } else {
                 ".json"
             };
-            let file = careerbrew_sources::http::fixture_path(&fixtures, &url, ext).unwrap();
+            let file = careerbrew_sources::http::fixture_path(&fixtures, url, ext).unwrap();
             let bytes = fs::read(file).unwrap();
             seen.push(format!("{connect}\n{request}"));
             write!(
