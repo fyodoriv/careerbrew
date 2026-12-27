@@ -500,13 +500,16 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         }))])
         .unwrap();
         let imap = (role == "personal").then(imap_interview);
+        let denied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        denied.set_nonblocking(true).unwrap();
         let mut accounts = format!(
             "accounts:\n- {{kind: graph, name: work, machine: corporate, api: '{}', token: 'env:SCAN_TOKEN', me: ['me@example.com']}}\n- {{kind: jmap, name: personal, session_url: '{}', token: 'env:SCAN_TOKEN', me: ['me@example.com']}}\n",
             graph.url(), session.url()
         );
-        if let Some((port, _)) = &imap {
-            accounts.push_str(&format!("- {{kind: imap, name: bridge, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SCAN_TOKEN', password: 'env:SCAN_TOKEN'}}\n"));
-        }
+        let port = imap
+            .as_ref()
+            .map_or_else(|| denied.local_addr().unwrap().port(), |(port, _)| *port);
+        accounts.push_str(&format!("- {{kind: imap, name: bridge, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SCAN_TOKEN', password: 'env:SCAN_TOKEN'}}\n"));
         let home = mail_home(role, &accounts);
         let text = mail_scan(&home);
         if let Some((_, server)) = imap {
@@ -526,6 +529,10 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         assert!(path.contains("$select=id,internetMessageId,from,subject,receivedDateTime&"));
         let inbox = home.data.join("jobs/inbox.jsonl");
         if role == "corporate" {
+            assert_eq!(
+                denied.accept().unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
             assert!(session.seen().is_empty() && jmap.seen().is_empty());
             assert!(
                 text.contains("1 message(s) from 1 account(s)") && text.contains("interview=1"),
