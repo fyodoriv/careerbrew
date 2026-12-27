@@ -14935,6 +14935,8 @@ On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
 The native work day reads live feed records, PM edits and growth metrics beside the plan.
 A missing growth helper leaves the rest of the plan available.
 PM reports and day end keep the explicit offset of the pinned clock.
+An explicit day end saves the pin's date and time even when the configured zone is still on the previous day.
+Question validation reports a bad step, empty question or invalid choice before checking the recheck command.
 An unclosed question command and a job-hunt goal on a work machine return their ledger repairs directly.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
 `scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.

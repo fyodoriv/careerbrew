@@ -2971,13 +2971,6 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let recheck = recheck.trim_matches(py_space);
     let kind = careerbrew_workday::questions::kind(recheck);
     let provider = match kind.as_str() {
-        "command" => {
-            if careerbrew_vault::cli::editor_argv(recheck).is_err() {
-                return Some(workday_fail("The --recheck command has an unclosed quote, so close the quote and add the question again.", "US-104"));
-            }
-            super::rust28b::day::rest::probe_ok(recheck)?;
-            None
-        }
         "signin" | "review-pr" => Some(ask_provider(ctx, &kind)?),
         _ => None,
     };
@@ -3027,9 +3020,16 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let record = match checked {
         Ok(record) => record,
+        // record checks the question and options before parsing the recheck.
+        Err(error) if error.message == "--recheck: the command has an unclosed quote" => {
+            return Some(workday_fail("The --recheck command has an unclosed quote, so close the quote and add the question again.", "US-104"));
+        }
         Err(error) if error.class == "ValueError" => return fail(error.message),
         Err(_) => return None,
     };
+    if kind == "command" {
+        super::rust28b::day::rest::probe_ok(recheck)?;
+    }
     if kind == "none" {
         return fail(MISSING_RECHECK.to_owned());
     }

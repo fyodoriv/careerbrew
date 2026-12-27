@@ -1461,6 +1461,43 @@ fn day_update_keeps_completed_durations_on_summary_edits() {
 }
 
 #[test]
+fn earlier_question_errors_take_priority_over_an_unclosed_recheck() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "question-order",
+        cli: &[],
+        files: PLAIN,
+    });
+    for (step, text, pick, reason) in [
+        ("absent", "Ready?", "yes", "not in today's plan"),
+        ("/careerbrew", " ", "yes", "the question text is empty"),
+        (
+            "/careerbrew",
+            "Ready?",
+            "no",
+            "--pick must be one of the --option values",
+        ),
+    ] {
+        let args = [
+            "day",
+            "question",
+            "add",
+            step,
+            text,
+            "--option",
+            "yes",
+            "--pick",
+            pick,
+            "--recheck",
+            "sh -c 'open",
+        ];
+        let (got, _) = compare_live(&home, &args, true, reason);
+        assert_eq!(got.code, Some(2));
+        assert!(got.stdout.contains(reason), "{got:?}");
+    }
+}
+
+#[test]
 fn day_question_add_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {
@@ -2061,6 +2098,31 @@ const ENDED_BY_CLOCK: &[(&str, &str)] = &[
         "{\"day\": \"2026-11-20\", \"handled\": {}, \"rows\": [], \"wrapup\": {\"at\": \"2026-11-20T08:00+00:00\", \"reminded\": \"\"}, \"end\": {\"at\": \"2026-11-20T08:45+00:00\", \"by\": \"clock\"}}",
     ),
 ];
+
+#[test]
+fn explicit_day_end_keeps_the_pinned_day_across_midnight() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-pinned-offset",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/GMT+4\nrun_pages: false\n"),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-21T01:00+00:00");
+    let (got, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "explicit end across midnight",
+    );
+    assert_eq!(got.code, Some(0));
+    let saved = std::fs::read(home.data.join("day/work-2026-10-21.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(record["end"]["at"], "2026-10-21T01:00+00:00");
+    assert!(!home.data.join("day/work-2026-10-20.json").exists());
+}
 
 #[test]
 fn day_end_on_an_ended_day_matches_python() {
