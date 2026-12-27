@@ -71,8 +71,7 @@ fn digest(code: i32, stdout: &str, stderr: &str) -> Value {
     json!([code, stream, sha256_hex(text)])
 }
 
-fn invoke(home: &common::Home, args: &[&str], reference: bool) -> Value {
-    common::restore(home);
+fn invoke(home: &common::Home, args: &[&str], reference: bool, invalid: bool) -> Value {
     let mut cmd = if reference {
         common::python(home, args)
     } else {
@@ -81,12 +80,14 @@ fn invoke(home: &common::Home, args: &[&str], reference: bool) -> Value {
         cmd.args(args);
         cmd
     };
-    let out = cmd
-        .env("CAREERBREW_NATIVE", "off")
-        .env("CAREERBREW_EVENTS", "off")
-        .env("CAREERBREW_NATIVE_REPO", common::repo())
-        .output()
-        .unwrap();
+    cmd.env("CAREERBREW_NATIVE", "off")
+        .env("CAREERBREW_NATIVE_REPO", common::repo());
+    let out = common::parser_output(
+        home,
+        &mut cmd,
+        invalid,
+        &["other", "config.show", "telemetry.send"],
+    );
     let portable = |bytes| {
         common::portable(String::from_utf8(bytes).unwrap(), &home.aliases)
             .replace(common::repo().to_str().unwrap(), "<checkout>")
@@ -150,7 +151,7 @@ fn record(home: &common::Home, cases: &[Vec<&str>]) -> Value {
                         || args.contains(&"--dry-run"),
                     "{args:?}"
                 );
-                answer = Some(invoke(home, args, true));
+                answer = Some(invoke(home, args, true, false));
             }
             answers.push(answer.unwrap());
         }
@@ -172,7 +173,7 @@ fn all_short_orders_match_the_pinned_parser() {
     assert_eq!(cases.len(), answers.len());
     let mut failures = Vec::new();
     for (args, want) in cases.iter().zip(answers) {
-        let got = invoke(&home, args, false);
+        let got = invoke(&home, args, false, want[0] == 2);
         if &got != want {
             failures.push(format!("{args:?}: got {got}, expected {want}"));
         }

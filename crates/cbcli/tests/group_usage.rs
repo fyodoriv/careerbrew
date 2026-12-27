@@ -9,54 +9,7 @@ use serde_json::{json, Value};
 use std::process::Command;
 
 fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
-    common::restore(home);
-    let live = home.home.parent().unwrap();
-    let tally = home.home.join(".local/state/careerbrew/handovers");
-    let args: Vec<_> = command
-        .get_args()
-        .map(|a| a.to_str().unwrap().to_owned())
-        .collect();
-    let before = invalid.then(|| {
-        std::fs::create_dir_all(&tally).unwrap();
-        common::data_tree(live)
-    });
-    let out = command
-        .env("CAREERBREW_EVENTS", if invalid { "on" } else { "off" })
-        .output()
-        .unwrap();
-    if let Some(mut expected) = before {
-        if args
-            .iter()
-            .find(|word| !word.starts_with('-'))
-            .map(String::as_str)
-            != Some("backup")
-        {
-            let count = std::fs::read_dir(tally)
-                .unwrap()
-                .next()
-                .expect("missing tally")
-                .unwrap()
-                .path();
-            chrono::NaiveDate::parse_from_str(
-                count.file_name().unwrap().to_str().unwrap(),
-                "%Y-%m-%d",
-            )
-            .unwrap();
-            expected.push((count, b"other\tpipe\tnative\n".to_vec()));
-            expected.sort();
-        }
-        let after = common::data_tree(live);
-        assert!(
-            after.iter().all(
-                |(path, bytes)| !path.to_string_lossy().contains("syntheticprobe")
-                    && !bytes
-                        .windows(b"syntheticprobe".len())
-                        .any(|w| w == b"syntheticprobe")
-            ),
-            "{args:?}"
-        );
-        assert_eq!(after, expected, "{args:?}");
-    }
+    let out = common::parser_output(home, command, invalid, &["other"]);
     let text = |bytes| common::portable(String::from_utf8(bytes).unwrap(), &home.aliases);
     json!({"code": out.status.code(), "stdout": text(out.stdout), "stderr": text(out.stderr)})
 }
