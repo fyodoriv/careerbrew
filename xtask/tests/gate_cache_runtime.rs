@@ -272,17 +272,17 @@ impl Repo {
 #[test]
 fn replaced_runner_fails_with_and_without_legacy_success() {
     for (step, prefix) in [
-        ("lint", "run ruff check"),
-        ("format", "run ruff format"),
-        ("types", "run pyright"),
+        ("lint", "run --if-present lint"),
+        ("types", "run --if-present typecheck"),
+        ("unit", "test"),
     ] {
-        for repo in Repo::both(&["pyproject.toml"], step) {
+        for repo in Repo::both(&["package.json"], step) {
             success(repo.fast());
             let before = repo.key("");
             let key = repo.key(step);
             repo.seed(step, &key);
             repo.tool(
-                "uv",
+                "npm",
                 &format!(r#"case "$*" in "{prefix}"|"{prefix} "*) exit 17 ;; esac"#),
             );
             assert_eq!(repo.key(""), before);
@@ -359,99 +359,22 @@ test ! -f "$HOME/bad""#
 }
 
 #[test]
-fn type_checks_preserve_order_skips_and_legacy_entries() {
-    for (case, expected, passes) in [
-        ("js-only", "js\n", false),
-        ("python-only", "python\n", false),
-        ("both", "js\npython\n", true),
-        ("python-fails", "js\npython\n", false),
-        ("js-fails", "js\n", false),
-        ("unavailable", "js\n", true),
-        ("no-cache-file", "js\npython\n", true),
-        ("optional", "optional\n", true),
-    ] {
-        let python = !matches!(case, "js-only" | "optional");
-        for repo in Repo::both(
-            if python {
-                &["package.json", "pyproject.toml"]
-            } else {
-                &["package.json"]
-            },
-            "docs types",
-        ) {
-            if case == "python-only" {
-                fs::remove_file(repo.root().join("package.json")).unwrap();
-            }
-            let label = if case == "optional" { "optional" } else { "js" };
-            let js_status = if matches!(case, "js-only" | "js-fails") {
-                17
-            } else {
-                0
-            };
-            let py_status = if matches!(case, "python-only" | "python-fails") {
-                19
-            } else {
-                0
-            };
-            let version_status = if case == "unavailable" { 5 } else { 0 };
-            repo.tool(
-                "npm",
-                &format!(
-                    r#"
-if [ "$1 $2 $3" = "run --if-present typecheck" ]; then
-  echo {label} >> "$HOME/calls"
-  exit {js_status}
-fi"#
-                ),
-            );
-            repo.tool(
-                "uv",
-                &format!(
-                    r#"
-if [ "$1 $2 $3" = "run --quiet pyright" ]; then
-  echo version >> "$HOME/version"
-  exit {version_status}
-fi
-if [ "$1 $2" = "run pyright" ]; then
-  echo python >> "$HOME/calls"
-  exit {py_status}
-fi"#
-                ),
-            );
-            let key = repo.key("types");
-            if case != "no-cache-file" {
-                repo.seed("types", &key);
-            }
-            let runs = if matches!(case, "both" | "python-fails") {
-                2
-            } else {
-                1
-            };
-            for n in 1..=runs {
-                let out = repo.run(n == 2 && case == "python-fails", false);
-                if passes {
-                    let stdout = success(out);
-                    if n == 2 {
-                        assert!(stdout.contains("docs cached (inputs unchanged)"));
-                    }
-                } else {
-                    failed(out, "types");
-                }
-                repo.calls(&expected.repeat(n));
-                let version = repo.home().join("version");
-                if python && case != "js-fails" {
-                    assert_eq!(fs::read_to_string(version).unwrap(), "version\n".repeat(n));
-                } else {
-                    assert!(!version.exists());
-                }
-                assert_eq!(repo.key("types"), key);
-                if case == "no-cache-file" {
-                    assert!(!repo.cache("types").exists());
-                } else {
-                    repo.unchanged("types", &key);
-                }
-            }
-        }
+fn type_checks_ignore_a_legacy_manifest_and_rerun_after_cached_docs() {
+    for repo in Repo::both(&["package.json", "pyproject.toml"], "docs types") {
+        repo.tool("uv", "exit 97");
+        repo.tool(
+            "npm",
+            r#"[ "$*" = "run --if-present typecheck" ] || exit 9
+echo js >> "$HOME/calls""#,
+        );
+        let key = repo.key("types");
+        success(repo.fast());
+        assert!(!repo.cache("types").exists());
+        repo.seed("types", &key);
+        let stdout = success(repo.fast());
+        assert!(stdout.contains("docs cached (inputs unchanged)"));
+        repo.calls("js\njs\n");
+        repo.unchanged("types", &key);
     }
 }
 

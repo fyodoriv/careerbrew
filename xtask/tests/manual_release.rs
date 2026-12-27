@@ -274,46 +274,15 @@ fn a_release_needs_no_python_files() {
 }
 
 #[test]
-fn readiness_installs_only_locked_runtime_wheels_while_the_lock_exists() {
-    for (source, job, condition) in [
-        (
-            include_str!("../../.github/workflows/release-on-need.yml"),
-            "release",
-            "steps.plan.outputs.needed == 'true' && hashFiles('uv.lock') != ''",
-        ),
-        (
-            include_str!("../../.github/workflows/public-readiness.yml"),
-            "public-readiness",
-            "hashFiles('uv.lock') != ''",
-        ),
+fn readiness_has_no_checkout_python_dependency() {
+    for source in [
+        include_str!("../../.github/workflows/release-on-need.yml"),
+        include_str!("../../.github/workflows/public-readiness.yml"),
     ] {
-        let docs = yaml_rust2::YamlLoader::load_from_str(source).unwrap();
-        let steps = docs[0]["jobs"][job]["steps"].as_vec().unwrap();
-        let mut setup = false;
-        let mut synced = false;
-        for step in steps {
-            let command = step["run"].as_str().unwrap_or_default();
-            let action = step["uses"].as_str().unwrap_or_default();
-            if action.starts_with("astral-sh/setup-uv@") {
-                assert_eq!(step["if"].as_str(), Some(condition));
-                assert!(!setup);
-                setup = true;
-            }
-            if command.contains("uv ") {
-                assert!(setup && !synced);
-                assert_eq!(step["if"].as_str(), Some(condition));
-                assert_eq!(
-                    command,
-                    "uv sync --locked --no-install-project --no-dev --no-build"
-                );
-                synced = true;
-            }
-            if command.starts_with("scripts/public-readiness.sh") {
-                assert!(synced);
-            }
-            assert!(!command.contains("python") && !action.contains("setup-python"));
+        assert!(source.contains("scripts/public-readiness.sh"));
+        for obsolete in ["setup-uv@", "uv sync", "uv.lock", "setup-python@"] {
+            assert!(!source.contains(obsolete), "{obsolete}");
         }
-        assert!(setup && synced);
     }
 }
 

@@ -77,7 +77,7 @@ impl Gate {
     fn key(&mut self, name: &str) -> Option<String> {
         let all = self.all.as_ref()?;
         match name {
-            "python-growth" | "unit-test-map" | "format" | "lint" | "types" | "registry"
+            "python-retired" | "unit-test-map" | "format" | "lint" | "types" | "registry"
             | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks" | "rust-fmt"
             | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests" | "evals"
             | "native-evals" => None,
@@ -135,8 +135,8 @@ impl Gate {
         self.step("docs", || {
             crate::check_docs_command(&["--repo".into(), ".".into()]) == ExitCode::SUCCESS
         })?;
-        self.step("python-growth", || {
-            crate::python_growth::command() == ExitCode::SUCCESS
+        self.step("python-retired", || {
+            careerbrew_xtask::project::python_retired(Path::new("."))
         })?;
         self.step("unit-test-map", || {
             crate::check_unit_test_map::command() == ExitCode::SUCCESS
@@ -197,33 +197,6 @@ impl Gate {
             self.cmd("types", pm, &["run", "--if-present", "typecheck"])?;
             self.cmd("unit", pm, &["test"])?;
         }
-        if Path::new("pyproject.toml").is_file() {
-            self.cmd("format", "uv", &["run", "ruff", "format", "--check", "."])?;
-            self.cmd("lint", "uv", &["run", "ruff", "check", "."])?;
-            if self.requested.iter().any(|v| v == "types")
-                && text("uv", &["run", "--quiet", "pyright", "--version"]).is_some()
-            {
-                self.cmd("types", "uv", &["run", "pyright"])?;
-            }
-        }
-        // #304 removed the Python code; the workflows still ask for these names.
-        if !Path::new("pyproject.toml").is_file() && Path::new("crates/cbcli/registry").is_dir() {
-            let retired = careerbrew_xtask::project::python_retired(Path::new("."));
-            for name in ["format", "lint", "types"] {
-                self.step(name, || {
-                    println!(
-                        "{}",
-                        if retired {
-                            "retired: #304 removed the Python code"
-                        } else {
-                            "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
-                        }
-                    );
-                    retired
-                })?;
-            }
-        }
-        // These two read no Python, so they stay when pyproject.toml goes (#2462).
         if Path::new("crates/cbcli/Cargo.toml").is_file()
             || Path::new("crates/cbcli/registry").is_dir()
         {

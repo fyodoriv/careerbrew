@@ -1,7 +1,6 @@
 # Files where the owner's name, email and GitHub user may stay (decision D2 of the release
 # plan in the project journal, which is not part of the public tree). One path per line.
 # scripts/public-readiness.sh counts every other file that holds them (surface S3).
-pyproject.toml
 Cargo.toml
 README.md
 .github/FUNDING.yml
@@ -16,7 +15,6 @@ commands/careerbrew.md
 # The corporate setup skill: the bug report address of this project.
 skills/careerbrew-corporate-setup/SKILL.md
 # The package root: the project's own repository and contact address, and nothing else but the version.
-src/careerbrew/__init__.py
 # The agent config: its task backend names this project's own repository for the issue queue.
 Agentfile.yaml
 

@@ -33,6 +33,8 @@ if [ -e "$launcher" ] && ! grep -qF "$marker" "$launcher"; then
   exit 0
 fi
 
+legacy=no
+if [ -d "$root/.venv" ] || { [ -f "$launcher" ] && ! grep -qx 'mode=native' "$launcher"; }; then legacy=yes; fi
 was=python
 if [ -e "$launcher" ] && grep -qx 'mode=native' "$launcher"; then was=native; fi
 # Whether a person asked for this mode: a new default must not move a chosen one. A native launcher
@@ -96,5 +98,9 @@ chmod 755 "$tmp"
 mv "$tmp" "$launcher"
 # A switch of the mode is counted too: a row with status python is one switch back.
 if [ "$mode" != "$was" ]; then record cli.launcher "$mode"; fi
-echo "installed: $launcher -> $root"
+if [ "$legacy" = yes ]; then
+  echo "Installed the native launcher. Leave any active Python environment and run $launcher --version."
+else
+  echo "installed: $launcher -> $root"
+fi
 case ":$PATH:" in *":$bin_dir:"*) ;; *) echo "note: add $bin_dir to PATH so agents and shells find \`careerbrew\`" ;; esac

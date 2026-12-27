@@ -4,7 +4,6 @@ crates/cbcli/tests/step_rust30.rs,keep-native,rust-00,Native cases for the work 
 crates/projects/src/growth.rs,keep-native,rust-00,Native growth report and ranking bonus (US-133)
 crates/projects/src/zone.rs,keep-native,rust-00,The home's time zone for the growth day counts and memory sync (US-133)
 web/src/growth.test.tsx,keep-ui,,Web cases for the growth offer and error (US-133)
-src/careerbrew/work/growth.py,port,rust-18,Ranking bonus of a grow goal for Python day ranking and the call to the native report (US-133)
 tests/e2e/us-133-corporate-growth.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-134-growth-ranking.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-135-ai-lesson-lane.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

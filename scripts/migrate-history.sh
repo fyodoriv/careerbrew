@@ -43,7 +43,7 @@ drop_ref() { git update-ref --no-deref -d "$1"; }
 
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || { say "not a git checkout"; exit 2; }
 cd "$top"
-[ -f Agentfile.yaml ] && [ -d src/careerbrew ] || { say "not a careerbrew checkout: $top"; exit 2; }
+[ -f Agentfile.yaml ] && [ -f crates/cbcli/Cargo.toml ] || { say "not a careerbrew checkout: $top"; exit 2; }
 git remote get-url origin >/dev/null 2>&1 || { say "the checkout has no remote named origin"; exit 2; }
 
 git fetch --quiet --no-tags origin main || stop "cannot fetch origin main. Sign in to GitHub (gh auth login) and check the network, then run this again."

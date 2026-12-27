@@ -24,6 +24,8 @@ client_home="$scratch/client-home"
 cargo_home="$client_home/.cargo"
 cargo_target="$scratch/target"
 if [ "$skip" = 1 ]; then
+  mkdir -p "$scratch/target/release"
+  cp "$root/target/release/careerbrew-native" "$scratch/target/release/"
   cargo_home="${CARGO_HOME:-$HOME/.cargo}"
   cargo_target="${CARGO_TARGET_DIR:-$root/target}/setup-story"
 fi
@@ -38,4 +40,5 @@ out="$(cd "$scratch" && HOME="$client_home" CAREERBREW_BIN_DIR="$bin_dir" PATH="
   SETUP_SKIP_DEPS=$skip scripts/setup.sh 2>&1)" || { code=$?; printf '%s\n' "$out" >&2; exit "$code"; }
 grep -q "doctor: all checks passed" <<<"$out" || { echo "$out"; echo "FAIL: setup did not end healthy"; exit 1; }
 [ -d "$scratch/.metrics" ] || { echo "FAIL: setup did not create .metrics/"; exit 1; }
+HOME="$client_home" "$bin_dir/careerbrew" --version >/dev/null
 echo "ok US-01 setup"

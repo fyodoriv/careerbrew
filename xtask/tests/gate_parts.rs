@@ -1271,8 +1271,7 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
         [
             "docs",
             "leaks",
-            "format",
-            "lint",
+            "python-retired",
             "handover-ledger",
             "unit-test-map",
             "rust-fmt",
@@ -1425,7 +1424,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         steps[gate]["if"].as_str(),
         Some("inputs.rust_group != 'cli-replay'")
     );
-    let cache = position("name", "Expose the restored cache at the default uv path");
+    let cache = position("name", "Isolated Python exercise grader");
     assert!(text(&steps[cache]["if"]).contains("inputs.rust_group != 'broken-inputs'"));
     assert!(steps[gate]["continue-on-error"].is_badvalue());
     assert!(ends_with_replay_check(steps));
@@ -1559,16 +1558,16 @@ fn the_replay_part_saves_no_shared_cache() {
     // It runs no setup, so what it downloads is only a part of each cache.
     let flow = workflow("gate-part.yml");
     let steps = list(&flow["jobs"]["part"]["steps"]);
-    let uv = steps
-        .iter()
-        .find(|s| {
-            s["uses"]
-                .as_str()
-                .is_some_and(|u| u.starts_with("astral-sh/setup-uv@"))
-        })
-        .unwrap();
-    assert!(text(&uv["with"]["enable-cache"]).contains("inputs.rust_group != 'cli-replay'"));
-    assert_eq!(text(&uv["if"]), "inputs.rust_group != 'broken-inputs'");
+    assert!(!steps.iter().any(|s| s["uses"]
+        .as_str()
+        .is_some_and(|u| u.starts_with("astral-sh/setup-uv@"))));
+    let grader = named_step(
+        &flow["jobs"]["part"],
+        "name",
+        "Isolated Python exercise grader",
+    );
+    assert!(text(&grader["if"]).contains("inputs.rust_group != 'cli-replay'"));
+    assert!(text(&grader["run"]).contains("--require-hashes"));
     let save = named_step(&flow["jobs"]["part"], "name", "Save locked Cargo downloads");
     assert!(text(&save["if"]).starts_with("inputs.rust_group != 'cli-replay' &&"));
 }

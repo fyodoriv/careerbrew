@@ -477,7 +477,7 @@ fn grind_ownership_order_and_failures() {
 
 #[test]
 fn hosted_ci_and_browser_pins() {
-    let workflow = text(".github/workflows/gate-part.yml");
+    let workflow = text(".github/workflows/ci.yml");
     let catalog = text("xtask/tests/fixtures/capture/catalog-chain.in");
     let current = catalog.split('"').nth(1).unwrap();
     let reference = text(&format!(

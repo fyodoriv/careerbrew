@@ -1,5 +1,7 @@
 # Company plugin update plan: adopt the 2026-11 core
 
+The Python source locations below refer to the archived implementation at `912e22492`.
+
 **Task**: `company-plugin-adopt-core-2026-11`, a task issue (labels `tasks.md`, `priority/P0`).
 **Who runs it**: a person or agent on a company machine, in the company
 plugin repo (`careerbrew-<org-overlay>`). The personal Mac never touches that

@@ -110,13 +110,13 @@ build takes a few minutes. Without that Rust it downloads the released program.
 If no program is available, installation stops with a repair step. The daily refresh (`careerbrew day start --update-only`)
 builds or downloads the program again after a pull.
 
-#### Without uv and Rust
+#### Install without a Rust toolchain
 
-On a machine with no `uv`, the install needs no Python and no Rust:
+The prebuilt program runs without Python or Rust.
 
 - It downloads the program of the newest release that the clone holds, for
   macOS on Apple silicon or Linux on x86-64.
-- It checks the SHA-256. A wrong checksum installs nothing from that download. A first install without `uv` then stops; otherwise the install goes on with what you already have.
+- It checks the SHA-256. A wrong checksum installs nothing from that download. A first install then stops; otherwise the install goes on with what you already have.
 - A release that is older than a program you built yourself never replaces it.
   A program built from a commit that is not on `main` gives way to a release
   made after the build.
@@ -284,6 +284,8 @@ observer protocol remains
 a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
+
+After upgrading an old checkout, run `scripts/install-launcher.sh` to replace the generated launcher. Leave any active virtual environment and run `careerbrew --version`. The installer leaves `.venv` intact.
 
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 `~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.

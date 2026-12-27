@@ -78,13 +78,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-          python-version: "3.12.16"
       - name: Run US-08 with a synthetic vault
         run: |
-          uv sync --locked
           cargo build --locked -p careerbrew-cli --bin careerbrew-native
           CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native" bash tests/e2e/us-08-backup.sh
           cargo test --locked -p careerbrew-cli --test step_rust06 backup_restore
@@ -143,7 +138,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      steps: docs leaks format lint handover-ledger unit-test-map rust-fmt rust-inventory
+      steps: docs leaks python-retired handover-ledger unit-test-map rust-fmt rust-inventory
       skip_release: true
       pr_suites: true
       gitleaks_asset: linux_x64
@@ -196,7 +191,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs python-retired handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges gate-tests registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
             select: e2e
             steps: e2e

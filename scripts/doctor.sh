@@ -93,19 +93,7 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
 if [ -f .venv/bin/careerbrew ]; then
-  shebang="$(head -1 .venv/bin/careerbrew | sed 's/^#!//')"
-  # Compare physical paths: /var and /private/var (or any symlinked folder) are the same place.
-  bin_dir="$(cd "$(dirname "$shebang")" 2>/dev/null && pwd -P || true)"
-  if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else fail "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
-fi
-if [ -x .venv/bin/python ]; then
-  hw="$(if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi)"
-  # Inspect a legacy executable without running code from a moved environment.
-  arch="$(file -Lb .venv/bin/python 2>/dev/null)"
-  case "$hw:$arch" in
-    arm64:*arm64*|aarch64:*aarch64*|x86_64:*x86-64*|x86_64:*x86_64*) ok "venv architecture $hw matches hardware" ;;
-    *) fail "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
-  esac
+  echo "note  The old Python launcher is unused. Run scripts/install-launcher.sh and leave the old environment."
 fi
 # The personal facts come from the built program, never from uv.
 cb() { CAREERBREW_NATIVE_REPO="$PWD" "$native" "$@"; }

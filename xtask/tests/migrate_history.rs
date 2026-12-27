@@ -37,7 +37,7 @@ fn write(dir: &Path, name: &str, body: &str) {
     fs::write(path, body).unwrap();
 }
 
-const NOTE: &str = "src/careerbrew/note.txt";
+const NOTE: &str = "crates/cbcli/Cargo.toml";
 
 fn tree(dir: &Path, note: &str) {
     write(dir, "Agentfile.yaml", "name: careerbrew\n");

@@ -25,7 +25,7 @@ const VECTORS: &[Vector] = &[
         "xtask check-activation-anchors",
         "activation-anchors",
     ),
-    ("cargo", "xtask python-growth", "python-growth"),
+    ("cargo", "xtask python-retired", "python-retired"),
     ("cargo", "xtask handover-ledger", "handover-ledger"),
     ("cargo", "xtask check-unit-test-map", "unit-test-map"),
     ("cargo", "xtask learnings-table --check", "learnings"),
@@ -57,10 +57,6 @@ const VECTORS: &[Vector] = &[
         "test --quiet --locked -p careerbrew-xtask --lib session_contract",
         "registry",
     ),
-    ("uv", "run ruff format --check .", "python"),
-    ("uv", "run ruff check .", "python"),
-    ("uv", "run --quiet pyright --version", "python"),
-    ("uv", "run pyright", "python"),
     ("cargo", "xtask gen-registry --check", "python"),
     ("native", "cards public-check", "python"),
     (
@@ -439,7 +435,7 @@ exit 0"#,
         let journal = fs::read_to_string(self.root.join("calls.tsv")).unwrap();
         let mut calls = vec![];
         let mut native_calls = 0;
-        let mut observed = BTreeMap::new();
+
         for line in journal.lines() {
             let fields: Vec<_> = line.split('\t').collect();
             let [nonce, tool, argc, argv @ ..] = fields.as_slice() else {
@@ -447,22 +443,17 @@ exit 0"#,
             };
             assert_eq!(*nonce, self.nonce);
             assert_eq!(argc.parse::<usize>().unwrap(), argv.len());
-            let &(_, args, step) = VECTORS
+            let &(_, _, step) = VECTORS
                 .iter()
                 .find(|(name, expected, _)| {
                     name == tool && expected.split(' ').eq(argv.iter().copied())
                 })
                 .unwrap_or_else(|| panic!("unexpected {line}"));
-            if *tool == "uv" {
-                *observed.entry(args).or_insert(0) += 1;
-            }
+            assert_ne!(*tool, "uv");
             if *tool == "cargo" && step == self.fault {
                 native_calls += 1;
             }
             calls.push(json!({"tool":tool,"argv":argv}));
-        }
-        for check in ["run ruff format --check .", "run ruff check ."] {
-            assert_eq!(observed.get(check), Some(&1), "{journal}");
         }
         let legacy = ["format", "lint"];
         let cache = repo.join(".metrics/cache");

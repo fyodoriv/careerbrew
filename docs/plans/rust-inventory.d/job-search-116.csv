@@ -1,2 +1,1 @@
-src/careerbrew/jobs/search.py,port,rust-19,Job-search plan and measure against the owner's baseline (US-116); runtime capability
 tests/e2e/us-116-job-search-measure.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

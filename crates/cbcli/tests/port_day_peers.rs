@@ -283,7 +283,7 @@ fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
 
 // After the checkout moves, `.venv/bin` scripts still name the old folder.
 #[test]
-fn the_doctor_names_venv_scripts_from_an_old_folder() {
+fn the_doctor_directs_old_launchers_to_the_native_installer() {
     use std::os::unix::fs::PermissionsExt;
 
     let tmp = tempfile::tempdir().unwrap();
@@ -309,16 +309,17 @@ fn the_doctor_names_venv_scripts_from_an_old_folder() {
         let out = bash.arg("scripts/doctor.sh").current_dir(&repo).output();
         String::from_utf8_lossy(&out.unwrap().stdout).into_owned()
     };
-    let old = "/old/place/.venv/bin/py";
-    let said = doctor(old);
-    let want = format!("FAIL  venv scripts point at another folder ({old})");
-    assert!(said.contains(&want), "{said}");
-    assert!(said.contains("uv sync --reinstall"), "{said}");
-    let said = doctor(&format!("{}/.venv/bin/py", repo.display()));
-    assert!(
-        said.contains("ok    venv scripts point at this repo"),
-        "{said}"
-    );
+    for path in [
+        "/old/place/.venv/bin/py".to_owned(),
+        format!("{}/.venv/bin/py", repo.display()),
+    ] {
+        let said = doctor(&path);
+        assert!(
+            said.contains("The old Python launcher is unused. Run scripts/install-launcher.sh"),
+            "{said}"
+        );
+        assert!(!said.contains("uv sync"), "{said}");
+    }
     assert!(!repo.join("interpreter-started").exists());
 }
 

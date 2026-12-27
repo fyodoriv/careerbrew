@@ -23,9 +23,7 @@ non-goals and kill criteria decide every trade-off.
 
 ## No new Python features
 
-Until 8 February 2027, do not add Python features: careerbrew must run without Python by then, and each new line is written twice (#1236, owner decision of 22 December 2026).
-Write new work in Rust or TypeScript.
-The hosted `python-growth` step allows net new lines in `*.py` outside the top-level `tests/` folder only in a `fix:` or `security:` pull request, at most 150 ([`docs/ci.md`](docs/ci.md), "No new Python").
+Write application code in Rust or TypeScript. The hosted `python-retired` check rejects a restored Python application. Only the pinned recorder and learner exercises use a separate interpreter.
 
 ## Commands
 

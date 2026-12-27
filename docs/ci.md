@@ -236,7 +236,7 @@ Run the built `target/debug/offline-doctor` from the root without a
 toolchain override. It checks installed tools and the locked Serde and
 hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
 Rustup auto-install stays off. Setup still runs the shell bootstrap.
-The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case supplies a stub for `uv` and checks the launcher repair calls.
+The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case checks launcher repair without starting an interpreter.
 
 - **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
@@ -423,39 +423,8 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 
 ## No new Python
 
-The `python-growth` step (`cargo xtask python-growth`, issue #1392) runs early in the `checks` part.
-Product Python is every `*.py` file outside the top-level `tests/` folder: `src`, `scripts`, tools and root files.
-The step prints its line count on each run.
-
-**Only the hosted gate judges a change.**
-A local run of `scripts/check.sh` has no pull request, so it prints the count and passes.
-
-On a pull request:
-
-- A feature adds no net line of product Python. A move or a deletion passes.
-- A `fix:` or `security:` title may add at most 150 net lines. Split a larger fix.
-- A merge train (a `train/` branch, or "merge train" in the title, with at least one merged member) passes when each member passes.
-  Without a merged member it is judged as a normal pull request.
-  A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
-  The train's own commits that add Python must be fixes. The step prints the net total of the train.
-  When the merges together add lines that no commit holds, the train fails.
-  Only a net deletion by the train's own commits in the same file offsets such a line, and it counts once.
-- A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
-  A row names the number, the first own commit, the most net lines and the last day.
-  The number alone allows nothing. Do not add a pull request opened after 22 December 2026.
-- The step reads the rows from main, where the branch left it.
-  So a pull request cannot add its own row. Merge main into an older branch to use its row.
-
-The step reads the pull request from the event file of the runner.
-No variable or label of the repository skips it.
-A re-run keeps the old title, so push a commit after you change the title.
-`scripts/metrics.sh` prints the line count for the weekly review.
-
-**Hypothesis.** A gate step stops the growth, because most of it came from features.
-**Measurement.** `git ls-files -- '*.py' ':(exclude)tests/' | xargs cat | wc -l` on main, each Monday.
-**Success.** At most 55,224 lines plus the allowed rows on 4 January 2027, and fewer on each Monday after it.
-**Pivot.** If fixes alone add more than 500 lines in one week, port the module they touch first.
-**Anchor.** Fowler (2004), [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
+The `python-retired` step checks Cargo metadata and rejects a checkout with `pyproject.toml` or application Python files under `src/careerbrew`.
+The grader uses a separate environment with a hash-pinned Ruff wheel from `config/exercise-grader.txt` after recorded replay. The recorder installs the archived application in its own checkout.
 
 ## Parallel parts
 
@@ -523,7 +492,7 @@ rules and the native action registry without starting a Python process.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-retired`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
@@ -687,7 +656,7 @@ the merge, or amend the merge commit before pushing. Do not use `-s ours` to
 sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
 origin/main`).
 
-Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
+Each part installs the tools a new machine lacks: Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
@@ -707,11 +676,7 @@ retry once. On Linux, a timed-out install can leave apt updating package lists.
 Before the retry, the job waits up to two minutes for apt to release its lock.
 If apt still holds it, the wait step fails. The macOS retry starts immediately.
 
-The uv step pins the exact Python version, because the frozen HTTP reference
-of the Rust capture tests holds it in a `Server` header
-(`xtask/tests/repo_controls.rs` keeps the two equal). The uv cache is off, so
-uv uses its default cache path, which a capture test needs: it runs uv with a
-cleared environment.
+Only the recorder pins the Python version in the frozen HTTP reference. `xtask/tests/repo_controls.rs` checks the version.
 
 Each job also makes a local `main` branch (a pull request checkout is detached,
 and one story bundles `main`), puts the pinned Rust tools first on `PATH` (not

@@ -1,2 +1,1 @@
-src/careerbrew/jobs/market.py,port,rust-19,job-market facts and the cashcast JSON contract (US-132)
 tests/e2e/us-132-job-market.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

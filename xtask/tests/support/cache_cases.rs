@@ -18,7 +18,7 @@ fn reused(events: &HashMap<String, bool>) {
     for (name, cached) in events {
         if !matches!(
             name.as_str(),
-            "leaks" | "merges" | "python-growth" | "handover-ledger" | "unit-test-map"
+            "leaks" | "merges" | "python-retired" | "handover-ledger" | "unit-test-map"
         ) {
             assert!(*cached, "{events:?}");
         }
@@ -43,28 +43,14 @@ fn fast_reuses_only_safe_steps_after_either_mode() {
 
 #[test]
 fn runtime_steps_rerun_and_do_not_save_success() {
-    for (manifest, steps) in [
-        ("pyproject.toml", ["format", "lint", "types"]),
-        ("package.json", ["types", "lint", "unit"]),
-    ] {
-        let r = repo();
-        r.write(
-            manifest,
-            if manifest == "package.json" {
-                "{}\n"
-            } else {
-                "# synthetic\n"
-            },
-        );
-        r.events();
-        let events = r.events();
-        for step in steps {
-            assert!(!events[step], "{events:?}");
-        }
-        if manifest == "pyproject.toml" {
-            assert!(!r.cache("lint").exists());
-        }
+    let r = repo();
+    r.write("package.json", "{}\n");
+    r.events();
+    let events = r.events();
+    for name in ["types", "lint", "unit", "python-retired"] {
+        assert!(!events[name], "{events:?}");
     }
+    assert!(!r.cache("lint").exists());
 }
 
 #[test]
@@ -193,7 +179,7 @@ fn working_tree_changes_invalidate_every_step() {
 fn note_edits_rerun_all_unqualified_steps_and_code_edits_rerun_everything() {
     for (folder, filename) in [("", "RECURRING.md"), ("docs/learnings", "2026-10-28-x.md")] {
         let r = repo();
-        r.write("pyproject.toml", "[project]\nname='stub'\n");
+        r.write("package.json", "{}\n");
         r.write("Cargo.toml", "[workspace]\n");
         let directory = r.root().join(folder);
         fs::create_dir_all(&directory).unwrap();
@@ -211,7 +197,7 @@ fn note_edits_rerun_all_unqualified_steps_and_code_edits_rerun_everything() {
         for step in [
             "exercises",
             "e2e",
-            "format",
+            "python-retired",
             "lint",
             "docs",
             "learnings",
@@ -222,7 +208,7 @@ fn note_edits_rerun_all_unqualified_steps_and_code_edits_rerun_everything() {
     }
     let r = repo();
     for name in ["stub", "stub2"] {
-        r.write("pyproject.toml", &format!("[project]\nname='{name}'\n"));
+        r.write("source.rs", &format!("// {name}\n"));
         all_fresh(&r.events_for(true, |_| {}));
     }
 }
@@ -232,13 +218,13 @@ fn startup_files_cannot_replace_fixture_tools() {
     const CHILD: &str = "CACHE_FIXTURE_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let r = repo();
-        r.write("pyproject.toml", "[project]\nname='stub'\n");
+        r.write("package.json", "{}\n");
         assert!(r.events().contains_key("lint"));
         return;
     }
     let temp = tempfile::tempdir().unwrap();
     let startup = temp.path().join("startup");
-    stub(&temp.path().join("uv"), r#"touch "$POISON/ran"; exit 91"#);
+    stub(&temp.path().join("npm"), r#"touch "$POISON/ran"; exit 91"#);
     fs::write(&startup, "export PATH=\"$POISON:$PATH\"\n").unwrap();
     let out = Command::new(std::env::current_exe().unwrap())
         .args([

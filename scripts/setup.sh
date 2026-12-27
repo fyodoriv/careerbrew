@@ -21,9 +21,6 @@ if [ -f Cargo.toml ]; then
   rust_readiness
 fi
 
-legacy_python=0
-if [ -f pyproject.toml ] && command -v uv >/dev/null; then legacy_python=1; fi
-
 step "Install dependencies"
 if [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; then
   echo "skipped (SETUP_SKIP_DEPS=1)"
@@ -34,18 +31,6 @@ else
       pnpm install --frozen-lockfile 2>/dev/null || pnpm install
     else
       npm ci 2>/dev/null || npm install
-    fi
-  fi
-  if [ "$legacy_python" = 1 ]; then
-    uv sync
-    # A moved checkout can keep console scripts with absolute shebangs.
-    if [ -f .venv/bin/careerbrew ]; then
-      IFS= read -r launcher < .venv/bin/careerbrew || true
-      shebang_dir="$(cd "$(dirname "${launcher#\#!}")" 2>/dev/null && pwd -P || true)"
-      if [ "$shebang_dir" != "$(cd .venv/bin && pwd -P)" ]; then
-        echo "venv scripts point at an old folder: reinstalling"
-        uv sync --reinstall
-      fi
     fi
   fi
   if [ -f Cargo.toml ]; then PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch; fi

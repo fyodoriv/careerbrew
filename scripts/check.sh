@@ -96,7 +96,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in python-growth | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-retired | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -113,8 +113,8 @@ step() {
 }
 
 step docs scripts/check-docs.sh
-# No new Python features (issue #1392): early, so a refused pull request fails fast.
-step python-growth cargo xtask python-growth
+# Reject a restored Python package before running any build.
+step python-retired cargo xtask python-retired
 step handover-ledger cargo xtask handover-ledger
 step unit-test-map cargo xtask check-unit-test-map
 # rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
@@ -221,29 +221,6 @@ if [ -f package.json ]; then
   step types "$pm" run --if-present typecheck
   step unit "$pm" test
 fi
-if [ -f pyproject.toml ]; then
-  step format uv run ruff format --check .
-  step lint uv run ruff check .
-  # The probe starts uv, so a filtered run without `types` skips it.
-  if [[ -z "$steps_filter" || "$only" == *" types "* ]] && uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
-fi
-# #304 removed the Python code, and these three checked only it. The names stay
-# because the workflows ask for them: a named step that does not run is refused.
-# A half-done delete (no pyproject.toml, Python files left) fails these steps.
-if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
-  if cargo xtask python-retired; then
-    python_retired() { echo "retired: #304 removed the Python code"; }
-  else
-    python_retired() {
-      echo "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
-      return 1
-    }
-  fi
-  step format python_retired
-  step lint python_retired
-  step types python_retired
-fi
-# These two read no Python, so they stay when pyproject.toml goes (#2462).
 if [ -f crates/cbcli/Cargo.toml ] || [ -d crates/cbcli/registry ]; then
   # Check the committed registry against its routes without Python or a cache (rust-03).
   # xtask/tests/gen_registry.rs checks snapshot imports and rejected writes.
