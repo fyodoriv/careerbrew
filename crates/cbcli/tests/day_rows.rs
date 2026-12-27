@@ -597,6 +597,8 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
 
 #[test]
 fn the_plan_and_prep_gate_notices_are_private_and_run_once() {
+    const EMPLOYER: &str = "PrivateProfileCanary";
+    const TITLE: &str = "SecretTitle";
     if let Ok(pass) = std::env::var("PREP_NOTICE_PASS") {
         let notices = std::cell::RefCell::new(Vec::new());
         let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
@@ -615,9 +617,11 @@ fn the_plan_and_prep_gate_notices_are_private_and_run_once() {
                 messages[1],
                 "Next: close the open prep gate in today's plan."
             );
-            assert!(
-                !messages.join(" ").contains("demo") && !messages.join(" ").contains("SecretTitle")
-            );
+            for message in &messages {
+                for private in [EMPLOYER, TITLE, "demo"] {
+                    assert!(!message.contains(private), "private text in watcher notice");
+                }
+            }
         } else {
             assert!(messages.is_empty(), "{messages:?}");
         }
@@ -625,7 +629,8 @@ fn the_plan_and_prep_gate_notices_are_private_and_run_once() {
     }
     let mut day = Day::new("prep-notices");
     day.stamp("2026-11-02T09:00");
-    day.tasks(&[("SecretTitle", 1, 1.0)]);
+    day.put("profile.yaml", &format!("employer: {EMPLOYER}\n"));
+    day.tasks(&[(&format!("{TITLE} {EMPLOYER}"), 1, 1.0)]);
     day.put("day/watch.json", r#"{"state":"on"}"#);
     day.run(&[
         "work",
