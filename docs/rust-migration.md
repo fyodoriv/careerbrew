@@ -107,10 +107,14 @@ The native proofs also check how data reaches the output.
 - Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
 - Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
 
-The watcher checks the raw plugin defaults and team keys before the settings
-loader can discard an unknown key. It reads hours and promotion settings from
-the selected team. Connector checks still run in the source readers.
+Start and watcher turns read only the workflow keys in the pinned Python
+settings loader. Extra keys stay in the plugin defaults and team file.
+A damaged team file stops the turn before writes. The running watcher retries
+on its next turn. Connector checks still run in the source readers.
 A plugin that sets only `policy.allowed_hosts` also runs natively.
+Startup warnings, the run page and the log use the same policy when deciding
+whether a project URL is a reference. With two unchecked URLs and one allowed
+host, `step_rust29f_used` expects one warning and a page count of one.
 The watcher saves the reason a link went unread when business reading is off.
 The `checkup_refresh` suite checks that reason for a host containing `~`.
 The day log uses the same reader policy to omit an unlisted host containing `_`.
@@ -125,8 +129,16 @@ An unmatched team selection leaves the plugin defaults in effect.
 [Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
 recorded two identical sets of answers from Python revision `58dc01c8`.
 All 81 tests passed on native replay. The selected team moved the first task
-from the plugin default of 09:00 to 10:30. The unknown-key test kept the
-home unchanged. `damaged_watch` checks the lock error and repair separately.
+from the plugin default of 09:00 to 10:30. The original test expected a hand-over for an unknown
+key. The checks below replace that expectation. `damaged_watch` checks the lock error and repair separately.
+
+### Extra workflow keys (#2767)
+
+- Hypothesis: Removing the duplicate key check keeps team hours and leaves plugin files intact.
+- Measurement: Run `step_rust29f_used` and `step_rust29f_changes` against the pinned answers on hosted Linux.
+- Success: 0 differences on start and refresh and 0 edits to plugin files.
+- Pivot: Revisit the settings loader for 1 mismatch or 1 changed plugin file.
+- Anchor: [Python team settings at 58dc01c8](https://github.com/fyodoriv/careerbrew/blob/58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1/src/careerbrew/team_settings.py).
 
 ## Watcher turns with a linked calendar (#1835)
 

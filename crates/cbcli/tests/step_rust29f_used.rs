@@ -126,6 +126,7 @@ fn start_uses_personal_then_team_then_plugin_hours() {
     strict(NOW);
     for (id, selected, teams) in [
         ("chosen-no-plugin", SELECTED, None),
+        ("future-team", SELECTED, Some("example:\n  future_setting: enabled\n")),
         ("chosen-hours", SELECTED, Some(HOURS)),
         ("chosen-workflow", SELECTED, Some("example:\n  work_days: [0, 2, 4]\n  standup_minutes: 10\n  notify_min_priority: 2\n")),
         ("chosen-null", "selected_team: null\n", Some(HOURS)),
@@ -140,6 +141,43 @@ fn start_uses_personal_then_team_then_plugin_hours() {
         assert!(got.status.success(), "{id}: {got:?}");
         restore(&h);
         same(&h, ARGS, false, id);
+    }
+}
+
+#[test]
+fn start_accepts_an_empty_lock_without_a_plugin_directory() {
+    strict(NOW);
+    let h = chosen_team("empty-plugin-lock", "", None);
+    std::fs::write(h.data.join("plugins.lock.json"), r#"{"plugins":{}}"#).unwrap();
+    keep(&h);
+    same(&h, ARGS, false, "empty-plugin-lock");
+}
+
+#[test]
+fn a_start_warns_only_about_project_links_the_plugin_tracks() {
+    strict(NOW);
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    for (id, pages) in [("plugin-links-text", false), ("plugin-links-page", true)] {
+        let h = chosen_team(id, &format!("{SELECTED}run_pages: {pages}\n"), Some(HOURS));
+        std::fs::write(h.data.join("plugins/demo/careerbrew-plugin.yaml"),
+            "name: demo\nversion: '1'\nteam_settings: teams.yaml\npolicy:\n  allowed_hosts: [read.example.org]\n").unwrap();
+        std::fs::write(h.data.join("work/projects.yaml"),
+            "projects:\n  parser:\n    tasks: [t1]\n    sources:\n    - {kind: url, ref: 'https://read.example.org/a', checked_at: null, status: ''}\n    - {kind: url, ref: 'https://skip.example.org/b', checked_at: null, status: ''}\n").unwrap();
+        keep(&h);
+        let (result, _) = oracle::compare_live(&h, args, true, id);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        if pages {
+            let summary = report(&h, "latest.json");
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&summary).unwrap()["counts"]
+                    ["stale_sources"],
+                1,
+                "{summary}"
+            );
+        } else {
+            assert!(result.stdout.contains("read.example.org/a"), "{result:?}");
+            assert!(!result.stdout.contains("skip.example.org/b"), "{result:?}");
+        }
     }
 }
 
@@ -275,12 +313,6 @@ fn start_reports_unsupported_inputs_before_writing() {
             "work/sources.yaml",
             "sources:\n- kind: []\n",
             "handler",
-        ),
-        (
-            "future-team",
-            "plugins/demo/teams.yaml",
-            "example:\n  future_setting: enabled\n",
-            "team",
         ),
     ] {
         let h = chosen_team(id, SELECTED, Some(HOURS));

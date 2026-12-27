@@ -467,9 +467,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         let warnings = daylog::stale_warnings(
+            ctx,
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
-            daylog::tracked_urls(ctx),
             &terms,
         )?;
         if pending_calendar {
@@ -2612,9 +2612,9 @@ pub(super) fn next_step(
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(
+        ctx,
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
-        daylog::tracked_urls(ctx),
         &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);

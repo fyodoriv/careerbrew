@@ -4,6 +4,7 @@ use careerbrew_vault::{
     damaged::{line_of, message},
     json_yaml,
     store::Store,
+    transfer::Context,
 };
 use std::path::Path;
 
@@ -368,9 +369,30 @@ pub fn saved_plan_start(store: &Store, root: &Path, today: &str) -> Option<Strin
     ))
 }
 
-pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
+/// Validate the installed team's file before reading terms or starting a watcher.
+pub fn plugin_problem(ctx: &Context) -> Option<String> {
+    let store = ctx.store();
+    if let Some(problem) = plugin_lock(&store, &ctx.root) {
+        return Some(problem);
+    }
+    if !ctx.root.join("plugins.lock.json").is_file() {
+        return None;
+    }
+    let settings = store
+        .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    let selected = match get(&settings, "selected_team") {
+        Some(Canon::Str(team)) => Some(team.as_str()),
+        _ => None,
+    };
+    careerbrew_setup::plugins::team_file_problem(ctx, selected)
+}
+
+pub fn turn(ctx: &Context, today: &str) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
-    if let Some(problem) = plugin_lock(store, root) {
+    let store = &ctx.store();
+    let root = ctx.root.as_path();
+    if let Some(problem) = plugin_problem(ctx) {
         return Some(problem);
     }
     if let Some(problem) =

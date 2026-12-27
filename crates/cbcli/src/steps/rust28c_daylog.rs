@@ -192,9 +192,23 @@ fn stale_sources(
     Some(notes)
 }
 
+/// Use the same reference policy for the startup page, text and day log.
+pub(in crate::steps) fn stale_for_start(
+    ctx: &Ctx,
+    file: &Canon,
+) -> Option<Vec<(String, String, String)>> {
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    Some(
+        stale_sources(file, now, tracked_urls(ctx))?
+            .into_iter()
+            .map(|s| (s.project, s.kind, s.reference))
+            .collect(),
+    )
+}
+
 /// Which unmarked URLs the project view's host policy and delegated readers
 /// track. The plugin policy is resolved once, and only if a URL needs it.
-pub(in crate::steps) fn tracked_urls<'a>(ctx: &'a Ctx<'a>) -> impl Fn(&str) -> Option<bool> + 'a {
+fn tracked_urls<'a>(ctx: &'a Ctx<'a>) -> impl Fn(&str) -> Option<bool> + 'a {
     let reading = std::cell::OnceCell::<Option<Reading>>::new();
     move |reference| {
         if !ctx.plugins_present() {
@@ -235,15 +249,15 @@ fn housekeeping(
 }
 
 pub(in crate::steps) fn stale_warnings(
+    ctx: &Ctx,
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
-    tracks_url: impl Fn(&str) -> Option<bool>,
     terms: &[String],
 ) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, tracks_url)?;
+    let notes = stale_sources(file, now, tracked_urls(ctx))?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {

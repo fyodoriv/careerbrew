@@ -463,22 +463,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
         return Some(stop);
     }
-    if !args.flag("no_refresh") {
-        if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &store) {
-            args.accept(&["no_watch", "no_web"]);
-            return Some(crate::steps::rust23::watch_damage::stop(problem));
-        }
-    }
-    // A start takes the settings a watcher turn takes.
-    let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
-    let selected = match super::field(&saved_settings, "selected_team") {
-        Some(Canon::Str(team)) => Some(team.as_str()),
-        _ => None,
+    let problem = if args.flag("no_refresh") {
+        careerbrew_web::watch_input::plugin_problem(&vault)
+    } else {
+        crate::steps::rust23::watch_damage::turn(ctx, &vault)
     };
-    if let Some(problem) = careerbrew_setup::plugins::team_file_problem(&vault, selected) {
+    if let Some(problem) = problem {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
-        return Some(crate::steps::rust28c::damaged_stop(problem));
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
+    let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     let skip_collection = args.flag("no_refresh") && !want_watch;
@@ -1094,9 +1088,9 @@ fn text_lists(
         .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
         .ok()?;
     let stale = super::super::rust28c::daylog::stale_warnings(
+        ctx,
         Some(&projects).filter(|file| **file != Canon::Null),
         careerbrew_teacher::now_local(root),
-        super::super::rust28c::daylog::tracked_urls(ctx),
         terms,
     )?;
     lines.push_str(&stale);

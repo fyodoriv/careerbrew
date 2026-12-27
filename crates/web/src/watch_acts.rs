@@ -234,7 +234,7 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
             let today = Clock::now(&ctx.root)?.at.date_naive().to_string();
             let store = ctx.store();
             crate::watch_input::saved_plan_start(&store, &ctx.root, &today)
-                .or_else(|| crate::watch_input::turn(&store, &ctx.root, &today))
+                .or_else(|| crate::watch_input::turn(ctx, &today))
         }) {
             return Some(Err((400, problem)));
         }
