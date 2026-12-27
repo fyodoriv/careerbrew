@@ -1529,3 +1529,33 @@ fn learn_note_set_with_a_dot_path_matches_python() {
         "learn.concepts missing dot path",
     );
 }
+
+/// #2904: `str(Path(..))` keeps two leading slashes and makes three or more
+/// one, and `repr` escapes a no-break space.
+#[test]
+fn learn_missing_file_names_print_as_python_prints_them() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "missing-names",
+        cli: &[START_ALPHA],
+        files: &[(".plaintext", "")],
+    });
+    for (label, source) in [
+        ("learn.note two slashes", "//no-such.md"),
+        ("learn.note three slashes", "///no-such.md"),
+        ("learn.note no-break space", "./no\u{a0}such.md"),
+    ] {
+        assert_same(
+            &home,
+            &["learn", "note", "alpha", "01-core.md", "--set", source],
+            true,
+            label,
+        );
+    }
+    for (label, file) in [
+        ("learn.concepts two slashes", "//no-such.yaml"),
+        ("learn.concepts no-break space", "no\u{a0}such.yaml"),
+    ] {
+        assert_same(&home, &["learn", "concepts", "alpha", file], true, label);
+    }
+}
