@@ -295,7 +295,7 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         return refused(SAVED_SERVER);
     }
     if background_serve_command(ctx, port).is_none() {
-        return refused(NO_SERVER);
+        return refused(&program_gone().unwrap_or_else(|| NO_SERVER.into()));
     }
     // A server could start, so the saved state stops it. Nothing is written
     // yet.
@@ -544,6 +544,10 @@ fn running_url(
             ));
             return None;
         }
+        if let Some(why) = program_gone() {
+            *failed = Some(why);
+            return None;
+        }
         if !starts_on_a_spare_port(ctx, tok) {
             *failed = Some(format!(
                 "the new web server does not start, so the old one keeps running (see {})",
@@ -690,7 +694,7 @@ fn changed_at(program: &std::path::Path) -> Option<u128> {
 fn served_change() -> Option<u128> {
     let program = match std::env::var_os("CAREERBREW_WEB_BIN") {
         Some(named) if front_named() => PathBuf::from(named),
-        _ => std::env::current_exe().ok()?,
+        _ => careerbrew_vault::checkout::exe()?,
     };
     changed_at(&program)
 }
@@ -1376,8 +1380,20 @@ fn cannot_serve(port: i64) -> Option<Outcome> {
             ),
             1,
         ),
-        _ => refused(NO_SERVER),
+        _ => refused(&program_gone().unwrap_or_else(|| NO_SERVER.into())),
     }
+}
+
+/// Why no server can start when the file of this program is gone. A named
+/// front is another file.
+fn program_gone() -> Option<String> {
+    let program = careerbrew_vault::checkout::exe()?;
+    (!front_named() && !program.is_file()).then(|| {
+        format!(
+            "the careerbrew program is not at {} any more, so no web server can start (fix: run the command again; if that fails, install careerbrew again)",
+            program.display()
+        )
+    })
 }
 
 /// `CAREERBREW_WEB_BIN` names a separate build of the server, which then has
@@ -1477,7 +1493,8 @@ fn background_serve_command(ctx: &Ctx, port: u16) -> Option<Command> {
     if !web_dist()?.join("index.html").is_file() {
         return None;
     }
-    let mut command = Command::new(std::env::current_exe().ok()?);
+    let program = careerbrew_vault::checkout::exe().filter(|program| program.is_file())?;
+    let mut command = Command::new(program);
     command.args(["serve", "--port", &port.to_string()]);
     Some(command)
 }
@@ -1509,7 +1526,7 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
         .arg("--dist")
         .arg(dist)
         .env("CAREERBREW_HOME", &ctx.root)
-        .env("CAREERBREW_NATIVE_BIN", std::env::current_exe().ok()?)
+        .env("CAREERBREW_NATIVE_BIN", careerbrew_vault::checkout::exe()?)
         // The front starts its own Python handler for forwarded routes.
         .env("CAREERBREW_NATIVE", "off")
         .env_remove("CAREERBREW_NATIVE_HANDOFF");
@@ -1537,7 +1554,7 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
             .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("off"))
     {
         child.env("CAREERBREW_WATCH_NATIVE", "1");
-        if let Ok(binary) = std::env::current_exe() {
+        if let Some(binary) = careerbrew_vault::checkout::exe() {
             child.env("CAREERBREW_NATIVE_BIN", binary);
         }
     }
