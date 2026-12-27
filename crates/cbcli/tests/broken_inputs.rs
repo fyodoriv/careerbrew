@@ -1,4 +1,4 @@
-//! Live Python and Rust on damaged copies of each input file (#2073).
+//! Rust against recorded Python on damaged copies of each input file (#2073).
 //! One test per command, so nextest runs the commands side by side.
 //! The command tests are ignored: only the `broken-inputs` jobs run them, on
 //! Linux, because `known.csv` holds Linux results.
@@ -94,7 +94,12 @@ const CASES: &[Case] = &[
     Case {
         name: "checkup",
         args: &["checkup"],
-        files: &[],
+        // Evidence cache keys include the Git source path. Resolve the
+        // same fixture from the command's working directory in every run.
+        files: &[(
+            "work/sources.yaml",
+            "sources:\n- {kind: git, path: sample-repo, authors: [sample@example.invalid]}\n",
+        )],
         only: "",
     },
     Case {
@@ -318,7 +323,17 @@ fn fill_used(h: &Home) {
 const PLAIN: &[&str] = &["day.check goal date", "changes", "work.live.status receipt"];
 
 fn home_of(case: &Case) -> Home {
-    let h = home_with(case.files, !PLAIN.contains(&case.name));
+    let mut h = home_with(case.files, !PLAIN.contains(&case.name));
+    h.fixture = case.name.into();
+    if matches!(case.name, "day.run" | "day.start") {
+        // The pinned archive has no Git checkout or remote to refresh.
+        common::fake_tools(&mut h, &[("git", "exit 128")]);
+    }
+    if case.name == "checkup" {
+        // Scan the synthetic Git index, with no web build, as in the archive.
+        let repo = h.home.join("sample-repo");
+        common::with_env(&mut h, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
+    }
     if case.name == "changes" {
         // An empty snapshot makes every ladder new, and that hands over.
         let done = common::observe(&h, &["changes"], &common::Side::Native);
@@ -453,6 +468,8 @@ fn fixed_saved_inputs_match_the_matrix() {
         ("work.feed.pull", "plugins.lock.json"),
         ("day.watch", "day/watch.json"),
         ("indie.run", "indie/measures.jsonl"),
+        ("work.live.status", "work/feed/direct-cycle.json"),
+        ("work.live.status receipt", "work/feed/direct-cycle.json"),
     ] {
         let case = named(command);
         let home = home_of(case);

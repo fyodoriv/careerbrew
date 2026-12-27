@@ -1,4 +1,11 @@
 command,file,damage,outcome,issue
+day.end,records/day/plan-2026-12-03.json,schedule[0].reason: missing,py=1 rust=1 events+files[records/day/log-2026-12-03.md],#2217
+day.log,records/day/plan-2026-12-03.json,schedule[0].reason: missing,py=0 rust=0 events+files[records/day/log-2026-12-03.md],#2217
+day.plan,records/day/plan-2026-12-03.json,schedule[0].carry_over: zero,py=0 rust=0 files[records/day/plan-2026-12-03.json],#2217
+day.pm-grade,records/day/plan-2026-12-03.json,schedule[0].reason: missing,py=0 rust=0 events+files[records/day/log-2026-12-03.md],#2217
+day.send,records/day/plan-2026-12-03.json,schedule[0].reason: missing,py=0 rust=0 events+files[records/day/log-2026-12-03.md],#2217
+start,records/work/tasks.yaml,tasks[0].due: empty map,py=0 rust=1 output+events+files[records/day/log-2026-12-03.md],#1995
+work.proofs.save,home/proofs.json,[0].round: huge number,py=0 rust=2 output+events+files[records/work/proofs/records.jsonl],#2073
 day.plan,records/work/checks.yaml,checks[0].runs[0].at: text,py=0 rust=0 output,#2217
 day.plan,records/work/checks.yaml,checks[0].runs: empty list,py=0 rust=0 output,#2217
 day.plan,records/work/checks.yaml,checks[0].runs: empty map,py=0 rust=0 output,#2217

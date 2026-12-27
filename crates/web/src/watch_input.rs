@@ -262,6 +262,13 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
     } else {
         file.json()
     };
+    let parsed = parsed.or_else(|| {
+        if field != "items" {
+            return None;
+        }
+        let saved = json_yaml::notification_lists(file.raw.as_deref()?)?;
+        Some(careerbrew_setup::value::to_canon(&saved))
+    });
     let Some(data) = parsed else {
         // The notification step distinguishes broken JSON from valid JSON
         // beyond the native reader’s limits (#2693).
@@ -326,6 +333,11 @@ fn mail(store: &Store, root: &Path) -> Option<String> {
             RESTORE,
         )
     })
+}
+
+/// A plugin can omit the time or write empty text. Work notes use local time.
+pub fn evidence_time(at: &str) -> bool {
+    at.is_empty() || careerbrew_vault::clock::parse(&at.replace('Z', "+00:00")).is_ok()
 }
 
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
@@ -425,19 +437,6 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
                     "authors must be text, a list or a mapping with text keys",
                     RESTORE,
                 ));
-            }
-            if kind == "github" {
-                for key in ["api", "user", "token"] {
-                    if get(item, key).is_some_and(|v| !text(Some(v))) {
-                        return Some(file.invalid(
-                            &[field, &i.to_string(), key],
-                            i,
-                            key,
-                            &format!("{key} must be text"),
-                            RESTORE,
-                        ));
-                    }
-                }
             }
         }
     }

@@ -38,7 +38,10 @@ const TEXT: &[&str] = &[
 const REVIEW_KINDS: &[&str] = &["review", "review-request", "review_request", "pr-review"];
 
 pub fn load(root: &Path) -> Result<Value> {
-    let state = read_json(root, "day/notifications.json", json!({}))?;
+    let state = read_json(root, "day/notifications.json", json!({})).or_else(|error| {
+        let raw = crate::read_text(root, "day/notifications.json")?;
+        careerbrew_vault::json_yaml::notification_lists(&raw).ok_or(error)
+    })?;
     Ok(
         json!({"items": field(&state, "items").cloned().unwrap_or_else(|| json!([])), "popups": field(&state, "popups").cloned().unwrap_or_else(|| json!([]))}),
     )
@@ -1167,10 +1170,23 @@ pub fn backend(root: &Path) -> Result<(String, String, String)> {
 }
 
 fn which(program: &str) -> Option<String> {
-    let path = std::env::var_os("PATH")?;
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
+    if path.is_empty() {
+        return None;
+    }
     std::env::split_paths(&path)
-        .map(|dir| dir.join(program))
-        .find(|path| path.is_file())
+        .map(|dir| {
+            if dir.as_os_str().is_empty() {
+                Path::new(".").join(program)
+            } else {
+                dir.join(program)
+            }
+        })
+        .find(|path| {
+            path.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
         .map(|path| path.to_string_lossy().into_owned())
 }
 

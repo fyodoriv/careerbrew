@@ -500,6 +500,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given an updated ladder, when `careerbrew changes` runs (or the watcher's hourly check), then the change is recorded, the promotion case is re-assessed, and today's plan is rebuilt.
   - Given a changed company loop or source page, when changes run, then the job strategy is rebuilt and that company's prep is marked stale.
+  - If the watcher cannot write the strategy or prep marks, it records the source error and finishes the cycle. The old snapshot keeps the change available for the next check.
   - Given a stale mark, when I run the prep check for that company, then the first gap is `company:changed`; answering it yes clears the mark.
 - **Metric**: `promo_coverage` in `careerbrew review` (always graded against the current ladder). **Target**: >= 0.8.
 - **Skill**: `skills/careerbrew-weekly-review`

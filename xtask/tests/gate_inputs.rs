@@ -92,6 +92,10 @@ const MENTIONS: &[(&str, &str)] = &[
 /// Walks over the whole repo in code that some excluding step runs, each
 /// checked by hand.
 const WALKS: &[&str] = &[
+    // Both matches are recorded CLI help text.
+    "crates/cbcli/tests/common/oracle/cli.json",
+    // Archives a pinned commit and excludes private and data folders.
+    "scripts/record-driver-fixtures.sh",
     // Archive only pinned packages and synthetic inputs, without private data.
     "scripts/setup-oracle.sh",
     "scripts/replay-source-guard.sh",
@@ -118,6 +122,7 @@ const WALKS: &[&str] = &[
     "src/careerbrew/learn/project.py",
     // Archives one pinned old commit without private data.
     "scripts/step-oracle.sh",
+    "scripts/record-driver-fixtures.sh",
     // Walks only Playwright's output of a failed run.
     "scripts/visual-pictures.sh",
     // Greps every tracked file for sensitive terms: a note never turns a clean

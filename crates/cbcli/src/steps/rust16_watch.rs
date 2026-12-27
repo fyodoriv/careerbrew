@@ -8,6 +8,7 @@ use crate::args::Parsed;
 use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
 use crate::steps::{rust14, rust15, say_text, Ctx};
 use crate::Outcome;
+use careerbrew_day::meetings::Links;
 use careerbrew_workexec::{end, error, now, watch, Result};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -19,6 +20,9 @@ struct Prepared {
     prior: String,
     live: Feed,
     reviews: Option<rust15::ReviewAsks>,
+    /// The calendar links this pass looked up: its readiness check and its
+    /// end share them.
+    links: Links,
 }
 
 pub(super) const DAMAGED_DAY: &str =
@@ -45,9 +49,14 @@ fn refresh_clock(ctx: &Ctx, pin: Option<&str>) -> Option<()> {
     pin_local_clock(&ctx.root)
 }
 
+fn ended_today(state: &Value) -> bool {
+    state["ended"]
+        .as_str()
+        .is_some_and(|stamp| stamp.starts_with(&now().date_naive().to_string()))
+}
+
 /// A damaged record or a special path, refused before the pass writes.
-fn refusal(ctx: &Ctx, settings: &Value, pin: Option<&str>) -> Option<&'static str> {
-    let state = careerbrew_setup::value::from_canon(&read_loop_store(&ctx.root)?);
+fn refusal(ctx: &Ctx, settings: &Value, pin: Option<&str>, state: &Value) -> Option<&'static str> {
     let odd_passes = state["passes"]
         .as_array()
         .is_some_and(|passes| passes.iter().any(|seconds| !seconds.is_number()));
@@ -188,8 +197,9 @@ fn prepare(
         .or_else(|| day.pred_opt())?
         .to_string();
     // Last: this check can refresh a sign-in, so nothing after it may hand over.
+    let links = Links::default();
     if also_ends {
-        let ready = clock_end_ready(ctx, pages(settings), schedule)?;
+        let ready = clock_end_ready(ctx, pages(settings), schedule, links.clone())?;
         if ready.code != 0 {
             return Some(Err(ready));
         }
@@ -199,6 +209,7 @@ fn prepare(
         prior,
         live,
         reviews,
+        links,
     }))
 }
 
@@ -288,7 +299,7 @@ impl Prepared {
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
                     at.into()
                 },
-                tick: &mut || tick(ctx, pin),
+                tick: &mut || tick(ctx, pin, &self.links),
                 review: Some(&mut |step, seconds| {
                     self.reviews
                         .as_ref()
@@ -301,7 +312,7 @@ impl Prepared {
 
 /// A cycle can move the wrap-up or change the clock. Re-read both under the
 /// pass lock and finish only the due transition.
-fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
+fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
     let root = ctx.root.as_path();
     let settings = zone_settings(root).ok_or_else(unavailable)?;
     refresh_clock(ctx, pin).ok_or_else(unavailable)?;
@@ -314,7 +325,7 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
                 .ok_or_else(unavailable)?
                 .start(root, schedule, starts)
         },
-        |first| clock_end(ctx, pages(&settings), schedule, first),
+        |first| clock_end(ctx, pages(&settings), schedule, links.clone(), first),
     )
 }
 
@@ -460,7 +471,16 @@ pub(super) fn run(
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let action = args.text("action")?;
-    if let Some(message) = refusal(ctx, settings, pin) {
+    let state = careerbrew_setup::value::from_canon(&read_loop_store(root)?);
+    let resumed = (action == "run").then(resume_count).flatten();
+    // A fresh run clears the old stop in run_from. A resume must honor it
+    // before clock_end_ready can look up a calendar link.
+    if action == "run" && ended_today(&state) {
+        if let Some(count) = resumed {
+            return Some(render(action, args.flag("json"), &json!(count), terms));
+        }
+    }
+    if let Some(message) = refusal(ctx, settings, pin, &state) {
         let failed = fail(message, "US-103");
         return Some(out(say_text(failed.stdout.trim_end(), terms), 2));
     }
@@ -473,35 +493,37 @@ pub(super) fn run(
         "catch-up" => {
             watch::catch_up_at(root, schedule(root, pin), || prepared.pass(ctx, pin, false))
         }
-        "run" => watch::run_with(
-            root,
-            |_| {
-                // Keep wall time and settings fresh on every production pass.
-                restore_now(pin);
-                let settings = zone_settings(root).filter(|_| pin_local_clock(root).is_some());
-                if settings.is_some()
-                    && watch::load(root)?["ended"]
-                        .as_str()
-                        .is_some_and(|stamp| stamp.starts_with(&now().date_naive().to_string()))
-                {
-                    return Ok(json!({"status": "ended"}));
-                }
-                let settings = settings.and_then(|mut settings| {
-                    add_team_hours(ctx, &mut settings)?;
-                    Some(settings)
-                });
-                match settings.and_then(|settings| prepare(ctx, &settings, pin)) {
-                    Some(Ok(next)) => next.pass(ctx, pin, false),
-                    Some(Err(_)) | None => Err(unavailable()),
-                }
-            },
-            |seconds| {
-                std::thread::sleep(Duration::from_secs(seconds));
-                Ok(())
-            },
-            None,
-        )
-        .map(|count| json!(count)),
+        "run" => {
+            let mut first = Some(prepared);
+            watch::run_from(
+                root,
+                resumed,
+                |_| {
+                    // Keep the first pass's calendar links from the readiness check.
+                    if let Some(next) = first.take() {
+                        return next.pass(ctx, pin, false);
+                    }
+                    restore_now(pin);
+                    let mut settings = zone_settings(root)
+                        .filter(|_| pin_local_clock(root).is_some())
+                        .ok_or_else(unavailable)?;
+                    if ended_today(&watch::load(root)?) {
+                        return Ok(json!({"status": "ended"}));
+                    }
+                    add_team_hours(ctx, &mut settings).ok_or_else(unavailable)?;
+                    match prepare(ctx, &settings, pin) {
+                        Some(Ok(next)) => next.pass(ctx, pin, false),
+                        Some(Err(_)) | None => Err(unavailable()),
+                    }
+                },
+                |seconds| {
+                    std::thread::sleep(Duration::from_secs(seconds));
+                    Ok(())
+                },
+                None,
+            )
+            .map(|count| json!(count))
+        }
         _ => return None,
     };
 
@@ -518,6 +540,13 @@ pub(super) fn run(
             2,
         ),
     })
+}
+
+fn resume_count() -> Option<usize> {
+    const KEY: &str = "CAREERBREW_WATCH_RESUME_COUNT";
+    let count = std::env::var(KEY).ok()?;
+    std::env::remove_var(KEY);
+    count.parse().ok()
 }
 
 fn render(action: &str, json: bool, result: &Value, terms: &[String]) -> Outcome {

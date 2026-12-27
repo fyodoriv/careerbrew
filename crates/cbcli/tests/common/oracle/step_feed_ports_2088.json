@@ -446,6 +446,256 @@
       "served": true,
       "start": "89a3bdf2e865681b0c3a74c46a8d86d3e07d25a2b399fbb1ec6368997ff6a89f"
     },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "no-id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 42 139182fab3a5d60a",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: missing id (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "3e47ffed2039c3e20fea9882f5e1f94166b3e3e1894c96cb1b138770351c55d3"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "no-id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 42 139182fab3a5d60a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: missing id (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "65c3791b39f375590ee60f7649b15d6fbbdb90bcbda5e86975b9c486f73f5d34"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "no-time-after-a-good-line",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 77 8f3e84eb562a4e8e",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 3: missing at (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "45df299ab2a24ba7fc12fca684e87aa4dcfb61fa6b7a9bff5b3f80ed4b7fdf2a"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "no-time-after-a-good-line",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 77 8f3e84eb562a4e8e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 3: missing at (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "ad1abc144644f6e0d7058392d8ca4ecf76a45f7f00465956b664f351e107b63d"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "blank-title",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 52 e422faed21cb4717",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: missing title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "27eaaacbaf2c524d3e7ac098bff420b8bd17982255c5dcd85ca2c5717235867c"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#5": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "blank-title",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 52 e422faed21cb4717",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: missing title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "974e06d6fcb560b61ccc157f2ec5a601c0acb23d2d3df3717ad4640c6fd2ac3e"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#6": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "false-values",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 46 d138278b6da1eca8",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: missing id, at, title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "da03da151f5a93af7488c9b6b4a9187812232ff2d6fb30f48ccbe50c09698b96"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#7": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "false-values",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 46 d138278b6da1eca8",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: missing id, at, title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "30a232c322eb4f2223c0ab5bd030b95d055f27bfad36d3674f76665f8fbf6702"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#8": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "no-object",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 7 6ba3d0cf739a4e96",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: an event is a JSON object with id, at, title (and source, kind, actor)\n"
+      },
+      "served": true,
+      "start": "f81da47cb3ef73ea1614ea4aca1125ad9da62ea92dd65d69b83e85a98dffe860"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#9": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "no-object",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 7 6ba3d0cf739a4e96",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: an event is a JSON object with id, at, title (and source, kind, actor)\n"
+      },
+      "served": true,
+      "start": "ec7e7ffac8143b28b7ba8290ee54ebd75af5d4d3cec836acdd84eb9e6a0cbb3a"
+    },
     "a_number_in_a_line_is_stored_as_python_prints_it#0": {
       "args": [
         "work",

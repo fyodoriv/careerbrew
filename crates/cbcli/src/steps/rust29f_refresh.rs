@@ -76,7 +76,6 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "web_server",
     "work_start",
     "work_end",
-    // The watcher's turn alone takes it: `watch_loop::watched_settings`.
     "selected_team",
     "watch_interval_s",
     "watch_weekends",
@@ -218,7 +217,7 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
-    backend: &'static str,
+    backend: String,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
 }
@@ -340,28 +339,6 @@ fn which(name: &str) -> Option<PathBuf> {
             std::fs::metadata(full)
                 .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
         })
-}
-
-/// `notify.backend()[0]` with the default `notify_backend: auto`.
-fn backend(store: &Store<'_>) -> Option<&'static str> {
-    if std::env::var("CAREERBREW_NOTIFY").as_deref() == Ok("off") {
-        return Some("none");
-    }
-    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
-    let want = match crate::steps::rust28a::field(&settings, "notify_backend") {
-        Some(Canon::Str(want)) => want.as_str(),
-        _ => "auto",
-    };
-    for kind in ["alerter", "terminal-notifier"] {
-        if (want == "auto" || want == kind) && which(kind).is_some() {
-            return Some(kind);
-        }
-    }
-    let plain = want == "auto" || want == "osascript";
-    if plain && cfg!(target_os = "macos") && which("osascript").is_some() {
-        return Some("osascript");
-    }
-    Some("none")
 }
 
 /// `watch.notify` shows a pop-up only on macOS with notifications on.
@@ -926,6 +903,37 @@ fn meetings(
     Some((rows, notes))
 }
 
+/// Installed manifests have already passed plugin validation. Check the raw
+/// keys here because team_settings::layers drops unknown keys. The source
+/// and policy readers check their own inputs before the turn runs.
+fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
+    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
+    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
+    if let Some(defaults) = plugin
+        .manifest
+        .get("settings_defaults")
+        .filter(|v| !v.is_null())
+    {
+        if !defaults
+            .as_object()
+            .is_some_and(|map| map.keys().all(|k| known(k)))
+        {
+            return false;
+        }
+    }
+    let Some(file) = plugin.manifest.get("team_settings") else {
+        return true;
+    };
+    file.as_str()
+        .and_then(|path| read_team_settings(&plugin.root, path))
+        .is_some_and(|teams| {
+            teams.iter().all(|(_, settings)| {
+                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
+                matches!(key, Canon::Str(name) if known(name))))
+            })
+        })
+}
+
 /// `quiet`: the rebuild and the page's goal of a home with no work.
 /// `early`: the caller's checks, run before a configured source starts `git`.
 fn plan_as(
@@ -938,8 +946,7 @@ fn plan_as(
     early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // Such a plugin supplies no policy, team or planner input; the watcher
-    // also takes team work hours and the business read policy.
+    // Both refresh paths use the installed team's work hours and read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
@@ -958,24 +965,27 @@ fn plan_as(
                 manifest.remove("description");
                 manifest.remove("requires");
             }
-            if !watched && careerbrew_setup::redaction::watch_served(&plugin) {
-                // A start now runs the same granted project refresh. Team settings
-                // still need the watcher-specific validation below.
-                plugin.manifest.as_object_mut()?.remove("policy");
-            }
             let takes = if watched {
                 careerbrew_setup::redaction::watch_served
             } else {
-                careerbrew_setup::redaction::terms_and_sources_only
+                watcher_plugin
             };
             if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
             }
         }
-        // A team file can set more than the manifest does.
-        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
-        if watched && !ctx.team_layers()?.keys().all(hours) {
+        // The startup log reads all workflow settings. The watched next
+        // step currently accepts only work hours here.
+        let layers = ctx.team_layers()?;
+        if watched
+            && !layers
+                .keys()
+                .all(|name| matches!(name.as_str(), "work_start" | "work_end"))
+        {
             return None;
+        }
+        if !watched {
+            careerbrew_setup::plugins::effective_policy().ok()?;
         }
     }
     // A home with no work collects no source.
@@ -1135,7 +1145,8 @@ fn plan_as(
     };
     let projects = projects_ready(ctx, store, root)?;
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-    let backend = backend(store)?;
+    // Resolve the same notifier as delivery before any source can start Git.
+    let (backend, _, _) = careerbrew_live::notify::backend(root).ok()?;
     // A home with no work and saved evidence or a feed hands over.
     let sourced = !quiet && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
@@ -1624,7 +1635,7 @@ impl Refresh {
                     ("held", canon_int(0)),
                     ("new", canon_int(0)),
                     ("sent", canon_int(0)),
-                    ("source_kind", key(self.backend)),
+                    ("source_kind", key(&self.backend)),
                     ("status", key("off")),
                 ],
             );

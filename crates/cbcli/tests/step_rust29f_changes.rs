@@ -52,12 +52,15 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// Read plaintext or sealed stale marks from the last native refresh.
-fn prep_marks(h: &Home) -> serde_json::Value {
+fn saved_text(h: &Home, rel: &str) -> String {
     let key = std::fs::read_to_string(&h.key).ok();
-    let bytes = std::fs::read(h.data.join("prep/stale.json")).unwrap();
+    let bytes = std::fs::read(h.data.join(rel)).unwrap();
     let text = careerbrew_vault::open(key.as_deref().map(str::trim), &bytes).unwrap();
-    serde_json::from_slice(&text).unwrap()
+    String::from_utf8(text).unwrap()
+}
+
+fn prep_marks(h: &Home) -> serde_json::Value {
+    serde_json::from_str(&saved_text(h, "prep/stale.json")).unwrap()
 }
 
 /// The refresh marks prep stale even when today's log already exists.
@@ -73,15 +76,50 @@ fn a_company_change_marks_prep_stale_on_start() {
             cli: &[ARGS],
             files,
         });
+        // The refresh rebuilds a missing plan but keeps a populated one.
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+        };
+        let store = careerbrew_vault::store::Store::new(&h.data, files.is_empty(), &keys);
+        let read = |rel| serde_json::from_str::<serde_json::Value>(&saved_text(&h, rel)).unwrap();
+        let inbox_path = "day/inbox.json";
+        let plan_path = "day/plan-2026-11-30.json";
+        let mut inbox = read(inbox_path);
+        let goal = inbox["items"][0]["id"].as_str().unwrap().to_owned();
+        inbox["items"][0]["id"] = "retired-goal".into();
+        std::fs::remove_file(h.data.join(plan_path)).unwrap();
+        store
+            .write_text(&h.data.join(inbox_path), &inbox.to_string())
+            .unwrap();
+        store
+            .write_text(
+                &h.data.join("day/log-2026-11-30.md"),
+                "# Previous work log\n",
+            )
+            .unwrap();
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
+        assert_eq!(want.code, Some(0), "{id}: {want:?}");
         assert!(
             want.events.iter().any(|e| e.contains("changes.pivot")),
             "{id}: {:?}",
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
+        let inbox = read(inbox_path);
+        assert_eq!(inbox["items"][0]["id"], goal);
+        assert!(inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["id"] != "retired-goal"));
+        let log = saved_text(&h, "day/log-2026-11-30.md");
+        assert!(log.starts_with("# Work log 2026-11-30\n"));
+        assert!(log.contains("\n## Done today\n"));
+        let plan = read(plan_path);
+        assert_eq!(plan["day"], "2026-11-30");
+        assert!(plan["schedule"].is_array() && plan["unplaced"].is_array());
         let marks = prep_marks(&h);
         assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
         for change in ["company changed", "company added"] {
@@ -113,6 +151,61 @@ fn a_start_after_a_company_change_keeps_stale_marks() {
     assert_eq!(again.code, Some(0), "{again:?}");
     assert!(!again.events.iter().any(|e| e.contains("changes.pivot")));
     assert_eq!(prep_marks(&h), marks);
+}
+
+#[test]
+fn a_failed_strategy_write_keeps_the_company_change_due() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-company-strategy",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            (
+                "career-ops/reports/007-synthetic-co.md",
+                "# Evaluation: Synthetic Co \u{2014} Staff Engineer\n**Score:** 4/5\n",
+            ),
+            ("out/strategy.md", "old"),
+        ],
+    );
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    let snapshot = h.data.join("changes/snapshot.json");
+    let before = fs::read(&snapshot).unwrap();
+    let page = h.data.join("out/strategy.md");
+    // The mode passes the read-only preflight but denies the owner's write.
+    fs::set_permissions(&page, fs::Permissions::from_mode(0o466)).unwrap();
+    let output = observe_current(&h, ARGS, &Side::Native);
+    fs::set_permissions(&page, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(output.code, Some(0), "{output:?}");
+    assert!(output.stdout.contains("start: ok"), "{output:?}");
+    assert_eq!(fs::read_to_string(&page).unwrap(), "old");
+    assert_eq!(fs::read(&snapshot).unwrap(), before);
+    let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events.lines().any(|line| {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            row["event"] == "day.source.error"
+                && row["source_kind"] == "changes"
+                && row["error"] == "permissionerror"
+        }),
+        "{events}"
+    );
+    let cursors: serde_json::Value =
+        serde_json::from_slice(&fs::read(h.data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["changes"]["ok"], false, "{cursors}");
+    assert_eq!(cursors["changes"]["error"], "PermissionError", "{cursors}");
+    age_cursors(&h);
+    let retry = observe_current(&h, ARGS, &Side::Native);
+    assert_eq!(retry.code, Some(0), "{retry:?}");
+    assert_ne!(fs::read(snapshot).unwrap(), before);
+    assert_ne!(fs::read_to_string(page).unwrap(), "old");
+    assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
 }
 
 #[test]
@@ -265,6 +358,31 @@ fn a_second_company_change_on_one_day_counts_no_new_result() {
     );
     assert_eq!(again.code, Some(0), "{again:?}");
     assert!(again.events.iter().any(|e| e.contains("changes.pivot")));
+    let rows = |rel| {
+        saved_text(&h, rel)
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let events = rows("changes/events.jsonl");
+    let results = rows("day/2026-11-30.jsonl");
+    let pivots: Vec<_> = results
+        .iter()
+        .filter(|r| r["kind"] == "pivot" && r["source"] == "changes")
+        .collect();
+    assert_eq!(events.len(), 4);
+    assert_eq!(pivots.len(), 3);
+    for event in &events {
+        assert_eq!(event["kind"], "company");
+        let prefix = format!("pivot:company:{}:", event["id"].as_str().unwrap());
+        assert_eq!(
+            pivots
+                .iter()
+                .filter(|row| row["id"].as_str().unwrap().starts_with(&prefix))
+                .count(),
+            1
+        );
+    }
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
@@ -1862,6 +1980,10 @@ fn a_work_turn_with_broken_notices_is_like_python() {
         });
         age_cursors(&h);
         same_turn(&h, id);
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+            r#"{"items": ["#
+        );
         if rebuild {
             // The stored inbox is counted, so the count is saved again.
             let state = state_text(&h);

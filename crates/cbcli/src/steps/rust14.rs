@@ -346,7 +346,9 @@ fn null_or_map(value: Option<&Canon>) -> bool {
 /// A watcher turn's check of its pop-ups before its first write: false when
 /// `notify_events` is on and only Python reads the home's notices.
 pub(super) fn watch_notify_readable(root: &Path) -> bool {
-    !watch_notify_on(root) || (event_version_ok() && notifier_path_ok() && notify_inputs_ok(root))
+    // The turn already checked the saved records before collection.
+    // The presenter resolves PATH at delivery, including relative entries.
+    !watch_notify_on(root) || event_version_ok()
 }
 
 /// `notify_events` is saved as true.

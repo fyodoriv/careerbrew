@@ -163,8 +163,10 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" if page.is_some() => hashable_tags(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
-                    // The watcher catches promotion errors inside each step.
-                    "at" if watching && matches!(value, Canon::Str(_)) => true,
+                    // Local times are valid here. Each step handles promotion errors.
+                    "at" if watching => {
+                        matches!(value, Canon::Str(at) if careerbrew_web::watch_input::evidence_time(at))
+                    }
                     _ if page.is_some() => evidence_time_reads(&row, || {
                         ladder.get_or_init(|| ladder_competencies(root))
                     }),
@@ -259,6 +261,17 @@ fn page_damage(
                 continue;
             }
             let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
+                // Python can skip closed questions whose text Rust cannot
+                // represent (for example an escaped lone surrogate).
+                if offset != 0
+                    && store
+                        .read_text(&path, None, false)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|text| json_yaml::is_python_json(&text))
+                {
+                    continue;
+                }
                 return Some(problem(&record, &["work"], 1, "work"));
             };
             // Python skips empty IDs, then indexes the questions by ID.
@@ -337,21 +350,28 @@ fn input_problem(
     )
 }
 
-pub(super) fn plan_damage(
-    store: &Store<'_>,
-    root: &Path,
-    today: &str,
-    focus: bool,
-) -> Option<String> {
+pub(super) fn missing_reason(store: &Store<'_>, root: &Path, today: &str, index: usize) -> String {
+    input_problem(
+        store,
+        root,
+        &format!("day/plan-{today}.json"),
+        &["schedule", &index.to_string(), "reason"],
+        index + 1,
+        "reason",
+    )
+}
+
+fn plan_damage(store: &Store<'_>, root: &Path, today: &str, focus: bool) -> Option<String> {
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         input_problem(store, root, rel, path, item, key)
     };
     let record = format!("day/plan-{today}.json");
     let key = "schedule";
     if root.join(&record).exists() {
-        let Ok(plan @ Canon::Map(_)) = store.read_json(&root.join(&record), Canon::Null, false)
-        else {
-            return Some(problem(&record, &[key], 1, key));
+        let plan = match store.read_json(&root.join(&record), Canon::Null, false) {
+            Ok(plan) if focus && !careerbrew_day::inbox::truthy(&plan) => return None,
+            Ok(plan @ Canon::Map(_)) => plan,
+            _ => return Some(problem(&record, &[key], 1, key)),
         };
         if let Some(rows) = get(&plan, key) {
             if focus && items_are(rows, |_| false) {
@@ -363,7 +383,16 @@ pub(super) fn plan_damage(
             for (i, row) in rows.iter().enumerate() {
                 let field = if !matches!(row, Canon::Map(_)) {
                     key
-                } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
+                } else if focus
+                    && matches!(
+                        get(row, "task"),
+                        None | Some(Canon::Map(_) | Canon::List(_))
+                    )
+                {
+                    "task"
+                } else if !focus
+                    && get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_)))
+                {
                     "carry_over"
                 } else if (!focus && !when_present(row, "title", is_text))
                     || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))

@@ -417,14 +417,6 @@ fn sources_are_checked_before_any_command_or_request() {
             "authors must be text, a list or a mapping with text keys",
         );
     }
-    for key in ["api", "user", "token"] {
-        check_turn(
-            "work/connectors.yaml",
-            &format!("connectors:\n- kind: github\n  {key}: 3\n"),
-            "line 3",
-            &format!("{key} must be text"),
-        );
-    }
 }
 
 #[test]

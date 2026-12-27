@@ -316,6 +316,7 @@ pub struct State {
     /// Starts the handler on the first forwarded request; unset with no
     /// interpreter.
     on_demand: OnceLock<Backend>,
+    practice_runner: Option<crate::teach_view::PracticeRunnerFactory>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
@@ -532,8 +533,19 @@ impl State {
             response_cache: Default::default(),
             backend: Arc::new(AtomicU16::new(0)),
             on_demand: OnceLock::new(),
+            practice_runner: None,
             views_seen: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Select an exercise runner for this server instance. The usual server
+    /// discovers the learner's interpreter when the route needs it.
+    pub fn with_practice_runner(
+        mut self,
+        runner: crate::teach_view::PracticeRunnerFactory,
+    ) -> Self {
+        self.practice_runner = Some(runner);
+        self
     }
 
     /// Start the Python handler only when a request needs it.
@@ -1396,8 +1408,14 @@ impl State {
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
             }
-            _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
-                .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
+            _ => crate::tutor_views::act_with_practice(
+                &self.ctx,
+                &self.dist,
+                path,
+                &parsed,
+                self.practice_runner,
+            )
+            .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;
         // A damaged watcher file stops before cache invalidation or telemetry.
         if path == "/api/watch/on" {
@@ -2056,33 +2074,45 @@ mod tests {
         let rows = || state.ctx.store().read_jsonl(&reviews, false).unwrap().len();
         let sent = || forwarded.load(Ordering::SeqCst);
 
-        // Malformed JSON and a list for card-meta.json are Python's to answer.
-        ask(&state, "{");
-        assert_eq!((sent(), reviews.exists()), (1, false));
+        // The server rejects malformed JSON before the review starts.
+        let answer = ask(&state, "{");
+        assert!(answer.starts_with("HTTP/1.0 400"), "{answer}");
+        assert!(answer.ends_with(
+            r#"{"error": "bad request: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}"#
+        ), "{answer}");
+        assert_eq!(
+            (sent(), reviews.exists(), state_file.exists()),
+            (0, false, false)
+        );
+
+        // Python handles a list in card-meta.json.
         state.ctx.store().write_text(&meta, "[1]").unwrap();
         ask(&state, good);
         assert_eq!(
             (sent(), reviews.exists(), state_file.exists()),
-            (2, false, false)
+            (1, false, false)
         );
         std::fs::remove_file(&meta).unwrap();
 
         // A panic before the first write forwards.
         PLANT.with(|plant| plant.set(Some(Plant::BeforeWrite)));
         ask(&state, good);
-        assert_eq!((sent(), reviews.exists()), (3, false));
+        assert_eq!(
+            (sent(), reviews.exists(), state_file.exists()),
+            (2, false, false)
+        );
 
         // A panic after it answers 500, forwards nothing and keeps one row.
         PLANT.with(|plant| plant.set(Some(Plant::AfterWrite)));
         let answer = ask(&state, good);
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
-        assert_eq!((sent(), rows()), (3, 1));
+        assert_eq!((sent(), rows()), (2, 1));
 
         // The same request again is a second review, not a first one.
         PLANT.with(|plant| plant.set(None));
         let answer = ask(&state, good);
         assert!(answer.contains(r#""first": false"#), "{answer}");
-        assert_eq!((sent(), rows()), (3, 2));
+        assert_eq!((sent(), rows()), (2, 2));
 
         // A sealed store without its key writes nothing.
         let before = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
@@ -2092,7 +2122,7 @@ mod tests {
         std::fs::remove_file(std::env::var_os("CAREERBREW_KEY_FILE").unwrap()).unwrap();
         ask(&state, good);
         let after = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
-        assert_eq!((sent(), before == after), (4, true));
+        assert_eq!((sent(), before == after), (3, true));
     }
 
     #[test]
