@@ -463,10 +463,11 @@ const TWO_ZONES: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:z
     DTSTART;TZID=America/Toronto:20261007T090000\r\nDTEND:20261007T140000Z\r\n\
     RRULE:FREQ=DAILY\r\nSUMMARY:Synthetic sync\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
-/// An event that lasts more than a year.
+/// An event that lasts more than a year, from later today, and an ordinary one.
 const OVER_A_YEAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:long\r\n\
-    DTSTART:20261001T130000Z\r\nDTEND:20271201T140000Z\r\nSUMMARY:Synthetic leave\r\n\
-    END:VEVENT\r\nEND:VCALENDAR\r\n";
+    DTSTART:20261007T130000Z\r\nDTEND:20271201T140000Z\r\nSUMMARY:Synthetic leave\r\n\
+    END:VEVENT\r\nBEGIN:VEVENT\r\nUID:short\r\nDTSTART:20261007T110000Z\r\n\
+    DTEND:20261007T113000Z\r\nSUMMARY:Synthetic check\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
 /// A lone event with a property line after it, which only Python reads.
 const AFTER_EVENT: &str = "BEGIN:VEVENT\r\nUID:after\r\nDTSTART:20261007T130000Z\r\n\
@@ -497,6 +498,11 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
         let kept = rows[0]["data"]["ref"].as_str().unwrap();
         let refs = sources(&home);
         assert!(refs.iter().any(|found| found == kept), "{refs:?}");
+        if text == OVER_A_YEAR {
+            let plan = home.read("day/plan-2026-10-07.json");
+            assert!(plan.contains("Synthetic leave"), "{plan}");
+            assert!(plan.contains("Synthetic check"), "{plan}");
+        }
     }
 }
 

@@ -5,7 +5,6 @@
 //! configured static credential or a device sign-in. A missing local file, a failed
 //! sign-in and a failed Graph read have Python's error note. Unsupported remote
 //! inputs leave the caller to hand off.
-use crate::planner::DAY_US;
 use careerbrew_sources::calendar;
 use careerbrew_sources::connectors::GRAPH_API;
 use careerbrew_sources::transport::{self, Transport};
@@ -605,12 +604,6 @@ pub enum Fetch {
     Tolerant,
 }
 
-/// False for a busy event that ends more than 366 days after it starts: Python
-/// reads those.
-fn short(event: &calendar::Event) -> bool {
-    !event.busy || wall(event.end.naive_local()) - wall(event.start.naive_local()) <= 366 * DAY_US
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn load(
     store: &Store,
@@ -717,9 +710,7 @@ pub fn load(
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    let parses = |text: &str, date| {
-        calendar::parse_ics(text, date, zone, &[]).is_ok_and(|events| events.iter().all(short))
-    };
+    let parses = |text: &str, date| calendar::parse_ics(text, date, zone, &[]).is_ok();
     readable(&read_texts(&sources), &days, parses)?;
     if fetch == Fetch::Skip {
         sources.retain(|source| !matches!(source, Source::Link(_) | Source::Graph(_)));
@@ -821,14 +812,6 @@ pub fn load(
                     }
                 }
             };
-            if !events.iter().all(short) {
-                if fetch != Fetch::Tolerant {
-                    return None;
-                }
-                // Only a Microsoft calendar is left: texts were checked above.
-                errors.push("graph: ValueError".to_owned());
-                continue;
-            }
             for event in events {
                 if !event.busy {
                     continue;
