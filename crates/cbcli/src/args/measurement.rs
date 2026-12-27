@@ -7,18 +7,19 @@ use careerbrew_policy::text::{is_decimal, strip};
 use regex::Regex;
 use std::{collections::BTreeSet, sync::LazyLock};
 
-const START_FLAGS: &[&str] = &["--no-watch", "--no-web", "--no-refresh"];
-const DEFAULT_GROUPS: &[&str] = &[
-    "config",
-    "day question",
-    "work agent",
-    "work claim",
-    "work feed",
-    "work live",
-    "work priority",
-    "work promise",
-    "work session",
-    "work team",
+pub(crate) const START_FLAGS: &[&str] = &["--no-watch", "--no-web", "--no-refresh"];
+// Optional subparsers select these actions when the group is used alone.
+pub(crate) const DEFAULT_GROUPS: &[(&str, &str)] = &[
+    ("config", "show"),
+    ("day question", "list"),
+    ("work agent", "show"),
+    ("work claim", "list"),
+    ("work feed", "show"),
+    ("work live", "status"),
+    ("work priority", "show"),
+    ("work promise", "list"),
+    ("work session", "list"),
+    ("work team", "list"),
 ];
 
 // Unlike a value following "--", a hyphenated word is usually an option.
@@ -29,7 +30,7 @@ pub(super) static FLOAT: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) static INT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\A[+-]?[0-9](?:_?[0-9])*\z").unwrap());
 
-pub(super) fn option_like(value: &str) -> bool {
+pub(crate) fn option_like(value: &str) -> bool {
     value.starts_with('-') && value != "-" && !value.contains(' ') && !NEGATIVE.is_match(value)
 }
 
@@ -84,7 +85,7 @@ pub(crate) fn accepts_measurement(reg: &Registry, argv: &[String]) -> bool {
     }
     if DEFAULT_GROUPS
         .iter()
-        .any(|group| command_end(words, group) == Some(words.len()))
+        .any(|(group, _)| command_end(words, group) == Some(words.len()))
     {
         return true;
     }

@@ -1,0 +1,2 @@
+crates/cbcli/tests/group_usage.rs,keep-native,rust-00,Command group usage and parser diagnostics against the pinned CLI
+crates/cbcli/tests/cli_orders.rs,keep-native,rust-00,Global and group argument order against pinned parser streams
