@@ -53,6 +53,10 @@ fn put(root: &Path, name: &str, text: &str) {
 impl Fixture {
     /// An upstream repository with a small web app, and a clone of it.
     fn new() -> Self {
+        Self::checkout(true)
+    }
+
+    fn checkout(python_project: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let upstream = root.join("upstream");
@@ -67,6 +71,11 @@ impl Fixture {
         ] {
             let text = fs::read_to_string(repo().join("scripts").join(name)).unwrap();
             put(&upstream, &format!("scripts/{name}"), &text);
+        }
+        if python_project {
+            put(&upstream, "pyproject.toml", "[project]\nname = 'fixture'\n");
+        } else {
+            put(&upstream, ".gitignore", "/target/\n");
         }
         put(&upstream, "commands/careerbrew.md", "Synthetic command.\n");
         put(
@@ -99,6 +108,11 @@ impl Fixture {
             &fixture.root,
             &["clone", "-q", "--template=", "upstream", "checkout"],
         );
+        if !python_project {
+            let release = fixture.checkout.join("target/release");
+            fs::create_dir_all(&release).unwrap();
+            tool(&release.join("careerbrew-native"), "#!/bin/sh\nexit 0\n");
+        }
         fixture
     }
 
@@ -207,7 +221,10 @@ fn pages_row(report: &Value) -> &Value {
 #[test]
 fn native_refresh_serves_the_new_line_and_builds_once() {
     let f = Fixture::new();
-    assert_eq!(pages_row(&f.refresh(false))["ok"], true);
+    let first = f.refresh(false);
+    assert_eq!(pages_row(&first)["ok"], true);
+    assert_eq!(first["repairs"][0]["check"], "dependencies");
+    assert_eq!(first["repairs"][0]["ok"], true);
     assert_eq!(f.page(), "first line\n");
     put(&f.root.join("upstream"), "web/src/App.tsx", "new line\n");
     f.commit_upstream();
@@ -248,9 +265,11 @@ fn native_refresh_keeps_the_old_pages_when_the_build_fails() {
 /// A recent success is not reused while the pages are gone.
 #[test]
 fn native_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
-    let f = Fixture::new();
-    // The first run may write web files that git ignores; the stamp needs a clean checkout.
-    f.refresh(false);
+    let f = Fixture::checkout(false);
+    let report = f.refresh(false);
+    assert_eq!(report["ok"], true, "{report}");
+    let launcher = fs::read_to_string(f.root.join("bin/careerbrew")).unwrap();
+    assert!(launcher.lines().any(|line| line == "mode=native"));
     assert!(f.stamp().exists());
     assert!(f.refresh(false)["skipped_minutes_ago"].is_number());
     fs::remove_dir_all(f.checkout.join("web/dist")).unwrap();
