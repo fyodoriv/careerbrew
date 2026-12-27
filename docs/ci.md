@@ -472,6 +472,8 @@ Linux thread name when available. Thread names can be shortened to 15 bytes.
 The report excludes arguments, environment values and machine paths.
 A synthetic control makes an identical blocked call from a named test
 binary and from an unrecognized parent. Both contribute one row.
+The model-guard check allows one isolated parser launch in the CLI recording
+adapter. Other test launchers keep the guard active during recording.
 
 Read the `blocked` lines even for passing cases. Count only passes without a
 blocked call or a recorded handover. Missing cases are unmeasured.
