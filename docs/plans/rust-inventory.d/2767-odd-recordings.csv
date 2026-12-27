@@ -1,1 +1,5 @@
 crates/cbcli/tests/common/odd_record.rs,keep-native,rust-00,Loopback checks for the pinned recorder (#2767)
+crates/cbcli/tests/common/oracle/step_odd_typed_inputs.json,keep-native,rust-00,Pinned answers for step_odd_typed_inputs (#2767)
+crates/cbcli/tests/common/oracle/step_odd_saved_inputs.json,keep-native,rust-00,Pinned answers for step_odd_saved_inputs (#2767)
+crates/cbcli/tests/common/oracle/step_settings_rewrite_writers.json,keep-native,rust-00,Pinned answers for step_settings_rewrite_writers (#2767)
+crates/cbcli/tests/common/oracle/checkup_odd_host_live.json,keep-native,rust-00,Pinned answers for checkup_odd_host_live (#2767)
