@@ -6426,6 +6426,7 @@ Hand-written ladder forms (#2274), with what Python does:
 
 - A whole number as a competency `id`: Python sorts numbers as numbers. Native does the same.
 - A number id and a text id with equal priority: Python saves `changes/snapshot.json`, then cannot sort them and ends with a traceback and exit 1. Native stops with one sentence and exit 2, and writes nothing.
+  `work promo` also checks for tied gaps before asking for a summary or updating the document, chart or metrics. Mixed IDs work when their gaps have different priorities or one competency already meets the bar.
 - A task's text tag, such as `"10"`, never names the number id 10, as in Python. This also holds for `day plan`, which matched it before. `work plan` still hands a ladder with a number id to Python (#2274).
 - A number as `weight` is served. A text as `weight` stops both: Python saves `changes/snapshot.json` first and ends with exit 1, native writes nothing and exits 2.
 - A missing field or level, or `descriptions` that is no map: Python prints one `error:` line and exits 2. Native prints the same line and logs the same event.
@@ -13202,7 +13203,7 @@ The first census uses the audit heads for retained data (#1821,
 - Work feed pull hands an unreadable plugin lock to Python before opening a connector.
 - Watch status accepts finite decimals, booleans and integer text in `day/watch.json` as Python does. It hands a version outside its supported range or shape to Python before it probes the watcher lock.
 - Indie run hands off a measurement row whose bet key is missing or holds a list or map before it saves a run.
-- The web API authenticates the request, then forwards it when `machine.yaml` cannot be read or is outside the plain YAML subset. Python decides the response and logs the request.
+- The web API authenticates the request before checking the machine role. Invalid YAML stops the request.
 - The focused `broken_inputs` test compares all damaged copies of the plugin lock, watcher version file and indie measurements in the used-home fixture.
 
 ### Remaining setup and transfer inputs (#1834)
@@ -14514,20 +14515,46 @@ More cases go to Python before the first write (#2116, #2139, #2140):
 - A `learn` command with a damaged `settings.yaml`, or with a `timezone` that is not a known zone name.
 - `work feed transcript` with a tool call id or an event field of a type that Python stores in another way.
 
+### Inbox feed rules (#1835)
+
+`day inbox` stops on unreadable rules before taking the inbox lock. Dates or large integers in unrelated metadata do not change the rules.
+
 ### A task with a text `impact`
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
 A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
-An unquoted `.nan`, `.inf` or timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
+An unquoted timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
 A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
 A bool `urgency` counts as 1 or 0, and a list or a mapping counts as 3; a bool, a list or a mapping `estimate_h` counts as 1 hour (#2171).
-These are still handed over:
+The `work task` command can save integer scores of 1e15 or more. Focus, grading and sending accept these within the native integer range.
+An impact outside that range, a decimal impact or a text score with magnitude at least 1e15 can still go to Python before a write.
+Only a nonfinite number or an impact collection with an unprintable timestamp or colliding keys gets a score repair message.
 
-- an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
-- a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
-- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
+### Tied promotion gaps (#1835)
+
+- **Hypothesis**: Sharing the gap check with `changes` will stop `work promo` before it requests a summary or overwrites a report when equal priorities require comparing a numeric ID to text.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_promo mixed_gap_ids` on hosted Linux. Count summary requests and compare every data file with its original bytes.
+- **Success**: 0 requests and 0 changed files for tied mixed IDs. Unequal priorities and covered competencies still produce a report.
+- **Pivot**: 1 request, changed file or false refusal means the check runs too late or includes the wrong rows.
+- **Anchor**: Python `work.promo.gaps` (2026) orders uncovered competencies by priority and then by ID.
+
+### Numeric keys in promotion guidance (#1835)
+
+- **Hypothesis**: Reusing the snapshot's numeric sort and keeping the order in the saved guidance will let native replans write the same document as Python.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25` on hosted Linux. Compare the snapshot, promotion document and refusal cases.
+- **Success**: 0 differences on readable guidance and 0 files changed for incomparable keys.
+- **Pivot**: 1 difference in a document or snapshot means check the sort and display order separately.
+- **Anchor**: Python's `changes._h` and `work.promo.write_doc` (2026).
 
 ### A promotion replan with linked outputs (#1995)
+
+The watcher logs a damaged planning record once per turn. `day watch status` checks the current file. The next turn retries after a repair.
+A damaged day record stops focus, grading or sending before calendar access or a write. The PM commands check the day log and the work steps before they prepare a message. Restore the named file from a backup and retry.
+
+Before writing, `changes` checks for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
+The replan compares decimal competency IDs as numbers and prints dates in guidance, descriptions and lists of examples. Write a single date example in a list, such as `[2026-01-01]`.
+The snapshot sorts integer, decimal and Boolean keys by numeric value. The promotion document keeps their order in the YAML file. Equal keys keep the first key and the last value.
+Restore a damaged input from a backup and retry `careerbrew changes`.
 
 `changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
 It reads through the link.
@@ -14541,19 +14568,19 @@ Python writes through the document and metrics links, and replaces the plan link
 A sealed home writes over the metrics link, because an encrypted append rewrites the file and renames it into place.
 A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written, also when it is empty or `0.0`.
 Only the level that the replan prints is read, so another level can be in any form.
-An output that is the same file as another file the planner reads is refused before any request or write: exit 1, and one sentence names both files.
+If an output shares a file with a planner input, the replan exits 1 before any request or write. The repair message names the input and hides the ladder and level in the output name.
 The planner files are the tasks, projects, goals, settings, calendar, source lists and day plans.
 Python writes into its own input there.
 
-These are still handed over:
+The hosted `step_replan` tests compare all file names and bytes for the six pairs of outputs that can share an inode. They also check the link targets and rerun after repair.
+The replan now stops with a repair step for each of these problems.
 
 - an output link to a missing folder, to another broken link or to the wrong kind of file;
 - two of the promotion document, the metrics file, the evidence file and `goals.yaml` that are one file, for example two links to one target;
 - a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
-- a ladder text field that is a mapping of two or more keys with one that is no text;
-- a decimal competency id, an unquoted date or a number that is not finite in a ladder;
+- a ladder mapping with keys Python cannot compare, such as a number and text;
+- a number that is not finite in a ladder;
 - a ladder or level name that holds a `..` part;
-- a `start` whose refresh replans with a linked `changes` or `prep` folder (only the `changes` command serves those links);
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 - Hypothesis: a replan with an output link to a missing file, or with an empty ladder text field, needs no Python.
@@ -14576,7 +14603,8 @@ A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urll
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
 A saved pay-band file or levels.fyi reply with a lone surrogate is read, shown, merged and rewritten as Python does it (#2127, #2562).
 A number such as `1e400` or a very big integer was already read natively.
-A saved band file or reply nested too deeply for the native reader still goes to Python, before the token is read and before any request (#2562).
+A saved band file or reply nested too deeply for the native reader stops the command before token lookup or a request (#2562).
+`jobs metric income-per-hour` names an unreadable preferences file or a nonfinite latest baseline and suggests restoring a backup. Reading sealed preferences never creates a replacement key.
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14643,7 +14671,7 @@ A checkup that has asked a source ends natively: a collect source that then fail
 With source reading on, a refresh reads a tracker, chat, repo or doc ref with any characters, and the send refuses what `urllib` cannot send.
 An empty ref and a ref with `#` are read too: as `urllib`, the send drops what follows the last `#`, and a plain proxy gets the whole address.
 A link host and an `allowed_hosts` entry that both hold other characters are compared as Python compares them.
-Native checkup always writes UTF-8 and ignores `PYTHONIOENCODING` and `PYTHONUTF8`.
+Native `checkup` always writes UTF-8. It ignores `PYTHONIOENCODING`, `PYTHONUTF8` and the locale, even for project text outside ASCII.
 A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.
@@ -15246,10 +15274,7 @@ On the port with the refusal rules it gave 0.
 The guard of the native web front reads `machine.yaml` with `careerbrew_vault::pyyaml_read::read`.
 Merge keys, anchors and explicit tags give the role that Python gives.
 A file that Python fails on gets one sentence with the status Python sends (500, or 400 for a POST with a list or non-UTF-8 text), and no guarded request is answered.
-A POST with a file that PyYAML rejects goes to Python before any write, as Python's status then depends on the error type.
-A text that the reader leaves to PyYAML also goes to Python, for example a broken text inside brackets.
-Without Python that request is refused, so a corporate block stays in force.
-The old ledger row is `done`; a narrower `port` row holds the two cases that still go to Python.
+If the reader rejects the YAML, the guard returns a JSON error with the line and a repair step. It returns 400 for POST and 500 for GET. No guarded operation runs.
 
 - Hypothesis: the shared reader makes the guard native for every file except the forms it refuses.
 - Measurement: the hosted `step_web_guard` suite.

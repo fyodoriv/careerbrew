@@ -228,7 +228,7 @@ fn num(value: &PyValue) -> Option<Num<'_>> {
 /// Python's `<` between two dict keys: `None` when Python raises
 /// `TypeError` (str against a number, `None` against anything) or the order
 /// is undefined (`NaN`).
-fn compare(a: &PyValue, b: &PyValue) -> Option<Ordering> {
+pub fn compare(a: &PyValue, b: &PyValue) -> Option<Ordering> {
     match (a, b) {
         (PyValue::Str(x), PyValue::Str(y)) => Some(x.cmp(y)),
         _ => match (num(a)?, num(b)?) {

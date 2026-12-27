@@ -1004,13 +1004,16 @@ fn opens_a_flow_and_ends(text: &str) -> bool {
 /// keys, never values. None where the file cannot be read here.
 pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
     let path = source.jobs("preferences-2027.yaml")?;
-    if second_mark(source, &path)? {
+    let text = source.store().read_text(&path, None, false).ok()?;
+    if text
+        .as_deref()
+        .is_some_and(careerbrew_vault::json_yaml::stray_mark)
+    {
         return Some(Err(format!(
             "income-per-hour: {} (careerbrew data edit {PREFERENCES})",
             mark_problem(PREFERENCES)
         )));
     }
-    let text = source.store().read_text(&path, None, true).ok()?;
     let prefs = match text.as_deref().map(careerbrew_vault::pyyaml_read::read) {
         None => Canon::Null,
         Some(Ok(value)) => value,

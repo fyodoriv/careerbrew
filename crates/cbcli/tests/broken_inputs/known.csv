@@ -1,5 +1,4 @@
 command,file,damage,outcome,issue
-day.pm-grade,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=2 output+events,#2217
 day.plan,records/work/checks.yaml,checks[0].runs[0].at: text,py=0 rust=0 output,#2217
 day.plan,records/work/checks.yaml,checks[0].runs: empty list,py=0 rust=0 output,#2217
 day.plan,records/work/checks.yaml,checks[0].runs: empty map,py=0 rust=0 output,#2217
