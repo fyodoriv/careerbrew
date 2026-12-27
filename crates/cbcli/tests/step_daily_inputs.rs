@@ -218,7 +218,8 @@ fn question_add_keeps_a_non_english_recheck() {
         "/careerbrew",
         "synthetic question",
         "--recheck",
-        "grep café notes.txt",
+        // An absolute path: the replay has no tools on PATH.
+        "/bin/test -n café",
     ];
     assert_same(&h, &args, true, "day.question.add");
 }
