@@ -26,6 +26,11 @@
 //! to the report. Coverage still runs. A missing key, incompatible CPU
 //! or missing plugin command stops setup before a write.
 //!
+//! Hand-over can still occur before collection for sources the refresh or
+//! collector cannot read, unknown ladders or levels, unreadable goals,
+//! invalid checkup history or coverage, plugin or redaction inputs the
+//! reader refuses, or unsupported saved zones, clocks or data paths.
+//!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
 //! `evidence.collect`). It is served when there is nothing to read: a
 //! `work/sources.yaml` and `work/connectors.yaml` that list none (or are

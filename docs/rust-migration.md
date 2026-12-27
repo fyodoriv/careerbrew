@@ -248,8 +248,10 @@ Checkup uses the team ladder and level under saved settings even with goals or p
 A privacy finding adds the count and `careerbrew privacy scan` to the report. Coverage still runs.
 Data folder names may contain Unicode.
 Without a saved zone, startup and checkup use `TZ` or the localtime link.
-Machine names ignore letter case and `posixrules` uses New York transitions as on macOS.
-An unknown machine zone warns once and uses UTC.
+Rust ignores letter case in machine zone names on every system, including Linux.
+On a case-sensitive Linux disk Python instead warns and uses UTC for a name such as `america/toronto`.
+The `posixrules` alias uses New York transitions as on macOS.
+An unknown name or a copied localtime file without a zone name warns once and uses UTC.
 
 `step_odd_typed_inputs` and `step_odd_saved_inputs` use pinned CLI answers and HTTP statuses.
 They still check the native response and the data folder after a refusal.
