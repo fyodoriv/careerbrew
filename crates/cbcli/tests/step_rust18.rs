@@ -1638,6 +1638,30 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }
 
+/// A program that waits on a pipe nobody writes is stopped, not waited for.
+fn bounded(child: std::process::Child) -> std::process::Output {
+    let pid = child.id() as libc::pid_t;
+    let (done, result) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(child.wait_with_output()));
+    match result.recv_timeout(std::time::Duration::from_secs(60)) {
+        Ok(output) => output.unwrap(),
+        Err(error) => {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            panic!("work standup did not end in 60 seconds: {error}");
+        }
+    }
+}
+
+/// The same limit for a writer whose pipe the program never opened.
+fn joined(writer: std::thread::JoinHandle<()>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !writer.is_finished() {
+        assert!(std::time::Instant::now() < deadline, "a pipe was not read");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    writer.join().unwrap();
+}
+
 /// A note on `/dev/stdin` that native refuses reaches Python with every byte: a
 /// file is rewound and a pipe is replayed (#2529).
 #[test]
@@ -1656,7 +1680,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
     std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
     let run = |args: &[&str], stdin: std::process::Stdio| {
-        std::process::Command::new(BIN)
+        let child = std::process::Command::new(BIN)
             .args(["work", "standup"])
             .args(args)
             .env_clear()
@@ -1669,8 +1693,11 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .env("CAREERBREW_NOTIFY", "off")
             .env("DO_NOT_TRACK", "1")
             .stdin(stdin)
-            .output()
-            .unwrap()
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        bounded(child)
     };
     // A refused file is rewound, so the launcher's Python reads it itself.
     for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
@@ -1712,7 +1739,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         let output = run(&["--extra", path], std::process::Stdio::null());
         // Checked before the join: an unread pipe would leave the writer waiting.
         assert!(output.status.success(), "{output:?}");
-        writer.join().unwrap();
+        joined(writer);
         output
     };
     let path = fifo.to_str().unwrap();
@@ -1772,7 +1799,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let two = ["--talk", path, "--extra", second.to_str().unwrap()];
     let output = run(&two, std::process::Stdio::null());
     assert!(output.status.success(), "{output:?}");
-    writer.join().unwrap();
+    joined(writer);
     served(output);
     // Linux opens a redirected file again for each name, so both get all of it.
     if std::env::consts::OS == "linux" {
