@@ -984,7 +984,9 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
 
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
-    let local = now.with_timezone(&careerbrew_tutor::astimezone_zone());
+    // Python reads each card day with `astimezone()`: the machine zone.
+    let zone = careerbrew_tutor::astimezone_zone();
+    let local = now.with_timezone(&zone);
     let today = local.date_naive();
     let offset = (local.naive_local() - now.naive_utc()).num_seconds();
     let end_of_day = today
