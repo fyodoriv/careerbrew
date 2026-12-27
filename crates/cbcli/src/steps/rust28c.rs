@@ -1562,9 +1562,14 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
             Some(Canon::Str(value)) => Some(value.as_str()),
             _ => None,
         };
+        if meetings::ignored_kind(super::rust14::get(row, "kind")) {
+            continue;
+        }
         match text("kind") {
-            Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
             Some("ics") if text("path").is_some_and(|path| !path.is_empty()) => (),
+            Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
+            // With neither path nor URL the planner records an ICS KeyError.
+            Some("ics") if super::rust14::get(row, "url").is_none() => (),
             Some("graph") if text("token").is_some() => calendar = WatchSource::Linked,
             _ => return None,
         }
@@ -3742,6 +3747,10 @@ pub(crate) fn prepare_save(
     )?;
     home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
+    // Only the full startup log emits the error events for each calendar read.
+    if !watched && !planner.inputs.calendar.errors.is_empty() {
+        return None;
+    }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
     let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     Some(SavedLog {

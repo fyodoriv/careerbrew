@@ -395,6 +395,35 @@ fn type_checks_do_not_mask_each_other() {
 }
 
 #[test]
+fn package_checks_run_by_exact_name_and_propagate_failure() {
+    let tools = Runners::new(&[]);
+    let dir = tools.repo.path().join("xtask/tests");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("gate_parts.rs"), "").unwrap();
+    let trace = tools.compare("gate-tests", "", "", true, true);
+    let package = trace
+        .lines()
+        .find(|line| line.contains(" -- --exact "))
+        .unwrap();
+    assert_eq!(
+        package
+            .split_once(" -- --exact ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        [
+            "server_is_ready_only_when_listening_even_if_web_build_is_missing",
+            "occupied_port_never_announces_readiness",
+            "the_policy_tables_keep_the_recorded_bytes",
+            "feedback_destination_matches_the_live_package_and_author",
+            "the_console_script_prints_its_checkout_from_another_directory",
+        ]
+    );
+    tools.compare("gate-tests", "", package, true, false);
+}
+
+#[test]
 fn staged_inventory_and_rust_groups_run_again() {
     let tools = Runners::new(&[]);
     tools.compare("rust-inventory", "", "", false, true);

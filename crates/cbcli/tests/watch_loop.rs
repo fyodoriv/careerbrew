@@ -2006,7 +2006,10 @@ fn the_command_line_controls_a_running_loop() {
         "watcher asked to load the current code at the next safe point \
          (state, pause, and results are kept)",
     );
-    until("the reload", || home.state()["reloads"] == 1);
+    // The counter is saved before exec. Wait until the replacement has
+    // installed its signal handlers before sending the stop signal.
+    until("the watcher restarts", || reloaded(&home));
+    assert_eq!(home.state()["reloads"], 1);
     control("off", "day watcher off (still running: False)");
     assert_eq!(home.state()["state"], "off");
     until("the watcher stops", || {

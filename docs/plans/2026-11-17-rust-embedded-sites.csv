@@ -43,6 +43,11 @@ agent-skill,skills/careerbrew-work-plan/SKILL.md,skills/careerbrew-work-plan/SKI
 cargo-bin,crates/cbcli/Cargo.toml,careerbrew-native,rust-26
 cargo-bin,crates/cbcli/Cargo.toml,careerbrew-sponsors-count,rust-26
 cargo-bin,crates/cbcli/Cargo.toml,review-github-inventory,rust-26
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0},rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #2,rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #3,rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #4,rust-27
+embedded,.github/workflows/gate-part.yml,shell: bash scripts/no-python.sh replay bash -e {0} #5,rust-27
 embedded,hooks/block-local-tests.sh,# `python -c` code that names pytest counts as `pytest`. Quoted words that,rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
@@ -59,6 +64,7 @@ embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent b
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
 embedded,scripts/e2e.sh,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true",rust-27
+embedded,scripts/no-python.sh,E2E_STORY=us-46-exercises /usr/bin/python3 -I -c '' || status=$?,rust-27
 embedded,scripts/replay-source-guard.sh,"""$python"" -I - ""$vectors"" > ""$tools/template"" <<'PY'",rust-27
 embedded,scripts/setup-oracle.sh,"env -i HOME=""$scratch/home"" PATH=/usr/bin:/bin ""$scratch/.venv/bin/python"" -I - ""$pin"" >""$scratch/answers"" <<'PY'",rust-27
 embedded,scripts/step-oracle.sh,"without_live_cli control bash -c '""$1"" || :; exit 0' _ ""$scratch/$executable"" 2>""$scratch/control.err"" || control=$?",rust-27
@@ -106,9 +112,6 @@ workflow-run,.github/workflows/gate-part.yml,run: rustfmt --edition 2021 --check
 workflow-run,.github/workflows/gate-part.yml,run: scripts/check.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/clippy-changed.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: |-,rust-27
-workflow-run,.github/workflows/gate-part.yml,run: bash scripts/no-python.sh start,rust-27
-workflow-run,.github/workflows/gate-part.yml,run: bash scripts/no-python.sh finish,rust-27
-workflow-run,.github/workflows/gate-part.yml,run: bash scripts/no-python.sh finish #2,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/metrics.sh proof print,rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27

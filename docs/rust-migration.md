@@ -730,6 +730,9 @@ For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
 Give each learning card one scalar id.
 For a damaged calendar, restore the ICS export or correct the list of addresses in `day/calendars.yaml`.
+Write an ICS `path` as text. A null, false, zero or empty value selects `url` instead.
+Without a URL, startup records `ics: KeyError` and keeps the other calendars.
+An empty or nontext `kind` contributes no meetings.
 `day watch status` checks the file again, so the warning clears after repair.
 
 On 26 December 2026 the owner decided that native code must stop on damaged data before any write or external action.

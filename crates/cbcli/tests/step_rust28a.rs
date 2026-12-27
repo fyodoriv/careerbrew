@@ -2702,17 +2702,215 @@ fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
     assert_eq!(saved, state);
 }
 
+/// Count by selector after the second owner check enters stop_answering.
+/// A failed probe does not advance the counter. A retry must repeat it.
+fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) -> usize {
+    let port = free_port();
+    let mut h = upgrade_home("rust28a-interrupted", port);
+    let browser = fake_browser(&h.home);
+    let mut old = if matches!(stage, "term" | "kill" | "after-kill") {
+        ignores_term(&h, port)
+    } else {
+        running_server(&h, port)
+    };
+    let saved = save_server(&h, old.0.id(), port, "");
+    let _rust = RustServer(h.data.clone(), port);
+    executable(
+        &h.home.join("lsof"),
+        &format!(
+            r#"#!/bin/sh
+PATH=/usr/bin:/bin:/usr/sbin
+case " $* " in
+  *' -u '*) kind=owner ;;
+  *' -i4TCP@'*) kind=address ;;
+  *) kind=all ;;
+esac
+if test "$kind" = address; then
+  if test ! -f "$HOME/owner"; then exec lsof "$@"; fi
+  if test "$(cat "$HOME/owner")" = 1; then kind=trial; fi
+fi
+# Exclude clear_port probes after open announces the stop.
+if test "$kind" = all && test -f "$HOME/address" && ! grep -q 'stopped the web server' "$HOME/diagnostic"; then
+  case "$(cat "$HOME/address")" in
+    2) kind=poll ;;
+    3) kind=final ;;
+  esac
+fi
+n=0
+if test -f "$HOME/$kind"; then read -r n < "$HOME/$kind"; fi
+n=$((n+1))
+point="$kind-$n"
+case "$point" in
+  owner-2) point=owner ;;
+  trial-1) point=trial ;;
+  address-1) point=proof ;;
+  address-2) point=signal ;;
+  address-3) point=kill ;;
+  poll-1) point=term; if test "{stage}" = after-term; then point=after-term; fi ;;
+  final-1) point=after-kill ;;
+esac
+echo "$point" >> "$HOME/probes"
+if test "$point" = "{stage}" && {{ {refuses} || test ! -e "$HOME/interrupted"; }}; then
+  touch "$HOME/interrupted"
+  {fault}
+fi
+echo "$n" > "$HOME/$kind"
+exec lsof "$@"
+"#
+        ),
+    );
+    let path = format!("{}:/usr/bin:/bin:/usr/sbin", h.home.display());
+    with_env(&mut h, "PATH", &path);
+    let diagnostic = h.home.join("diagnostic");
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &h);
+    let result = cmd
+        .arg("open")
+        .env("BROWSER", &browser.0)
+        .stderr(std::fs::File::create(&diagnostic).unwrap())
+        .output()
+        .unwrap();
+    let stderr = std::fs::read_to_string(diagnostic).unwrap();
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        h.home.join("interrupted").exists(),
+        "{stage} was not reached: {:?}, {stdout}{stderr}",
+        lines(&h.home.join("probes"))
+    );
+    if refuses {
+        assert_ne!(result.status.code(), Some(0), "{stage}");
+        assert!(old.0.try_wait().unwrap().is_none(), "{stage}");
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
+            saved
+        );
+        assert!(!stderr.contains("stopped the web server"));
+    } else {
+        assert_eq!(
+            result.status.code(),
+            Some(0),
+            "{stage}: {:?}, {stdout}{stderr}",
+            lines(&h.home.join("probes"))
+        );
+        assert!(old.0.try_wait().unwrap().is_some(), "{stage}");
+        assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
+        assert!(
+            stderr.contains("stopped the web server"),
+            "{stage}: {stderr}"
+        );
+        assert!(
+            !lines(&h.data.join("logs/events.jsonl"))
+                .iter()
+                .any(|line| line.contains("web.untracked")),
+            "{stage}: stopped through untracked cleanup"
+        );
+    }
+    lines(&h.home.join("probes"))
+        .iter()
+        .filter(|point| *point == stage)
+        .count()
+}
+
+#[test]
+fn open_limits_the_retry_to_the_remaining_lookup_budget() {
+    use careerbrew_cli::steps::rust28a::{PROCESS_LOOKUP, STOP_POLL};
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+    let seconds = Duration::from_secs;
+    for (budget, elapsed, success, expected) in [
+        (PROCESS_LOOKUP, 3, true, vec![10]),
+        (PROCESS_LOOKUP, 1, false, vec![10, 10]),
+        (PROCESS_LOOKUP, 10, false, vec![10, 5]),
+        (PROCESS_LOOKUP, 15, false, vec![10]),
+        (STOP_POLL, 2, false, vec![2, 2]),
+    ] {
+        let clock = Cell::new(Instant::now());
+        let mut attempts = Vec::new();
+        let answer = budget.lookup(
+            || clock.get(),
+            |limit| {
+                attempts.push(limit);
+                clock.set(clock.get() + seconds(elapsed));
+                success.then_some(())
+            },
+        );
+        assert_eq!(answer.is_some(), success);
+        assert_eq!(
+            attempts,
+            expected.into_iter().map(seconds).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn open_retries_a_failed_lookup_while_replacing_its_server() {
+    for stage in [
+        "proof",
+        "signal",
+        "owner",
+        "trial",
+        "term",
+        "after-term",
+        "kill",
+        "after-kill",
+    ] {
+        assert_eq!(
+            interrupted_lookup(stage, "echo busy >&2; exit 1", false),
+            2,
+            "{stage}"
+        );
+    }
+}
+
+#[test]
+fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
+    for stage in [
+        "signal",
+        "proof",
+        "owner",
+        "trial",
+        "term",
+        "after-term",
+        "kill",
+        "after-kill",
+    ] {
+        assert_eq!(
+            interrupted_lookup(stage, "exec sleep 60", false),
+            2,
+            "{stage}"
+        );
+    }
+}
+
+#[test]
+fn open_needs_proof_before_signalling_and_before_claiming_a_stop() {
+    assert_eq!(interrupted_lookup("signal", "exit 0", true), 1);
+    assert_eq!(interrupted_lookup("owner", "lsof \"$@\"; exit 1", true), 2);
+    assert_eq!(interrupted_lookup("proof", "kill -TERM $$", false), 2);
+    assert_eq!(
+        interrupted_lookup("proof", "echo busy >&2; exit 0", false),
+        2
+    );
+    for stage in ["signal", "term"] {
+        assert_eq!(interrupted_lookup(stage, "exit 1", true), 1, "{stage}");
+    }
+}
+
+fn ignores_term(h: &Home, port: u16) -> Child {
+    let mut cmd = Command::new("/bin/sh");
+    let script = "trap '' TERM; exec \"$0\" serve --port \"$1\"";
+    cmd.args(["-c", script, BIN, &port.to_string()]);
+    base(&mut cmd, h);
+    Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap())
+}
+
 /// An older server that ignores SIGTERM is killed, then replaced.
 #[test]
 fn open_kills_an_older_server_that_ignores_sigterm() {
     let port = free_port();
     let h = upgrade_home("rust28a-ignores-term", port);
     let browser = fake_browser(&h.home);
-    let mut cmd = Command::new("/bin/sh");
-    let script = "trap '' TERM; exec \"$0\" serve --port \"$1\"";
-    cmd.args(["-c", script, BIN, &port.to_string()]);
-    base(&mut cmd, &h);
-    let mut old = Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap());
+    let mut old = ignores_term(&h, port);
     save_server(&h, old.0.id(), port, "");
     let term = Command::new("/bin/kill")
         .args(["-TERM", &old.0.id().to_string()])

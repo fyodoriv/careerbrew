@@ -16,7 +16,7 @@ on:
         type: boolean
         default: true
       rehearse:
-        description: measure Python calls in a manual part only
+        description: block unexpected Python calls during replay and gate steps
         type: boolean
         default: false
       steps:
@@ -229,35 +229,39 @@ jobs:
           chmod 700 "$bin"
           echo "HOOK_327_BINARY=$bin" >> "$GITHUB_ENV"
 
-      - name: Block Python for xtask replay
-        if: inputs.rehearse && inputs.rust_group == 'xtask-nextest'
-        env:
-          REHEARSAL_RUNNER: ${{ runner.environment }}
-        run: bash scripts/no-python.sh start
-
       - name: Replay release checks without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        shell: bash scripts/no-python.sh replay bash -e {0}
         run: |
           TZ=UTC scripts/release-oracle.sh replay
           TZ=Asia/Tokyo scripts/release-oracle.sh replay
 
       - name: Replay component comparisons without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        shell: bash scripts/no-python.sh replay bash -e {0}
         run: scripts/component-oracle.sh replay
 
       - name: Replay native web answers without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        shell: bash scripts/no-python.sh replay bash -e {0}
         run: scripts/web-oracle.sh replay
 
       - name: Replay the xtask source guard without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
-        run: scripts/replay-source-guard.sh
-
-      - name: Restore setup tools after xtask replay
-        if: always() && inputs.rehearse && inputs.rust_group == 'xtask-nextest'
         env:
+          REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
-        run: bash scripts/no-python.sh finish
+        shell: bash scripts/no-python.sh replay bash -e {0}
+        run: scripts/replay-source-guard.sh
 
       - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
@@ -305,23 +309,17 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
-          if [[ $REHEARSE == true ]]; then
-            bash scripts/no-python.sh start
-            export REHEARSAL_TEST_RUNNER="$RUNNER_TEMP/no-python/runner"
-          fi
-          scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
+          bash scripts/no-python.sh replay scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers
         if: inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')
         id: yaml-replay
         continue-on-error: true
-        run: scripts/yaml-oracle.sh replay
-
-      - name: Report blocked replay calls
-        if: always() && inputs.rehearse && (inputs.rust_group == 'cli-replay' || inputs.suites != '')
         env:
+          REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
-        run: bash scripts/no-python.sh finish
+        shell: bash scripts/no-python.sh replay bash -e {0}
+        run: scripts/yaml-oracle.sh replay
 
       - name: Build web assets for damaged inputs
         if: inputs.rust_group == 'broken-inputs'
