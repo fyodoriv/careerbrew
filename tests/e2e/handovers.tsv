@@ -25,8 +25,6 @@ us-106-end-of-day	day start	possible causes
 us-106-end-of-day	day update --status done --link --handled	possible causes
 # Ledger input: Supported scheduled inputs outside the native run fixture and continuation paths
 us-107-project-sessions	day run --json	possible causes
-# No ledger row for the ambiguous jobs search command.
-us-116-job-search-measure	jobs search	no sentence
 # Ledger input: Day end, first or repeated, while goals.yaml or work/tasks.yaml holds records, such as a grow goal
 us-133-corporate-growth	day end	possible causes
 # Ledger input: Start or run with a grow goal, or run with a saved verify or extra row field and a business grant on a pipe
@@ -41,17 +39,9 @@ us-136-growth-privacy	goals set --kind interview	possible causes
 us-138-work-check	day watch once	possible causes
 us-59-pm-update	day watch once	possible causes
 us-61-work-feed	day watch once	possible causes
-us-61-work-feed	work feed rules	no sentence
 us-68-project-memory-sync	day watch once	possible causes
-us-81-outlook-sign-in	connect outlook	possible causes
-us-81-outlook-sign-in	day plan	possible causes
 us-84-decision-signals	day send	possible causes
 us-87-impact	day send	possible causes
 us-87-impact	day send --via email	possible causes
 us-88-ladder-grade	day pm-grade --record	possible causes
-us-93-prep-readiness	day next	possible causes
-us-93-prep-readiness	day plan	possible causes
 us-96-work-day-stages	day run	possible causes
-us-97-live-feed	work live start --sources	possible causes
-us-97-live-feed	work live status	possible causes
-us-97-live-feed	work live status --json	possible causes

@@ -98,17 +98,28 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             ),
         ],
     });
-    for (home, serve) in [(&odd, false), (&linked, true)] {
+    for home in [&odd, &linked] {
         for (words, label) in [
             (
                 vec!["work", "task-set", "t001", "--impact", "2"],
-                "work.task-set: task input",
+                "work.task-set: refused",
             ),
-            (vec!["work", "done", "t001", "1"], "work.done: task input"),
+            (vec!["work", "done", "t001", "1"], "work.done: refused"),
         ] {
-            assert_eq!(check(home, &words, serve, label), serve, "{label}");
+            assert!(!check(home, &words, false, label), "{label}: served");
         }
     }
+    let complete = prepare_setup(&Setup {
+        id: "legacy-task-link",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/tasks.yaml", "tasks:\n- {id: t001, title: Ping, impact: 4, urgency: 4, estimate_h: 0.5, status: open, source: user, link: 'https://example.com/ticket'}\n")],
+    });
+    assert_same(
+        &complete,
+        &["work", "done", "t001", "0.5"],
+        true,
+        "US-70 migrate link on save",
+    );
 }
 
 /// With terms to redact, every `say` line of the `work` commands comes out

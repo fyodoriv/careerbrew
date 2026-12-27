@@ -681,8 +681,11 @@ fn outlook_device(
     if ctx.owner_in_web_app() {
         return served(say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal"), 3);
     }
-    if !std::io::stdout().is_terminal() {
-        // A marked test home signs in with a pipe, which Python does (#2150).
+    let transport = transport::Transport::from_env();
+    // A pipe can only display a recorded prompt in a marked test home.
+    if !std::io::stdout().is_terminal()
+        && !(ctx.test_owner() && matches!(transport, transport::Transport::Recorded(_)))
+    {
         if ctx.test_owner() {
             return None;
         }
@@ -697,7 +700,6 @@ fn outlook_device(
     {
         return None;
     }
-    let transport = transport::Transport::from_env();
     if transport.requires_proxy_handoff() {
         return None;
     }
@@ -713,6 +715,7 @@ fn outlook_device(
         args.accept(&["no_verify"]); // Nothing to verify.
         served(say(&format!("FAIL  {message}")), 1)
     };
+    let scope = guide("outlook")?.3;
     let flow =
         match transport::outlook_device_start(&transport, &client, &tenant, allowed.as_deref()) {
             Ok(flow) => flow,
@@ -737,7 +740,6 @@ fn outlook_device(
             1,
         );
     }
-    let scope = guide("outlook")?.3;
     let prompt = say(&format!("1. Open {} and enter the code {}", flow.verification_uri, flow.user_code))
         + &say(&format!("2. Sign in with your work account and accept read-only access ({scope}). careerbrew waits here for up to {} minutes.", flow.expires.as_secs() / 60));
     if std::io::stdout()

@@ -49,6 +49,23 @@ fn empty(id: &'static str) -> Home {
 }
 
 #[test]
+fn invalid_feed_rule_names_the_unknown_filter() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bad-feed-filter",
+        cli: &[],
+        files: &[(
+            "work/feed-rules.yaml",
+            "rules: [{when: {chanel: x}, triage: noise}]\n",
+        )],
+    });
+    let (got, _) =
+        oracle::compare_live(&home, &["work", "feed", "rules"], true, "US-61 unknown key");
+    assert_eq!(got.code, Some(2));
+    assert!(got.stdout.contains("unknown key chanel"));
+}
+
+#[test]
 fn feed_rules_show_links_and_open_match_python() {
     strict(NOW);
     let home = empty("feed-empty");

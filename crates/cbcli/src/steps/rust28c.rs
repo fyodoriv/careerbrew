@@ -44,8 +44,8 @@
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0`;
-//! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
-//!   (the work hours are read in the local zone);
+//! - `CAREERBREW_NOW` is a form this port does not read, or names a
+//!   different day from the one in the local work zone;
 //! - `day send --yes`, when the web route's send decision
 //!   (`careerbrew_web::pm_send`) would hand over or refuse, or the update is
 //!   already marked as sent;
@@ -2212,8 +2212,7 @@ fn build_task_plan(
     })
 }
 
-/// The clock of a run. Python keeps the offset of a pin, so a pin whose
-/// offset is not the local one could name another day: it is Python's.
+/// Use the local instant for work hours without changing the pin's date.
 pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let Some(at) = careerbrew_vault::clock::aware() else {
         return local_now(&ctx.root);

@@ -1293,11 +1293,14 @@ fn configured_start_and_status_match_python() {
         &format!("{LIVE_START} config")
     ));
     assert_same(&config, &["work", "live", "status"], true, LIVE_STATUS);
-    assert_refused(
+    let status = observe(
         &config,
         &["work", "live", "status", "--json"],
-        "unverified health JSON",
+        &Side::Native,
     );
+    assert_eq!(status.code, Some(0));
+    let state: serde_json::Value = serde_json::from_str(&status.stdout).unwrap();
+    assert_eq!(state["health"]["status"], "stopped");
     assert_refused(
         &config,
         &["work", "live", "start", "--sources", "-"],

@@ -25,6 +25,12 @@ The planner compares the pinned instant with local work hours when both clocks n
 The inbox accepts notification settings, and saving a task migrates its old link.
 Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
 The standup message gives the repair and the specific reason.
+Outlook can show a device prompt on a pipe only with recorded HTTP responses in a marked test home.
+Live status uses the same receipt checks for file adapters and direct cycles.
+The CLI names invalid feed filters and source kinds before saving anything.
+The ambiguous `jobs search` command prints both alternatives on standard error.
+Project updates and source checks take the existing project lock before reading the records.
+This keeps edits made by a concurrent import or another writer.
 
 ## CLI reference and session checks (#2767)
 
