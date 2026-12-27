@@ -89,6 +89,7 @@ fn collector_and_connector_posts_refuse_a_redirect_outside_allowed_hosts() {
             _ => net.get_json(&url, &[], allowed).unwrap_err(),
         };
         assert_eq!(error.status, Some(302), "{method}: {error:?}");
+        assert_eq!(error.http_error_status(), None);
         assert_eq!(error.class, "ConnectorError");
         assert_eq!(first.seen().len(), 1);
         assert!(target.seen().is_empty());

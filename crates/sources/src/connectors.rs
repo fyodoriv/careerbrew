@@ -527,7 +527,7 @@ fn verify_inner(cfg: &Value, token: &str, fetch: Fetch) -> Result<Value> {
                 Ok(me) => Ok(
                     json!({"ok": true, "message": format!("github: token works for {}", text(field(&me, "login")))}),
                 ),
-                Err(error) if error.status.is_some() => Ok(
+                Err(error) if error.http_error_status().is_some() => Ok(
                     json!({"ok": false, "message": format!("github rejected the token ({}) (fix: create a new one at {})", error.status.unwrap_or_default(), token_page("github", ""))}),
                 ),
                 Err(error) => Err(error),
@@ -537,7 +537,7 @@ fn verify_inner(cfg: &Value, token: &str, fetch: Fetch) -> Result<Value> {
             Ok(_) => {
                 Ok(json!({"ok": true, "message": "outlook: token works on Microsoft Graph /me"}))
             }
-            Err(error) if error.status.is_some() => Ok(
+            Err(error) if error.http_error_status().is_some() => Ok(
                 json!({"ok": false, "message": format!("outlook rejected the token ({}) (fix: create a new one at the tool)", error.status.unwrap_or_default())}),
             ),
             Err(error) => Err(error),
