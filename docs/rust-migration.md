@@ -46,7 +46,11 @@ or requests Graph events. When the calendar step runs, it keeps the original
 meeting reference, organizer, recurrence and privacy flags for busy meetings
 that ended today. The daily plan still uses busy times.
 The linked calendar case in `step_rust29f_changes` checks both sources in one
-turn. A refused project read also checks that no keychain command ran.
+turn. If a proxy may apply, the watcher hands over before reading the
+subscription URL from the keychain. A due linked calendar can add meetings
+even when today's log exists. If a granted project read is due, Python runs
+the whole turn so it can refresh research before rebuilding the inbox and log.
+Both handovers must leave files unchanged and make zero keychain calls or requests.
 [Run 52004568579](https://github.com/fyodoriv/careerbrew/actions/runs/52004568579)
 recorded the same answers twice at Python revision `58dc01c8` and passed
 all 76 cases on native replay.

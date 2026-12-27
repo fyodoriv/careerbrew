@@ -518,6 +518,11 @@ pub fn load(
                     me_addresses(field(&row, "me"))?
                 };
                 if mode == CalendarRead::Check {
+                    // The host is part of the secret. Only a blanket proxy
+                    // exemption can be established without resolving it.
+                    if network.proxied("") {
+                        return None;
+                    }
                     continue;
                 }
                 if allowed_hosts.is_none() {

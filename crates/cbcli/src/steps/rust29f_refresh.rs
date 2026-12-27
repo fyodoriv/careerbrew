@@ -208,7 +208,7 @@ pub(super) struct Refresh {
     /// The redacted pop-up about the changes.
     notice: Option<String>,
     /// The meetings that ended today, and the note of each missing calendar.
-    meetings: (Vec<serde_json::Value>, Vec<String>),
+    meetings: MeetingPlan,
     rebuild: Option<Inbox>,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
@@ -809,7 +809,7 @@ pub(super) fn local_calendar(
     ctx: &Ctx,
     store: &Store<'_>,
     day: chrono::NaiveDate,
-) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
+) -> Option<Calendar> {
     let checked = calendar(ctx, store, day, CalendarRead::Check)?;
     if checked.connected {
         crate::steps::rust18::zone_file_name(ctx)?;
@@ -822,18 +822,29 @@ pub(super) fn local_calendar(
         careerbrew_feed::feed::rules(&ctx.root).ok()?;
         careerbrew_day::results::load(&ctx.root, day).ok()?;
     }
-    Some(checked.into_facts())
+    Some(checked)
+}
+
+#[derive(Default)]
+struct MeetingPlan {
+    rows: Vec<serde_json::Value>,
+    notes: Vec<String>,
+    /// A subscription can still add rows after preflight.
+    linked: bool,
 }
 
 /// `watch._src_calendar`: one result for each busy meeting that ended today.
 /// None for a calendar or a team roster this cannot read as Python does.
-fn meetings(
-    ctx: &Ctx,
-    store: &Store<'_>,
-    day: chrono::NaiveDate,
-) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
-    let (events, notes) = local_calendar(ctx, store, day)?;
-    meeting_rows(ctx, store, events, notes)
+fn meetings(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<MeetingPlan> {
+    let checked = local_calendar(ctx, store, day)?;
+    let linked = checked.linked;
+    let (events, notes) = checked.into_facts();
+    let (rows, notes) = meeting_rows(ctx, store, events, notes)?;
+    Some(MeetingPlan {
+        rows,
+        notes,
+        linked,
+    })
 }
 
 fn meeting_rows(
@@ -1019,7 +1030,7 @@ fn plan_as(
     let meetings = if runs.contains(&"calendar") {
         meetings(ctx, store, day)?
     } else {
-        (Vec::new(), Vec::new())
+        MeetingPlan::default()
     };
     // A home with no work and saved evidence or a feed hands over.
     let evidence = if !quiet && runs.contains(&"evidence") {
@@ -1029,9 +1040,9 @@ fn plan_as(
     };
     let mut notice = None;
     let mut added = evidence.added;
-    if !meetings.0.is_empty() {
+    if !meetings.rows.is_empty() {
         let held = careerbrew_day::results::load(root, day).ok()?;
-        for row in &meetings.0 {
+        for row in &meetings.rows {
             let same = |have: &serde_json::Value| {
                 have["id"] == row["id"]
                     && careerbrew_day::results::VERSION_FIELDS
@@ -1103,7 +1114,8 @@ fn plan_as(
         })?;
     let rebuilds = added > 0
         || evidence.collects()
-        || !meetings.0.is_empty()
+        || meetings.linked
+        || !meetings.rows.is_empty()
         || pivots.is_some()
         || absent(&root.join(format!("day/log-{day}.md")));
     if due && rebuilds {
@@ -1356,17 +1368,14 @@ impl Refresh {
                 "calendar" => {
                     let day = self.day.parse().map_err(|_| "calendar")?;
                     let fetched;
-                    let (rows, notes) = if calendar(ctx, store, day, CalendarRead::Check)
-                        .ok_or("calendar")?
-                        .linked
-                    {
+                    let (rows, notes) = if self.meetings.linked {
                         let loaded =
                             calendar(ctx, store, day, CalendarRead::Facts).ok_or("calendar")?;
                         let (events, errors) = loaded.into_facts();
                         fetched = meeting_rows(ctx, store, events, errors).ok_or("calendar")?;
-                        &fetched
+                        (&fetched.0, &fetched.1)
                     } else {
-                        &self.meetings
+                        (&self.meetings.rows, &self.meetings.notes)
                     };
                     let notes = notes.iter().map(String::as_str);
                     crate::steps::rust28c::calendar_note_events(ctx, notes);
