@@ -1102,7 +1102,11 @@ fn plan_as(
         rebuild,
         work: None,
         projects,
-        backend: backend(store)?,
+        backend: {
+            // The cycle sends pop-ups: only a home it reads as Python does.
+            crate::steps::rust14::watch_notify_readable(root).then_some(())?;
+            backend(store)?
+        },
         goal,
     })
 }
