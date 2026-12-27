@@ -247,7 +247,11 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
         put(&h, rel, text.as_deref());
         if matches!(
             name.as_str(),
-            "long_term null" | "long_term 7" | "long_term true" | "long_term x"
+            "long_term null"
+                | "long_term 7"
+                | "long_term true"
+                | "long_term x"
+                | "done task links 7"
         ) {
             assert_eq!(python.code, Some(1), "{name} {args:?}");
             assert_damage(&h, args, &repair(rel, name, args));

@@ -182,6 +182,51 @@ fn a_bad_source_before_a_bad_time_names_only_the_key() {
     assert_damage(&h,&args,"error: in/events.jsonl, line 1: key source is invalid (fix: use a short lowercase name). Nothing was changed.");
 }
 
+#[test]
+fn malformed_json_stops_the_whole_feed_import() {
+    let h = home(
+        "2088-malformed-tail",
+        &[(
+            "in/events.jsonl",
+            concat!(
+                r#"{"id":"event","at":"2026-10-21T10:00:00Z","title":"Draft"}"#,
+                "\n{\n",
+            ),
+        )],
+    );
+    restore(&h);
+    let file = h.data.join("in/events.jsonl");
+    assert_damage(
+        &h,
+        &["work", "feed", "add", file.to_str().unwrap(), "--source", "chat"],
+        "error: in/events.jsonl, line 2: invalid JSON (fix: write one JSON object per line with id, at and title). Nothing was changed.",
+    );
+}
+
+#[test]
+fn nested_id_and_title_in_the_same_import_match_python() {
+    let h = home(
+        "2088-nested-fields",
+        &[(
+            "in/events.jsonl",
+            concat!(
+                r#"{"id":{"a":[true, null, 1.50]},"at":"2026-10-21T10:00:00Z","title":"Draft"}"#,
+                "\n",
+                r#"{"id":"other","at":"2026-10-21T11:00:00Z","title":{"a":[true, null, 1.50]}}"#,
+                "\n",
+            ),
+        )],
+    );
+    let file = h.data.join("in/events.jsonl");
+    let (got, _) = oracle::compare_live(
+        &h,
+        &["work", "feed", "add", file.to_str().unwrap()],
+        true,
+        "nested id and title",
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+}
+
 /// Python prints these another way than the line writes them.
 #[test]
 fn feed_fields_use_python_spelling_and_keep_the_original() {

@@ -17,7 +17,7 @@ printf '# Toy\nHello.\n' >"$repo/README.md"; "${G[@]}" -C "$repo" commit -qam "d
 runner="$SCRATCH/test-runner"
 cat >"$runner" <<'SH'
 #!/bin/sh
-[ "$1 $2" = "-m pytest" ] || exit 4
+{ [ "$1" = "-m" ] && [ "$2" = "pytest" ]; } || exit 4
 for file; do :; done
 name="$(sed -n 's/^from toy import //p' "$file")"
 set -- $(sed -n "s/^ *assert ${name:?}(\([0-9]*\)) == \([0-9]*\)$/\1 \2/p" "$file")

@@ -24,10 +24,22 @@ use careerbrew_setup::value;
 pub struct SourceError {
     pub class: &'static str,
     pub message: String,
+    /// Received HTTP status, including a redirect blocked by local policy.
     pub status: Option<u16>,
 }
 
 impl SourceError {
+    /// Callers that distinguish a server rejection from a local refusal
+    /// must keep reporting the policy reason for the latter.
+    pub fn http_error_status(&self) -> Option<u16> {
+        self.status.filter(|_| self.class == "HTTPError")
+    }
+
+    pub(crate) fn with_status(mut self, code: u16) -> Self {
+        self.status = Some(code);
+        self
+    }
+
     pub fn new(class: &'static str, message: impl Into<String>) -> Self {
         Self {
             class,
