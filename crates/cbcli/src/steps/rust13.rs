@@ -2765,7 +2765,20 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             );
             say_stop(ctx, "work.feed", Stop::Repair(message), "")
         };
-        let mut row: Value = serde_json::from_str(line).ok()?;
+        let mut row: Value = match serde_json::from_str(line) {
+            Ok(row) => row,
+            // A parser limit or a value only Python can read is not damage.
+            Err(_)
+                if (!prepared.is_empty() || line.trim_start().starts_with('{'))
+                    && matches!(python_json(line), PyJson::Rejects) =>
+            {
+                return refuse(
+                    "invalid JSON",
+                    "write one JSON object per line with id, at and title",
+                );
+            }
+            Err(_) => return None,
+        };
         for key in ["id", "at", "title"] {
             if !careerbrew_feed::truthy(row.get(key))
                 || row[key].as_str().is_some_and(|s| s.trim().is_empty())
