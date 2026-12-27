@@ -1406,10 +1406,11 @@ fn a_damaged_day_retries_in_the_same_watcher() {
     home.write(file, damaged);
     let mut watcher = start_logged(&home, &log);
     until("the first refusal", || said(&log, message) >= 1);
-    let before = common::data_tree(&home.data());
     let status = home.run(&["day", "watch", "status"]);
     assert!(status.status.success(), "{status:?}");
     assert!(String::from_utf8_lossy(&status.stdout).contains("today:"));
+    // Status emits its own cli.run event. Compare the retry in isolation.
+    let before = common::data_tree(&home.data());
     let state = home.state();
     watcher.signal("-USR1");
     until("the second refusal", || said(&log, message) >= 2);

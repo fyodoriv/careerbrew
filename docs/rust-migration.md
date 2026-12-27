@@ -14289,6 +14289,7 @@ An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
 A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
+A watcher turn keeps these marks even when a connector collects evidence in the same turn.
 The watcher and explicit check share a lock for the snapshot and prep marks.
 The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
 They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.

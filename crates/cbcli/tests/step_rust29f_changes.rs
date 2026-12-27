@@ -3831,17 +3831,38 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
     }
 }
 
-/// A company change in a turn that reads a connector re-assesses the case
-/// with the connector's new rows.
+/// The pinned Python reader calls a company "companie" and misses the
+/// prep marks (#2430). Check both writes in the same native turn.
 #[test]
-fn a_change_beside_a_connector_is_like_python() {
+fn a_change_beside_a_connector_marks_prep_and_collects_evidence() {
     strict(NOW);
     let id = "rust29f-connector-change";
     let mut h = connected(id, CONNECTOR);
     replies(&mut h, FOUND);
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    connector_turn(&h, id, "changes.pivot", true);
+    keep(&h);
+    let turn = one_turn(&h, &Side::Native);
+    assert_eq!(turn.code, Some(0), "{turn:?}");
+    for event in ["connector.run", "changes.pivot", "day.cycle"] {
+        assert_eq!(
+            turn.events.iter().filter(|row| row.contains(event)).count(),
+            1,
+            "{event}: {turn:?}"
+        );
+    }
+    let read = |path: &str| std::fs::read_to_string(h.data.join(path)).unwrap();
+    let saved = read("work/evidence.jsonl");
+    assert_eq!(saved.matches("Sample connector change").count(), 1);
+    assert!(!saved.contains(CANARY) && !read("logs/events.jsonl").contains(CANARY));
+    let results = read("day/2026-11-30.jsonl");
+    assert_eq!(results.matches("pivot:company:").count(), 3);
+    let marks = prep_marks(&h);
+    let marks = marks.as_object().unwrap();
+    assert_eq!(marks.len(), 2);
+    for reason in ["company changed", "company added"] {
+        assert!(marks.values().any(|mark| mark["reason"] == reason));
+    }
 }
 
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
