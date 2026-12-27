@@ -650,12 +650,22 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
     ] {
         let (status, answer) = post(&home, path, &body).expect("native");
         assert_eq!(status, 200, "{path}: {answer}");
+        if path == "/api/drill/voice" {
+            let attempts = records(&home, "tutor/attempts.jsonl");
+            assert_eq!(attempts.len(), 1);
+            assert_eq!(attempts[0], answer["row"]);
+            assert_eq!(attempts[0]["item"], drill["item"]);
+            assert_eq!(attempts[0]["graded_by"], "voice-typed");
+            let readiness = records(&home, "tutor/readiness.jsonl");
+            assert_eq!(readiness.len(), 1);
+            assert_eq!(readiness[0]["at"], attempts[0]["at"]);
+            assert!(readiness[0]["readiness"]
+                .as_f64()
+                .is_some_and(|v| v > 0.0 && v <= 1.0));
+        }
     }
-    let readiness = records(&home, "tutor/readiness.jsonl");
-    assert_eq!(readiness.len(), 1);
-    assert_eq!(readiness[0]["item"], "arrays-two-pointers-1");
-    assert_eq!(readiness[0]["graded_by"], "voice-typed");
     let goals = careerbrew_setup::value::yaml_read(&home.read("goals.yaml")).unwrap();
+    assert_eq!(goals["queue"].as_array().unwrap().len(), 1);
     assert_eq!(goals["queue"][0]["title"], "Close the synthetic gap");
     let plan: Value = serde_json::from_str(&home.read("day/plan-2026-11-20.json")).unwrap();
     let schedule = plan["schedule"].as_array().unwrap();
