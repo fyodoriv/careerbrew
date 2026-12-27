@@ -249,7 +249,6 @@ fn the_web_review_answers_and_records_its_row_and_event() {
     let (home, answer) = review(&[]);
     let (status, body) = answer.expect("native");
     assert_eq!(status, 200, "{body}");
-    assert!(body["metrics"].is_array());
     check_review(&home, &body);
 }
 
@@ -264,26 +263,35 @@ fn check_review(home: &Home, body: &Value) {
     let saved = records(home, "review.jsonl");
     assert_eq!(saved.len(), 1);
     let metrics = body["metrics"].as_array().unwrap();
-    // Neither practice loop reached onsite. One of two target companies
+    // The tracker maps Interview to onsite. One of two target companies
     // has a sourced loop. Both prep runs count, including the hidden file.
-    for (key, expected) in [
-        ("score_separation", 25.5),
-        ("prep_score", 0.75),
-        ("practice_pass_rate", 0.0),
-        ("loops_sourced", 0.5),
-    ] {
-        let values: Vec<_> = metrics
-            .iter()
-            .filter(|row| row["metric"] == key)
-            .map(|row| &row["value"])
-            .collect();
-        assert_eq!(values, [expected], "{key}: {body}");
-        assert_eq!(saved[0]["values"][key], expected);
+    let expected = [
+        ("score_separation", json!(25.5), "KEEP"),
+        ("readiness", Value::Null, "no-data"),
+        ("retention", Value::Null, "no-data"),
+        ("practice_pass_rate", json!(0.5), "KEEP"),
+        ("promo_coverage", json!(0.75), "WATCH"),
+        ("gap_closure", json!(0.25), "KEEP"),
+        ("estimate_ratio", Value::Null, "no-data"),
+        ("evidence_freshness_days", json!(2.0), "KEEP"),
+        ("loops_sourced", json!(0.5), "WATCH"),
+        ("prep_score", json!(0.75), "WATCH"),
+        ("interview_followup", Value::Null, "no-data"),
+        ("plugin_setup_minutes", Value::Null, "no-data"),
+        ("watcher_cpu_ms", Value::Null, "no-data"),
+        ("suggestion_follow_rate", Value::Null, "no-data"),
+        ("plan_done_rate", Value::Null, "no-data"),
+    ];
+    assert_eq!(metrics.len(), expected.len());
+    for key in ["values", "status"] {
+        assert_eq!(saved[0][key].as_object().unwrap().len(), expected.len());
     }
-    for row in metrics {
-        let name = row["metric"].as_str().unwrap();
-        assert_eq!(saved[0]["status"].get(name), Some(&row["status"]));
-        assert_eq!(saved[0]["values"].get(name), Some(&row["value"]));
+    for (row, (name, value, status)) in metrics.iter().zip(expected) {
+        assert_eq!(row["metric"], name);
+        assert_eq!(row["value"], value, "{name}");
+        assert_eq!(row["status"], status, "{name}");
+        assert_eq!(saved[0]["values"].get(name), Some(&value));
+        assert_eq!(saved[0]["status"][name], status);
     }
     let events = records(home, "logs/events.jsonl");
     let ran: Vec<_> = events
@@ -603,6 +611,28 @@ fn the_team_and_plugin_values_reach_the_views() {
         assert_eq!(setting(key), Some((expected, json!("plugin"))), "{key}");
     }
     let standup = view("/api/standup");
+    let work = view("/api/work");
+    let promo = &work["promo"];
+    assert_eq!(promo["ladder"], "demo-eng", "{promo}");
+    assert_eq!(promo["level"], "staff");
+    let ids: Vec<_> = promo["competencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["id"])
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "shipping",
+            "quality",
+            "impact",
+            "design",
+            "ownership",
+            "leadership",
+            "collaboration"
+        ]
+    );
     assert_eq!(
         standup["window"]["start"], "2026-11-20T08:30:00+01:00",
         "{standup}"
@@ -688,19 +718,23 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
         json!({"kind":"promotion","id":"close-the-synthetic-gap","title":"Close the synthetic gap","date":"2027-02-01","minutes_per_day":30,"topics":[],"company":null,"set_at":"2026-11-20T10:00:00+00:00"})
     );
     let plan: Value = serde_json::from_str(&home.read("day/plan-2026-11-20.json")).unwrap();
-    let schedule = plan["schedule"].as_array().unwrap();
-    let slots: Vec<_> = schedule
-        .iter()
-        .map(|entry| json!([entry["task"], entry["start"], entry["end"]]))
-        .collect();
+    // The team leaves 90 minutes. The goal splits into two 15-minute
+    // blocks with a five-minute break. Neither regular task fits.
     assert_eq!(
-        slots,
-        [json!([
-            "t002",
-            "2026-11-20T10:00:00+00:00",
-            "2026-11-20T10:30:00+00:00"
-        ])],
-        "{plan}"
+        plan,
+        json!({
+            "day":"2026-11-20","free_minutes":90,"focus_minutes":72,"calibration":1.0,
+            "calendar_connected":false,"calendar_errors":[],"meetings":[],
+            "unplaced":["t002","t001"],
+            "schedule":[
+                {"task":"goal:promotion","title":"Promotion: close one gap",
+                 "start":"2026-11-20T10:00+00:00","end":"2026-11-20T10:15+00:00",
+                 "carry_over":false,"goal":true,"reason":"your promotion case"},
+                {"task":"goal:cards","title":"Flashcards: due reviews, then new cards",
+                 "start":"2026-11-20T10:20+00:00","end":"2026-11-20T10:35+00:00",
+                 "carry_over":false,"goal":true,"reason":"your promotion case"}
+            ]
+        })
     );
 }
 
@@ -823,9 +857,7 @@ fn every_get_view_of_a_team_home_is_served_natively() {
             .nth(1)
             .and_then(|code| code.parse::<u16>().ok());
         let expected = match path.as_ref() {
-            "/api/daylog/2026-11-20"
-            | "/api/reports/no-such-report"
-            | "/api/library/no-such-page" => 404,
+            "/api/reports/no-such-report" | "/api/library/no-such-page" => 404,
             _ => 200,
         };
         if status != Some(expected) {
@@ -1139,17 +1171,31 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
         let home = study_home("exercise");
         let id = "contains-duplicate";
         if prior == 2 {
-            let failed:String=[7,8].iter().map(|hour|json!({"exercise":id,"at":format!("2026-11-19T0{hour}:00:00+00:00"),"correct":false,"score":0.0,"seconds":60}).to_string()+"\n").collect();
+            let failed: String = [7, 8]
+                .iter()
+                .map(|hour| {
+                    let at = format!("2026-11-19T0{hour}:00:00+00:00");
+                    let row =
+                        json!({"exercise":id,"at":at,"correct":false,"score":0.0,"seconds":60});
+                    row.to_string() + "\n"
+                })
+                .collect();
             home.write("tutor/exercise-attempts.jsonl", &failed);
         }
         let body = json!({"step":{"kind":"exercise","exercise":{"id":id,"hints":[]}},"result":{"code":code}});
-        let (status, answer) =
-            post(&home, "/api/teach/complete", &body.to_string()).expect("native");
+        std::env::set_var("CAREERBREW_EVENTS", "on");
+        let response = post(&home, "/api/teach/complete", &body.to_string());
+        std::env::remove_var("CAREERBREW_EVENTS");
+        let (status, answer) = response.expect("native");
         assert_eq!(status, 200, "{answer}");
         let attempts = records(&home, "tutor/exercise-attempts.jsonl");
         assert_eq!(attempts.len(), prior + 1);
         let row = &attempts[prior];
         assert_eq!(row["exercise"], id);
+        assert_eq!(row["code"], code);
+        assert_eq!(row["total"], 5);
+        assert_eq!(row["first"], prior == 0);
+        assert_eq!(row["hints"], 0);
         assert_eq!(row["correct"], problem.is_none(), "{answer}");
         assert_eq!(
             row["passed"],
@@ -1166,22 +1212,55 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
         if let Some(kind) = problem {
             assert_eq!(mistakes[0]["kind"], kind, "{answer}");
             assert_eq!(mistakes[0]["source"], id);
+            assert_eq!(mistakes[0]["repeat"], false);
+            assert_eq!(mistakes[0]["tip"], spec["pitfalls"][kind]);
+            let deck = careerbrew_setup::value::yaml_read(&home.read("tutor/decks/mistakes.yaml"))
+                .unwrap();
+            assert_eq!(deck["cards"].as_array().unwrap().len(), 1);
+            assert_eq!(deck["cards"][0]["answer"], spec["pitfalls"][kind]);
         }
         let steps = records(&home, "teach/steps.jsonl");
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0]["kind"], "exercise");
-        assert_eq!(
-            steps[0]["outcome"],
-            if problem.is_none() { "pass" } else { "fail" }
-        );
+        let outcome = if problem.is_none() { "pass" } else { "fail" };
+        assert_eq!(steps[0]["outcome"], outcome);
+        let events = records(&home, "logs/events.jsonl");
+        for (event, expected) in [
+            ("exercise.submit", outcome),
+            ("teach.step", outcome),
+            ("web.act", "ok"),
+        ] {
+            let statuses: Vec<_> = events
+                .iter()
+                .filter(|row| row["event"] == event)
+                .map(|row| &row["status"])
+                .collect();
+            assert_eq!(statuses, [expected]);
+        }
         let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
         assert_eq!(state["confirmed_patterns"], json!(["arrays and hashing"]));
+        let retry = problem.is_some() && prior == 0;
+        let next = &answer["next"];
+        assert_eq!(next["kind"], "exercise", "{next}");
+        assert_eq!(
+            next["exercise"]["id"],
+            if retry { id } else { "valid-anagram" },
+            "{next}"
+        );
+        assert_eq!(next["attempts"], usize::from(retry));
+        assert_eq!(
+            next["exercise"]["hints"].as_array().unwrap().len(),
+            usize::from(retry)
+        );
         if prior == 2 {
             assert_eq!(state["retry_later"], json!([id]));
-            assert_eq!(answer["result"]["solution"], solution);
         } else {
-            assert!(answer["result"]["solution"].is_null());
             assert!(state["retry_later"].as_array().is_none_or(Vec::is_empty));
+        }
+        if retry {
+            assert!(answer["result"]["solution"].is_null());
+        } else {
+            assert_eq!(answer["result"]["solution"], solution);
         }
         check_next(&home, &answer);
     }
