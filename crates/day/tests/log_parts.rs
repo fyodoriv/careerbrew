@@ -141,7 +141,7 @@ fn a_term_across_a_done_title_cut_is_hidden() {
     let title = format!("Ship {} Blue Otter", "a".repeat(57));
     let terms = ["Blue Otter".to_owned()];
     for noun in ["PR", "led meeting"] {
-        let items = [json!({"noun": noun, "title": title, "repo": "shop"})];
+        let items = [json!({"noun": noun, "title": title, "repo": "shop", "reviews": 0})];
         let phrase = pm_text::done_phrase(&items, "shop", &ticket, &terms).unwrap();
         assert!(phrase.contains("aaaa"), "{phrase}");
         assert!(!phrase.contains("Blue"), "{phrase}");
