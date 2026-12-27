@@ -400,21 +400,8 @@ fn sending(home: &Home, more: &[(&str, &str)], args: &[&str], server: &Fixture) 
 }
 
 /// The exit code and screen of a start on a terminal with `typed` waiting.
-fn started(home: &Home, typed: &str) -> (i32, String) {
+fn started(home: &Home, more: &[(&str, &str)], typed: &str) -> (i32, String) {
     let (key, repo) = (write_key(), checkout());
-    let envs = [
-        ("DO_NOT_TRACK", "0"),
-        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
-        ("CAREERBREW_POSTHOG_KEY", key.as_str()),
-        ("CAREERBREW_NATIVE_REPO", repo.as_str()),
-    ];
-    home.tty_typed(START_NOW, &envs, START, typed)
-}
-
-/// What a person at a terminal sees from a start when `typed` is waiting.
-fn asked(home: &Home, more: &[(&str, &str)], typed: &str) -> String {
-    let (key, repo) = (write_key(), checkout());
-    // A closed port: the send after a yes reaches nothing.
     let mut envs = vec![
         ("DO_NOT_TRACK", "0"),
         ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
@@ -422,7 +409,12 @@ fn asked(home: &Home, more: &[(&str, &str)], typed: &str) -> String {
         ("CAREERBREW_NATIVE_REPO", repo.as_str()),
     ];
     envs.extend_from_slice(more);
-    let (code, screen) = home.tty_typed(START_NOW, &envs, START, typed);
+    home.tty_typed(START_NOW, &envs, START, typed)
+}
+
+/// What a person at a terminal sees from a start when `typed` is waiting.
+fn asked(home: &Home, more: &[(&str, &str)], typed: &str) -> String {
+    let (code, screen) = started(home, more, typed);
     assert_eq!(code, 0, "{screen}");
     screen
 }
@@ -570,7 +562,7 @@ fn a_corporate_machine_with_no_answer_sends_nothing() {
         preview["why"].as_str().unwrap().contains("corporate"),
         "{out}"
     );
-    let screen = started(&home, "y\n").1;
+    let screen = started(&home, &[], "y\n").1;
     assert!(!screen.contains(QUESTION), "{screen}");
     automatic(&home, Some(&server));
     assert!(server.seen().is_empty());
@@ -621,22 +613,26 @@ fn an_opt_in_with_no_personal_role_writes_nothing() {
 
 #[test]
 fn a_start_with_no_personal_role_never_asks() {
-    for machine in [
-        "role: corporate\n",
-        "role: [\n",
-        "role: unknown\n",
-        "role: Personal\n",
-        "label: test\n",
-        "",
+    let server = answer(&json!({}));
+    let url = address(&server);
+    let envs = [("CAREERBREW_TELEMETRY_URL", url.as_str())];
+    // Corporate start is native. Roles that the prompt cannot read still hand over.
+    for (machine, expected) in [
+        ("role: corporate\n", 0),
+        ("role: [\n", 64),
+        ("role: unknown\n", 64),
+        ("role: Personal\n", 64),
+        ("label: test\n", 64),
+        ("", 64),
     ] {
         let home = Home::new(&[("machine.yaml", machine)]);
-        let (code, screen) = started(&home, "y\n");
-        // A native start hands these homes over before any question.
-        assert_eq!(code, 64, "{machine:?}: {screen}");
+        let (code, screen) = started(&home, &envs, "y\n");
+        assert_eq!(code, expected, "{machine:?}: {screen}");
         assert!(!screen.contains(QUESTION), "{machine:?}: {screen}");
         assert!(!saved(&home, "settings.yaml").contains("telemetry_consent"));
         assert!(!home.data.join("telemetry.json").exists(), "{machine:?}");
     }
+    assert!(server.seen().is_empty());
 }
 
 #[test]

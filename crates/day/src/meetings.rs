@@ -566,17 +566,9 @@ fn plain_ics(text: &str) -> bool {
     calendar::upper_names(&unfold(text)).starts_with("BEGIN:VCALENDAR")
 }
 
-/// Python's `str(m).strip().lower()` for one `me` item. None for a float or a
-/// nested value.
+/// Python's `str(m).strip().lower()` for one entry of an iterable owner field.
 fn me_item(item: &Canon) -> Option<String> {
-    let text = match item {
-        Canon::Str(address) => address.clone(),
-        Canon::Int(n) => n.to_string(),
-        Canon::Bool(true) => "True".into(),
-        Canon::Bool(false) => "False".into(),
-        Canon::Null => "None".into(),
-        _ => return None,
-    };
+    let text = crate::impact::said(item)?;
     // Python's `strip` also takes the separators U+001C to U+001F.
     let space = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
     Some(text.trim_matches(space).to_lowercase())
@@ -930,7 +922,11 @@ mod tests {
         assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
         assert!(me_addresses(None).unwrap().is_empty());
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
-        assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
+        assert_eq!(
+            me_addresses(Some(&Canon::List(vec![list]))).unwrap(),
+            ["[7, true, none]"]
+        );
+        assert!(me_addresses(Some(&Canon::Int("7".parse().unwrap()))).is_none());
     }
 
     #[test]

@@ -108,8 +108,8 @@ telemetry() {
     # The same rule as the built program: no host name, and only a date as the last send day.
     line="$(printf '%s\n' "${line//$'\n'/ }" |
       sed -E 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/')"
-    # The whole value after the first `last send: ` must be one of these.
-    [[ "${line#*last send: }" =~ ^(never|unknown|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
+    # The whole value after the first `last send: ` must be one of these. A line without it stays as it is.
+    [[ "$line" != *"last send: "* || "${line#*last send: }" =~ ^(never|unknown|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
       line="${line%%last send: *}last send: unknown"
     printf '%s\n' "$line"
     return

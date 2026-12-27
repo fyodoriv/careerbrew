@@ -566,7 +566,9 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
     let location = field("location").map(str::to_owned);
     let mut body = Vec::new();
     let most = http::MAX_RESPONSE_BYTES;
-    if head_only || matches!(code, 204 | 304) {
+    // The caller uses only the status and Location of a non-success reply.
+    // A truncated body must not erase either one.
+    if head_only || code == 204 || !(200..300).contains(&code) {
     } else if field("transfer-encoding").is_some_and(|v| v.eq_ignore_ascii_case("chunked")) {
         loop {
             let size = line(from)?;
@@ -618,6 +620,15 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_truncated_redirect_body_keeps_the_status_and_location() {
+        let mut input =
+            &b"HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 8\r\n\r\ncut"[..];
+        let answer = read(&mut input, false).unwrap();
+        assert_eq!(answer.code, 302);
+        assert_eq!(answer.location.as_deref(), Some("/next"));
+    }
 
     #[test]
     fn a_direct_request_names_the_server() {

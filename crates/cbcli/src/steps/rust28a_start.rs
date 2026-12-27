@@ -473,6 +473,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if !args.flag("no_refresh") {
+        if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &store) {
+            args.accept(&["no_watch", "no_web"]);
+            return Some(crate::steps::rust23::watch_damage::stop(problem));
+        }
+    }
     // A start takes the settings a watcher turn takes.
     let (missing, own_terms) = unedited(&store, &root, &examples, |_| {
         watch_loop::turn_settings(&store)
@@ -482,6 +488,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     // With run pages off a start prints each step as a text line.
     let pages = setting_bool(&saved_settings, "run_pages")?;
+    if !pages {
+        use crate::steps::rust23::watch_damage;
+        args.accept(&["no_refresh"]);
+        if let Some(problem) = careerbrew_web::watch_acts::state_problem(&vault)
+            .or_else(|| watch_damage::lists(&store, &root))
+            .or_else(|| want_web.then(|| watch_damage::web(&store, &root)).flatten())
+        {
+            return Some(watch_damage::stop(problem));
+        }
+    }
     let port = match super::field(&saved_settings, "serve_port") {
         None => super::DEFAULT_PORT,
         Some(Canon::Int(n)) => n
@@ -491,6 +507,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .filter(|p| (1024..=65535).contains(p))?,
         Some(_) => return None,
     };
+    // Planning may create the work folder. Check a missing launcher first,
+    // while allowing an already running server to answer.
+    if !pages
+        && want_web
+        && !super::web_not_built()
+        && super::background_serve_command(ctx, u16::try_from(port).ok()?).is_none()
+        && web_ready(&vault, ctx, port).is_none()
+    {
+        return Some(crate::steps::rust23::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into()));
+    }
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
@@ -759,13 +785,6 @@ fn web_step(
     if super::web_not_built() {
         ready.no_web_pages = true;
         return Ok(());
-    }
-    // With run pages off only an unreadable `day/web.json` is refused: Python
-    // fails on it. It makes a new token in place of an unreadable one, and
-    // prints that.
-    let pages = ready.text.is_none();
-    if !pages && super::broken_web_file(vault, &ready.root) != Some(super::SAVED_SERVER) {
-        return Err(None);
     }
     args.accept(&["no_refresh"]); // Nothing starts.
     Err(super::cannot_start(ctx))
@@ -1642,20 +1661,15 @@ fn start_loop(
 }
 
 /// `server.start_background()`'s checks before any write: Some(true) when
-/// the first token must be written. None refuses (Python runs it): a switch
-/// of a tracked server to Python's, an unreadable token file, a `web.json` token to adopt, a new token with a tracked port, or an
-/// unavailable launcher for a server that must start.
+/// the first token must be written. Startup replaces an unreadable token
+/// under the web lock once it knows the server can start.
 pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
         .store()
         .read_json(&root.join("day/web.json"), Canon::Null, false)
         .ok()?;
-    let pairs = match state {
-        Canon::Null => Vec::new(),
-        Canon::Map(pairs) => pairs,
-        _ => return None,
-    };
+    let pairs = super::server_pairs(state)?;
     let stored = token::stored_token(vault);
     // A token here counts only while none is stored: `running_url` then
     // settles one first, as `open` does, and adopts it.
@@ -1689,12 +1703,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             }
             false
         }
-        None => {
-            if super::token_broken(vault, root) {
-                return None;
-            }
-            true
-        }
+        None => true,
     };
     super::background_serve_command(ctx, port16)?;
     Some(first)

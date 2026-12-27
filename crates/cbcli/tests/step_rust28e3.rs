@@ -627,6 +627,7 @@ fn weekly_export_refuses_links_changed_during_the_writers_collection() {
         fs::create_dir_all(&protected).unwrap();
         let original = protected.join("existing.json");
         fs::write(&original, "synthetic original").unwrap();
+        let before = data_tree(&protected);
         let external = h.home.join("external");
         fs::create_dir(&external).unwrap();
         let link = h.home.join("export");
@@ -658,6 +659,7 @@ fn weekly_export_refuses_links_changed_during_the_writers_collection() {
         } else {
             symlink(&original, &output).unwrap();
         }
+        let before_export = data_tree(&external);
         drop(second);
         let result = child.wait_with_output().unwrap();
         assert_eq!(result.status.code(), Some(2), "{result:?}");
@@ -668,12 +670,8 @@ fn weekly_export_refuses_links_changed_during_the_writers_collection() {
             "{result:?}"
         );
         assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 2);
-        assert_eq!(fs::read_to_string(original).unwrap(), "synthetic original");
-        assert_eq!(fs::read_dir(protected).unwrap().count(), 1);
-        assert_eq!(
-            fs::read_dir(external).unwrap().count(),
-            usize::from(!parent)
-        );
+        assert_eq!(data_tree(&protected), before);
+        assert_eq!(data_tree(&external), before_export);
         if !parent {
             assert!(output.is_symlink());
         }

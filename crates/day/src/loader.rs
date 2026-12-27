@@ -161,6 +161,8 @@ pub struct Cfg {
 /// planner, the day log and the PM update): any value is served.
 const UNREAD: &[&str] = &[
     "work_wrap_minutes",
+    // The card queue limits new cards. Study blocks use the goal's minutes.
+    "cards_new_per_day",
     "jobs_weakest_first",
     "jobs_last_funnel",
     // Read by the inbox, the standup, the growth goal and the feed summary.
