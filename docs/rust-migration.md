@@ -16262,3 +16262,19 @@ A failure lists the command and synthetic input. The recorded comparisons in `st
 Inbox generation checks the promotion target without restricting other settings. Watcher turns also ignore extra keys.
 An empty plan reads the work hours and page preference. It ignores unrelated keys. Quote work hours such as `'08:00'` so YAML keeps the time as text, and use a list of weekday numbers for `work_days`.
 A missing ladder leaves the plan without promotion bonuses. PM grading reports the missing ladder after saving the draft.
+
+### Saved setting types (#2767)
+
+The CLI checks a command's inputs before the handler can write.
+A numeric flag such as `run_pages: 1` enables the flag. Empty timezone and mail settings are unset.
+An unquoted hour can become an integer in YAML. Run `careerbrew config set work_start "08:00"` to save a time as text.
+For a boolean in a whole-number setting, the error shows the parser's range and a command that saves its default.
+The typed view lasts for one call and applies only to the same file contents.
+Config edits read the original YAML under lock, including keys unrelated to the repair.
+The inbox skips a missing promotion target. An explicit assessment reports the ladder error and checkup reports the failed coverage step.
+
+- **Hypothesis**: Shared typed reads remove unnamed handovers without changing the pinned answers.
+- **Measurement**: Compare the hosted `python_need` census and the `step_settings_census` replay with run 52087579147.
+- **Success**: 0 unnamed handovers and 0 replay differences.
+- **Pivot**: Stop and report the keys if more than 15 command and input pairs remain.
+- **Anchor**: #2767 (2026), config.py at 58dc01c8a3fe.

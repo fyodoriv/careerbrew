@@ -404,8 +404,7 @@ fn notify_settings_ok(settings: &Canon) -> bool {
     }
     match get(settings, "notify_backend") {
         None => {}
-        Some(Canon::Str(name))
-            if ["auto", "alerter", "terminal-notifier", "osascript"].contains(&name.as_str()) => {}
+        Some(Canon::Str(_)) => {}
         Some(_) => return false,
     }
     match get(settings, "project_priority") {

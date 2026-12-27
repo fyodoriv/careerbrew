@@ -875,7 +875,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let status = careerbrew_vault::bulk::status(&store).ok()?;
-    let mut asm = rust18::coverage_assessment(args, ctx)?;
+    let problem = rust18::target_problem(ctx, args);
+    let mut asm = if problem.is_none() {
+        Some(rust18::coverage_assessment(args, ctx)?)
+    } else {
+        None
+    };
     let state = ctx.root.join("checkup.json");
     let last = match store.read_json(&state, Canon::Map(Vec::new()), true).ok()? {
         Canon::Map(pairs) => number(
@@ -896,7 +901,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         Some((whole(overall * 100.0)?, delta))
     };
-    let (mut pct, mut delta) = change(asm.overall)?;
+    let (mut pct, mut delta) = change(asm.as_ref().map_or(0.0, |a| a.overall))?;
     if collecting {
         super::super::rust28b2_collect::collect_ready(ctx)?;
     }
@@ -961,7 +966,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     Ok(after) => match change(after.overall) {
                         Some(found) => {
                             (pct, delta) = found;
-                            asm = after;
+                            asm = Some(after);
                         }
                         None => raised = Some("ValueError"),
                     },
@@ -1006,9 +1011,11 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
     // A step that raised saves nothing: the old coverage stays.
-    if let Some(error) = raised {
+    if let Some(error) = problem {
+        rows.push(row("promo coverage", false, &error));
+    } else if let Some(error) = raised {
         rows.push(row("coverage", false, error));
-    } else {
+    } else if let Some(asm) = asm {
         match store.write_json(
             &state,
             &Canon::Map(vec![

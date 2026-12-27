@@ -2562,7 +2562,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `_workday_fail`: `error: <msg> (breaks <story>)`, exit 2.
-fn workday_fail(message: &str, story: &str) -> Outcome {
+pub(super) fn workday_fail(message: &str, story: &str) -> Outcome {
     out(format!("error: {message} (breaks {story})\n"), 2)
 }
 

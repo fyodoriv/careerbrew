@@ -1480,44 +1480,6 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
     }
 }
 
-/// The day planner splits work hours as text. YAML can turn an unquoted
-/// time into a number before the planner sees it.
-pub(super) fn schedule_problem(ctx: &Ctx, command: &str) -> Option<Outcome> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let file =
-        careerbrew_web::watch_input::Record::read(&vault.store(), &ctx.root, "settings.yaml")?;
-    let settings = file.yaml()?;
-    let get = |key| super::rust14::get(&settings, key);
-    if get("selected_team").is_some_and(|v| !matches!(v, Canon::Str(_) | Canon::Null)) {
-        return ctx.python_error(
-            command,
-            "pluginerror",
-            "invalid saved team (fix: select a team again)",
-        );
-    }
-    for (key, example) in [("work_start", "09:00"), ("work_end", "17:30")] {
-        if get(key).is_some_and(|v| !matches!(v, Canon::Str(_))) {
-            return Some(damaged_stop(file.invalid(
-                &[key],
-                0,
-                key,
-                &format!("{key} is not a time"),
-                &format!("set {key} to a quoted time such as '{example}'"),
-            )));
-        }
-    }
-    if get("work_days").is_some_and(|v| !matches!(v, Canon::List(_) | Canon::Map(_))) {
-        return Some(damaged_stop(file.invalid(
-            &["work_days"],
-            0,
-            "work_days",
-            "work_days must be a list",
-            "set work_days to a list such as [0, 1, 2, 3, 4]",
-        )));
-    }
-    None
-}
-
 pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);

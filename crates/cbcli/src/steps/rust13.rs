@@ -1406,10 +1406,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
     if absent(&path) {
-        if !absent(&root.join("work/projects.yaml"))
-            || settings.contains_key("project_priority")
-            || settings.contains_key("selected_team")
-        {
+        if !absent(&root.join("work/projects.yaml")) {
             return None;
         }
         make_dirs(root, &["work", "feed"])?;
@@ -3235,7 +3232,10 @@ fn top_gap(
     let ladder = setting("ladder", "generic-swe")?;
     let level = setting("target_level", "senior")?;
     let lads = promo::ladders().ok()?;
-    let lad = lads.get(&ladder)?;
+    // inbox.candidates catches LadderError and makes no goal proposal.
+    let Some(lad) = lads.get(&ladder) else {
+        return Some(None);
+    };
     let levels: Vec<&str> = lad
         .get("levels")?
         .as_array()?
@@ -3243,7 +3243,7 @@ fn top_gap(
         .map(|v| v.as_str())
         .collect::<Option<_>>()?;
     if !levels.contains(&level.as_str()) {
-        return None;
+        return Some(None);
     }
     if lad
         .get("window_months")

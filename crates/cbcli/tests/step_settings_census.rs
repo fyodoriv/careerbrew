@@ -32,6 +32,20 @@ fn settings_have_command_specific_effects() {
             "synthetic_unknown: 1\n",
             &[send, email, run, plan][..],
         ),
+        ("truthy-pages", "run_pages: 1\n", &[plan, run]),
+        ("empty-mail", "pm_email:\n", &[plan]),
+        ("unused-limit", "agent_keep_days: yes\n", &[plan]),
+        ("invalid-team", "selected_team: 3\n", &[plan]),
+        (
+            "unknown-ladder",
+            "ladder: synthetic-ladder\n",
+            &[&["work", "gaps"]],
+        ),
+        (
+            "unknown-level",
+            "target_level: synthetic-level\n",
+            &[&["work", "plan"]],
+        ),
         ("unused-hour", "work_start: 480\n", &[run]),
         (
             "missing-ladder",
@@ -106,6 +120,29 @@ fn numeric_work_hours_stop_planning_before_writes() {
             cli: &[],
             files: &[(".plaintext", ""), ("settings.yaml", "work_start: 480\n")],
         });
-        assert_damage(&h,args,"error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.");
+        assert_damage(&h,args,"error: settings.yaml, line 1: work_start must be HH:MM, for example 09:00 (fix: careerbrew config set work_start \"08:00\"). Nothing was changed.");
     }
+}
+
+#[test]
+fn a_repair_uses_the_original_settings_and_rechecks_the_saved_file() {
+    strict("2026-12-03T10:00:00");
+    let h = oracle::prepare_setup(&Setup {
+        id: "unquoted-time",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "agent_keep_days: yes\nwork_start: 8:00\n"),
+        ],
+    });
+    assert_damage(&h, &["day","plan"], "error: settings.yaml, line 2: work_start must be HH:MM, for example 09:00 (fix: careerbrew config set work_start \"08:00\"). Nothing was changed.");
+    assert_eq!(
+        observe(&h, &["config", "set", "work_start", "08:00"], &Side::Native).code,
+        Some(0)
+    );
+    assert_eq!(
+        observe_current(&h, &["day", "plan"], &Side::Native).code,
+        Some(0)
+    );
+    assert_damage(&h,&["work","agent","show"], "error: settings.yaml, line 1: agent_keep_days must be a whole number from 1 to 90 (fix: careerbrew config set agent_keep_days 7). Nothing was changed.");
 }
