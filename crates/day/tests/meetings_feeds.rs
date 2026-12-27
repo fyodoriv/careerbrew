@@ -1,5 +1,6 @@
 //! `meetings::load` on subscribed and refused calendar feeds. The data folder
 //! is an environment setting, so these run in their own process.
+use careerbrew_day::loader::{calendar, DayPlan};
 use careerbrew_day::meetings::{load, Calendar, Fetch, FILE};
 use careerbrew_vault::store::Store;
 use std::path::Path;
@@ -43,6 +44,35 @@ fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
         false,
         &Default::default(),
     )
+}
+
+#[test]
+fn outlook_without_a_truthy_token_adds_no_calendar() {
+    let root = home().join("outlook");
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    std::fs::write(
+        root.join("work/connectors.yaml"),
+        "connectors:
+- {kind: outlook, token: 0}
+- {kind: outlook, token: 0.0}
+- {kind: outlook, token: ''}
+- {kind: outlook, token: false}
+- {kind: outlook, token: null}
+- {kind: outlook, token: []}
+- {kind: outlook, token: {}}
+- {kind: outlook}
+",
+    )
+    .unwrap();
+    let keys = |_| unreachable!("plain files need no key");
+    let store = Store::new(&root, false, &keys);
+    let mut plan = DayPlan::new(0);
+    plan.remote_calendars = true;
+    plan.refresh_outlook = true;
+    let loaded = calendar(&root, &store, &plan).expect("the planner must stay native");
+    assert!(!loaded.connected);
+    assert!(loaded.day(plan.day.0).is_empty());
+    assert!(loaded.errors_on(plan.day.0).is_empty());
 }
 
 /// The planner reads a subscribed `http://` link: the host is tried and not

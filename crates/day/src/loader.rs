@@ -746,7 +746,8 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    let outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists() {
+    let mut outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists()
+    {
         careerbrew_feed::sources::inventory(root)
             .ok()?
             .iter()
@@ -776,6 +777,8 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
             .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
             .collect::<Vec<_>>()
     };
+    // Match connectors.graph_sources without changing the evidence sources.
+    outlook.retain(|row| careerbrew_projects::views::truthy(field(row, "token")));
     if (!plan.remote_calendars && !outlook.is_empty())
         || (plan.refresh_outlook
             && outlook.iter().any(|row| {
