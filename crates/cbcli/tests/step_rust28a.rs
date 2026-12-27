@@ -3104,3 +3104,84 @@ fn open_says_how_to_start_when_the_new_server_fails_after_the_old_stopped() {
     assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
     assert!(out.links.is_empty());
 }
+
+/// `open` from a copy of the program while an older server runs. Its first
+/// process lookup runs `change`, with the copy as `$PROGRAM`.
+fn open_while_the_program_changes(
+    id: &'static str,
+    change: &str,
+) -> (Home, Run, Child, PathBuf, RustServer) {
+    let port = free_port();
+    let mut h = upgrade_home(id, port);
+    let browser = fake_browser(&h.home);
+    let folder = h._dir.path().join("program");
+    std::fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("careerbrew-native");
+    // Another process writes the copy, so no thread here holds it open.
+    let copied = Command::new("/bin/cp").arg(BIN).arg(&program).status();
+    assert!(copied.unwrap().success());
+    let old = running_server(&h, port);
+    save_server(&h, old.0.id(), port, "");
+    executable(
+        &h.home.join("lsof"),
+        &format!(
+            r#"#!/bin/sh
+PATH=/usr/bin:/bin:/usr/sbin
+PROGRAM='{}'
+if mkdir "$HOME/changed" 2>/dev/null; then
+  {change}
+fi
+exec lsof "$@"
+"#,
+            program.display()
+        ),
+    );
+    let path = format!("{}:/usr/bin:/bin:/usr/sbin", h.home.display());
+    with_env(&mut h, "PATH", &path);
+    let mut cmd = Command::new(&program);
+    cmd.arg("open");
+    base(&mut cmd, &h);
+    let done = cmd.env("BROWSER", &browser.0).output().unwrap();
+    assert!(h.home.join("changed").is_dir(), "no lookup ran");
+    let out = Run {
+        code: done.status.code(),
+        stdout: String::from_utf8_lossy(&done.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&done.stderr).into_owned(),
+        links: lines(&browser.1),
+        events: Vec::new(),
+    };
+    let guard = RustServer(h.data.clone(), port);
+    (h, out, old, program, guard)
+}
+
+/// An update or a build puts a new file at the path while `open` runs: the new
+/// server starts from it (#2850). Linux names the old one "… (deleted)".
+#[test]
+fn open_starts_the_server_after_the_program_is_replaced() {
+    let (h, out, mut old, _program, _rust) = open_while_the_program_changes(
+        "rust28a-replaced",
+        r#"cp "$PROGRAM" "$PROGRAM.new" && mv "$PROGRAM.new" "$PROGRAM""#,
+    );
+    assert_eq!(out.code, Some(0), "{}{}", out.stdout, out.stderr);
+    assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
+    assert_eq!(out.links.len(), 1, "{}", out.stdout);
+}
+
+/// With no file at the path, `open` names it and the repair, and the old
+/// server keeps running.
+#[test]
+fn open_names_the_path_when_the_program_is_gone() {
+    let (_h, out, mut old, program, _rust) =
+        open_while_the_program_changes("rust28a-gone", r#"rm "$PROGRAM""#);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    let said = format!("the careerbrew program is not at {}", program.display());
+    assert!(out.stdout.contains(&said), "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("install careerbrew again"),
+        "{}",
+        out.stdout
+    );
+    assert!(old.0.try_wait().unwrap().is_none(), "the old server ended");
+    assert!(out.links.is_empty());
+}
