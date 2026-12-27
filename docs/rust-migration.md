@@ -15326,6 +15326,9 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 `day plan`, `day next` and `work focus` read local calendars in configuration order.
 The first definition of a custom time zone applies to later files that use the same name.
 The reader discards these definitions at the end of the calendar read.
+The reader converts each event endpoint in its own zone and leaves floating events on the configured calendar clock.
+A series repeats on its start clock. UTC exclusions, cutoffs and day boundaries use the offset in force at the instant, with each transition timed by `TZOFFSETFROM`.
+Zone transitions include `RDATE` and omit dates selected by `EXRULE` or `EXDATE`.
 If a new zone lacks a required transition field or has an unknown recurrence parameter, the reader skips that calendar and reports `ics: ValueError`.
 The hosted `step_calendar_blocks` suite compares the commands with the pinned Python reader.
 
