@@ -288,7 +288,7 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 `~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
 Update an older launcher with `scripts/install-launcher.sh`.
-If the binary is missing, run `scripts/native-program.sh` in the checkout.
+If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
 The watcher logs unsupported turns and tries again on its next tick. Web requests receive the refusal as JSON.
 For LinkedIn, install the pinned MCP upstream on PATH or configure `CAREERBREW_LINKEDIN_UPSTREAM`.

@@ -858,8 +858,9 @@ fn the_launcher_never_falls_back_to_python() {
         .arg("log")
         .output()
         .unwrap();
-    assert_eq!(missing.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("Run scripts/native-program.sh"));
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(missing.stdout.is_empty());
+    assert_eq!(missing.stderr, b"careerbrew-native is missing or not executable. Run scripts/native-program.sh in the checkout and retry.\n");
     let reinstall = || {
         passed(&switch(&[]));
         fs::read_to_string(&launcher)

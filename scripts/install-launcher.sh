@@ -72,8 +72,8 @@ cat >>"$tmp" <<'EOF'
 if [ "${1:-}" = where ]; then printf '%s\n' "$root"; exit 0; fi
 program="$root/target/release/careerbrew-native"
 if [ ! -x "$program" ]; then
-  echo "careerbrew is missing. Run scripts/native-program.sh in the checkout and retry. Nothing was changed." >&2
-  exit 64
+  echo "careerbrew-native is missing or not executable. Run scripts/native-program.sh in the checkout and retry." >&2
+  exit 1
 fi
 way=native
 # One content-free row for each start: which side started, and when (docs/observability.md).
