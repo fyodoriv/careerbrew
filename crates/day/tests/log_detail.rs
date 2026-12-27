@@ -1,7 +1,7 @@
 //! Each expected value is what the pinned Python `day/log.py`,
 //! `day/pm_promises.py` or `work/priorities.py` returned for the same
 //! synthetic input (#1073). Record `fixtures/log_detail.json` again:
-//! `uv run python tests/oracles/record_day_log.py`.
+//! `the hosted oracle-drivers recording`.
 use careerbrew_day::log_detail::{self, Group};
 use careerbrew_day::pm_text::Ticket;
 use careerbrew_day::promises::view;

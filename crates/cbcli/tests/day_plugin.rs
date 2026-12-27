@@ -1,7 +1,7 @@
 //! `day start`, `run`, `check`, `end` and `suggest` in a home with a plugin,
 //! against what the pinned Python prints, writes and logs for the same
 //! synthetic home. Record `fixtures/day_plugin.json` again:
-//! `uv run python tests/oracles/day_plugin.py`.
+//! `the hosted oracle-drivers recording`.
 use serde_json::{json, Map, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

@@ -5,6 +5,7 @@ set -euo pipefail
 tools=$(mktemp -d)
 trap 'rm -rf "$tools"' EXIT
 if [[ ${1:-} == record-policy ]]; then
+    # Keep the driver and vector generator with the policy they record.
     pin=06dc61a5dc3d78192816f67ba9b383264dddf118
     git archive "$pin" -- pyproject.toml uv.lock README.md LICENSE src/careerbrew \
         tests/oracles/rust04.py tests/oracles/rust04_vectors.py \

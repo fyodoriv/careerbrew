@@ -8,11 +8,8 @@ use careerbrew_web::http::Request;
 use careerbrew_web::pm_send::{decide, deliver, Route};
 use careerbrew_web::server::Outcome;
 use careerbrew_workexec::watch::LOOP_LOCK;
-use port_home::Home;
+use port_home::{Home, Listener};
 use serde_json::json;
-use std::io::{BufRead, BufReader, Read};
-use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
 
 const NOW: &str = "2026-11-20T10:00";
@@ -21,45 +18,6 @@ const NOW: &str = "2026-11-20T10:00";
 fn env() -> MutexGuard<'static, ()> {
     static ENV: Mutex<()> = Mutex::new(());
     ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-/// A child that names each signal it gets and ends when its flag file goes.
-struct Listener(Child, BufReader<ChildStdout>, PathBuf);
-
-impl Listener {
-    fn new(flag: PathBuf) -> Self {
-        std::fs::write(&flag, "").unwrap();
-        let script =
-            "trap 'echo term' TERM; trap 'echo usr1' USR1; trap 'echo usr2' USR2; echo ready; \
-                      while [ -e \"$0\" ]; do sleep 0.05; done; echo end";
-        let mut child = Command::new("/bin/sh")
-            .args(["-c", script])
-            .arg(&flag)
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut out = BufReader::new(child.stdout.take().unwrap());
-        let mut line = String::new();
-        out.read_line(&mut line).unwrap();
-        assert_eq!(line, "ready\n");
-        Listener(child, out, flag)
-    }
-
-    /// What the child said from the start to its end.
-    fn heard(&mut self) -> String {
-        std::fs::remove_file(&self.2).unwrap();
-        let mut said = String::new();
-        self.1.read_to_string(&mut said).unwrap();
-        assert!(said.ends_with("end\n"), "{said:?}");
-        said
-    }
-}
-
-impl Drop for Listener {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # rust-tooling: regenerate synthetic answers or check the emitter in isolation.
 set -euo pipefail
+# This fixture has its own pin, which includes the emitter driver.
 pin=ef2375a11e52777c4610d95a2a34db77ccded8bb
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
