@@ -413,6 +413,10 @@ fn turn_files(h: &Home) -> Vec<String> {
 }
 
 fn same_turn(h: &Home, label: &str) {
+    same_turn_except(h, label, &[]);
+}
+
+fn same_turn_except(h: &Home, label: &str, native_files: &[&str]) {
     let start = oracle::start_with(h, &["day", "watch", "once"], |name, text| {
         if !matches!(name, "day/watch.json" | "day/cursors.json") {
             return text;
@@ -421,7 +425,7 @@ fn same_turn(h: &Home, label: &str) {
         mask_json(&mut value);
         value.to_string()
     });
-    let want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
+    let mut want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
         oracle::result(&one_turn(h, &Side::Python))
     });
     let direct = one_turn(h, &Side::Native);
@@ -429,7 +433,16 @@ fn same_turn(h: &Home, label: &str) {
         direct.events.iter().any(|e| e.contains("day.cycle")),
         "{label}: no cycle"
     );
-    assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
+    let mut got = oracle::result(&direct);
+    if !native_files.is_empty() {
+        for result in [&mut got, &mut want] {
+            result["files"].as_array_mut().unwrap().retain(|row| {
+                let path = row.as_str().unwrap().split_once(' ').unwrap().0;
+                !native_files.contains(&path)
+            });
+        }
+    }
+    assert_eq!(got, want, "{label}: the turn natively");
 }
 
 /// `day/watch.json` as compact JSON, sealed or not.
@@ -2520,10 +2533,9 @@ fn a_replan_beside_a_folder_at_its_document_goes_to_python() {
     assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 
-/// A stored row with no id stops the results append, so that home is handed
-/// over before anything is written.
+/// An append matches existing results by id, unlike the status summary.
 #[test]
-fn a_change_beside_a_result_with_no_id_goes_to_python() {
+fn a_change_beside_a_result_with_no_id_stops_before_writing() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-ladder",
@@ -2535,7 +2547,14 @@ fn a_change_beside_a_result_with_no_id_goes_to_python() {
     std::fs::write(h.data.join("day/2026-11-30.jsonl"), row).unwrap();
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    assert_refused(&h, ARGS, "a result row with no id");
+    keep(&h);
+    assert_ended_unwritten(&h, ARGS, 1, "a result row with no id");
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd.args(ARGS).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr,b"error: day/2026-11-30.jsonl, line 1: missing or invalid result id (fix: restore it from a backup). Nothing was changed.\n");
 }
 
 /// A first start that stopped half-way through `init`: some examples are
@@ -2976,35 +2995,33 @@ fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
     keep(&h);
     h
 }
-
-/// Python stops on the list, and the native start gives the same lines, exit
-/// code, files and events. Returns what it printed.
-fn same_stop(h: &Home, label: &str) -> String {
-    let start = oracle::start_with(h, UNREFRESHED, |_, text| text);
-    let mut want = oracle::answer(
+/// Replay the same failing Python input. The native check must stop before
+/// the first preview line or write, including for a row past the preview.
+fn check_missing_kind(h: &Home, label: &str, item: usize) -> String {
+    let start = oracle::start(h, UNREFRESHED);
+    let mut recorded = oracle::answer(
         &format!("refresh/{label}"),
         serde_json::json!([start, false]),
         || {
             let python = run(h, UNREFRESHED, &Side::Python, false);
-            let console = run(h, UNREFRESHED, &Side::Console, false);
-            assert_eq!(console, python, "{label}: via the console script");
-            serde_json::json!({"python": oracle::result(&python)})
+            serde_json::json!({"python":oracle::result(&python)})
         },
     );
-    let direct = run(h, UNREFRESHED, &Side::Native, false);
-    assert_eq!(direct.code, Some(2), "{label}: {}", direct.stdout);
-    assert_eq!(
-        oracle::result(&direct),
-        want["python"].take(),
-        "{label}: natively"
-    );
-    direct.stdout
+    let python = oracle::observed(recorded["python"].take());
+    assert_eq!(python.code, Some(2), "{label}");
+    assert_ended_unwritten(h, UNREFRESHED, 1, label);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, h);
+    let result = cmd.args(UNREFRESHED).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    let expected=format!("error: day/inbox.json, item {item}, key kind: kind must be text (fix: restore it from a backup). Nothing was changed.\n");
+    assert_eq!(result.stderr, expected.as_bytes());
+    python.stdout
 }
 
-/// `_say_inbox` and `runs.start` read the kind of an inbox item, and Python
-/// stops on the first one that is missing.
 #[test]
-fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
+fn a_text_start_checks_every_question_before_printing() {
     strict(NOW);
     let item =
         |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
@@ -3017,7 +3034,7 @@ fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
         "day/inbox.json",
         &inbox(&[good, no_kind.clone()]),
     );
-    let said = same_stop(&h, "text start with an item with no kind");
+    let said = check_missing_kind(&h, "text start with an item with no kind", 2);
     assert!(said.contains("getting started: "), "{said}");
     assert!(said.contains("question q1"), "{said}");
     assert!(said.ends_with("error: 'kind'\n"), "{said}");
@@ -3028,15 +3045,12 @@ fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
     let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
     std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
     keep(&h);
-    let said = same_stop(&h, "text start with a sixth item with no kind");
+    let said = check_missing_kind(&h, "text start with a sixth item with no kind", 6);
     assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
     assert!(said.contains("change a default: "), "{said}");
     assert!(said.ends_with("error: 'kind'\n"), "{said}");
 }
 
-/// The getting started line reads the watcher state. Python prints the lines
-/// before it and stops with its own parse error; the native start names the
-/// file instead. Native only, so the two last lines may differ.
 #[test]
 fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
     strict(NOW);
@@ -3046,19 +3060,9 @@ fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
     ] {
         let h = with_list(id, "day/watch.json", text);
         let got = observe(&h, UNREFRESHED, &Side::Native);
-        assert_eq!(got.code, Some(2), "{id}: {got:?}");
-        let lines: Vec<&str> = got.stdout.lines().collect();
-        assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
-        assert!(lines[1].starts_with("for you: "), "{id}: {got:?}");
-        assert_eq!(
-            &lines[2..],
-            ["error: day/watch.json cannot be read, so delete day/watch.json and try again."],
-            "{id}: {got:?}"
-        );
-        assert!(
-            got.events.iter().any(|row| row.contains("cli.error")),
-            "{id}: {got:?}"
-        );
+        assert_eq!(got.code, Some(1), "{got:?}");
+        assert!(got.stdout.is_empty());
+        assert!(got.events.is_empty());
     }
 }
 
@@ -3532,6 +3536,10 @@ fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
 fn saved_turn(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     keep(h);
     same_turn(h, label);
+    assert_connector_saved(h, label, row, title, found);
+}
+
+fn assert_connector_saved(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
     let events = read("logs/events.jsonl");
     let saved = read("work/evidence.jsonl");
@@ -3843,14 +3851,51 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
 /// A company change in a turn that reads a connector re-assesses the case
 /// with the connector's new rows.
 #[test]
-fn a_change_beside_a_connector_is_like_python() {
+fn a_company_change_beside_a_connector_marks_prep_stale() {
     strict(NOW);
     let id = "rust29f-connector-change";
     let mut h = connected(id, CONNECTOR);
     replies(&mut h, FOUND);
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    connector_turn(&h, id, "changes.pivot", true);
+    keep(&h);
+    let day = "day/2026-11-30.jsonl";
+    let events = "changes/events.jsonl";
+    // #2430 fixes the company kind. Compare the rest of the turn to Python.
+    same_turn_except(&h, id, &[day, events, "prep/stale.json"]);
+    assert_connector_saved(&h, id, "changes.pivot", "Sample connector change", true);
+
+    let marks = prep_marks(&h);
+    for reason in ["company changed", "company added"] {
+        assert!(marks
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|mark| mark["reason"] == reason));
+    }
+    let rows = |file| {
+        std::fs::read_to_string(h.data.join(file))
+            .unwrap()
+            .lines()
+            .map(|row| serde_json::from_str::<serde_json::Value>(row).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let day_rows = rows(day);
+    let changes = rows(events);
+    for change in ["added", "changed", "removed"] {
+        let row = changes
+            .iter()
+            .find(|row| row["kind"] == "company" && row["change"] == change)
+            .unwrap();
+        let company = row["id"].as_str().unwrap();
+        let title = format!(
+            "{change} company {company}: {}",
+            row["action"].as_str().unwrap()
+        );
+        assert!(day_rows
+            .iter()
+            .any(|row| row["source"] == "changes" && row["title"] == title));
+    }
 }
 
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";

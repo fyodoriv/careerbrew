@@ -481,8 +481,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** a user (or an agent improving careerbrew), **I want** code updates to take effect while the watcher runs, **so that** improvements land with no lost state and almost no interruption.
 - **Acceptance criteria**:
-  - Given a running watcher, when its code changes, then between cycles it compiles the new code, re-executes in place (same pid), and keeps its state, pause, lock, and results.
-  - Given a broken update, when the check fails, then the watcher keeps running the previous code and reports the failure.
+  - Given a running watcher, when an update replaces the executable, then between cycles it checks the new executable for watcher support, re-executes in place (same pid), and keeps its state, pause, lock, and results.
+  - Given an update that fails the check, the previous watcher keeps collecting results and reports the failure in `careerbrew day watch status`.
   - Given `careerbrew day watch reload`, when the watcher reaches a safe point, then it loads the current code.
 - **Metric**: `watcher_cpu_ms` in `careerbrew review` (reloads must not raise the cost per cycle). **Target**: < 500.
 - **Skill**: `skills/careerbrew-day-watch`
@@ -1338,6 +1338,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** a user who clicks, types, and picks in the web app, **I want** every input, select, textarea, checkbox, button, and form in every view to work, each checked by a browser test of its real effect, **so that** no control quietly does nothing, and a new control cannot ship without a test.
 - **Acceptance criteria**:
+  - When another client saves the queue and long-term goals together, the Goals form shows both lists and keeps those changes on the next save.
   - Given every view on a personal and a corporate machine, with each folded part open and each state the seed lacks shown (each teacher step, an edited PM draft, notifications off, the watcher on or paused, a refused clipboard behind Copy update, a block whose read failed, and the sign-in page of a signed-out tab), when the control inventory (`web/e2e/controls.spec.ts`) lists each control by its accessible name, then each one has an entry in `web/e2e/controls.json` naming the Playwright test that exercises it, that test exists, and a control with no name, no entry, or a missing test fails the run with the fix.
   - Given a control, when its mapped test clicks, types, or picks, then the test checks the real effect: the server's state read back through the API, the view after the server answered, or an error that names the fix.
   - Given a button that has nothing to act on yet (Add task with no title, Open loop with no company, a long-term goal's Add with nothing typed), when I look at it, then it is disabled instead of doing nothing on a click.

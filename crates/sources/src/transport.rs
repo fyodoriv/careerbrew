@@ -2040,11 +2040,20 @@ fn exchange(
                 .header("location")
                 .and_then(|location| target(&url, location))
             {
-                http::redirect(&url, &next, &names, allowed)?;
+                http::redirect(&url, &next, &names, allowed).map_err(|error| SourceError {
+                    status: Some(code),
+                    ..error
+                })?;
             }
         }
-        // `urllib` raises for the status of a link and reads no body.
-        if limits == Limits::EachStep && !(200..300).contains(&code) {
+        // An incomplete error body must not hide a received status.
+        // Only the sign-in form consumes an HTTP error response as JSON.
+        let form_error = matches!(code, 400 | 401)
+            && headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("Content-Type")
+                    && value == "application/x-www-form-urlencoded"
+            });
+        if !(200..300).contains(&code) && !form_error {
             return Ok((code, reason, Vec::new()));
         }
         let mut data = Vec::new();
@@ -3480,6 +3489,16 @@ esac
                 "{request}"
             );
         }
+    }
+
+    #[test]
+    fn a_post_keeps_the_error_status_when_the_response_body_is_cut_short() {
+        let (base, server) = serve(vec![
+            "HTTP/1.1 403 Forbidden\r\nTransfer-Encoding: chunked\r\n\r\n8\r\ncut".into(),
+        ]);
+        let error = NET.post_text(&base, &[], "{}", None).unwrap_err();
+        assert_eq!(error.status, Some(403));
+        server.join().unwrap();
     }
 
     #[test]

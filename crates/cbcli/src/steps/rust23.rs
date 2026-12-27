@@ -2,11 +2,14 @@
 //!
 //! `day watch on` starts the native loop (`rust28a::watch_on`, #1421).
 //!
-//! `day watch status` prints three texts through Python's `say`, which
+//! `day watch status` prints each line through the equivalent of Python's `say`, which
 //! redacts the terms of `sensitive-terms.txt` and `profile.yaml`. The
 //! handler reads those terms, and the terms of installed plugins, before it
 //! makes the probe lock and redacts each text the same way
 //! (`steps::say_text`).
+#[path = "watch_damage.rs"]
+pub(super) mod watch_damage;
+
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -37,13 +40,6 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
     use careerbrew_web::watch_acts::Control;
     let action = args.text("action")?;
-    if matches!(action, "status" | "once") {
-        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-        if let Some(stop) = super::rust28c::watch_problem(&vault.store(), &ctx.root) {
-            args.accept(&["interval"]);
-            return Some(stop);
-        }
-    }
     // Before any write: a folder where the loop's pid file goes (#1498).
     if matches!(action, "on" | "off" | "pause" | "resume" | "reload") {
         let path = ctx.root.join(careerbrew_workexec::watch::LOOP_LOCK);
@@ -72,6 +68,7 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "status" => args.accept(&["interval"]),
         _ => return None,
     }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     // Read before the probe lock is made: this refusal must come first.
     let terms = ctx.say_terms()?;
     let say = |text: &str| super::say_text(text, &terms);
@@ -83,7 +80,6 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if path.exists() && !path.is_file() {
         return None;
     }
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let state = careerbrew_day::watch::state(&ctx.root).ok()?;
     let mode = match state.get("state") {
@@ -101,9 +97,17 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => 0,
         Some(v) => v.as_u64()?,
     };
-    if careerbrew_day::truthy(state.get("reload_error")) {
-        return None;
-    }
+    // Only the watcher's own diagnostics are safe to repeat from disk.
+    let reload_error = match state.get("reload_error") {
+        value if !careerbrew_day::truthy(value) => None,
+        Some(value) => match value.as_str()? {
+            known @ ("the updated code failed its import check; still running the previous version"
+            | "the updated binary cannot run the watcher; still running the previous version"
+            | "the updated binary did not start; still running the previous version") => Some(known),
+            _ => return None,
+        },
+        None => None,
+    };
     let last = &state["last_cycle"];
     if !last.is_null() && !last.is_object() {
         return None;
@@ -150,6 +154,9 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut out = say(&format!(
         "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
     ));
+    if let Some(error) = reload_error {
+        out.push_str(&say(&format!("last update: {error}")));
+    }
     out.push_str(&say(&format!(
         "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
     )));

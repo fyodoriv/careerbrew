@@ -13,17 +13,28 @@ printf 'def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return add(n, 
 printf 'from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n' >"$repo/tests/test_double.py"
 "${G[@]}" -C "$repo" add -A && "${G[@]}" -C "$repo" commit -qm "feat: double a number (#7)"
 printf '# Toy\nHello.\n' >"$repo/README.md"; "${G[@]}" -C "$repo" commit -qam "docs: say hello (#8)"
+# Stands in for the learned project's Python: the PR's own test passes when the source defines the name it imports.
+runner="$SCRATCH/test-runner"
+cat >"$runner" <<'SH'
+#!/bin/sh
+[ "$1 $2" = "-m pytest" ] || exit 4
+for file; do :; done
+name="$(sed -n 's/^from toy import //p' "$file")"
+if grep -q "^def ${name:?}(" src/toy/__init__.py; then echo "1 passed"; else echo "1 failed"; exit 1; fi
+SH
+chmod +x "$runner"
 cb learn start toy --repo "$repo" >/dev/null
 expect "$(cb learn replay list toy)" "#7     1 test file(s)  feat: double a number" "small PRs listed with their tests"
 expect "$(cb learn replay start toy 8 2>&1 || true)" "nothing can grade it" "error case: a PR without tests is refused"
-expect "$(cb learn replay start toy 7)" "these tests now fail: tests/test_double.py" "task started at the PR's parent"
+expect "$(cb learn replay start toy 7 2>&1 || true)" "pass --python PATH" "error case: with no Python the task says how to name one"
+expect "$(cb learn replay start toy 7 --python "$runner")" "these tests now fail: tests/test_double.py" "task started at the PR's parent"
 work="$CAREERBREW_HOME/learn/toy/replay/7"
 if cb learn replay check toy 7 >"$SCRATCH/o" 2>&1; then fail "the task passed before the change"; fi
 expect "$(cat "$SCRATCH/o")" "PR #7: fail" "error case: unchanged code fails the PR's tests"
 printf 'def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return 2 * n\n' >"$work/src/toy/__init__.py"
 expect "$(cb learn replay check toy 7)" "PR #7: pass" "the change passes the PR's own tests"
 [ -z "$(git -C "$repo" status --porcelain)" ] || fail "replay wrote into the learned repo"
-expect "$(cb learn replay measure --repo "$repo")" "replay coverage: 1/2" "coverage counts only PRs whose tests fail before and pass after"
+expect "$(cb learn replay measure --repo "$repo" --python "$runner")" "replay coverage: 1/2" "coverage counts only PRs whose tests fail before and pass after"
 cat >"$SCRATCH/concepts.yaml" <<'YAML'
 concepts:
   - {id: double, section: core, title: Doubling, cites: [repo:toyrepo/src/toy/__init__.py], questions: [{bloom: apply, prompt: "double(3)?", answer: "6"}]}
