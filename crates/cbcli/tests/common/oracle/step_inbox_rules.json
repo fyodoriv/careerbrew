@@ -285,7 +285,7 @@
         ],
         "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
+      "served": true,
       "start": "1603150455bde1a019091da97e03b88cc5159fc55c9d43a562d45fb92dec5968"
     },
     "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#1": {
@@ -309,7 +309,7 @@
         ],
         "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
+      "served": true,
       "start": "5ac860182f52f9b8af9a8941f6baddcb573c4ada43b9411002cf3b58cd95b28e"
     },
     "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#2": {
@@ -333,7 +333,7 @@
         ],
         "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
+      "served": true,
       "start": "2910798694d0abb37bfa76c34dc1259b126a4028b2a182fb86cb38653b055c2b"
     },
     "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#3": {
@@ -476,27 +476,6 @@
       },
       "served": true,
       "start": "0100355992bafa05856f3a4d29758ffee546b45f0d949f5f1a35a3a54796f0d4"
-    },
-    "a_rules_file_that_is_not_yaml_goes_to_python#0": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "rules-not-yaml",
-      "python": {
-        "code": 1,
-        "events": [
-          "command\": \"day.inbox\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "work/feed-rules.yaml 8 a941ab9c4e972843",
-          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
-        ],
-        "stdout": ""
-      },
-      "served": false,
-      "start": "abb8cc5985be75b003c6ea1e5fe9d0c083751ccfedf404c155bd0fd91de5a69b"
     },
     "a_rules_file_with_a_repeated_key_takes_the_last_value#0": {
       "args": [

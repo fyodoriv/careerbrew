@@ -1,5 +1,4 @@
-//! Native-only proofs for asserts of tests/unit/test_career_gains.py and
-//! tests/unit/test_connect_wizard.py. No Python runs here. Synthetic data only.
+//! Native gain and connector checks with synthetic data.
 
 use serde_json::{json, Value};
 use std::fs;
@@ -388,11 +387,18 @@ fn a_scoped_token_switches_to_the_gateway() {
     );
     assert!(text.contains("through the API gateway"), "{text}");
     let saved = fs::read_to_string(home.data().join(CONNECTORS)).unwrap();
-    assert!(
-        saved.contains("base_url: https://api.atlassian.com/ex/jira/synthetic-cloud-1\n"),
-        "{saved}"
+    let data = careerbrew_setup::value::from_canon(
+        &careerbrew_vault::json_yaml::yaml_read(&saved).unwrap(),
     );
-    assert!(saved.contains("email: me@example.com\n"), "{saved}");
+    let [jira] = data["connectors"].as_array().unwrap().as_slice() else {
+        panic!("expected one connector")
+    };
+    assert_eq!(jira["kind"], "jira");
+    assert_eq!(
+        jira["base_url"],
+        "https://api.atlassian.com/ex/jira/synthetic-cloud-1"
+    );
+    assert_eq!(jira["email"], "me@example.com");
 }
 
 #[test]

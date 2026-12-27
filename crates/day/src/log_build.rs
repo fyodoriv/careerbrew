@@ -184,8 +184,14 @@ fn due_of(task: &Value) -> Result<Option<String>> {
     match field(task, "due").filter(|value| truthy(Some(value))) {
         None => Ok(None),
         Some(Value::String(due)) => Ok(Some(due.clone())),
-        Some(_) => Err(value_error("a due date that is not text")),
+        // `20261208` is a due date that `POST /api/tasks` saves as a number.
+        Some(due @ Value::Number(_)) => py_str(due).map(Some).ok_or_else(due_error),
+        Some(_) => Err(due_error()),
     }
+}
+
+fn due_error() -> crate::DayError {
+    value_error("a due date that is not text")
 }
 
 /// `build(day)`: the day dict.

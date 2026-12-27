@@ -1,73 +1,36 @@
 {
   "cases": {
-    "changes_company_and_page_pivots_match_python#0": {
+    "changes_compares_decimal_ids_and_dated_guidance_with_python#0": {
       "args": [
         "changes"
       ],
-      "label": "company and page pivots",
+      "label": "decimal ids and dated guidance",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
           "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
           ".plaintext 0 cbf29ce484222325",
           "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 722 511e786cbed28068",
-          "changes/snapshot.json 284 1cfb720017d9cd61",
-          "prep/stale.json 99 b276b58978d2d076"
+          "changes/events.jsonl 352 d61c686a501b6f8e",
+          "changes/snapshot.json 315 4553f067d6d2f1b1",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 329 b48ea5f0125f7c76",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 557 1cf3306b603a80c1",
+          "settings.yaml 30 171c12e2c8653cf1"
         ],
-        "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now 2.5; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now 2.5; today's plan rebuilt\n"
       },
       "served": true,
-      "start": "25ae50d57dfc4fdfab4bfc3e3287761751f1a16735ebec0bffe4f43f7ea37fcd"
-    },
-    "changes_company_and_page_pivots_match_python#1": {
-      "args": [
-        "changes"
-      ],
-      "label": "company and page pivots",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 742 e47b81062d1ad2b8",
-          "changes/snapshot.json 284 1cfb720017d9cd61",
-          "prep/stale.json 156 cb2bf879232c112e"
-        ],
-        "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-      },
-      "served": true,
-      "start": "a5b59797c13ec348bc5647a19425e61df532504908a65cdb7d5cdbb3f9c3be6c"
-    },
-    "changes_company_only_matches_python_with_reports#0": {
-      "args": [
-        "changes"
-      ],
-      "label": "company changes without pages",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "career-ops/reports/007-synthetic-co.md 61 ebe42085ddf3f64a",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 334 58889543450b921f",
-          "changes/snapshot.json 284 1cfb720017d9cd61"
-        ],
-        "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\n"
-      },
-      "served": true,
-      "start": "0c90ef907dd800eec6ef9c44cf897cf5a5b1900304eabcf89567bd480a4730d4"
+      "start": "57e5f82dc1631daf399ae4b81222854b1304a4d1872aba2f61e5371812bf2916"
     },
     "changes_fetch_in_a_sealed_home_matches_python#0": {
       "answer": [
@@ -285,104 +248,6 @@
       },
       "served": true,
       "start": "3abff885a1488f7df07b3e5786dcc6a221b427dc7c739115034709fe67fcb040"
-    },
-    "changes_ladder_attention_joins_company_and_page_pivots#0": {
-      "args": [
-        "changes"
-      ],
-      "label": "ladder, company and page",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"changes.pivot\";items\": 7;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 1094 0b7fb47fea9eca0b",
-          "changes/snapshot.json 284 1cfb720017d9cd61",
-          "prep/stale.json 99 b276b58978d2d076",
-          "settings.yaml 23 f1bfe34457295857"
-        ],
-        "stdout": "changed: ladder generic-swe -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nremoved: ladder former-ladder -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nadded: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-      },
-      "served": true,
-      "start": "56e523f23d732c6638d864440f6cef989d4b2752e9edf58bc26f68f668cb0bea"
-    },
-    "changes_ladder_attention_joins_company_and_page_pivots#1": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "event\": \"changes.pivot\";items\": 7;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 1094 0b7fb47fea9eca0b",
-            "changes/snapshot.json 284 1cfb720017d9cd61",
-            "prep/stale.json 99 b276b58978d2d076",
-            "settings.yaml 23 f1bfe34457295857"
-          ],
-          "stdout": "changed: ladder generic-swe -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nremoved: ladder former-ladder -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nadded: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-        },
-        [
-          "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}",
-          "{\"action\": \"ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"amazon\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"gitlab\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former\", \"kind\": \"companie\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for Amazon; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"aboutamazon-amazon-ceo-andy-jassy-s-upda\", \"kind\": \"page\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for no company; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"unknown-source\", \"kind\": \"page\"}\n"
-        ]
-      ],
-      "start": "a012b09ea50a5d8fcba608df955fedb40439618b4e383e0a7544f5d6acdbb0e0"
-    },
-    "changes_ladder_attention_joins_company_and_page_pivots#2": {
-      "args": [
-        "changes"
-      ],
-      "label": "ladder, company and page",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"changes.pivot\";items\": 7;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 1553",
-          "changes/snapshot.json 465",
-          "prep/stale.json 233",
-          "settings.yaml 125"
-        ],
-        "stdout": "changed: ladder generic-swe -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nremoved: ladder former-ladder -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nadded: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-      },
-      "served": true,
-      "start": "bb44edfe445ae5536c434842e25bc3a9e90b4af04f74037bf51a645971ef3a9d"
-    },
-    "changes_ladder_attention_joins_company_and_page_pivots#3": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "event\": \"changes.pivot\";items\": 7;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".settings.yaml.lock 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 1553",
-            "changes/snapshot.json 465",
-            "prep/stale.json 233",
-            "settings.yaml 125"
-          ],
-          "stdout": "changed: ladder generic-swe -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nremoved: ladder former-ladder -> ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\nadded: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-        },
-        [
-          "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}",
-          "{\"action\": \"ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"ladder needs attention: unknown ladder retired-ladder; have ['generic-swe']\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"amazon\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"gitlab\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former\", \"kind\": \"companie\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for Amazon; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"aboutamazon-amazon-ceo-andy-jassy-s-upda\", \"kind\": \"page\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for no company; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"unknown-source\", \"kind\": \"page\"}\n"
-        ]
-      ],
-      "start": "e8249c299172a787866841910df67f2aa50b5e3f74f81c98c08d9da1ea73b8ff"
     },
     "changes_ladder_attention_matches_python#0": {
       "args": [
@@ -1280,34 +1145,133 @@
       "served": true,
       "start": "5aaff44c1a49151ef720bff6556a55db567d0abc292d8833c6e95b59edae3b0f"
     },
-    "changes_rebuilds_strategy_for_each_removed_page#0": {
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#0": {
       "args": [
         "changes"
       ],
-      "label": "page pivots with a chosen job",
+      "label": "{2027: x, 9: y}",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
           "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
           ".plaintext 0 cbf29ce484222325",
-          "career-ops/reports/007-synthetic-co.md 61 ebe42085ddf3f64a",
           "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 722 511e786cbed28068",
-          "changes/snapshot.json 284 1cfb720017d9cd61",
-          "jobs/chosen.json 14 46930eda4e30bdb9",
-          "jobs/strategy.json 1780 c689651139df7ce8",
-          "out/strategy.md 1342 a400c11a9b5eabcc",
-          "prep/stale.json 99 b276b58978d2d076"
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 ac6974f7c5c46b5f",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 189 8de4d60a3994feb5",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 379 3922e7ffa3da9718",
+          "settings.yaml 30 171c12e2c8653cf1"
         ],
-        "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
       },
       "served": true,
-      "start": "8092e4bb01b6367944196a83a6b3a51c13249b26ca7f16aa5d08b28cdae16f9c"
+      "start": "37d4d436b16c543a74715b5ac3e9a74f4ebe09b811ca4b27cc9b3c9d96c8c850"
+    },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "{2.5: a, true: b, -3: c, false: d}",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 308f8609dcec65b5",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 208 636dc4e4d1da35ee",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 402 49d8b7ad9b5affcb",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "0a9e095f52861eab034cd796248097fa78804917738d51f7177f0ee77330993b"
+    },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#2": {
+      "args": [
+        "changes"
+      ],
+      "label": "{true: first, 1.0: second, 1: last, 5: next}",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 8209d96b99f8dc78",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 218 ca10aad52520572e",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 385 1d86887a3574a53b",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "7ee4b149669e5069cac101663b827c4afe81df2161abde870d6b6229482b3bab"
+    },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#3": {
+      "args": [
+        "changes"
+      ],
+      "label": "[{9007199254740993: x, 9007199254740992.0: y}]",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 3b0f05e1d5f2a9be",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 220 67e11e8a1845f38e",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 410 a1008b02c99cc969",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "65ac38e106cd77f82c29595ffd8cc8d812af24addd1a11a3ceee03b212017ac7"
     },
     "changes_rebuilds_the_strategy_in_a_plugin_home_like_python#0": {
       "args": [
@@ -1383,35 +1347,6 @@
       },
       "served": false,
       "start": "e07e62755f71abd7867e40d7cc332c4c3378c819f1758129c7a2ee95c576864f"
-    },
-    "changes_refuses_what_python_must_run#2": {
-      "args": [
-        "changes"
-      ],
-      "label": "changes found a change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 6;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 729 7a97a718d25438f3",
-          "changes/snapshot.json 284 1cfb720017d9cd61",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "metrics.jsonl 122 90f697fba74433d2",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "added: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: companie amazon -> noted\nadded: companie datadog -> noted\nadded: companie gitlab -> noted\nadded: companie google -> noted\nadded: companie stripe -> noted\n"
-      },
-      "served": true,
-      "start": "f773f3d75b4b7f96677e9d748dee24fa5c4e4b9a0d52ca18feebbfb86ca3ac0d"
     },
     "changes_replan_gives_a_text_tag_no_bonus_for_a_number_id#0": {
       "args": [
@@ -1565,39 +1500,6 @@
       "start": "5c574206d1961a33371825a21b14b8b541fcbfb94dd64bfac1fdddb0bf79e0cc"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#10": {
-      "args": [
-        "changes"
-      ],
-      "label": "linked changes/.events.jsonl.lock, tasks false",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-      },
-      "served": true,
-      "start": "8304db97ce94fdc5cc14b9316530f4ebefff66c379874b52ac07caaa01b1f0a6"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#11": {
       "answer": [
         {
           "code": 0,
@@ -1631,7 +1533,7 @@
       ],
       "start": "15abea38acf5377aa7189c6f50ddb08c5d031ac590a4fe521faa0343dbc2290f"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#12": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#11": {
       "args": [
         "changes"
       ],
@@ -1665,7 +1567,7 @@
       "served": true,
       "start": "033466bfb7f027c6de44bbcb2d86089927b30290047fbb8ed550d12c1cc6aef8"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#13": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#12": {
       "answer": [
         {
           "code": 0,
@@ -1700,7 +1602,7 @@
       ],
       "start": "3aae6baee33c6859fd2a1c0d1cf377625559f126416ce5ac2f3416e46fb508d0"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#14": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#13": {
       "args": [
         "changes"
       ],
@@ -1734,7 +1636,7 @@
       "served": true,
       "start": "d7e9213d19661d121fe60cd59f93dafa4adac0ccfe72ac9f45e777d2a9f4f1de"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#15": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#14": {
       "answer": [
         {
           "code": 0,
@@ -1769,7 +1671,7 @@
       ],
       "start": "be267d1cdc9d0bd2e6ba1174cb44833ecfb19be1384cae9f460ceb8cb1a2f589"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#16": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#15": {
       "args": [
         "changes"
       ],
@@ -1803,7 +1705,7 @@
       "served": true,
       "start": "a4cf7da15cd4a8d77c47cac2edbc3fad32cbc643d162cebc111ab95c97eb4a41"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#17": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#16": {
       "answer": [
         {
           "code": 0,
@@ -1838,7 +1740,7 @@
       ],
       "start": "c39a38d8d64887d2fa4748ddb84093898ef7ead19a6cebe1920e2decc6b520a2"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#18": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#17": {
       "args": [
         "changes"
       ],
@@ -1871,7 +1773,7 @@
       "served": true,
       "start": "cdc9e84f3b688f868b71976b1f8a74c1b655bac194e19948bb6af61dab2148ef"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#19": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#18": {
       "answer": [
         {
           "code": 0,
@@ -1904,6 +1806,39 @@
         ]
       ],
       "start": "c36d206e5215399329404542cc1d18eb7ea0fc0c6c3c4292f7d19ee8f472ffdd"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#19": {
+      "args": [
+        "changes"
+      ],
+      "label": "linked logs/events.jsonl, tasks false",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 96ca668d2a146626",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "b70d52379b752a2e64be9553b9fb481aa8b64b10a7b8ce64759697bad0b44617"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#2": {
       "args": [
@@ -1940,39 +1875,6 @@
       "start": "0d3d7bc0a09ba2d93de1cd885ba3056f4392e17b584b865579f568914761f5ea"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#20": {
-      "args": [
-        "changes"
-      ],
-      "label": "linked logs/events.jsonl, tasks false",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-      },
-      "served": true,
-      "start": "b70d52379b752a2e64be9553b9fb481aa8b64b10a7b8ce64759697bad0b44617"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#21": {
       "answer": [
         {
           "code": 0,
@@ -2006,7 +1908,7 @@
       ],
       "start": "f8d066dbedfdeb43178ab61f88da161dd085512936abd631bdc2c9e8f62028b4"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#22": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#21": {
       "args": [
         "changes"
       ],
@@ -2040,7 +1942,7 @@
       "served": true,
       "start": "14b49f6cc684d3159f556c6b0be434aa4e0f1f6e10456ff9e0047c35b7a897a8"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#23": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#22": {
       "args": [
         "changes"
       ],
@@ -2075,7 +1977,7 @@
       "served": true,
       "start": "816074112148db71c0302d39ffa61999984dcedf7fcd1defb751790df56401ba"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#24": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#23": {
       "args": [
         "changes"
       ],
@@ -2110,7 +2012,7 @@
       "served": true,
       "start": "4e13a46d70017f2aac285e869c63e98d75892f8cda21e7dc927743530008e41a"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#25": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#24": {
       "args": [
         "changes"
       ],
@@ -2145,7 +2047,7 @@
       "served": true,
       "start": "cc0eff6d8407c4b4bcc62c45e96f66e029c0d72d4f8cad7841c16c742da21b60"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#26": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#25": {
       "args": [
         "changes"
       ],
@@ -2180,7 +2082,7 @@
       "served": true,
       "start": "bd1439de2ee40b0f180d4d5a404d470596c1527eb1c09f12d27b2b0211d3dcb8"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#27": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#26": {
       "args": [
         "changes"
       ],
@@ -2214,7 +2116,7 @@
       "served": true,
       "start": "a567adacd526455f82d70c5607bf2c49550aa7896e5a9ff72253932dead3e721"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#28": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#27": {
       "answer": [
         {
           "code": 0,
@@ -2249,7 +2151,7 @@
       ],
       "start": "3e864f7843fbdd2e18380c341eba65d28a4bcb3cbedebe17ddabbc08ee60c010"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#29": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#28": {
       "args": [
         "changes"
       ],
@@ -2282,6 +2184,41 @@
       },
       "served": true,
       "start": "19da790c2e41890342665fe75bac05191667e8aa52e24912446c1686fe493b60"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#29": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 545 983f6cc07ad849d0",
+            "changes/snapshot.json 328 96ca668d2a146626",
+            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
+            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+            "metrics.jsonl 366 7b414b9d9bdf325a",
+            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+            "work/tasks.yaml 53 1ec0ef613b47bdc8"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+        },
+        [
+          true,
+          "{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"synthetic-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n"
+        ]
+      ],
+      "start": "88a4b94bdd6b85606f5408b9081e8ff4e0421243eefaf98882240fe29115839f"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#3": {
       "args": [
@@ -2318,41 +2255,6 @@
       "start": "111955721edb8c9d7dbdf5f51013de1c94512a59a5d85fe42b51aa90fe67570b"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#30": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 545 983f6cc07ad849d0",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
-            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-            "metrics.jsonl 366 7b414b9d9bdf325a",
-            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-            "work/tasks.yaml 53 1ec0ef613b47bdc8"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-        },
-        [
-          true,
-          "{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"synthetic-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n"
-        ]
-      ],
-      "start": "88a4b94bdd6b85606f5408b9081e8ff4e0421243eefaf98882240fe29115839f"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#31": {
       "args": [
         "changes"
       ],
@@ -2386,7 +2288,7 @@
       "served": true,
       "start": "f7298fbf09328d672d5811040a2e9da65839d4a0420970f681be1d4ae3162140"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#32": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#31": {
       "answer": [
         {
           "code": 0,
@@ -2421,7 +2323,7 @@
       ],
       "start": "40cad44e782a78b067756dd99fb9cb947f5e75d7e0378636a753ab2fc53eaa24"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#33": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#32": {
       "args": [
         "changes"
       ],
@@ -2456,7 +2358,7 @@
       "served": true,
       "start": "28a0d0e03ca53694d59ed8e03d8a6f86fc98bcfef56a2b3771b1d75747b3780a"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#34": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#33": {
       "answer": [
         {
           "code": 0,
@@ -2492,7 +2394,7 @@
       ],
       "start": "f89ad224890551031f21763966bac7f7fdafd0c24dac94716d0d0817531171bc"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#35": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#34": {
       "args": [
         "changes"
       ],
@@ -2527,7 +2429,7 @@
       "served": true,
       "start": "2d1d62b66fdf30d9c3ad2ad9ce8312b00518793bfc0477ccddfcb9baf148e04a"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#36": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#35": {
       "answer": [
         {
           "code": 0,
@@ -2563,7 +2465,7 @@
       ],
       "start": "5f5eb9b8e6754ff6d9c20d3a9156c6cf59ad195ecf4be4b102978dcde603d15b"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#37": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#36": {
       "args": [
         "changes"
       ],
@@ -2598,7 +2500,7 @@
       "served": true,
       "start": "69210c1dde2856d6d41d5dd8a247242fcbaa25c6d284dad395e3bdf4e60d1ae6"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#38": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#37": {
       "answer": [
         {
           "code": 0,
@@ -2634,7 +2536,7 @@
       ],
       "start": "079f263c5958e695d4909e7ac9beb0cebe61da7e140b28c6000963e7cf5bff4b"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#39": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#38": {
       "args": [
         "changes"
       ],
@@ -2667,6 +2569,41 @@
       },
       "served": true,
       "start": "2da77e22bb8a8002f46588120fa8755891b4ea64848f037d890ecc53e5c5e516"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#39": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 545 983f6cc07ad849d0",
+            "changes/snapshot.json 328 96ca668d2a146626",
+            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
+            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+            "metrics.jsonl 366 7b414b9d9bdf325a",
+            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+            "work/tasks.yaml 53 1ec0ef613b47bdc8"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+        },
+        [
+          false,
+          "{}"
+        ]
+      ],
+      "start": "1ccbc9d6d47ab47711a17a9fa1bd9d67358ec3fb05aa3ebd7556556461dcfa61"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#4": {
       "args": [
@@ -2703,41 +2640,6 @@
       "start": "8d504812a7bfd3948ef446fbab08c5aedd5e77d70afb453f392598e96e2ff703"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#40": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 545 983f6cc07ad849d0",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
-            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-            "metrics.jsonl 366 7b414b9d9bdf325a",
-            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-            "work/tasks.yaml 53 1ec0ef613b47bdc8"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-        },
-        [
-          false,
-          "{}"
-        ]
-      ],
-      "start": "1ccbc9d6d47ab47711a17a9fa1bd9d67358ec3fb05aa3ebd7556556461dcfa61"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#41": {
       "args": [
         "changes"
       ],
@@ -2771,7 +2673,7 @@
       "served": true,
       "start": "e0ace2c29cfaaa81d8907dcfdf40675f25c80388753ef0de414871e2af0e5919"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#42": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#41": {
       "answer": [
         {
           "code": 0,
@@ -2810,39 +2712,6 @@
       "args": [
         "changes"
       ],
-      "label": "plan-row, tasks false",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-      },
-      "served": true,
-      "start": "47b2fe3933214e2169b998c2a7148a286153eef5fdf861b860cb5a46e622f2b1"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#6": {
-      "args": [
-        "changes"
-      ],
       "label": "linked changes/snapshot.json, tasks false",
       "python": {
         "code": 0,
@@ -2872,7 +2741,7 @@
       "served": true,
       "start": "94b6164e9bdbac6a2a0b1594d4b59f138ec565c304ebcec5b18037a1ae107f37"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#7": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#6": {
       "answer": [
         {
           "code": 0,
@@ -2906,7 +2775,7 @@
       ],
       "start": "f8d1648945d2a36a44232f2999cff70a93d2d5c900f17a264162fd320dd85b44"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#8": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#7": {
       "args": [
         "changes"
       ],
@@ -2939,7 +2808,7 @@
       "served": true,
       "start": "41a4c561af14d1f2ecf6cff95e1deb3a3b83dd3d6707e38aec7b93dc8acde47f"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#9": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#8": {
       "answer": [
         {
           "code": 0,
@@ -2973,6 +2842,39 @@
       ],
       "start": "b1e0bf3f07a0d307326a9d218d20eca9f4949b5aa24286c8f962823c4ce5fce5"
     },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#9": {
+      "args": [
+        "changes"
+      ],
+      "label": "linked changes/.events.jsonl.lock, tasks false",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 96ca668d2a146626",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "8304db97ce94fdc5cc14b9316530f4ebefff66c379874b52ac07caaa01b1f0a6"
+    },
     "changes_replan_stops_on_a_broken_output_link#0": {
       "answer": [
         {
@@ -2991,249 +2893,6 @@
         null
       ],
       "start": "26c83e773fa2fe49f7d83a6efd8e91bc182f5cc525ec22c214b0005727c413fd"
-    },
-    "changes_replan_writes_over_a_linked_mark_file_like_python#0": {
-      "args": [
-        "changes"
-      ],
-      "label": "a linked mark file",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 4;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 728 f76b4de981a69ca0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-          "prep/stale.json 201 4e8b0659d9f78909"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: page stripe-stripe-jobs -> job strategy rebuilt; prep marked stale for Stripe; re-check sources\n"
-      },
-      "served": true,
-      "start": "971cbd7b36a2ff4c67b1ced1c5ebbc37c59b4e0370a4e51c3963efe92a4d0086"
-    },
-    "changes_replan_writes_over_a_linked_mark_file_like_python#1": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 4;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 728 f76b4de981a69ca0",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-            "metrics.jsonl 366 7b414b9d9bdf325a",
-            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-            "prep/stale.json 201 4e8b0659d9f78909"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: page stripe-stripe-jobs -> job strategy rebuilt; prep marked stale for Stripe; re-check sources\n"
-        },
-        [
-          [
-            false,
-            false,
-            "{\n  \"otherco\": {\n    \"at\": \"2026-01-01\",\n    \"company\": \"OtherCo\",\n    \"reason\": \"company changed\"\n  },\n  \"stripe\": {\n    \"at\": \"2026-11-20\",\n    \"company\": \"Stripe\",\n    \"reason\": \"page removed\"\n  }\n}"
-          ],
-          [
-            false,
-            false,
-            "{\"otherco\": {\"at\": \"2026-01-01\", \"company\": \"OtherCo\", \"reason\": \"company changed\"}}"
-          ]
-        ]
-      ],
-      "start": "152a06f377e3cfab80091b8672236ecb5f00b254a31acab632a3783e1e88adee"
-    },
-    "changes_replan_writes_through_linked_folders_like_python#0": {
-      "args": [
-        "changes"
-      ],
-      "label": "linked folders",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 4;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 728 f76b4de981a69ca0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-          "prep/stale.json 99 62bc512d4dd9de30"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: page stripe-stripe-jobs -> job strategy rebuilt; prep marked stale for Stripe; re-check sources\n"
-      },
-      "served": true,
-      "start": "cac9f3ad5aa42027a76c5b528aeb5553c2570df5f7c749318aeb34cc3aa95dcf"
-    },
-    "changes_replan_writes_through_linked_folders_like_python#1": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 4;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 728 f76b4de981a69ca0",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-            "metrics.jsonl 366 7b414b9d9bdf325a",
-            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-            "prep/stale.json 99 62bc512d4dd9de30"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: page stripe-stripe-jobs -> job strategy rebuilt; prep marked stale for Stripe; re-check sources\n"
-        },
-        [
-          [
-            false,
-            false,
-            "{\n  \"stripe\": {\n    \"at\": \"2026-11-20\",\n    \"company\": \"Stripe\",\n    \"reason\": \"page removed\"\n  }\n}"
-          ],
-          [
-            false,
-            false,
-            "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\",\n    \"synthetic-ladder\": \"ecb6751fc042d8ed\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}"
-          ],
-          [
-            false,
-            false,
-            "{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"synthetic-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for Stripe; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"stripe-stripe-jobs\", \"kind\": \"page\"}\n"
-          ]
-        ]
-      ],
-      "start": "e346546b1815f32ea3c370dd314d8f28a3f0cd3cdc5ca459caa5d2e5c04ee61b"
-    },
-    "changes_replan_writes_through_linked_folders_like_python#2": {
-      "args": [
-        "changes"
-      ],
-      "label": "linked folders",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 4;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 719 4772269029165b6e",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 361",
-          "ladders/synthetic.yaml 489",
-          "metrics.jsonl 593",
-          "out/promo-synthetic-ladder-two.md 452 b5167b38a1a5f27b",
-          "prep/stale.json 99 62bc512d4dd9de30",
-          "settings.yaml 169",
-          "work/evidence.jsonl 233"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: page stripe-stripe-jobs -> job strategy rebuilt; prep marked stale for Stripe; re-check sources\n"
-      },
-      "served": true,
-      "start": "5ea666109e96dfa7f012279afc44dd7319f96869742ca9b7937d89af53664672"
-    },
-    "changes_replan_writes_through_linked_folders_like_python#3": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 4;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 719 4772269029165b6e",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 361",
-            "ladders/synthetic.yaml 489",
-            "metrics.jsonl 593",
-            "out/promo-synthetic-ladder-two.md 452 b5167b38a1a5f27b",
-            "prep/stale.json 99 62bc512d4dd9de30",
-            "settings.yaml 169",
-            "work/evidence.jsonl 233"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: page stripe-stripe-jobs -> job strategy rebuilt; prep marked stale for Stripe; re-check sources\n"
-        },
-        [
-          [
-            false,
-            false,
-            "{\n  \"stripe\": {\n    \"at\": \"2026-11-20\",\n    \"company\": \"Stripe\",\n    \"reason\": \"page removed\"\n  }\n}"
-          ],
-          [
-            false,
-            false,
-            "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\",\n    \"synthetic-ladder\": \"ecb6751fc042d8ed\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}"
-          ],
-          [
-            false,
-            false,
-            "{\"action\": \"promotion case re-assessed; top gap now craft; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now craft; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"synthetic-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now craft; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for Stripe; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"stripe-stripe-jobs\", \"kind\": \"page\"}\n"
-          ]
-        ]
-      ],
-      "start": "96f89af0cbe9ee5ebb81bc41a2150dc395bb519517f2f31c4fb0d14c447b5fae"
     },
     "changes_replan_writes_through_linked_outputs_like_python#0": {
       "args": [
@@ -3359,109 +3018,6 @@
         "served": false
       },
       "start": "46369782a85ff9788943bc0162c5610a30d33c12534429767acfdfc2ee2c684b"
-    },
-    "changes_sealed_pivot_preserves_encryption_and_content#0": {
-      "args": [
-        "changes"
-      ],
-      "label": "sealed changes",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 1065",
-          "changes/snapshot.json 465",
-          "prep/stale.json 233"
-        ],
-        "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-      },
-      "served": true,
-      "start": "8f20de6cace5635c2080c900ed51c15238e3ce6832009bee5e1478ac3f7248d9"
-    },
-    "changes_sealed_pivot_preserves_encryption_and_content#1": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 1065",
-            "changes/snapshot.json 465",
-            "prep/stale.json 233"
-          ],
-          "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-        },
-        [
-          "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}",
-          "{\n  \"amazon\": {\n    \"at\": \"2026-11-20\",\n    \"company\": \"Amazon\",\n    \"reason\": \"page removed\"\n  }\n}",
-          "{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"amazon\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"gitlab\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former\", \"kind\": \"companie\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for Amazon; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"aboutamazon-amazon-ceo-andy-jassy-s-upda\", \"kind\": \"page\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for no company; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"unknown-source\", \"kind\": \"page\"}\n"
-        ]
-      ],
-      "start": "fa5a069c981e32b5ca2fc0892d33f9f019e17dd095f5739311af18de93db9f02"
-    },
-    "changes_sealed_pivot_preserves_encryption_and_content#2": {
-      "args": [
-        "changes"
-      ],
-      "label": "sealed changes",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "career-ops/reports/007-synthetic-co.md 61 ebe42085ddf3f64a",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 1065",
-          "changes/snapshot.json 465",
-          "jobs/strategy.json 2301",
-          "out/strategy.md 1467 172b971026ee3c1e",
-          "prep/stale.json 233"
-        ],
-        "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-      },
-      "served": true,
-      "start": "742f53fa66dc4f85e09770febdafdd4184a63a1afee3561cab1aa2a6237baea4"
-    },
-    "changes_sealed_pivot_preserves_encryption_and_content#3": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 5;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "career-ops/reports/007-synthetic-co.md 61 ebe42085ddf3f64a",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 1065",
-            "changes/snapshot.json 465",
-            "jobs/strategy.json 2301",
-            "out/strategy.md 1467 172b971026ee3c1e",
-            "prep/stale.json 233"
-          ],
-          "stdout": "added: companie amazon -> noted\nchanged: companie gitlab -> noted\nremoved: companie former -> noted\nremoved: page aboutamazon-amazon-ceo-andy-jassy-s-upda -> job strategy rebuilt; prep marked stale for Amazon; re-check sources\nremoved: page unknown-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
-        },
-        [
-          "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}",
-          "{\n  \"amazon\": {\n    \"at\": \"2026-11-20\",\n    \"company\": \"Amazon\",\n    \"reason\": \"page removed\"\n  }\n}",
-          "{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"amazon\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"gitlab\", \"kind\": \"companie\"}\n{\"action\": \"noted\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former\", \"kind\": \"companie\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for Amazon; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"aboutamazon-amazon-ceo-andy-jassy-s-upda\", \"kind\": \"page\"}\n{\"action\": \"job strategy rebuilt; prep marked stale for no company; re-check sources\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"unknown-source\", \"kind\": \"page\"}\n",
-          "{\n  \"chosen\": 0,\n  \"gates\": {\n    \"dream\": 0.8,\n    \"min_practice_loops\": 3,\n    \"pass_rate\": 0.5,\n    \"practice\": 0.5,\n    \"target\": 0.7\n  },\n  \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n  \"pass_rates\": {\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"skill_gaps\": [],\n  \"stale\": 0,\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ],\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Synthetic Co\",\n        \"ev\": 6.0,\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"posting_id\": \"7\",\n        \"skills\": [],\n        \"title\": \"Staff Engineer\",\n        \"url\": \"\",\n        \"want\": 80.0\n      }\n    ],\n    \"practice\": [],\n    \"target\": []\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"practice\": [],\n    \"target\": []\n  },\n  \"used_this_season\": []\n}"
-        ]
-      ],
-      "start": "7429f31d21e4c7a281e638ce7d3c415ca0f4d36ea44b9bab6b5c299bc6bbf050"
     },
     "changes_serves_a_changed_plugin_and_defers_a_linked_one#0": {
       "args": [

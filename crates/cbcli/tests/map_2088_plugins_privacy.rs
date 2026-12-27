@@ -1,4 +1,4 @@
-//! `tests/unit/test_plugins_privacy.py`: the cases no other test drives
+//! Plugin privacy: the cases no other test drives
 //! natively. Every home, name and term is made here.
 mod common;
 
@@ -64,7 +64,7 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
     let tool = bin.join("sample-tickets");
     fs::write(
         &tool,
-        "#!/bin/sh\necho '{\"id\": \"PROJ-1\", \"title\": \"feat: launch billing\", \"at\": \"2026-10-01T00:00:00+00:00\", \"tags\": [\"delivery\"]}'\n",
+        "#!/bin/sh\necho called >> \"$HOME/source-calls\"\necho '{\"id\": \"PROJ-1\", \"title\": \"feat: launch billing\", \"at\": \"2026-10-01T00:00:00+00:00\", \"tags\": [\"delivery\"]}'\n",
     )
     .unwrap();
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
@@ -79,6 +79,8 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
         said.contains("0 new") && said.contains("1 source error(s)"),
         "{said}"
     );
+    let calls = home.home.join("source-calls");
+    assert!(!calls.exists());
     ok(&home, path, &[add[0], add[1], add[2], "--allow-exec"]);
     let said = ok(&home, path, &["work", "collect"]);
     assert!(
@@ -86,6 +88,7 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
         "{said}"
     );
     let evidence = home.data.join("work/evidence.jsonl");
+    assert_eq!(fs::read_to_string(calls).unwrap(), "called\n");
     let row: Value = serde_json::from_str(fs::read_to_string(&evidence).unwrap().trim()).unwrap();
     assert_eq!(row["origin"], "plugin:sample", "{row}");
     let said = ok(&home, path, &["plugin", "remove", "sample", "--purge-data"]);

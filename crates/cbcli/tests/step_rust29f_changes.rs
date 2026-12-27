@@ -52,10 +52,17 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// A company data change is noted by the refresh itself: the pivot rows,
-/// their events, and a rebuild although today's log exists.
+/// Read plaintext or sealed stale marks from the last native refresh.
+fn prep_marks(h: &Home) -> serde_json::Value {
+    let key = std::fs::read_to_string(&h.key).ok();
+    let bytes = std::fs::read(h.data.join("prep/stale.json")).unwrap();
+    let text = careerbrew_vault::open(key.as_deref().map(str::trim), &bytes).unwrap();
+    serde_json::from_slice(&text).unwrap()
+}
+
+/// The refresh marks prep stale even when today's log already exists.
 #[test]
-fn a_company_change_is_noted_like_python() {
+fn a_company_change_marks_prep_stale_on_start() {
     strict(NOW);
     for (id, files) in [
         ("rust29f-company-plain", &[PLAIN][..]),
@@ -75,13 +82,21 @@ fn a_company_change_is_noted_like_python() {
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
-        same(&h, ARGS, false, id);
+        let marks = prep_marks(&h);
+        assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
+        for change in ["company changed", "company added"] {
+            assert!(marks
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|mark| mark["reason"] == change));
+        }
     }
 }
 
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
-fn a_start_after_a_noted_change_stays_native_like_python() {
+fn a_start_after_a_company_change_keeps_stale_marks() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-company-again",
@@ -92,14 +107,138 @@ fn a_start_after_a_noted_change_stays_native_like_python() {
     age_cursors(&h);
     let first = run(&h, ARGS, &Side::Native, false);
     assert_eq!(first.code, Some(0), "{first:?}");
+    let marks = prep_marks(&h);
     age_cursors(&h);
-    same(&h, ARGS, false, "after a noted change");
+    let again = run(&h, ARGS, &Side::Native, false);
+    assert_eq!(again.code, Some(0), "{again:?}");
+    assert!(!again.events.iter().any(|e| e.contains("changes.pivot")));
+    assert_eq!(prep_marks(&h), marks);
+}
+
+#[test]
+fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
+    use std::os::unix::fs::PermissionsExt;
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "changes-retry-prep",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let args = &["changes"];
+    let check = || observe_current(&h, args, &Side::Native);
+    assert_eq!(check().code, Some(0));
+    edit_snapshot(&h, move_companies);
+    let snapshot = h.data.join("changes/snapshot.json");
+    let before = std::fs::read(&snapshot).unwrap();
+    let dir = h.data.join("prep");
+    std::fs::create_dir_all(&dir).unwrap();
+    let permissions = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode));
+    permissions(0o500).unwrap();
+    let failed = check();
+    permissions(0o700).unwrap();
+    assert_eq!(failed.code, Some(2), "{failed:?}");
+    assert!(failed
+        .stdout
+        .contains("could not save changes and prep marks"));
+    assert_eq!(std::fs::read(&snapshot).unwrap(), before);
+
+    let retry = check();
+    assert_eq!(retry.code, Some(0), "{retry:?}");
+    assert!(retry.stdout.contains("prep marked stale"));
+    assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
+    assert_ne!(std::fs::read(snapshot).unwrap(), before);
+}
+
+#[test]
+fn overlapping_watch_and_fetch_keep_the_snapshot_and_both_marks() {
+    use serde_json::{json, Value};
+    use std::{
+        fs,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "changes-overlap",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let init = run(&h, ARGS, &Side::Native, false);
+    assert_eq!(init.code, Some(0), "{init:?}");
+    age_cursors(&h);
+    let source = fs::read_dir(repo().join("knowledge/companies"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .filter_map(|text| careerbrew_setup::value::yaml_read(&text).ok())
+        .find_map(|record| {
+            let company = record["id"].as_str()?;
+            let source = record["remote_policy"]["sources"][0].as_str()?;
+            Some((company.to_owned(), source.to_owned()))
+        })
+        .unwrap();
+    edit_snapshot(&h, |snapshot| {
+        let companies = snapshot["companies"].as_object_mut().unwrap();
+        let (_, hash) = companies
+            .iter_mut()
+            .find(|(id, _)| **id != source.0)
+            .unwrap();
+        *hash = "old".into();
+        snapshot["pages"] = json!({source.1: "old"});
+    });
+
+    let lock = fs::File::open(h.data.join("changes")).unwrap();
+    lock.lock().unwrap();
+    let launch = |args: &[&str]| {
+        let mut command = Command::new(BIN);
+        base(&mut command, &h);
+        command
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let mut watch = launch(&["day", "watch", "once"]);
+    let mut fetch = launch(&["changes", "--fetch"]);
+    std::thread::sleep(Duration::from_millis(500));
+    let watch_waited = watch.try_wait().unwrap().is_none();
+    let fetch_waited = fetch.try_wait().unwrap().is_none();
+    drop(lock);
+    for child in [watch, fetch] {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert!(
+        watch_waited && fetch_waited,
+        "both commands must wait for the same lock"
+    );
+
+    let after: Value =
+        serde_json::from_str(&fs::read_to_string(h.data.join("changes/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(after["pages"], json!({}), "{after}");
+    let marks = prep_marks(&h);
+    for reason in ["company changed", "page removed"] {
+        assert!(
+            marks
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|mark| mark["reason"] == reason),
+            "{marks}"
+        );
+    }
+    let events = fs::read_to_string(h.data.join("changes/events.jsonl")).unwrap();
+    assert_eq!(events.lines().count(), 2, "{events}");
 }
 
 /// The row id holds no time, so a second change of one company on the same
 /// day adds no result: `day watch once` counts 0 and keeps the log.
 #[test]
-fn a_second_change_on_one_day_counts_no_new_result_like_python() {
+fn a_second_company_change_on_one_day_counts_no_new_result() {
     strict(NOW);
     let once: &[&str] = &["day", "watch", "once"];
     let h = started(Setup {
@@ -109,7 +248,9 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
     });
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    same(&h, once, false, "watch once notes the changes");
+    let first = run(&h, once, &Side::Native, false);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    assert!(first.events.iter().any(|e| e.contains("changes.pivot")));
     edit_snapshot(&h, |snapshot| {
         let companies = snapshot["companies"].as_object_mut().unwrap();
         let id = companies.keys().next().unwrap().clone();
@@ -122,7 +263,8 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
         "{}",
         again.stdout
     );
-    same(&h, once, false, "watch once notes the same change again");
+    assert_eq!(again.code, Some(0), "{again:?}");
+    assert!(again.events.iter().any(|e| e.contains("changes.pivot")));
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
@@ -316,11 +458,11 @@ fn edit_state(h: &Home, edit: impl FnOnce(&mut serde_json::Map<String, serde_jso
 const TASKS: &str = "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 4\n  est: 2\n  source: user\n";
 const SHIPPED: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"Ship the parser cleanup\", \"source\": \"evidence\", \"origin\": \"user\"}\n";
 
-/// A company change on a work day: the watcher's turn notes it, rebuilds
+/// A company change on a work day: the watcher marks prep stale, rebuilds
 /// the inbox and the saved log, and keeps the day's plan; the next turn
 /// works beside the pivot rows.
 #[test]
-fn a_work_turn_notes_a_company_change_like_python() {
+fn a_work_turn_marks_company_prep_stale() {
     strict(NOW);
     for (id, files, results) in [
         ("rust29f-work-plain", &[PLAIN][..], Some(SHIPPED)),
@@ -346,13 +488,15 @@ fn a_work_turn_notes_a_company_change_like_python() {
         });
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
-        same_turn(&h, id);
         let first = one_turn(&h, &Side::Native);
+        assert_eq!(first.code, Some(0), "{first:?}");
         assert!(
             first.events.iter().any(|e| e.contains("changes.pivot")),
             "{id}: {:?}",
             first.events
         );
+        let marks = prep_marks(&h);
+        assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
         // The loop's pid, start time and lock differ on every run.
         edit_state(&h, |state| {
             for name in ["code_stamp", "pid", "started_at"] {
@@ -361,7 +505,10 @@ fn a_work_turn_notes_a_company_change_like_python() {
         });
         std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
         age_cursors(&h);
-        same_turn(&h, &format!("{id}-again"));
+        let again = one_turn(&h, &Side::Native);
+        assert_eq!(again.code, Some(0), "{again:?}");
+        assert!(!again.events.iter().any(|e| e.contains("changes.pivot")));
+        assert_eq!(prep_marks(&h), marks);
     }
 }
 
@@ -3083,6 +3230,264 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
     }
 }
 
+/// With pop-ups on, the turn and the start tell about a new event
+/// themselves, as `notify.run` does.
+#[test]
+fn a_new_event_pops_up_like_python() {
+    strict(NOW);
+    let page = "{\"at\": \"2026-11-30T08:40:00Z\", \"id\": \"pd:1\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page\", \"triage\": \"act\", \"url\": \"https://example.invalid/incidents/1\"}\n";
+    let stored = "{\"items\": [], \"popups\": []}";
+    let work: &[(&str, &str)] = &[("work/tasks.yaml", TASKS), ("work/feed/events.jsonl", page)];
+    for (id, files, shows, start) in [
+        ("rust29f-pop-up", work, true, false),
+        ("rust29f-pop-up-start", work, true, true),
+        ("rust29f-pop-up-idle", &[][..], false, false),
+        (
+            "rust29f-pop-up-stored",
+            &[("day/notifications.json", stored)][..],
+            false,
+            false,
+        ),
+    ] {
+        let mut h = home(
+            Setup {
+                id,
+                cli: &[ARGS],
+                files: &[PLAIN],
+            },
+            true,
+        );
+        native_checkout(&mut h);
+        fake_tools(
+            &mut h,
+            &[(
+                "terminal-notifier",
+                "echo shown >> \"$HOME/osascript-argv.txt\"",
+            )],
+        );
+        // A start takes the example's settings and this one key.
+        let settings = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+        let settings = format!("{settings}\nnotify_events: true\n");
+        plant(&h, &[("settings.yaml", &settings)]);
+        plant(&h, files);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        if start {
+            same(&h, ARGS, false, id);
+        } else {
+            same_turn(&h, id);
+        }
+        let saved = std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap();
+        assert_eq!(saved.contains("\"sent\""), shows, "{id}: {saved}");
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let sent = format!("\"sent\": {}", u8::from(shows));
+        assert!(
+            events
+                .lines()
+                .any(|row| row.contains("notify.check") && row.contains(&sent)),
+            "{id}: {events}"
+        );
+    }
+}
+
+/// One more act-now page in the feed: `n` names it.
+fn page(n: u8) -> String {
+    format!("{{\"at\": \"2026-11-30T08:4{n}:00Z\", \"id\": \"pd:{n}\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page {n}\", \"triage\": \"act\", \"url\": \"https://example.invalid/incidents/{n}\"}}\n")
+}
+
+/// A home whose watcher turn pops up the feed's pages through a fake
+/// notifier. It writes the title, subtitle, message and group it got to the
+/// receipt, then does `ends`. The click command differs between the sides.
+fn pop_up_home(id: &'static str, settings: &str, feed: &str, ends: &str) -> Home {
+    let mut h = home(
+        Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    native_checkout(&mut h);
+    let body = format!(
+        "printf '%s\\n' \"$2\" \"$4\" \"$6\" \"$8\" >> \"$HOME/osascript-argv.txt\"\n{ends}"
+    );
+    fake_tools(&mut h, &[("terminal-notifier", &body)]);
+    let example = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+    let settings = format!("{example}\nnotify_events: true\n{settings}");
+    plant(
+        &h,
+        &[
+            ("settings.yaml", &settings),
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", feed),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+/// What the fake notifier got, one argument a line. Empty: it never ran.
+fn received(h: &Home) -> String {
+    std::fs::read_to_string(h.home.join("osascript-argv.txt")).unwrap_or_default()
+}
+
+/// The turn's `notify.check` and `notify.error` rows of the event log.
+fn notify_rows(h: &Home) -> String {
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    events
+        .lines()
+        .filter(|row| row.contains("notify.check") || row.contains("notify.error"))
+        .map(|row| format!("{row}\n"))
+        .collect()
+}
+
+/// A notifier that started has sent the pop-up, whatever it exits with and
+/// however long it takes. A private term never reaches it.
+#[test]
+fn a_pop_up_is_delivered_like_python() {
+    strict(NOW);
+    let both = format!("{}{}", page(1), page(2));
+    let one = page(1);
+    for (id, settings, feed, ends, extra, sent, got, error) in [
+        (
+            "rust29f-pop-up-exit",
+            "",
+            &one,
+            "exit 1",
+            None,
+            1,
+            "PagerDuty",
+            "",
+        ),
+        (
+            "rust29f-pop-up-slow",
+            "",
+            &one,
+            // The replay PATH holds no `sleep`.
+            "exec /bin/sleep 30",
+            None,
+            1,
+            "PagerDuty",
+            // The event log lowercases each value, as Python's does.
+            "timeoutexpired",
+        ),
+        (
+            "rust29f-pop-up-term",
+            "",
+            &one,
+            "exit 0",
+            Some("PagerDuty\n"),
+            1,
+            "[REDACTED]",
+            "",
+        ),
+        (
+            "rust29f-pop-up-two",
+            "",
+            &both,
+            "exit 0",
+            None,
+            1,
+            "2 new for you",
+            "",
+        ),
+        (
+            "rust29f-pop-up-quiet",
+            "notify_quiet_hours: \"00:00-23:59\"\n",
+            &one,
+            "exit 0",
+            None,
+            0,
+            "",
+            "",
+        ),
+        (
+            "rust29f-pop-up-cap",
+            "notify_daily_cap: 0\n",
+            &one,
+            "exit 0",
+            None,
+            0,
+            "",
+            "",
+        ),
+    ] {
+        let h = pop_up_home(id, settings, feed, ends);
+        if let Some(terms) = extra {
+            plant(&h, &[("sensitive-terms.txt", terms)]);
+            keep(&h);
+        }
+        same_turn(&h, id);
+        let rows = notify_rows(&h);
+        assert!(rows.contains(&format!("\"sent\": {sent}")), "{id}: {rows}");
+        assert_eq!(
+            rows.contains("notify.error"),
+            !error.is_empty(),
+            "{id}: {rows}"
+        );
+        assert!(rows.contains(error), "{id}: {rows}");
+        let args = received(&h);
+        assert_eq!(args.is_empty(), got.is_empty(), "{id}: {args}");
+        assert!(args.contains(got), "{id}: {args}");
+        if extra.is_some() {
+            assert!(!args.contains("PagerDuty"), "{id}: {args}");
+        }
+    }
+}
+
+/// The turn after a pop-up shows nothing again. A new page inside the batch
+/// time is held; with no batch time it pops up on its own.
+#[test]
+fn a_second_turn_after_a_pop_up_is_like_python() {
+    strict(NOW);
+    for (id, again, settings, second_pops) in [
+        (
+            "rust29f-pop-up-held",
+            "rust29f-pop-up-held-again",
+            "",
+            false,
+        ),
+        (
+            "rust29f-pop-up-next",
+            "rust29f-pop-up-next-again",
+            "notify_batch_minutes: 0\n",
+            true,
+        ),
+    ] {
+        let h = pop_up_home(id, settings, &page(1), "exit 0");
+        same_turn(&h, id);
+        let first = received(&h);
+        assert!(!first.is_empty(), "{id}");
+        // The log holds process times, which no recorded start repeats.
+        std::fs::remove_file(h.data.join("logs/events.jsonl")).unwrap();
+        plant(
+            &h,
+            &[("work/feed/events.jsonl", &format!("{}{}", page(1), page(2)))],
+        );
+        // The first turn left the process of its run, which differs each time.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        for lock in ["day/watch.lock", "day/watch.loop.lock"] {
+            let _ = std::fs::remove_file(h.data.join(lock));
+        }
+        age_cursors(&h);
+        keep(&h);
+        same_turn(&h, again);
+        let rows = notify_rows(&h);
+        let sent = format!("\"sent\": {}", u8::from(second_pops));
+        assert!(rows.contains(&sent), "{again}: {rows}");
+        assert_eq!(received(&h).len() > first.len(), second_pops, "{again}");
+    }
+}
+
 const CONNECTOR: &str = "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n";
 const FOUND: &str = "{\"items\": [{\"id\": 7, \"title\": \"Sample connector change\", \"state\": \"closed\", \"draft\": false, \"created_at\": \"2026-11-30T08:00:00Z\", \"html_url\": \"https://example.invalid/pr/7\", \"pull_request\": {\"merged_at\": \"2026-11-30T08:30:00Z\"}}]}";
 /// The value of the planted secret: no file or event of a turn may hold it.
@@ -3120,17 +3525,18 @@ fn replies(h: &mut Home, answer: &str) {
 /// The turn's answer matches Python's, `row` is in the events, the pull
 /// request is saved only for a good reply, and the secret is nowhere.
 fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
+    saved_turn(h, label, row, "Sample connector change", found);
+}
+
+/// `connector_turn` for the evidence row that holds `title`.
+fn saved_turn(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     keep(h);
     same_turn(h, label);
     let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
     let events = read("logs/events.jsonl");
     let saved = read("work/evidence.jsonl");
     assert!(events.contains(row), "{label}: {events}");
-    assert_eq!(
-        saved.contains("Sample connector change"),
-        found,
-        "{label}: {saved}"
-    );
+    assert_eq!(saved.contains(title), found, "{label}: {saved}");
     assert!(
         !events.contains(CANARY) && !saved.contains(CANARY),
         "{label}"
@@ -3254,8 +3660,24 @@ fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
 
 /// A loopback server: it answers each request with `body`, or never.
 fn serve(port: u16, body: Option<&'static str>) {
-    use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    serve_on(listener, move |_| body.map(ok));
+}
+
+fn ok(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// Answers each request that carries the token by its lowercased head. No
+/// answer holds the request.
+fn serve_on(
+    listener: std::net::TcpListener,
+    reply: impl Fn(&str) -> Option<String> + Send + 'static,
+) {
+    use std::io::{Read, Write};
     std::thread::spawn(move || {
         let mut held = Vec::new();
         for mut stream in listener.incoming().flatten() {
@@ -3269,15 +3691,11 @@ fn serve(port: u16, body: Option<&'static str>) {
                 );
                 continue;
             }
-            let Some(body) = body else {
+            let Some(answer) = reply(&head) else {
                 held.push(stream);
                 continue;
             };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
+            let _ = stream.write_all(answer.as_bytes());
         }
     });
 }
@@ -3368,6 +3786,304 @@ fn a_work_turn_runs_two_connectors_like_python() {
     replies(&mut h, FOUND);
     age_cursors(&h);
     connector_turn(&h, id, "connector.run", true);
+}
+
+/// A watcher that hands over runs one Python process for the turn. This one
+/// stops the watcher, so the native side fails and does not loop.
+fn no_hand_over(h: &mut Home) {
+    use std::os::unix::fs::PermissionsExt;
+    let script = h.home.join("stop-watcher.sh");
+    std::fs::write(&script, "#!/bin/sh\nkill $PPID\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    with_env(h, "CAREERBREW_NATIVE_PYTHON", script.to_str().unwrap());
+}
+
+const DEMO_PLUGIN: [(&str, &str); 3] = [
+    (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    ),
+    (
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n",
+    ),
+    ("plugins/demo/evidence.yaml", CONNECTOR),
+];
+
+/// A plugin's `github` connector runs in a turn and in `work collect`, and
+/// its rows keep the plugin's origin (#2526).
+#[test]
+fn a_plugin_connector_keeps_its_origin_like_python() {
+    strict(NOW);
+    for id in [
+        "rust29f-connector-plugin",
+        "rust29f-connector-plugin-collect",
+    ] {
+        let mut h = connected(id, "connectors: []\n");
+        no_hand_over(&mut h);
+        plant(&h, &DEMO_PLUGIN);
+        replies(&mut h, FOUND);
+        // No cursor is aged: the plugin itself is not a change to note yet.
+        if id.ends_with("-collect") {
+            // These hold the wall-clock time, which this comparison does not
+            // mask, and `work collect` does not read them.
+            for name in ["day/cursors.json", "day/watch.json"] {
+                std::fs::remove_file(h.data.join(name)).unwrap();
+            }
+            keep(&h);
+            oracle::assert_same(&h, &["work", "collect"], false, id);
+        } else {
+            connector_turn(&h, id, "connector.run", true);
+        }
+        let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+        assert!(saved.contains("plugin:demo"), "{id}: {saved}");
+    }
+}
+
+/// A company change in a turn that reads a connector re-assesses the case
+/// with the connector's new rows.
+#[test]
+fn a_change_beside_a_connector_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-change";
+    let mut h = connected(id, CONNECTOR);
+    replies(&mut h, FOUND);
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    connector_turn(&h, id, "changes.pivot", true);
+}
+
+const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
+const JIRA_TICKETS: &str = r#"{"issues": [{"key": "SYN-1", "fields": {"summary": "Synthetic ticket", "issuetype": {"name": "Bug"}, "resolutiondate": "2026-11-30T08:00:00.000+0000"}}]}"#;
+
+const JIRA_ASSIGNED: &str =
+    r#"{"issues": [{"key": "SYN-2", "fields": {"summary": "Synthetic assigned ticket"}}]}"#;
+const JIRA_NO_KEY: &str = r#"{"issues": [{"fields": {"summary": "Synthetic ticket"}}]}"#;
+
+/// An assigned ticket whose fields are text, and an open proposal that a
+/// rebuild without it would drop.
+const JIRA_BROKEN_FIELDS: &str = r#"{"issues": [{"key": "SYN-3", "fields": "broken"}]}"#;
+const OPEN_PROPOSAL: &str = r#"{"items": [{"id": "synthetic-open", "type": "proposal", "kind": "task-done", "text": "Synthetic open proposal", "why": "synthetic", "data": {}, "status": "open", "created_at": "2026-11-30T08:00:00"}]}"#;
+
+/// Recorded Jira replies: the token check and the search, which serves both
+/// the evidence and the assigned tickets.
+fn jira_replies(h: &mut Home, myself: &str, search: &str) {
+    let folder = h.home.join("replies");
+    let host = folder.join("jira.example.invalid");
+    std::fs::create_dir_all(&host).unwrap();
+    std::fs::write(host.join("rest_api_3_myself.json"), myself).unwrap();
+    std::fs::write(host.join("rest_api_3_search_jql.json"), search).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap());
+}
+
+/// The inbox proposes a task for the assigned ticket, or does not.
+fn assert_ticket(h: &Home, label: &str, proposed: bool) {
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap_or_default();
+    assert_eq!(
+        inbox.contains("Add a task for SYN-1"),
+        proposed,
+        "{label}: {inbox}"
+    );
+    assert!(!inbox.contains(CANARY), "{label}");
+}
+
+/// A `jira` connector runs in the watcher turn: its done issues become
+/// evidence, and the inbox rebuild asks for the assigned tickets.
+#[test]
+fn a_work_turn_runs_a_jira_connector_like_python() {
+    strict(NOW);
+    let expired = "{\"__status\": 401}";
+    for (id, myself, search, row, found) in [
+        (
+            "rust29f-connector-jira",
+            "{}",
+            JIRA_TICKETS,
+            "connector.run",
+            true,
+        ),
+        (
+            "rust29f-connector-jira-expired",
+            expired,
+            expired,
+            "work.collect.error",
+            false,
+        ),
+        (
+            "rust29f-connector-jira-bad-reply",
+            "{}",
+            "not a reply",
+            "work.collect.error",
+            false,
+        ),
+    ] {
+        let mut h = connected(id, JIRA);
+        no_hand_over(&mut h);
+        jira_replies(&mut h, myself, search);
+        age_cursors(&h);
+        saved_turn(&h, id, row, "SYN-1: Synthetic ticket", found);
+        assert_ticket(&h, id, found);
+    }
+}
+
+/// The same turn with real requests, and a start with a refresh.
+#[test]
+fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
+    strict(NOW);
+    for (id, port, assigned, row) in [
+        (
+            "rust29f-connector-jira-live",
+            47_616,
+            Some(JIRA_ASSIGNED),
+            "connector.run",
+        ),
+        (
+            "rust29f-connector-jira-live-no-key",
+            47_618,
+            Some(JIRA_NO_KEY),
+            "day.source.error",
+        ),
+        (
+            "rust29f-connector-jira-live-broken-fields",
+            47_619,
+            Some(JIRA_BROKEN_FIELDS),
+            "day.source.error",
+        ),
+        (
+            "rust29f-connector-jira-slow",
+            47_617,
+            None,
+            "work.collect.error",
+        ),
+    ] {
+        // The token check, the assigned tickets and the done issues each have
+        // their own answer.
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        serve_on(listener, move |head| {
+            let assigned = assigned?;
+            Some(ok(if head.contains("/myself") {
+                "{}"
+            } else if head.contains("!=") || head.contains("%21%3d") {
+                assigned
+            } else {
+                JIRA_TICKETS
+            }))
+        });
+        let mut h = connected(
+            id,
+            &JIRA.replace(
+                "https://jira.example.invalid",
+                &format!("http://127.0.0.1:{port}"),
+            ),
+        );
+        no_hand_over(&mut h);
+        age_cursors(&h);
+        let broken = assigned == Some(JIRA_BROKEN_FIELDS);
+        if broken {
+            plant(&h, &[("day/inbox.json", OPEN_PROPOSAL)]);
+        }
+        saved_turn(&h, id, row, "SYN-1: Synthetic ticket", assigned.is_some());
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap_or_default();
+        assert!(!broken || inbox == OPEN_PROPOSAL, "{id}: {inbox}");
+        assert_eq!(
+            inbox.contains("Add a task for SYN-2"),
+            assigned == Some(JIRA_ASSIGNED),
+            "{id}: {inbox}"
+        );
+    }
+    let id = "rust29f-connector-jira-start";
+    let mut h = connected(id, JIRA);
+    no_hand_over(&mut h);
+    jira_replies(&mut h, "{}", JIRA_TICKETS);
+    age_cursors(&h);
+    keep(&h);
+    same(&h, ARGS, false, id);
+    assert_ticket(&h, id, true);
+}
+
+/// A Jira source that fails does not stop the source after it. A ticket with
+/// no key also stops only the inbox step of the rebuild that follows.
+#[test]
+fn a_work_turn_goes_on_after_a_failed_jira_connector_like_python() {
+    strict(NOW);
+    let github = CONNECTOR.strip_prefix("connectors:\n").unwrap();
+    let expired = "{\"__status\": 401}";
+    for (id, myself, search, row) in [
+        (
+            "rust29f-connector-jira-then-github",
+            expired,
+            expired,
+            "work.collect.error",
+        ),
+        (
+            "rust29f-connector-jira-no-key",
+            "{}",
+            JIRA_NO_KEY,
+            "day.source.error",
+        ),
+    ] {
+        let mut h = connected(id, &format!("{JIRA}{github}"));
+        no_hand_over(&mut h);
+        jira_replies(&mut h, myself, search);
+        replies(&mut h, FOUND);
+        age_cursors(&h);
+        connector_turn(&h, id, row, true);
+    }
+}
+
+/// A GitHub reply names each review address. The token goes only to the
+/// origin of the settings, and no redirect takes it away. Python sends it to
+/// any address, so this has no Python answer.
+#[test]
+fn a_github_token_stays_on_the_origin_of_its_settings() {
+    strict(NOW);
+    let bind = || std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let other = bind();
+    other.set_nonblocking(true).unwrap();
+    let port = other.local_addr().unwrap().port();
+    let elsewhere = format!("http://localhost:{port}/repos/o/r");
+    for (id, moved, row, found) in [
+        ("rust29f-connector-origin", false, "connector.run", true),
+        (
+            "rust29f-connector-redirect",
+            true,
+            "work.collect.error",
+            false,
+        ),
+    ] {
+        let listener = bind();
+        let api = format!("http://{}", listener.local_addr().unwrap());
+        let repository = if moved {
+            format!("{api}/repos/o/moved")
+        } else {
+            elsewhere.clone()
+        };
+        let mut reply: serde_json::Value = serde_json::from_str(FOUND).unwrap();
+        reply["items"][0]["repository_url"] = repository.into();
+        reply["items"][0]["number"] = 1.into();
+        let reply = reply.to_string();
+        let away = elsewhere.clone();
+        serve_on(listener, move |head| {
+            Some(if head.starts_with("get /repos/") {
+                format!("HTTP/1.1 302 Found\r\nLocation: {away}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            } else {
+                ok(&reply)
+            })
+        });
+        let h = connected(id, &format!("{CONNECTOR}  api: {api}\n"));
+        age_cursors(&h);
+        keep(&h);
+        one_turn(&h, &Side::Native);
+        let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+        let events = read("logs/events.jsonl");
+        assert!(events.contains(row), "{id}: {events}");
+        let saved = read("work/evidence.jsonl");
+        assert_eq!(
+            saved.contains("Sample connector change"),
+            found,
+            "{id}: {saved}"
+        );
+        assert!(other.accept().is_err(), "{id}: the other origin was asked");
+    }
 }
 
 /// A running watcher with no work, ready for one turn. `keep` the home after

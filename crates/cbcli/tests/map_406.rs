@@ -1,4 +1,4 @@
-//! `tests/unit/test_issue_406.py` in native form (#2088 Part A): declared direct
+//! Declared direct source health (#406). Check direct
 //! coverage and visible source health. The expected values are the ones the
 //! Python tests assert. Synthetic data only.
 mod port_home;
@@ -130,7 +130,7 @@ impl Fx {
     fn start(&self, sources: Value) {
         live::start(self.root(), &json!({ "sources": sources }).to_string()).unwrap();
     }
-    fn files(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn files(&self) -> BTreeMap<PathBuf, (SystemTime, Vec<u8>)> {
         let mut found = BTreeMap::new();
         let mut dirs = vec![self.root().to_path_buf()];
         while let Some(dir) = dirs.pop() {
@@ -139,7 +139,8 @@ impl Fx {
                 if path.is_dir() {
                     dirs.push(path);
                 } else {
-                    found.insert(path.clone(), std::fs::read(&path).unwrap());
+                    let modified = path.metadata().unwrap().modified().unwrap();
+                    found.insert(path.clone(), (modified, std::fs::read(&path).unwrap()));
                 }
             }
         }
@@ -179,16 +180,21 @@ fn today_and_standup_show_the_missing_source_notice() {
 fn a_direct_action_reaches_the_results_and_the_today_view() {
     let fx = setup(PAGES);
     fx.ingest(&[page("pagerduty:resolved-1", "Resolved synthetic outage")]);
+    let feed = feed::load(fx.root()).unwrap();
+    let evidence: Vec<_> = feed
+        .iter()
+        .filter(|r| r["evidence"] == true && r["personal"] != true)
+        .map(|r| &r["id"])
+        .collect();
+    assert_eq!(evidence, [&json!("pagerduty:resolved-1")]);
     fx.cycle();
     let ids: Vec<Value> = fx.today().iter().map(|r| r["id"].clone()).collect();
     assert_eq!(ids, [json!("pagerduty:resolved-1")]);
     let today = fx.get("/api/today");
-    assert!(
-        today["results"]
-            .to_string()
-            .contains("Resolved synthetic outage"),
-        "{today}"
-    );
+    let rows = today["results"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], "pagerduty:resolved-1");
+    assert_eq!(rows[0]["title"], "Resolved synthetic outage");
     let (code, out, err) = fx.run(&["day", "log"]);
     assert_eq!(code, 0, "{out}{err}");
     let log = std::fs::read_to_string(fx.root().join("day/log-2026-11-05.md")).unwrap();
@@ -407,6 +413,7 @@ fn a_corrected_event_keeps_its_local_day_and_source() {
         .map(|r| (r["id"].clone(), r["title"].clone()))
         .collect();
     assert_eq!(got, [(json!("stable-page"), json!("Corrected"))]);
+    assert_eq!(fx.today()[0]["feed_source"], "pagerduty");
     assert!(fx.results("2026-11-06").is_empty());
 }
 
@@ -699,6 +706,10 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
         "work/connectors.yaml",
         r#"{"connectors":[{"kind":"pagerduty","token":"env:CB_TEST_ABSENT"}]}"#,
     );
+    let pull = careerbrew_feed::sources::pull(fx.root(), &Provider).unwrap();
+    assert_eq!(pull["errors"], 1);
+    assert_eq!(fx.mark()["not_stored"], json!(["pagerduty"]));
+    fx.quiet(&["pagerduty", "slack"]);
     let (_, out, err) = fx.run(&["work", "feed", "pull"]);
     assert_eq!(fx.mark()["not_stored"], json!(["pagerduty"]), "{out}{err}");
 
@@ -714,6 +725,11 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
     let session = fx.home.base.join("session.jsonl");
     let text = rows.map(|row| row.to_string()).join("\n");
     std::fs::write(&session, text).unwrap();
+    let reply = careerbrew_feed::transcript::store(fx.root(), &session, "", &Provider).unwrap();
+    // Neither source has usable transcript data, but only chat had a failed reply.
+    assert!(reply["gaps"].as_array().unwrap().contains(&json!("chat")));
+    assert_eq!(fx.mark()["not_stored"], json!(["chat"]));
+    fx.quiet(&["tickets", "chat"]);
     let (_, out, err) = fx.run(&["work", "feed", "transcript", session.to_str().unwrap()]);
     assert!(out.contains("chat"), "{out}{err}");
     assert_eq!(fx.mark()["not_stored"], json!(["chat"]));
