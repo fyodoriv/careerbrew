@@ -208,7 +208,7 @@ fn interval_problem(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
 pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    if let Some(problem) = careerbrew_web::watch_input::plugin_lock(&store, &ctx.root) {
+    if let Some(problem) = careerbrew_web::watch_input::plugin_problem(&context) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     let terms = ctx.say_terms()?;
@@ -723,7 +723,7 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
 /// the loop's plan and next-step notices.
 pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault.store()) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
@@ -865,11 +865,12 @@ fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &Fil
 /// `watch.turn(interval)`: the new rows when a cycle ran, else None.
 fn turn(
     ctx: &Ctx,
-    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
     interval: Option<u64>,
     lock: &File,
     notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
+    let store = &vault.store();
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
@@ -880,7 +881,7 @@ fn turn(
             return Some(0);
         }
     }
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, vault) {
         log(&problem);
         return Some(0);
     }
@@ -1228,7 +1229,7 @@ fn watch(
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &store, interval, &lock, notify) {
+        if let Some(added) = turn(ctx, &vault, interval, &lock, notify) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {

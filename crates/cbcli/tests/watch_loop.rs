@@ -3195,9 +3195,32 @@ fn check_damaged_turn(record: &str, reason: &str) {
     home.write("work/evidence.jsonl", record);
     let log = home.dir.path().join("retry.log");
     let message = &format!("error: work/evidence.jsonl, line 1: {reason} (fix: restore it from a backup). Nothing was changed.");
+    retry_turn(&home, &log, message, || {
+        fs::remove_file(home.data().join("work/evidence.jsonl")).unwrap()
+    });
+}
+
+#[test]
+fn a_bad_team_edit_retries_and_accepts_extra_keys_in_the_same_watcher() {
+    let home = Home::new();
+    home.write(
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    );
+    home.write(
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nteam_settings: teams.yaml\n",
+    );
+    let teams = "plugins/demo/teams.yaml";
+    home.write(teams, "example:\n  work_start: [\n");
+    let log = home.dir.path().join("retry.log");
+    retry_turn(&home, &log, "error: plugins/demo/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.", || home.write(teams, "example:\n  future_setting: 1\n"));
+}
+
+fn retry_turn(home: &Home, log: &Path, message: &str, repair: impl FnOnce()) {
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
-    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
-    until("first refusal", || said(&log, message) == 1);
+    let watcher = Watcher(cmd.stdout(fs::File::create(log).unwrap()).spawn().unwrap());
+    until("first refusal", || said(log, message) == 1);
     fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let mut out = Vec::new();
         for entry in fs::read_dir(root).unwrap() {
@@ -3214,13 +3237,13 @@ fn check_damaged_turn(record: &str, reason: &str) {
     }
     let before = files(&home.data());
     watcher.signal("-USR1");
-    until("second refusal", || said(&log, message) == 2);
+    until("second refusal", || said(log, message) == 2);
     assert_eq!(files(&home.data()), before);
     assert_eq!(home.cycles(), 0);
-    fs::remove_file(home.data().join("work/evidence.jsonl")).unwrap();
+    repair();
     watcher.signal("-USR1");
     until("a cycle after restore", || home.cycles() == 1);
-    assert_eq!(said(&log, message), 2);
+    assert_eq!(said(log, message), 2);
     assert!(home.python_starts().is_empty());
 }
 

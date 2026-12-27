@@ -115,9 +115,12 @@ pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
     None
 }
 
-pub(in crate::steps) fn turn(ctx: &super::Ctx, store: &Store) -> Option<String> {
+pub(in crate::steps) fn turn(
+    ctx: &super::Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<String> {
     let today = crate::steps::rust16::keeping_clock(|| crate::steps::rust18::py_now(ctx))?
         .date_naive()
         .to_string();
-    careerbrew_web::watch_input::turn(store, &ctx.root, &today)
+    careerbrew_web::watch_input::turn(vault, &today)
 }
