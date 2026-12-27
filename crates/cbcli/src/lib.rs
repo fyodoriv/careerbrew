@@ -80,74 +80,263 @@ const ACTION_GROUPS: [&str; 17] = [
     "career gain",
 ];
 
-/// Follow group choices until a leaf takes over. Argparse can put the
-/// trailing ellipsis on its own line when the choice list is long.
-fn group_input(args: &[String], env: &Env, reg: &registry::Registry) -> Option<Outcome> {
-    let mut path = String::new();
-    let mut words = args.iter();
-    loop {
-        let usage = reg.help(&path)?.split_once("\n\n")?.0;
-        let (names, suffix) = usage.split_once('{')?.1.split_once('}')?;
-        if suffix.trim() != "..." {
+/// One parse feeds the dispatcher, usage errors and every post-command action.
+#[derive(Default)]
+pub struct Invocation {
+    globals: Vec<String>,
+    path: Vec<String>,
+    rest: Vec<String>,
+    reply: Option<Outcome>,
+    internal: bool,
+    query: bool,
+    route: Option<&'static str>,
+    domain: bool,
+}
+
+static CATALOG: std::sync::LazyLock<Option<registry::Registry>> =
+    std::sync::LazyLock::new(|| registry::Registry::load().ok());
+
+impl Invocation {
+    pub fn parse(raw: Vec<String>, env: &Env) -> Self {
+        let mut line = Self::default();
+        line.reply = line.read(raw, env);
+        if !line.internal && line.reply.is_none() {
+            let name = line.path.join(".");
+            let domain = routed::command_of(&line.path)
+                .filter(|_| line.rest.is_empty() || line.group() == Some("backup"));
+            line.domain = domain.is_some();
+            line.route = domain.or_else(|| steps::commands().find(|key| *key == name));
+        }
+        line
+    }
+
+    pub fn group(&self) -> Option<&str> {
+        self.path.first().map(String::as_str)
+    }
+
+    pub fn command(&self) -> &'static str {
+        self.route.unwrap_or(if self.group() == Some("actions") {
+            "actions"
+        } else {
+            "other"
+        })
+    }
+
+    pub fn count_call(&self) -> bool {
+        !self.query && self.group() != Some("backup")
+    }
+
+    pub fn internal(&self) -> Option<(&str, &[String])> {
+        self.internal.then_some((self.group()?, &self.rest))
+    }
+
+    fn read(&mut self, mut raw: Vec<String>, env: &Env) -> Option<Outcome> {
+        // Private protocols never pass through the command registry.
+        if raw.first().is_some_and(|word| {
+            word.starts_with("__")
+                || word == "linkedin-mcp"
+                || (word == "present" && raw.len() == 2)
+        }) {
+            self.internal = true;
+            self.path.push(raw.remove(0));
+            self.rest = raw;
             return None;
         }
-        let word = words.next().map(String::as_str);
-        if let Some(child) = word.filter(|w| names.split(',').any(|choice| choice == *w)) {
-            if !path.is_empty() {
-                path.push(' ');
-            }
-            path.push_str(child);
-            continue;
+        if raw == ["where"] || raw == ["--version"] {
+            self.query = true;
+            return Some(if raw[0] == "where" {
+                checkout()
+                    .map(|root| done(format!("{root}\n")))
+                    .unwrap_or_else(|| handover::refuse("argv", "route"))
+            } else {
+                version()
+            });
         }
-
-        let default = args::DEFAULT_GROUPS
-            .iter()
-            .find(|(group, _)| *group == path);
-        let dest = if path.is_empty() {
-            "cmd"
-        } else if ACTION_GROUPS.contains(&path.as_str()) {
-            "action"
-        } else {
-            "sub"
+        // The two partial console queries have a dispatcher contract in cli.rs.
+        if raw == ["where", "--json"] || raw == ["--version", "actions"] {
+            return Some(handover::refuse("argv", "route"));
+        }
+        if raw.first().is_some_and(|word| word == "update") {
+            raw.splice(..1, ["day", "start", "--update-only"].map(String::from));
+        }
+        if raw.get(..2).is_some_and(|p| p == ["jobs", "search"]) {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: "Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)\n".into(),
+                code: 2,
+                emit_event: false,
+            });
+        }
+        if raw == ["metrics", "field", "--handovers"] {
+            return Some(handover::report(env));
+        }
+        let Some(reg) = CATALOG.as_ref() else {
+            return Some(handover::refuse("registry", "registry"));
         };
-        if let (None, Some((_, action))) = (word, default) {
-            let mut expanded = args.to_vec();
-            expanded.push((*action).to_owned());
-            return Some(serve(&expanded, env));
-        }
-        let message = match word {
-            None if path.is_empty() => return None,
-            Some(flag) if flag.starts_with('-') => {
-                if !words.as_slice().is_empty()
-                    || matches!(flag, "-h" | "--h" | "--he" | "--hel" | "--help")
-                {
-                    return None;
-                }
-                if path.is_empty() || default.is_some() {
-                    path.clear();
-                    format!("unrecognized arguments: {flag}")
+        let mut words = raw.into_iter();
+        let mut unknown = Vec::new();
+        loop {
+            let path = self.path.join(" ");
+            let Some(names) = choices(reg, &path) else {
+                self.rest.extend(words);
+                break;
+            };
+            let default = args::DEFAULT_GROUPS.iter().find(|(name, _)| *name == path);
+            let dest = if path.is_empty() {
+                "cmd"
+            } else if ACTION_GROUPS.contains(&path.as_str()) {
+                "action"
+            } else {
+                "sub"
+            };
+            let Some(word) = words.next() else {
+                if path.is_empty() {
+                    self.path.push("start".into());
+                    self.rest.clone_from(&self.globals);
+                } else if let Some((_, action)) = default {
+                    self.path.push((*action).to_owned());
                 } else {
-                    format!("the following arguments are required: {dest}")
+                    return group_error(
+                        &path,
+                        &format!("the following arguments are required: {dest}"),
+                        reg,
+                        env,
+                    );
+                }
+                break;
+            };
+            if word.starts_with('-') && word != "-" {
+                if word == "-h" || (word.len() > 2 && "--help".starts_with(&word)) {
+                    return Some(
+                        if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+                            done(reg.help(&path)?.to_owned())
+                        } else {
+                            unsupported(&self.path, reg)
+                        },
+                    );
+                }
+                if path.is_empty() && word.starts_with("--") && word.len() > 2 {
+                    let flags: Vec<_> = args::START_FLAGS
+                        .iter()
+                        .copied()
+                        .chain(["--version"])
+                        .filter(|flag| flag.starts_with(&word))
+                        .collect();
+                    match flags.as_slice() {
+                        ["--version"] => return Some(version()),
+                        [flag] => {
+                            self.globals.push((*flag).to_owned());
+                            continue;
+                        }
+                        [] => {}
+                        _ => {
+                            return group_error(
+                                "",
+                                &format!(
+                                    "ambiguous option: {word} could match {}",
+                                    flags.join(", ")
+                                ),
+                                reg,
+                                env,
+                            )
+                        }
+                    }
+                }
+                // argparse keeps unknown options until all required choices
+                // have been checked. A bad choice or help can take precedence.
+                unknown.push(word);
+                continue;
+            }
+            if !names.split(',').any(|name| name == word) {
+                if word.contains(' ') && reg.help(&word).is_some() {
+                    return Some(unsupported(&self.path, reg));
+                }
+                let message = format!(
+                    "argument {dest}: invalid choice: {} (choose from {})",
+                    careerbrew_career::py::repr(&word),
+                    names.replace(',', ", ")
+                );
+                return group_error(&path, &message, reg, env);
+            }
+            self.path.push(word);
+        }
+        if !unknown.is_empty() {
+            // Never feed a misplaced switch to a handler that might accept
+            // it as a leaf option. Only inspect the leaf for help or errors.
+            let name = self.path.join(".");
+            match args::read(reg, &name, &self.rest) {
+                Some(args::Read::Help) => {
+                    return Some(done(reg.help(&self.path.join(" "))?.to_owned()))
+                }
+                Some(args::Read::Error(message)) => {
+                    if let Some(extra) = message.strip_prefix(args::UNRECOGNIZED) {
+                        unknown.push(extra.to_owned());
+                    } else {
+                        return group_error(&self.path.join(" "), &message, reg, env);
+                    }
+                }
+                _ => {}
+            }
+            return group_error(
+                "",
+                &format!("unrecognized arguments: {}", unknown.join(" ")),
+                reg,
+                env,
+            );
+        }
+        None
+    }
+
+    pub fn run(self, env: &Env) -> Outcome {
+        careerbrew_day::meetings::forget_link();
+        let outcome = match self.reply {
+            Some(reply) => reply,
+            None => {
+                let Some(reg) = CATALOG.as_ref() else {
+                    return handover::refuse("registry", "registry");
+                };
+                if self.group() == Some("actions") {
+                    actions(&self.rest, reg, env)
+                } else {
+                    let args = [self.path.as_slice(), self.rest.as_slice()].concat();
+                    if let Some(page) = help::page_for(&args, reg).filter(|_| {
+                        help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal)
+                    }) {
+                        done(page.to_owned())
+                    } else {
+                        self.route
+                            .and_then(|name| {
+                                if self.domain {
+                                    routed::run(name, &self.rest, env, reg)
+                                } else {
+                                    steps::run(name, &self.rest, env, reg)
+                                }
+                            })
+                            .unwrap_or_else(|| unsupported(&self.path, reg))
+                    }
                 }
             }
-            // Joined paths and help for an unknown page still need the dispatcher.
-            Some(name)
-                if (name.contains(' ') && reg.help(name).is_some())
-                    || words.as_slice().iter().any(|word| {
-                        matches!(word.as_str(), "-h" | "--help" | "--he" | "--hel" | "--h")
-                    }) =>
-            {
-                return None;
-            }
-            Some(name) => format!(
-                "argument {dest}: invalid choice: {} (choose from {})",
-                careerbrew_career::py::repr(name),
-                names.replace(',', ", ")
-            ),
-            None => format!("the following arguments are required: {dest}"),
         };
-        return usage_error(&path, &message, reg, env);
+        keep_link(keep_gone_terms(&self.path, outcome))
     }
+}
+
+fn version() -> Outcome {
+    done(format!("careerbrew {}\n", events::version()))
+}
+
+fn choices<'a>(reg: &'a registry::Registry, path: &str) -> Option<&'a str> {
+    let usage = reg.help(path)?.split_once("\n\n")?.0;
+    let (names, suffix) = usage.split_once('{')?.1.split_once('}')?;
+    (suffix.trim() == "...").then_some(names)
+}
+
+fn group_error(path: &str, message: &str, reg: &registry::Registry, env: &Env) -> Option<Outcome> {
+    Some(
+        gone_stop()
+            .or_else(|| usage_error(path, message, reg, env))
+            .unwrap_or_else(|| handover::refuse("argv", "route")),
+    )
 }
 
 fn usage_error(path: &str, message: &str, reg: &registry::Registry, env: &Env) -> Option<Outcome> {
@@ -168,44 +357,6 @@ fn usage_error(path: &str, message: &str, reg: &registry::Registry, env: &Env) -
         code: 2,
         emit_event: false,
     })
-}
-
-/// Startup switches belong to the root parser. Keep them for bare startup
-/// and leave only the group and its arguments for an explicit command.
-fn global_options<'a>(
-    args: &'a [String],
-    reg: &registry::Registry,
-    env: &Env,
-) -> Result<std::borrow::Cow<'a, [String]>, Outcome> {
-    use std::borrow::Cow;
-    let mut startup = Vec::new();
-    for (index, word) in args.iter().enumerate() {
-        if !word.starts_with("--") || word == "--" {
-            return Ok(Cow::Borrowed(&args[index..]));
-        }
-        let matches: Vec<_> = args::START_FLAGS
-            .iter()
-            .copied()
-            .chain(["--version", "--help"])
-            .filter(|flag| flag.starts_with(word.as_str()))
-            .collect();
-        match matches.as_slice() {
-            [] => return Ok(Cow::Borrowed(&args[index..])),
-            ["--version"] => return Err(done(format!("careerbrew {}\n", events::version()))),
-            ["--help"] => return Ok(Cow::Owned(vec!["--help".into()])),
-            [flag] => startup.push((*flag).to_owned()),
-            _ => {
-                let message = format!(
-                    "ambiguous option: {word} could match {}",
-                    matches.join(", ")
-                );
-                return Err(
-                    usage_error("", &message, reg, env).unwrap_or_else(|| unsupported(args, reg))
-                );
-            }
-        }
-    }
-    Ok(Cow::Owned(startup))
 }
 
 /// The environment one run reads.
@@ -400,8 +551,7 @@ pub(crate) fn checkout() -> Option<String> {
 
 /// One run: `args` are the arguments after the program name.
 pub fn run(args: &[String], env: &Env) -> Outcome {
-    careerbrew_day::meetings::forget_link();
-    keep_link(keep_gone_terms(args, serve(args, env)))
+    Invocation::parse(args.to_vec(), env).run(env)
 }
 
 /// A command that fetched a calendar link is never handed over: see
@@ -449,68 +599,17 @@ fn gone_stop() -> Option<Outcome> {
     })
 }
 
-fn serve(args: &[String], env: &Env) -> Outcome {
-    // The console reserves these queries, including incomplete dispatches.
-    match args.first().map(String::as_str) {
-        Some("where") if args.len() == 1 => {
-            return checkout()
-                .map(|root| done(format!("{root}\n")))
-                .unwrap_or_else(|| handover::refuse("argv", "route"))
-        }
-        Some("--version") if args.len() == 1 => {
-            return done(format!("careerbrew {}\n", events::version()))
-        }
-        Some("where" | "--version") => return handover::refuse("argv", "route"),
-        _ => {}
-    }
-    // As in cli.main, this hint precedes argument parsing and event emission.
-    if args
-        .get(..2)
-        .is_some_and(|prefix| prefix == ["jobs", "search"])
-    {
-        return Outcome {
-            stdout: String::new(),
-            stderr: "Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)\n".into(),
-            code: 2,
-            emit_event: false,
-        };
-    }
-    if args == ["metrics", "field", "--handovers"] {
-        return handover::report(env);
-    }
-    let reg = match registry::Registry::load() {
-        Ok(reg) => reg,
-        Err(_) => return handover::refuse("registry", "registry"),
-    };
-    let parsed = match global_options(args, &reg, env) {
-        Ok(words) => words,
-        Err(outcome) => return outcome,
-    };
-    let args = parsed.as_ref();
-    if args.first().map(String::as_str) == Some("actions") {
-        return actions(&args[1..], &reg, env);
-    }
-    if let Some(page) = help::page_for(args, &reg) {
-        if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-            return done(page.to_owned());
-        }
-    }
-    if let Some(outcome) = group_input(args, env, &reg) {
-        return gone_stop().unwrap_or(outcome);
-    }
-    if let Some(outcome) = routed::run(args, env, &reg) {
-        return outcome;
-    }
-    if let Some(outcome) = steps::run(args, env, &reg) {
-        return outcome;
-    }
-    unsupported(args, &reg)
-}
-
-/// The route key a served argv names (a `routed` command or a step
-/// command), for its `cli.run` event row; None for `actions`.
+/// Check a registry sample without running it. Runtime callers use Invocation.
 pub fn command_name(args: &[String]) -> Option<&'static str> {
-    routed::command_of(args).or_else(|| steps::command_of(args).map(|(name, _)| name))
+    Invocation::parse(
+        args.to_vec(),
+        &Env {
+            columns: Some("80".into()),
+            stdout_is_terminal: false,
+            caps: events::Caps::from_env(|_| None),
+        },
+    )
+    .route
 }
 
 /// Validate a saved measurement against the action registry without dispatching it.

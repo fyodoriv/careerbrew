@@ -25,7 +25,12 @@ fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
         .output()
         .unwrap();
     if let Some(mut expected) = before {
-        if args.first().map(String::as_str) != Some("backup") {
+        if args
+            .iter()
+            .find(|word| !word.starts_with('-'))
+            .map(String::as_str)
+            != Some("backup")
+        {
             let count = std::fs::read_dir(tally)
                 .unwrap()
                 .next()
@@ -37,8 +42,7 @@ fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
                 "%Y-%m-%d",
             )
             .unwrap();
-            let key = careerbrew_cli::command_name(&args).unwrap_or("other");
-            expected.push((count, format!("{key}\tpipe\tnative\n").into_bytes()));
+            expected.push((count, b"other\tpipe\tnative\n".to_vec()));
             expected.sort();
         }
         let after = common::data_tree(live);

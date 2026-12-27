@@ -16267,3 +16267,11 @@ Bare startup still starts the app.
 The `group_usage` suite walks the registry and compares the exit status and both streams with the pinned CLI.
 The console handles `where` and `--version` before the root parser reads startup switches and their unique prefixes.
 The table repeats each group after every startup switch and checks the whole home with events enabled for invalid calls.
+One parse supplies the startup switches, command path and remaining words to the dispatch and event code.
+A startup switch by itself runs `start`.
+An unknown option waits for the required group choice, so `day --bogus status` still lists the valid day commands.
+The daily send excludes telemetry commands even after a root switch.
+For example, `--no-web telemetry send --dry-run` leaves queued events local.
+The `cli_orders` suite compares the exit status, output stream and text digest for all orders of up to three inputs against the pinned parser.
+The telemetry dry run stays together in every order.
+Startup-only cases use help in this table and start in controlled homes in `start_profile`.

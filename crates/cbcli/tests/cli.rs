@@ -234,6 +234,10 @@ fn help_prints_the_stored_page_and_wins_over_unknown_arguments() {
 #[test]
 fn argv_outside_the_pilot_exits_64() {
     let home = tempfile::tempdir().unwrap();
+    assert_eq!(
+        native(home.path(), &["nosuch", "--help"]).status.code(),
+        Some(2)
+    );
     let prefixed = native(home.path(), &["--no-watch", "actions"]);
     assert!(prefixed.status.success());
     assert_eq!(prefixed.stdout, native(home.path(), &["actions"]).stdout);
@@ -242,7 +246,7 @@ fn argv_outside_the_pilot_exits_64() {
         &["actions", "--"][..],
         &["actions", "--json=1"][..],
         &["actions", "-hx"][..],
-        &["nosuch", "--help"][..],
+        &["where", "--json"][..],
         &["approvals decide", "--help"][..],
         &["config set", "-h"][..],
     ] {

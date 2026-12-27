@@ -84,9 +84,13 @@ pub const BACKUP_WRITERS: &[&str] = &["backup.create", "backup.restore"];
 
 const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
 
-pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
-    if let Some(name) = backup_command(args) {
-        let rest = &args[2..];
+pub(crate) fn run(
+    name: &'static str,
+    rest: &[String],
+    env: &Env,
+    reg: &Registry,
+) -> Option<Outcome> {
+    if name.starts_with("backup.") {
         if rest.is_empty() && env.columns.as_deref() == Some("80") {
             let row = reg
                 .rows
@@ -106,7 +110,6 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         };
         return Some(run_backup(name, files, env));
     }
-    let name = command_of(args)?;
     let Some(root) = env.caps.data_root() else {
         return Some(refuse(name, "home"));
     };
@@ -355,9 +358,8 @@ pub fn export_entry_home(caps: &events::Caps) -> bool {
 /// or the default `<repo>/private`) for a routed argv and for `actions`
 /// (its text listing reads the redaction terms). Called once in `main`,
 /// before any thread starts.
-pub fn export_home(args: &[String], caps: &events::Caps) {
-    let actions = args.first().map(String::as_str) == Some("actions");
-    if !actions && command_of(args).is_none() && crate::steps::command_of(args).is_none() {
+pub fn export_home(command: &str, caps: &events::Caps) {
+    if command == "other" {
         return;
     }
     if let Some(home) = &caps.home {
