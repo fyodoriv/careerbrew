@@ -331,6 +331,7 @@ fn rule(command: &str, key: &str) -> (&'static str, &'static str, &'static str) 
     }
 }
 
+const PROJECT: &str = "projects:\n  demo: {title: Demo}\n";
 const SESSION: &str = r#"{"claims":[],"sessions":[{"day":"2026-12-03","ended":"","id":"sample","project":"demo","started":"2026-12-03T09:00:00+00:00"}]}"#;
 
 fn cases(command: &str, key: &str) -> Vec<&'static str> {
@@ -356,6 +357,7 @@ fn set_one(h: &Home, key: &str, value: &str, port: u16) -> Option<std::fs::File>
     let mut lock = None;
     if key == "work_claim_minutes" {
         fs::create_dir_all(h.data.join("work")).unwrap();
+        fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
         fs::write(h.data.join("work/sessions.json"), SESSION).unwrap();
     }
     if matches!(
@@ -427,7 +429,7 @@ fn saved_setting_reader_table() {
             ]));
         }
     }
-    let inputs = json!([oracle::start(&h, &[]), fixtures, SESSION, refresh::TOKEN]);
+    let inputs = json!([oracle::start(&h, &[]), fixtures, PROJECT, SESSION, refresh::TOKEN]);
     let table = oracle::answer("settings-table", inputs, || {
         let mut rows = json!({});
         for &(command, keys) in READERS {
@@ -466,5 +468,6 @@ fn saved_setting_reader_table() {
         }
         rows
     });
+
     assert!(table.is_object());
 }
