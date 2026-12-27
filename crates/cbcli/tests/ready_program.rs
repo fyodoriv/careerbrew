@@ -833,8 +833,45 @@ fn a_start_on_a_clean_home_runs_no_python() {
     assert!(done.stdout.is_empty(), "{}", text(&done));
     assert_eq!(String::from_utf8_lossy(&done.stderr),"error: machine.yaml, line 1: expected a mapping for role (fix: restore it from a backup). Nothing was changed.\n");
     assert_eq!(common::data_tree(&data), before);
+    // Give refresh real work. The Git stand-in records the first source read.
+    std::fs::write(
+        data.join("work/tasks.yaml"),
+        "tasks:\n- {id: t1, title: Synthetic task, status: open, source: user, estimate_h: 1}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        data.join("work/sources.yaml"),
+        "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+    )
+    .unwrap();
+    script(
+        &machine.fake.join("git"),
+        r#"
+if [ "$2" = "$HOME/sample-repo" ]; then
+    echo "$3" >> "$HOME/refresh-calls"
+    if [ "$3" = rev-parse ]; then echo 1111111111111111111111111111111111111111; fi
+    exit 0
+fi
+exec /usr/bin/git "$@""#,
+    );
+    let calls = machine.home.join("refresh-calls");
+    let args = ["start", "--no-web", "--no-watch"];
+    let refreshed = machine
+        .command(machine.launcher())
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(refreshed.status.code(), Some(1), "{}", text(&refreshed));
+    assert!(refreshed.stdout.is_empty());
+    assert_eq!(refreshed.stderr, done.stderr);
+    assert!(!calls.exists(), "refresh ran before the machine repair");
+
     std::fs::write(file, original).unwrap();
-    machine.careerbrew(&["start", "--no-web", "--no-watch", "--no-refresh"]);
+    machine.careerbrew(&args);
+    assert!(std::fs::read_to_string(calls)
+        .unwrap()
+        .lines()
+        .any(|line| line == "log"));
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),

@@ -155,7 +155,9 @@ fn has_pytest(python: &str) -> bool {
     let mut probe = Command::new(python);
     hide_ours(&mut probe);
     let Ok(mut child) = probe
-        .args(["-I", "-m", "pytest", "--version"])
+        // Grading replaces PYTHONPATH with the clone and allows user packages.
+        .args(["-m", "pytest", "--version"])
+        .env_remove("PYTHONPATH")
         .current_dir("/")
         .env("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
         .env_remove("PYTEST_ADDOPTS")

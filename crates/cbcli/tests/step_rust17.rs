@@ -1753,12 +1753,23 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     std::fs::create_dir(&selected).unwrap();
     let path_python = selected.join("python3");
     if std::env::var_os("CB_REPLAY_USED").is_none() {
+        // Model pytest installed with pip --user. Isolated mode and -s hide it.
+        let user_base = home._dir.path().join("user-site");
+        std::fs::create_dir(&user_base).unwrap();
+        std::fs::write(user_base.join("pytest"), "").unwrap();
+        with_env(&mut home, "PYTHONUSERBASE", user_base.to_str().unwrap());
         common::fake_tools(
             &mut home,
             &[
                 ("forbidden", r#"echo ran > "$HOME/project-ran""#),
                 ("unsuitable", r#"echo checked > "$HOME/probed"; exit 1"#),
-                ("usable", r#"[ "$*" = "-I -m pytest --version" ]"#),
+                (
+                    "usable",
+                    r#"
+[ "$PWD" = / ] && [ -z "$CAREERBREW_HOME$CAREERBREW_KEY_FILE$PYTHONHOME$PYTHONPATH" ] || exit 1
+[ -z "$PYTHONNOUSERSITE" ] && [ -f "$PYTHONUSERBASE/pytest" ] || exit 1
+[ "$*" = "-m pytest --version" ]"#,
+                ),
             ],
         );
         let bin = home._dir.path().join("fake-bin");

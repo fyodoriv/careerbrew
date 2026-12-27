@@ -133,7 +133,7 @@ fn replay_measure_selects_an_interpreter_before_cloning() {
     std::fs::create_dir(&checkout).unwrap();
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
     let interpreter = format!(
-        r#"if [ "$*" = "-I -m pytest --version" ]; then exit 0; fi
+        r#"if [ "$*" = "-m pytest --version" ]; then exit 0; fi
 {}"#,
         PR_PYTHON.replace("$(cat .at)", "$(/bin/cat .at)")
     );

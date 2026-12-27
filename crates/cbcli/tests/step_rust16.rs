@@ -1167,6 +1167,53 @@ fn day_loop_keeps_running_when_the_feed_has_no_sources() {
 }
 
 #[test]
+fn an_optional_feed_error_does_not_stop_the_day_cycle() {
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    native_watch_checkout(&mut home);
+    restore(&home);
+    let work = home.data.join("work");
+    std::fs::create_dir_all(work.join("live")).unwrap();
+    std::fs::write(work.join("live/state.json"), r#"{"running":true}"#).unwrap();
+    std::fs::write(home.home.join("reply.json"), r#"{"ok":false}"#).unwrap();
+    std::fs::write(work.join("live-sources.yaml"),
+        "sources:\n- {name: chat, kind: chat, adapter: file, required: false, inbox: '~/reply.json'}\n").unwrap();
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        r#"timezone: Etc/UTC
+work_steps:
+  - step: /check-backend
+    cycle: /bin/sh -c 'echo pass >> "$CAREERBREW_HOME/cycle-runs"'
+"#,
+    )
+    .unwrap();
+    let got = observe_current(&home, &["day", "loop", "pass", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let pass: Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(pass["live"]["status"], "ok");
+    assert_eq!(pass["steps"][0]["result"], "ok", "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "pass\n"
+    );
+    let feed: Value =
+        serde_json::from_slice(&std::fs::read(work.join("live/cycles.jsonl")).unwrap()).unwrap();
+    assert_eq!(feed["status"], "ok");
+    assert_eq!(feed["degraded"], json!(["chat"]));
+    assert!(
+        feed["sources"]["chat"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("tool error"),
+        "{feed}"
+    );
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["next_at"], pass["next_at"]);
+    assert!(saved["next_at"].is_string());
+}
+
+#[test]
 fn day_loop_accepts_a_bare_work_end_hour_between_passes() {
     strict(NOW);
     const STEPS: &str = r#"timezone: Etc/UTC

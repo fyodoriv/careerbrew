@@ -17,7 +17,7 @@ printf '# Toy\nHello.\n' >"$repo/README.md"; "${G[@]}" -C "$repo" commit -qam "d
 runner="$SCRATCH/test-runner"
 cat >"$runner" <<'SH'
 #!/bin/sh
-[ "$*" = "-I -m pytest --version" ] && exit 0
+[ "$*" = "-m pytest --version" ] && exit 0
 { [ "$1" = "-m" ] && [ "$2" = "pytest" ]; } || exit 4
 for file; do :; done
 name="$(sed -n 's/^from toy import //p' "$file")"
