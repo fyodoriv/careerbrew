@@ -3166,6 +3166,66 @@
       "served": true,
       "start": "edd96c13816d646bb60366a5fd74803b1221e28ae184dfd2fa4f05439e433fdb"
     },
+    "names_outside_ascii_match_python#24": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        " bot　",
+        "x"
+      ],
+      "label": "event: a spaced agent",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 127 ab731d53c1ca3f1d",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "32c70d799b418c4899c3653610dbede60a154c3319d5fd925b0e02d98a777866"
+    },
+    "names_outside_ascii_match_python#25": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--run",
+        "　r-1 "
+      ],
+      "label": "event: a spaced run",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 127 74f3bf7abdd0536a",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "event stored: bot running (run r-1); Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "682576dcdf97b5b6a07c4dc0589e4a047781449e8e2fb6cac7644f48d3f24e0b"
+    },
     "names_outside_ascii_match_python#3": {
       "args": [
         "work",
