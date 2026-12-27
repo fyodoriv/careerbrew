@@ -666,14 +666,16 @@ fn console_queries_match_without_loading_the_cli_or_writing_events() {
 
 #[test]
 fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
-    let tmp = tempfile::tempdir().unwrap();
+    // Stay on the build volume. A hard link gives us a movable path without
+    // a writable file descriptor that a concurrent fork could inherit.
+    let tmp = tempfile::tempdir_in(Path::new(BIN).parent().unwrap()).unwrap();
     let root = tmp.path().canonicalize().unwrap();
     let bin = root.join("target/release/careerbrew-native");
     std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
     std::fs::create_dir_all(root.join("config")).unwrap();
     std::fs::write(root.join("config/native-routes.txt"), "").unwrap();
     std::fs::write(root.join("Cargo.toml"), "").unwrap();
-    std::fs::copy(BIN, &bin).unwrap();
+    std::fs::hard_link(BIN, &bin).unwrap();
     let direct = Command::new(&bin)
         .env_clear()
         .arg("where")
