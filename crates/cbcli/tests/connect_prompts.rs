@@ -42,8 +42,8 @@ fn fake_security(home: &Home) -> String {
     std::fs::write(
         &tool,
         format!(
-            "#!/bin/sh\nIFS= read -r line\nprintf '%s' \"$line\" > '{}'\n",
-            kept.display()
+            "#!/bin/sh\nif [ \"$1\" = find-generic-password ]; then touch '{}'; exit 1; fi\nIFS= read -r line\nprintf '%s' \"$line\" > '{}'\n",
+            kept.display(), kept.display()
         ),
     )
     .unwrap();
@@ -211,37 +211,108 @@ fn holding_token(folder: &Path, found: &mut Vec<PathBuf>) {
 
 #[test]
 fn a_terminal_asks_for_the_missing_fields_and_the_token() {
-    let home = Home::new(&[]);
-    let mut talk = Talk::start(&home, Path::new(BIN), &["connect", "jira", "--no-verify"]);
-    talk.until("base url prompt", |talk| {
-        talk.output().contains("2. base url: ")
-    });
-    talk.type_in("https://example.atlassian.net\n");
-    talk.until("email prompt", |talk| talk.output().contains("2. email: "));
-    talk.type_in("you@example.com\n");
-    talk.hidden(&format!("{TOKEN}\n"));
-    let (status, out, _) = talk.end();
-    assert_eq!(status.code(), Some(0), "{out}");
-    for text in [
-        "1. Create a jira token:",
-        "2. base url: ",
-        "2. email: ",
-        "3. Paste the jira token (input hidden): ",
-        "connector jira saved with secret reference keychain",
+    for args in [
+        &["connect", "jira"][..],
+        &["connect", "jira", "--no-verify"],
     ] {
-        assert!(out.contains(text), "{text}: {out}");
-    }
-    assert!(!out.contains(TOKEN), "{out}");
-    let saved = home.read("work/connectors.yaml");
-    assert_eq!(
+        let home = Home::new(&[]);
+        if args.len() == 2 {
+            fixture(
+                &home,
+                "example.atlassian.net/rest_api_3_myself.json",
+                r#"{"active":true,"accountId":"synthetic"}"#,
+            );
+        }
+        let mut talk = Talk::start(&home, Path::new(BIN), args);
+        talk.until("base url prompt", |talk| {
+            talk.output().contains("2. base url: ")
+        });
+        talk.type_in("https://example.atlassian.net\n");
+        talk.until("email prompt", |talk| talk.output().contains("2. email: "));
+        talk.type_in("you@example.com\n");
+        talk.hidden(&format!("{TOKEN}\n"));
+        let (status, out, _) = talk.end();
+        assert_eq!(status.code(), Some(0), "{out}");
+        for text in [
+            "1. Create a jira token:",
+            "2. base url: ",
+            "2. email: ",
+            "3. Paste the jira token (input hidden): ",
+            "connector jira saved with secret reference keychain",
+        ] {
+            assert!(out.contains(text), "{text}: {out}");
+        }
+        assert!(!out.contains(TOKEN), "{out}");
+        let saved = home.read("work/connectors.yaml");
+        assert_eq!(
         saved,
         "connectors:\n- kind: jira\n  base_url: https://example.atlassian.net\n  email: you@example.com\n  token: keychain:careerbrew.jira\n"
     );
-    let kept = std::fs::read_to_string(home.base.join("security.txt")).unwrap();
-    assert_eq!(
-        kept,
-        format!("add-generic-password -U -s careerbrew.jira -a synth-user -w {TOKEN}")
-    );
+        let kept = std::fs::read_to_string(home.base.join("security.txt")).unwrap();
+        assert_eq!(
+            kept,
+            format!("add-generic-password -U -s careerbrew.jira -a synth-user -w {TOKEN}")
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn denied_connect_never_opens_the_secret_or_device_code() {
+    use std::os::unix::ffi::OsStrExt;
+    let home = Home::new(&[
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\npolicy: {allowed_connectors: [github]}\n",
+        ),
+    ]);
+    let code = "login.microsoftonline.com/organizations_oauth2_v2.0_devicecode.json";
+    fixture(&home, code, "{}");
+    // SAFETY: File owns the new descriptor. Each path stays valid through the call.
+    let mut watch = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        assert!(fd >= 0);
+        let file = File::from_raw_fd(fd);
+        {
+            let path = home.base.join("http").join(code);
+            let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+            assert!(libc::inotify_add_watch(fd, name.as_ptr(), libc::IN_OPEN) >= 0);
+        }
+        file
+    };
+
+    for args in [
+        &[
+            "connect",
+            "jira",
+            "--ref",
+            "keychain:synthetic",
+            "--base-url",
+            "https://jira.example.com",
+            "--email",
+            "me@example.com",
+        ][..],
+        &["connect", "outlook", "--client-id", "synthetic-client"],
+    ] {
+        let (status, out, _) = Talk::start(&home, Path::new(BIN), args).end();
+        assert_eq!(status.code(), Some(3), "{out}");
+        assert!(
+            out.contains(&format!(
+                "connector {} is not allowed by plugin policy",
+                args[1]
+            )),
+            "{out}"
+        );
+        nothing_saved(&home);
+        assert_eq!(
+            watch.read(&mut [0; 256]).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
 }
 
 #[test]

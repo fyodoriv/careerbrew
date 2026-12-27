@@ -1,4 +1,4 @@
-//! The connector repair cases of `test_mcp_fix.py` (#2088): what stays
+//! The connector repair cases (#2088): what stays
 //! unchanged, who owns a connector, the preflight wording, the web action and
 //! the helper program. All data is made up. No Python runs.
 mod port_home;
@@ -151,7 +151,13 @@ fn only_the_known_broken_github_connector_is_repaired() {
         ];
         let (code, out, err) = home.run_with(NOW, &env, &FIX);
         assert_eq!(code, want, "{name}: {out}{err}");
-        assert!(out.contains(words), "{name}: {out}");
+        if want == 0 {
+            let reply: Value = serde_json::from_str(&out).unwrap();
+            let count = u64::from(matches!(name, "control" | "other-connector"));
+            assert_eq!(reply["changed"], count, "{name}: {out}");
+        } else {
+            assert!(out.contains(words), "{name}: {out}");
+        }
         let kept = fs::read_to_string(&file).unwrap() == text;
         assert_eq!(kept, words != "\"changed\": 1", "{name}");
     }
@@ -324,7 +330,14 @@ fn the_web_action_lists_the_repair_and_runs_it_only_when_confirmed() {
     assert_eq!(answer["exit"], 0, "{answer}");
     let output: Value = serde_json::from_str(answer["output"].as_str().unwrap()).unwrap();
     assert_eq!(output["changed"], 1, "{answer}");
-    assert!(answer["argv"].to_string().contains("--yes"), "{answer}");
+    assert!(
+        answer["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|arg| arg == "--yes"),
+        "{answer}"
+    );
 }
 
 #[test]

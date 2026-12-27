@@ -11,8 +11,11 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+mod port_home;
 #[path = "common/server.rs"]
 mod server;
+#[path = "common/telemetry_wire.rs"]
+mod telemetry_wire;
 use oracle::{assert_same, prepare_setup};
 
 use common::*;
@@ -269,6 +272,10 @@ fn start_names_the_program_that_holds_the_web_port() {
         std::process::id()
     );
     assert!(said.contains(&want), "{said}");
+    let errors = telemetry_wire::properties(&h.data, "cli.error", &want);
+    let last = errors.last().unwrap();
+    assert_eq!(last["command"], "start");
+    assert_eq!(last["error"], "runtimeerror");
     assert!(!h.data.join("day/web.json").exists());
 }
 

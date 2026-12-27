@@ -1646,7 +1646,7 @@ fn collect(
     // marks and team roster (`feed_judge`). A roster that `team.load` cannot
     // read stays with Python.
     let feed_judged = wanted.iter().any(
-        |want| matches!(want, Want::Connector(kind, _) if kind == "slack" || kind == "pagerduty"),
+        |want| matches!(want, Want::Connector(kind, ..) if kind == "slack" || kind == "pagerduty"),
     );
     if feed_judged && !team_reads(root) {
         return None;

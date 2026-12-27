@@ -1428,7 +1428,8 @@ fn checklist(io: &Io, name: &str, steps: &[Pairs], mark: Option<&Canon>) -> Opti
     }
     let mut stories: Option<(usize, usize)> = None;
     let mut blank: Option<bool> = None;
-    let now = careerbrew_career::clock::py_now_utc(&io.ctx.root)?;
+    let context = io.ctx;
+    let now = careerbrew_career::clock::py_now_utc(&context.root)?;
     for st in steps {
         let Some(Canon::Str(sid)) = get(st, "id") else {
             return None;
@@ -1442,7 +1443,7 @@ fn checklist(io: &Io, name: &str, steps: &[Pairs], mark: Option<&Canon>) -> Opti
                 0.0
             } else {
                 careerbrew_tutor::engine::readiness(
-                    &io.ctx.root,
+                    &context.root,
                     knowledge().parent()?,
                     &careerbrew_career::career_ops::plugin_tutor_knowledge()?,
                     &[],

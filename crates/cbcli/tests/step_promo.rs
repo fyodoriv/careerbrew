@@ -111,7 +111,16 @@ fn odd_inputs_are_left_to_python() {
 
 /// A home whose one model route is a fake server on `port`.
 fn model_home(id: &'static str, port: u16, response: serde_json::Value) -> Home {
-    let mut h = home(id, &[EVIDENCE, GOALS]);
+    model_with_files(id, port, response, &[EVIDENCE, GOALS])
+}
+
+fn model_with_files(
+    id: &'static str,
+    port: u16,
+    response: serde_json::Value,
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    let mut h = home(id, files);
     h.env.retain(|(key, _)| key != "CAREERBREW_LLM");
     model::model_repo(&mut h, port, oracle::recording());
     h.aliases.push((format!("127.0.0.1:{port}"), "<model>"));
@@ -128,6 +137,70 @@ fn model_home(id: &'static str, port: u16, response: serde_json::Value) -> Home 
         common::with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
     }
     h
+}
+
+#[test]
+fn mixed_gap_ids_stop_only_on_a_tie_before_the_summary() {
+    let reply = serde_json::json!({"choices":[{"message":{"role":"assistant","content":"Synthetic summary"}}]});
+    let (port, asked) = model::fake_reply(reply.clone());
+    let h = model_with_files(
+        "promo-mixed-ids",
+        port,
+        reply,
+        &[
+            (".plaintext", ""),
+            ("out/promo-mixed-one.md", "previous document\n"),
+            ("out/promo-mixed-one.html", "previous chart\n"),
+            (
+                "metrics.jsonl",
+                "{\"metric\":\"promo_coverage\",\"value\":0.25}\n",
+            ),
+        ],
+    );
+    for (id, weight, need, tied) in [
+        ("1.5", 1, 1, true),
+        ("2", 1, 1, true),
+        ("1.5", 2, 1, false),
+        ("1.5", 1, 0, false),
+    ] {
+        common::restore(&h);
+        let ladder = format!(
+            "id: mixed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - {{id: {id}, name: Design, weight: {weight}, signals: {{}}, expect: {{one: {need}}}}}\n  - {{id: craft, name: Craft, weight: 1, signals: {{}}, expect: {{one: 1}}}}\n"
+        );
+        std::fs::create_dir_all(h.data.join("ladders")).unwrap();
+        std::fs::write(h.data.join("ladders/mixed.yaml"), ladder).unwrap();
+        let before = common::data_tree(&h.data);
+        let mut cmd = std::process::Command::new(common::BIN);
+        common::base(&mut cmd, &h);
+        let out = cmd
+            .args(["work", "promo", "--ladder", "mixed", "--level", "one"])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        let calls = asked.swap(0, Ordering::SeqCst);
+        if tied {
+            assert_eq!(common::data_tree(&h.data), before);
+            assert_eq!(calls, 0);
+            assert_eq!(out.status.code(), Some(2), "{stderr}");
+            assert!(out.stdout.is_empty());
+            assert!(
+                stderr.contains("equal priority") && stderr.contains("work promo"),
+                "{stderr}"
+            );
+        } else {
+            assert_eq!(out.status.code(), Some(0), "{stderr}");
+            assert_eq!(calls, 1);
+            for path in [
+                "out/promo-mixed-one.md",
+                "out/promo-mixed-one.html",
+                "metrics.jsonl",
+            ] {
+                let path = h.data.join(path);
+                let old = before.iter().find(|(p, _)| p == &path).unwrap();
+                assert_ne!(std::fs::read(&path).unwrap(), old.1, "{path:?}");
+            }
+        }
+    }
 }
 
 #[test]

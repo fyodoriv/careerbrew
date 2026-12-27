@@ -314,8 +314,13 @@ fn holds_work(root: &Path, today: &str) -> bool {
     let unplanned = root.join(format!("day/log-{today}.md")).exists()
         && !root.join(format!("day/plan-{today}.json")).is_file();
     unplanned
-        || ["work/tasks.yaml", "goals.yaml", "work/projects.yaml"]
-            .iter()
+        || [
+            "work/tasks.yaml",
+            "goals.yaml",
+            "work/projects.yaml",
+            "day/notifications.json",
+        ]
+        .iter()
             .any(|rel| root.join(rel).exists())
         // The evidence source reads these, and may make today's first result.
         // An empty feed or evidence file holds no row, and only the work turn
@@ -326,10 +331,12 @@ fn holds_work(root: &Path, today: &str) -> bool {
             .any(|rel| root.join(rel).exists())
 }
 
+type SuggestionNotifier = fn(&Path, &str) -> Option<()>;
+
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
-fn native_turn(ctx: &Ctx, interval: bool) -> Option<u64> {
+fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<u64> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
@@ -368,7 +375,7 @@ fn native_turn(ctx: &Ctx, interval: bool) -> Option<u64> {
         });
     }
     if work_home(ctx, &store)? {
-        return work_turn(ctx, &vault, &examples);
+        return work_turn(ctx, &vault, &examples, notify);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
@@ -430,6 +437,7 @@ fn work_turn(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
+    notify: SuggestionNotifier,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -476,7 +484,7 @@ fn work_turn(
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned).is_none() {
+    if suggest(ctx, &store, &learned, notify).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -512,7 +520,12 @@ fn plan_work(
 }
 
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
-fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option<()> {
+fn suggest(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    extra: &dyn Fn(&str) -> bool,
+    notify: SuggestionNotifier,
+) -> Option<()> {
     let root = ctx.root.as_path();
     let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
     let Some(nudge) = nudge else {
@@ -537,7 +550,7 @@ fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option
     }
     // `pop_up` redacts once, as `watch.notify` does: a second pass would
     // match a term inside `[REDACTED]`.
-    pop_up(
+    notify(
         root,
         &suggestion_message(nudge.kind, &nudge.title, &nudge.text),
     )
@@ -673,6 +686,9 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault.store()) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
+        return Some(stop);
     }
     let terms = ctx.say_terms()?;
     let examples = super::examples()?;
@@ -811,7 +827,7 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
         log(&problem);
         return Some(0);
     }
-    if let Some(stop) = crate::steps::rust28c::damaged_loop(store, &ctx.root) {
+    if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
         return Some(0);
     }
@@ -842,7 +858,8 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some()).or_else(|| python_turn(store, &ctx.root, interval, lock))
+    native_turn(ctx, interval.is_some(), pop_up)
+        .or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the

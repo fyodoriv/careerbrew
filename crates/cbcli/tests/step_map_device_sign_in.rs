@@ -220,9 +220,17 @@ const TOKENS: [&str; 2] = ["synthetic-refresh", "synthetic-access"];
 const RECONNECT: &str = "Reconnect Outlook";
 
 fn reconnect_saved(home: &Home) -> bool {
-    home.read("data/work/outlook-auth.json")
-        .replace(' ', "")
-        .contains("\"reconnect\":true")
+    let text = home.read("data/work/outlook-auth.json");
+    !text.is_empty()
+        && serde_json::from_str::<serde_json::Value>(&text).unwrap()["reconnect"] == true
+}
+
+fn connector(home: &Home) -> serde_json::Value {
+    let saved =
+        careerbrew_setup::value::yaml_read(&home.read("data/work/connectors.yaml")).unwrap();
+    let rows = saved["connectors"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    rows[0].clone()
 }
 
 #[test]
@@ -235,16 +243,13 @@ fn a_device_sign_in_keeps_only_the_refresh_token_in_the_keychain() {
         "{out}"
     );
     assert!(!out.contains("synthetic-access-token") && !out.contains("synthetic-refresh-token"));
-    let saved = home.read("data/work/connectors.yaml");
-    for want in [
-        "kind: outlook",
-        "auth: device",
-        "client_id: synthetic-client",
-        "tenant: organizations",
-        "token: keychain:careerbrew.outlook.refresh",
-    ] {
-        assert!(saved.contains(want), "{want}: {saved}");
-    }
+    assert_eq!(
+        connector(&home),
+        serde_json::json!({
+            "kind":"outlook", "auth":"device", "client_id":"synthetic-client",
+            "tenant":"organizations", "token":"keychain:careerbrew.outlook.refresh"
+        })
+    );
     let stored = home.read("bin/stored");
     assert!(stored.contains("synthetic-refresh-token-2"), "{stored}");
     assert!(!leaked(&home.path("data"), &TOKENS));
@@ -296,9 +301,9 @@ fn the_client_id_and_tenant_come_from_the_flag_then_settings_then_the_plugin() {
         }
         let (code, out) = home.terminal(&args).finish();
         assert_eq!(code, 0, "{out}");
-        let saved = home.read("data/work/connectors.yaml");
-        assert!(saved.contains(&format!("client_id: {client}")), "{saved}");
-        assert!(saved.contains("tenant: plugin-tenant"), "{saved}");
+        let saved = connector(&home);
+        assert_eq!(saved["client_id"], client);
+        assert_eq!(saved["tenant"], "plugin-tenant");
     }
 }
 
@@ -479,9 +484,9 @@ fn a_manual_token_still_works_by_reference() {
     let text = said(&out);
     assert_eq!(out.status.code(), Some(0), "{text}");
     assert!(text.contains("expires after about an hour"), "{text}");
-    let saved = home.read("data/work/connectors.yaml");
-    assert!(saved.contains("token: env:CB_TEST_TOKEN"), "{saved}");
-    assert!(!saved.contains("auth"), "{saved}");
+    let saved = connector(&home);
+    assert_eq!(saved["token"], "env:CB_TEST_TOKEN");
+    assert!(saved.get("auth").is_none());
 }
 
 #[test]

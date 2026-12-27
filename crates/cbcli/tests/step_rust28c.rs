@@ -116,6 +116,10 @@ fn unreadable_session_records_are_refused() {
 
 /// Python stops on these files, or answers in another way. The check reads
 /// YAML itself for a goal date: in JSON an unquoted date looks like text.
+fn check_damage(home: &Home, args: &[&str], rel: &str, key: &str, place: &str) {
+    restore(home);
+    assert_damage(home,args,&format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+}
 fn broken_files_python_reads_are_refused() {
     strict("2026-11-30T10:00:00");
     for (id, rel, text) in [
@@ -140,7 +144,15 @@ fn broken_files_python_reads_are_refused() {
             files: Box::leak(Box::new(files)),
         });
         for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
-            assert_refused(&home, args, id);
+            match id {
+                "goal-item" => check_damage(&home, args, rel, "queue", "line 1"),
+                "tasks-list" => check_damage(&home, args, rel, "tasks", "item 1, key tasks"),
+                "tasks-empty" | "tasks-number" | "tasks-row" => {
+                    check_damage(&home, args, rel, "tasks", "line 1")
+                }
+                "evidence-row" => check_damage(&home, args, rel, "evidence", "line 1"),
+                _ => assert_refused(&home, args, id),
+            }
         }
     }
 }
@@ -218,7 +230,71 @@ fn damaged_records_of_the_focus_family_are_refused() {
             _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
         for args in commands {
-            assert_refused_unwritten(&home, args, id);
+            let (key, place) = match id {
+                "long-term-empty" | "long-term-false" => ("long_term", "line 1"),
+                "calendar-owner" => ("me", "line 1"),
+                "note-date" | "note-null" => ("at", "line 1"),
+                "note-title" => ("title", "line 1"),
+                "note-tags" => ("tags", "line 1"),
+                "plan-folder" if args[0] == "work" => ("schedule", "item 1, key schedule"),
+                "plan-step" => ("title", "item 1, key title"),
+                "tasks-folder" => ("tasks", "item 1, key tasks"),
+                "task-link" | "task-links" => ("links", "line 1"),
+                "project-empty" => ("sources", "item 1, key sources"),
+                "project-sources" => ("sources", "line 1"),
+                "project-promise" => ("promise", "line 1"),
+                _ => {
+                    assert_refused_unwritten(&home, args, id);
+                    continue;
+                }
+            };
+            check_damage(&home, args, rel.trim_end_matches("/x"), key, place);
+        }
+    }
+    let home = prepare_setup(&Setup {
+        id: "day-recovery",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    for (rel, bytes, key, place) in [
+        (
+            "day/work-2026-11-30.json",
+            br#"{"rows":[{}]}"#.as_slice(),
+            "step",
+            "item 1, key step",
+        ),
+        (
+            "day/log-2026-11-30.md",
+            b"\xff".as_slice(),
+            "log",
+            "item 1, key log",
+        ),
+        (
+            "day/calendars.yaml",
+            b"calendars: [{me: 5}]".as_slice(),
+            "me",
+            "line 1",
+        ),
+    ] {
+        for args in [
+            &["day", "pm-grade", "--record"][..],
+            &["day", "send", "--via", "email", "--yes"],
+        ] {
+            restore(&home);
+            let file = home.data.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, bytes).unwrap();
+            assert_damage(
+                &home,
+                args,
+                &format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."),
+            );
+            std::fs::remove_file(file).unwrap();
+            assert_eq!(
+                observe_current(&home, &["day", "pm-grade"], &Side::Native).code,
+                Some(0),
+                "{rel}"
+            );
         }
     }
     let home = prepare_setup(&Setup {
@@ -282,7 +358,11 @@ fn shapes_python_reads_are_served() {
             _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
         for args in forms {
-            assert!(assert_same(&home, args, true, id));
+            if id.starts_with("note-") {
+                check_damage(&home, args, rel, "at", "line 1");
+            } else {
+                assert!(assert_same(&home, args, true, id));
+            }
         }
     }
 }

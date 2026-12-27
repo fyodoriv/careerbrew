@@ -5,7 +5,7 @@ mod common;
 mod oracle;
 
 use common::*;
-use oracle::{assert_same, prepare_setup, require_refusal};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-10-21T16:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -127,9 +127,19 @@ fn a_file_with_no_list_of_rules_reads_as_python_reads_it() {
 }
 
 #[test]
-fn a_rules_file_that_is_not_yaml_goes_to_python() {
+fn a_rules_file_that_is_not_yaml_stops_before_writes() {
     let h = home("rules-not-yaml", "rules: [");
-    require_refusal(&h, &["day", "inbox"], "rules-not-yaml");
+    restore(&h);
+    assert_damage(
+        &h,
+        &["day", "inbox"],
+        "error: work/feed-rules.yaml, line 1: invalid rules YAML (fix: restore it from a backup). Nothing was changed.",
+    );
+    std::fs::write(h.data.join(RULES), "rules: []").unwrap();
+    assert_eq!(
+        observe_current(&h, &["day", "inbox"], &Side::Native).code,
+        Some(0)
+    );
 }
 
 #[test]
@@ -176,7 +186,7 @@ fn a_rules_file_in_rare_yaml_reads_as_python_reads_it() {
     }
 }
 
-/// A rare file whose value JSON cannot hold stays with Python.
+/// Keep the recorded case name. Metadata must not hide the channel rule.
 #[test]
 fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
     for (id, text) in [
@@ -197,7 +207,19 @@ fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
             "rules:\n\t- {when: {channel: release-bot}, triage: fyi}\n",
         ),
     ] {
-        require_refusal(&home(id, text), &["day", "inbox"], id);
+        if id == "rules-tab-indent" {
+            let h = home(id, text);
+            let stop = oracle::native_stop(&h, &["day", "inbox"], id);
+            assert_eq!(stop.code, Some(1));
+            restore(&h);
+            assert_damage(
+                &h,
+                &["day", "inbox"],
+                "error: work/feed-rules.yaml, line 2: invalid rules YAML (fix: restore it from a backup). Nothing was changed.",
+            );
+        } else {
+            assert_eq!(proposed(id, text), [BOTH[1]], "{id}");
+        }
     }
 }
 

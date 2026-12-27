@@ -19,6 +19,234 @@ pub(super) enum Page {
     Send,
 }
 
+/// Validate only records read by this page, before calendar or sender I/O.
+pub(super) fn damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    page: Option<Page>,
+) -> Option<String> {
+    page_damage(store, root, today, page, false)
+}
+
+pub(super) fn watch_damage(store: &Store<'_>, root: &Path, today: &str) -> Option<String> {
+    page_damage(store, root, today, Some(Page::Focus), true)
+}
+
+fn page_damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    page: Option<Page>,
+    watching: bool,
+) -> Option<String> {
+    use careerbrew_vault::damaged::{line_of, message};
+    let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
+        let format = rel.rsplit('.').next().unwrap_or("");
+        let line = store
+            .read_record(&root.join(rel), false)
+            .ok()
+            .flatten()
+            .and_then(|(bytes, sealed)| {
+                if sealed {
+                    None
+                } else {
+                    line_of(std::str::from_utf8(&bytes).ok()?, format, path)
+                }
+            });
+        let place = line.map_or_else(
+            || format!("item {item}, key {key}"),
+            |n| format!("line {n}"),
+        );
+        message(
+            rel,
+            &place,
+            &format!("invalid {key}"),
+            "restore it from a backup",
+        )
+    };
+    for (rel, key) in [
+        ("goals.yaml", "long_term"),
+        ("work/projects.yaml", "projects"),
+        ("work/tasks.yaml", "tasks"),
+        ("day/calendars.yaml", "calendars"),
+    ] {
+        if page.is_none() && matches!(key, "tasks" | "calendars") {
+            continue;
+        }
+        let path = root.join(rel);
+        if !path.exists() {
+            continue;
+        }
+        let Ok(file @ Canon::Map(_)) = store.read_yaml(&path, Canon::Null, false) else {
+            return Some(problem(rel, &[key], 1, key));
+        };
+        if key == "long_term" {
+            if !when_present(
+                &file,
+                key,
+                |v| matches!(v,Canon::List(rows) if rows.iter().all(|r|matches!(r,Canon::Map(_)))),
+            ) {
+                return Some(problem(rel, &[key], 1, key));
+            }
+            if page.is_some() && !goals_queue_reads(&file) {
+                return Some(problem(rel, &["queue"], 1, "queue"));
+            }
+            continue;
+        }
+        let Some(value) = get(&file, key) else {
+            continue;
+        };
+        if key == "projects" {
+            let Canon::Map(rows) = value else {
+                return Some(problem(rel, &[key], 1, key));
+            };
+            for (i, (name, row)) in rows.iter().enumerate() {
+                let Canon::Str(name) = name else {
+                    return Some(problem(rel, &[key], i + 1, key));
+                };
+                if get(row, "archived_at").is_none_or(falsy)
+                    && !matches!(get(row, "sources"), Some(Canon::List(_)))
+                {
+                    return Some(problem(rel, &[key, name, "sources"], i + 1, "sources"));
+                }
+                if matches!(page, Some(Page::Send | Page::Grade))
+                    && get(row, "promise").is_some_and(|v| !falsy(v) && !matches!(v, Canon::Map(_)))
+                {
+                    return Some(problem(rel, &[key, name, "promise"], i + 1, "promise"));
+                }
+            }
+            continue;
+        }
+        let Canon::List(rows) = value else {
+            return Some(problem(rel, &[key], 1, key));
+        };
+        for (i, row) in rows.iter().enumerate() {
+            let bad = |field: &str| Some(problem(rel, &[key, &i.to_string(), field], i + 1, field));
+            if !matches!(row, Canon::Map(_)) {
+                return Some(problem(rel, &[key, &i.to_string()], i + 1, key));
+            }
+            if key == "calendars" {
+                if get(row, "me").is_some_and(is_number) {
+                    return bad("me");
+                }
+                continue;
+            }
+            if !links_are_text(row) {
+                return bad("links");
+            }
+            if !get(row, "id").is_some_and(is_text) {
+                return bad("id");
+            }
+            for field in ["impact", "urgency"] {
+                let Some(value) = get(row, field) else {
+                    continue;
+                };
+                let invalid = match value {
+                    // work task writes unrestricted integer scores. Planner
+                    // limits on finite numbers are not evidence of damage.
+                    Canon::Float(n) => !n.is_finite(),
+                    Canon::List(_) | Canon::Map(_) if field == "impact" => {
+                        !careerbrew_day::planner::printable_impact(value)
+                    }
+                    _ => false,
+                };
+                if invalid {
+                    return bad(field);
+                }
+            }
+        }
+    }
+    let rel = "work/evidence.jsonl";
+    if root.join(rel).exists() {
+        let Ok(Some(body)) = store.read_text(&root.join(rel), None, false) else {
+            return Some(problem(rel, &[], 1, "evidence"));
+        };
+        for (i, text) in body.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+            let index = i.to_string();
+            let Ok(row @ Canon::Map(_)) = json_yaml::json_read(text) else {
+                return Some(problem(rel, &[&index], i + 1, "evidence"));
+            };
+            for key in ["title", "tags", "at"] {
+                let Some(value) = get(&row, key) else {
+                    continue;
+                };
+                let ok = match key {
+                    "title" => is_text(value),
+                    "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
+                    _ => {
+                        // A plugin can omit the time or write it as empty text.
+                        matches!(value,Canon::Str(text) if (watching && text.is_empty()) || careerbrew_vault::clock::aware_at(text).is_some())
+                    }
+                };
+                if !ok {
+                    return Some(problem(rel, &[&index, key], i + 1, key));
+                }
+            }
+        }
+    }
+    let (record, key) = if matches!(page, Some(Page::Grade | Page::Send)) {
+        let log = format!("day/log-{today}.md");
+        if store.read_text(&root.join(&log), None, false).is_err() {
+            return Some(problem(&log, &[], 1, "log"));
+        }
+        (format!("day/work-{today}.json"), "work")
+    } else {
+        (format!("day/plan-{today}.json"), "schedule")
+    };
+    if root.join(&record).exists() {
+        let Ok(plan @ Canon::Map(_)) = store.read_json(&root.join(&record), Canon::Null, false)
+        else {
+            return Some(problem(&record, &[key], 1, key));
+        };
+        if key == "work" {
+            if let Some(rows) = get(&plan, "rows") {
+                let Canon::List(rows) = rows else {
+                    return Some(problem(&record, &["rows"], 1, "rows"));
+                };
+                for (index, row) in rows.iter().enumerate() {
+                    if !matches!(get(row,"step"), Some(Canon::Str(name)) if !name.is_empty()) {
+                        return Some(problem(
+                            &record,
+                            &["rows", &index.to_string(), "step"],
+                            index + 1,
+                            "step",
+                        ));
+                    }
+                }
+            }
+        }
+        if key == "schedule" {
+            if let Some(rows) = get(&plan, key) {
+                let Canon::List(rows) = rows else {
+                    return Some(problem(&record, &[key], 1, key));
+                };
+                for (i, row) in rows.iter().enumerate() {
+                    let field = if !matches!(row, Canon::Map(_)) {
+                        key
+                    } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
+                        "carry_over"
+                    } else if !when_present(row, "title", is_text)
+                        || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))
+                            && get(row, "title").is_none())
+                    {
+                        "title"
+                    } else {
+                        continue;
+                    };
+                    return Some(problem(
+                        &record,
+                        &[key, &i.to_string(), field],
+                        i + 1,
+                        field,
+                    ));
+                }
+            }
+        }
+    }
+    None
+}
+
 /// A saved record that these commands do not serve.
 pub(super) enum Unread {
     /// Python stops on it: the path under the data folder and Python's code.
