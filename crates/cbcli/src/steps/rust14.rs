@@ -2026,8 +2026,18 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
             }
             return Some(populated_notify_check(ctx, wait));
         }
-        if !careerbrew_live::notify::check_idle(root).ok()? {
-            return None;
+        match careerbrew_live::notify::check_idle(root) {
+            Ok(true) => {}
+            Ok(false) => return None,
+            // The lock can exist now, so no hand-over.
+            Err(error) => {
+                return Some(cli_error(
+                    ctx,
+                    "notify.check",
+                    &error.class.to_ascii_lowercase(),
+                    &error.message,
+                ))
+            }
         }
     }
     let zero = || Canon::Int(0.into());

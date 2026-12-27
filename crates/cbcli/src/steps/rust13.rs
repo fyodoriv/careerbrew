@@ -148,8 +148,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.links" => feed_links(args, ctx, &terms),
         "work.feed.open" => open(args, ctx, &terms),
         // The JSON text is one `say` text over several lines.
-        "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
-        "work.team.list" => lines(team_list(args, ctx)?),
+        "work.team.list" if args.flag("json") => one(team_list(args, ctx, &terms)?),
+        // It hides the terms in each row itself: a saved name can break a line.
+        "work.team.list" => team_list(args, ctx, &terms),
         "work.team.add" => one(team_add(args, ctx, show_name)?),
         "work.team.remove" => one(team_remove(args, ctx)?),
         "work.team.feed" => team_feed(args, ctx, &terms),
@@ -717,7 +718,7 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 
 /// `work team list`: the roster where business data shows, else names hidden
 /// and each field as true or false (`--json` is `json.dumps(..., indent=2)`).
-fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn team_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     let root = &ctx.root;
     let rows = roster(root)?;
@@ -755,9 +756,10 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return done(format!("[\n{items}\n]\n"));
     }
     if rows.is_empty() {
-        return done("no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n".to_owned());
+        return done(super::say_text("no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com", terms));
     }
-    let mut out = format!("{} teammate(s)\n", rows.len());
+    let say = |text: String| super::say_text(&text, terms);
+    let mut out = say(format!("{} teammate(s)", rows.len()));
     for row in &rows {
         let ids = KEYS[1..]
             .iter()
@@ -778,10 +780,10 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ids
         };
         let name = if show { &row[0] } else { "(name hidden)" };
-        out.push_str(&format!("- {name}: {ids}\n"));
+        out.push_str(&say(format!("- {name}: {ids}")));
     }
     if !show {
-        out.push_str(&format!("names hidden: {HIDDEN}\n"));
+        out.push_str(&say(format!("names hidden: {HIDDEN}")));
     }
     done(out)
 }
@@ -4545,44 +4547,21 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
-    let inbox_error = || {
-        Some(record_state::refused(
-            "the task inbox",
-            "check or restore day/inbox.json, then retry",
-        ))
-    };
-    let inbox_state = if agent {
-        if !record_state::usable(root, &lock) {
-            return lock_error("the task inbox lock");
-        }
-        // Inbox decisions also take the inbox lock first, then the task lock.
-        let Ok(inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
-            return lock_error("the task inbox lock");
-        };
-        if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
-            return inbox_error();
-        }
-        let Some((_, stored)) = inbox_items(&store, &inbox) else {
-            return inbox_error();
-        };
-        Some((inbox_lock, stored))
-    } else {
-        None
-    };
-    let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
+    let Ok(held) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
     };
     let Some(mut tasks) = task_list(&store, &tasks_path, false) else {
         return super::rust09::damaged_task_records(ctx);
     };
-    let tid =
-        careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| match work::get(
-            task, "id",
-        ) {
+    let Some(tid) = careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| {
+        match work::get(task, "id") {
             Some(Canon::Str(id)) => Some(id.as_str()),
             _ => None,
-        }))?;
-    let why: String = why.chars().take(300).collect();
+        }
+    })) else {
+        return task_error();
+    };
+    let why_saved: String = why.chars().take(300).collect();
     let link_list: Vec<Canon> = links
         .iter()
         .map(|(label, url, _)| {
@@ -4611,63 +4590,79 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         (ctext("source"), ctext(source)),
         (ctext("added_at"), ctext(&added_at)),
-        (ctext("why"), Canon::Str(why.clone())),
+        (ctext("why"), Canon::Str(why_saved.clone())),
         (ctext("links"), Canon::List(link_list)),
     ]);
-    let tasks_text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+    let Some(tasks_text) = crate::pyyaml::safe_dump(&Canon::Map(vec![(
         ctext("tasks"),
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
-    )]))?;
-    let web_links = links.iter().filter(|l| l.2).count();
-    let Some((_inbox_lock, stored)) = inbox_state else {
-        if store.write_text(&tasks_path, &tasks_text).is_err() {
-            return task_error();
-        }
-        emit(
-            ctx,
-            "work.task",
-            &[
-                ("links", Field::Int(links.len())),
-                ("source_kind", Field::Id("user")),
-                ("status", Field::Id("open")),
-                ("story", Field::Id("us-70")),
-                ("web_links", Field::Int(web_links)),
-            ],
-        );
-        stdout.push_str(&format!("added {tid}\n"));
-        return done_code(stdout, 0);
+    )])) else {
+        return task_error();
     };
-    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
-    let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
-        return inbox_error();
-    };
-    let saved = if status == "decided" {
-        store.write_text(&tasks_path, &tasks_text)
-    } else {
-        let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
-            ctext("items"),
-            Canon::List(items),
-        )]))
-        .ok()?;
-        store.write_text_pair((&tasks_path, &tasks_text), (&inbox, &body))
-    };
-    if saved.is_err() {
-        return Some(record_state::refused(
-            "the task and its inbox proposal",
-            "check access to the task and inbox files, then retry (breaks US-70)",
-        ));
+    if store.write_text(&tasks_path, &tasks_text).is_err() {
+        return task_error();
     }
+    // Python frees the task lock here, before it takes the inbox lock.
+    drop(held);
+    let web_links = links.iter().filter(|l| l.2).count();
     emit(
         ctx,
         "work.task",
         &[
             ("links", Field::Int(links.len())),
-            ("source_kind", Field::Id("agent")),
-            ("status", Field::Id("proposed")),
+            ("source_kind", Field::Id(source)),
+            ("status", Field::Id(if agent { "proposed" } else { "open" })),
             ("story", Field::Id("us-70")),
             ("web_links", Field::Int(web_links)),
         ],
     );
+    if !agent {
+        stdout.push_str(&format!("added {tid}\n"));
+        return done_code(stdout, 0);
+    }
+    // The task is saved: each failure from here says so and never hands over.
+    let saved_task = format!("task {tid} is saved in work/tasks.yaml, so do not add it again");
+    let inbox_error = || {
+        Some(record_state::refused(
+            "the task inbox",
+            &format!("{saved_task}; check or restore day/inbox.json"),
+        ))
+    };
+    let inbox_lock_error = || {
+        Some(record_state::refused(
+            "the task inbox lock",
+            &format!("{saved_task}; make day/inbox.lock a regular file in a writable folder"),
+        ))
+    };
+    if !record_state::usable(root, &lock) {
+        return inbox_lock_error();
+    }
+    let Ok(_inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+        return inbox_lock_error();
+    };
+    if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
+        return inbox_error();
+    }
+    let Some((_, stored)) = inbox_items(&store, &inbox) else {
+        return inbox_error();
+    };
+    let Ok((iid, item)) = inbox::agent_task_item(&tid, title, &why_saved) else {
+        return inbox_error();
+    };
+    let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
+        return inbox_error();
+    };
+    if status != "decided" {
+        let Ok(body) = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
+            ctext("items"),
+            Canon::List(items),
+        )])) else {
+            return inbox_error();
+        };
+        if store.write_text(&inbox, &body).is_err() {
+            return inbox_error();
+        }
+    }
     emit(
         ctx,
         "day.inbox.suggest",

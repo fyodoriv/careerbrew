@@ -4,7 +4,7 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{strict, with_env, Setup};
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, native_stop, prepare_setup};
 
 /// One clock for every test in this binary.
 const NOW: &str = "2026-12-03T10:00:00";
@@ -92,7 +92,7 @@ fn work_task_with_text_outside_ascii() {
             &fresh,
             &["work", "task", title, "--why", why],
             true,
-            &format!("owner {title}"),
+            &format!("agent by default: {title}"),
         );
     }
 }
@@ -181,10 +181,10 @@ fn work_with_an_empty_sources_map() {
     }
 }
 
-/// An empty or relative entry in PATH is the current folder. Skipping it,
-/// or refusing it, gives another notifier line than Python prints.
+/// An empty or relative entry in PATH is the current folder. No notifier is
+/// found here (they are off): refusing such a PATH is the fault this catches.
 #[test]
-fn notify_with_an_odd_path() {
+fn notify_off_with_an_odd_path() {
     strict(NOW);
     // The recorder signs these folders by the name of this variable.
     let tools =
@@ -203,4 +203,108 @@ fn notify_with_an_odd_path() {
             assert_same(&odd, args, true, &format!("{id} {}", args[1]));
         }
     }
+}
+
+/// A saved name can break a line. Hiding the terms line by line then shows a
+/// term that spans the break.
+#[test]
+fn work_team_list_hides_a_term_across_a_line_break() {
+    strict(NOW);
+    let shown = home(
+        "team-term-break",
+        &[
+            PLAIN,
+            (
+                "plugins.lock.json",
+                "{\"plugins\":{\"demo-feed\":{\"name\":\"demo-feed\",\"version\":\"1\",\"origin\":\"plugin:demo-feed\"}}}",
+            ),
+            (
+                "plugins/demo-feed/careerbrew-plugin.yaml",
+                "name: demo-feed\nversion: '1'\npolicy:\n  agent_may_read_business: true\n",
+            ),
+            ("sensitive-terms.txt", "Project Canary\n"),
+            (
+                "work/team.yaml",
+                "team:\n- {name: \"Project\\nCanary\", login: \"Project\\nCanary\"}\n",
+            ),
+        ],
+    );
+    for args in [
+        &["work", "team", "list"][..],
+        &["work", "team", "list", "--json"],
+    ] {
+        assert_same(&shown, args, true, &args[2..].join(" "));
+    }
+}
+
+/// Python counts task numbers without a limit.
+#[test]
+fn work_task_after_a_very_large_number() {
+    strict(NOW);
+    let large = home(
+        "task-large-number",
+        &[
+            PLAIN,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t18446744073709551615\n  title: Synthetic\n",
+            ),
+        ],
+    );
+    assert_same(
+        &large,
+        &[
+            "work",
+            "task",
+            "Next",
+            "--why",
+            "synthetic",
+            "--source",
+            "agent",
+        ],
+        true,
+        "large task number",
+    );
+}
+
+/// Python saves the task before it opens the inbox, so damage there does not
+/// lose it.
+#[test]
+fn work_task_is_kept_beside_a_damaged_inbox() {
+    strict(NOW);
+    let damaged = home(
+        "task-damaged-inbox",
+        &[PLAIN, ("day/inbox.json", "{not json")],
+    );
+    let args = ["work", "task", "Keep me", "--why", "synthetic"];
+    let stopped = native_stop(&damaged, &args, "damaged inbox");
+    assert_eq!(stopped.code, Some(2), "{}", stopped.stdout);
+    let read = |name: &str| std::fs::read_to_string(damaged.data.join(name)).unwrap();
+    assert!(read("work/tasks.yaml").contains("title: Keep me"));
+    assert_eq!(read("day/inbox.json"), "{not json");
+}
+
+/// The queue cannot be sealed with this key. The lock exists by then, so
+/// Python must not start.
+#[test]
+fn notify_check_that_cannot_save_stops_without_python() {
+    strict(NOW);
+    let sealed = home(
+        "notify-bad-key",
+        &[PLAIN, ("settings.yaml", "notify_events: true\n")],
+    );
+    let key = sealed
+        .env
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "CAREERBREW_KEY_FILE")
+        .map(|(_, value)| value.clone())
+        .unwrap();
+    std::fs::remove_file(sealed.data.join(".plaintext")).unwrap();
+    std::fs::write(key, "not a key\n").unwrap();
+    common::keep(&sealed);
+    let stopped = common::observe(&sealed, &["notify", "check"], &common::Side::Native);
+    assert_eq!(stopped.code, Some(2), "{}", stopped.stdout);
+    assert!(stopped.stdout.starts_with("error: "), "{}", stopped.stdout);
+    assert!(sealed.data.join("day/notifications.lock").exists());
 }
