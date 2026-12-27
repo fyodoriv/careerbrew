@@ -47,7 +47,7 @@ fn ok(home: &Path, args: &[&str]) -> String {
         .env("CAREERBREW_LLM", "off")
         .env("CAREERBREW_NOW", NOW)
         .env("DO_NOT_TRACK", "1")
-        .env("TZ", "UTC")
+        .env("TZ", "Etc/UTC")
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -107,6 +107,8 @@ fn result(id: &str, kind: &str, title: &str) -> Value {
 fn a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project() {
     let temp = home();
     let root = temp.path();
+    // Exercise the work turn that saves the ranked project log.
+    put(root, "work/tasks.yaml", "tasks: []\n");
     let path = root.join("work.ics");
     let mut ics = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
     for (id, title, day, hour, owner, repeat) in [
@@ -150,7 +152,8 @@ fn a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project() {
     let build: Value = serde_json::from_str(&ok(root, &["__web-daylog"])).unwrap();
     let pm = build["pm"]["body"].as_str().unwrap().to_lowercase();
     assert!(
-        pm.contains("billing: led billing planning with design and devs"),
+        pm.lines().count() == 1
+            && pm.starts_with("billing: led billing planning with design and devs"),
         "{pm}"
     );
     assert!(

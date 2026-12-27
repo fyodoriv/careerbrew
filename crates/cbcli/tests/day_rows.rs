@@ -626,6 +626,7 @@ fn the_plan_and_prep_gate_notices_are_private_and_run_once() {
     let mut day = Day::new("prep-notices");
     day.stamp("2026-11-02T09:00");
     day.tasks(&[("SecretTitle", 1, 1.0)]);
+    day.put("day/watch.json", r#"{"state":"on"}"#);
     day.run(&[
         "work",
         "project",

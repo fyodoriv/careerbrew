@@ -264,9 +264,6 @@ fn jira() -> String {
 
 /// A home whose project `syn-onboarding` was refreshed from PROJ-7.
 fn researched() -> Home {
-    research_with(false)
-}
-fn research_with(https: bool) -> Home {
     let home = home("timezone: Etc/UTC\nrun_pages: false\n");
     let plugin = home.base.join("policy-plugin");
     std::fs::create_dir_all(&plugin).unwrap();
@@ -292,18 +289,6 @@ fn research_with(https: bool) -> Home {
         "work/connectors.yaml",
         "connectors:\n- kind: jira\n  base_url: http://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n",
     );
-    if https {
-        home.write("work/connectors.yaml","connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n");
-        let fixtures =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/http");
-        let env = [
-            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
-            ("CB_T", "synthetic"),
-        ];
-        let (code, out, err) = home.run_with(JIRA_NOW, &env, &["checkup"]);
-        assert!(matches!(code, 0 | 1), "exit {code}: {out}{err}");
-        return home;
-    }
     let proxy = jira();
     let env = [("http_proxy", proxy.as_str()), ("CB_T", "synthetic")];
     let (code, out, err) = home.run_with(JIRA_NOW, &env, &["checkup"]);
@@ -317,7 +302,13 @@ fn link(key: &str, label: &str) -> Value {
 
 #[test]
 fn https_research_keeps_both_ticket_links() {
-    let home = research_with(true);
+    let home = researched();
+    // Fetch through the local stand-in, then regenerate with the HTTPS
+    // base the owner uses for links. Regeneration needs no live server.
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n",
+    );
     let rows = proposals(&cycle(&home, JIRA_NOW), "source");
     let row = rows
         .iter()
