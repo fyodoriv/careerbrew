@@ -162,3 +162,94 @@ fn a_scalar_checkout_cannot_refresh_one_directory_per_letter() {
         assert_damage(&h, args, "error: settings.yaml, line 1: work_checkouts must be a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes (fix: careerbrew config set work_checkouts careerbrew). Nothing was changed.");
     }
 }
+
+// Each row runs the actual consumer, not config show. A zero in a clock
+// field and a zero in a window field need not have the same meaning.
+const READERS: &[(&str, &str)] = &[
+    ("day wrap", "work_end work_wrap_minutes"),
+    ("day plan", "work_start work_end work_days run_pages selected_team ladder target_level project_priority timezone"),
+    ("day run --json", "work_steps work_checkouts work_step_timeout work_slow_percent"),
+    ("day start --json", "work_signin_probe"),
+    ("work standup", "standup_days standup_time standup_tz standup_window standup_minutes standup_proof_minutes standup_me"),
+    ("notify status", "notify_events notify_min_priority notify_quiet_hours notify_daily_cap notify_batch_minutes notify_snooze_minutes notify_backend"),
+    ("day send", "pm_send_via pm_email pm_slack pm_report_title"),
+    ("day inbox", "questions_per_day inbox_group_min inbox_expire_done"),
+    ("work agent show", "agent_keep_days agent_quiet_minutes"),
+    ("work session list", "work_session_cap"),
+    ("work claim take topic --session sample", "work_claim_minutes"),
+    ("work live status", "feed_tool_sources live_source_max_age_minutes"),
+    ("work gaps", "pro_data_url"),
+    ("work collect", "project_memory_sync"),
+    ("ops status", "jobs_scan_daily"),
+    ("indie run --json", "indie_roots indie_repos indie_session_model indie_session_effort"),
+    ("indie review", "indie_agent_time_command"),
+    ("start --no-watch --no-web", "metrics_share"),
+    ("start --no-watch --no-web --no-refresh", "start_watch start_web serve_port web_server"),
+];
+const VALUES: &[&str] = &[
+    "0",
+    "1",
+    "3",
+    "17",
+    "yes",
+    r#""""#,
+    "null",
+    "[]",
+    "{}",
+    r#""sample""#,
+];
+
+fn set_one(h: &Home, key: &str, value: &str) {
+    restore(h);
+    std::fs::write(h.data.join("settings.yaml"), format!("{key}: {value}\n")).unwrap();
+}
+
+#[test]
+fn saved_setting_reader_table() {
+    use serde_json::json;
+    strict("2026-12-03T10:00:00");
+    let mut h = oracle::prepare_setup(&Setup {
+        id: "settings-table",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    day_home::day_tools(&mut h);
+    let inputs = json!([oracle::start(&h, &[]), READERS, VALUES]);
+    let table = oracle::answer("settings-table", inputs, || {
+        let mut rows = json!({});
+        for &(command, keys) in READERS {
+            let args = command.split_whitespace().collect::<Vec<_>>();
+            for key in keys.split_whitespace() {
+                for value in VALUES {
+                    set_one(&h, key, value);
+                    let output = python(&h, &args)
+                        .env("CAREERBREW_NATIVE", "off")
+                        .output()
+                        .unwrap();
+                    let traceback = String::from_utf8_lossy(&output.stderr).contains("Traceback");
+                    let result = observation(&h, output);
+                    let mut row = json!({"code":result.code,"traceback":traceback});
+                    // Startup and status summaries include live process information.
+                    if !traceback
+                        && !matches!(
+                            command,
+                            "ops status"
+                                | "start --no-watch --no-web"
+                                | "start --no-watch --no-web --no-refresh"
+                                | "indie review"
+                        )
+                    {
+                        row["output"] = json!(careerbrew_day::sha256_hex(&result.stdout));
+                    }
+                    rows[command][key][*value] = row;
+                }
+            }
+        }
+        rows
+    });
+    for &(command, keys) in READERS {
+        for key in keys.split_whitespace() {
+            assert_eq!(table[command][key].as_object().unwrap().len(), VALUES.len());
+        }
+    }
+}
