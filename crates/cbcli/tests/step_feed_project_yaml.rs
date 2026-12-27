@@ -3,6 +3,7 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
+use careerbrew_vault::{canon::Canon, pyyaml_read::read};
 use common::*;
 use serde_json::json;
 use std::fs;
@@ -22,6 +23,53 @@ fn home(yaml: &str) -> Home {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, yaml).unwrap();
     h
+}
+
+#[test]
+fn quoted_empty_scalars_keep_their_tag() {
+    assert_eq!(
+        read("[!!str \"\", !!null '']").unwrap(),
+        Canon::List(vec![Canon::Str(String::new()), Canon::Null])
+    );
+}
+
+#[test]
+fn adding_a_promise_preserves_distinct_yaml_keys() {
+    fn records(yaml: &str) -> Vec<(Canon, Canon)> {
+        let Canon::Map(document) = read(yaml).unwrap() else {
+            panic!("missing document")
+        };
+        let Some((Canon::Str(key), Canon::Map(records))) = document.into_iter().next() else {
+            panic!("missing projects")
+        };
+        assert_eq!(key, "projects");
+        records
+    }
+    for yaml in [
+        "projects: {null: {title: A}, 'null': {title: B}}\n",
+        "projects: {'null': {title: B}, null: {title: A}}\n",
+        "projects: {null: {title: A}, 7: {title: B}, '7': {title: C}}\n",
+    ] {
+        let h = home(yaml);
+        let path = h.data.join("in/events.jsonl");
+        let got = observe(
+            &h,
+            &["work", "feed", "add", path.to_str().unwrap()],
+            &Side::Native,
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let mut saved = records(&fs::read_to_string(h.data.join(PROJECTS)).unwrap());
+        let (name, promise) = saved.pop().expect("new promise");
+        assert_eq!(
+            name,
+            Canon::Str(careerbrew_projects::promises::name_for("sample:sent"))
+        );
+        assert_eq!(
+            careerbrew_setup::value::from_canon(&promise)["kind"],
+            "promise"
+        );
+        assert_eq!(saved, records(yaml));
+    }
 }
 
 #[test]
