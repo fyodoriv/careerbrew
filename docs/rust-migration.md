@@ -16346,9 +16346,10 @@ These normal inputs now answer natively.
 - An accented `--recheck` command in `day question add`.
 - An empty `sources` map in the Slack lookup of the PM send.
 
-`day start` stops on a copy of a handoff file, such as `handoff-2026-11-19 2.json`, and names it.
-Python stops there with a traceback.
-The plan and the handoff list skip such a copy.
+A sync tool can leave a copy of a handoff file, such as `handoff-2026-11-19 2.json`.
+Python stops with a traceback where it lists the handoffs by name.
+`work focus`, `day next`, `day log`, `day send` and `watch --once` skip such a copy, as Python never opens it there.
+The commands that list the handoffs by name (`day start`, `day handoff show` without `--today` and a bare `careerbrew`) stop and name the copy.
 The `step_daily_inputs` suite compares these inputs with recorded Python answers.
 
 ## Command group usage (#2876)

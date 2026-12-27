@@ -2404,6 +2404,8 @@ fn unread_record(rel: &str) -> bool {
         rel,
         "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
+        // Python never opens a sync copy of a handoff file here.
+        || super::rust15::handoff_copy(rel)
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
             .any(|folder| rel.starts_with(folder))
@@ -2428,6 +2430,7 @@ fn session_record(ctx: &Ctx, rel: &str) -> bool {
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
+        || super::rust15::handoff_copy(relative)
         || relative
             .strip_prefix("day/handoff-")
             .and_then(|name| name.strip_suffix(".json"))

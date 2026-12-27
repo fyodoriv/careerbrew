@@ -79,6 +79,53 @@ fn day_start_stops_on_a_copy_of_a_handoff_file() {
     assert_eq!(names, ["handoff-2026-11-19 2.json"]);
 }
 
+const COPY: (&str, &str) = ("day/handoff-2026-11-19 2.json", "{}\n");
+
+/// Python never opens a copy of a handoff file in these commands.
+fn same_beside_a_handoff_copy(id: &'static str, args: &[&str]) {
+    let h = home(id, &[], &[ZONE, PLAIN, COPY]);
+    assert_same(&h, args, true, id);
+}
+
+#[test]
+fn work_focus_skips_a_handoff_copy() {
+    same_beside_a_handoff_copy("daily-copy-focus", &["work", "focus"]);
+}
+
+#[test]
+fn day_next_skips_a_handoff_copy() {
+    same_beside_a_handoff_copy("daily-copy-next", &["day", "next"]);
+}
+
+#[test]
+fn day_log_skips_a_handoff_copy() {
+    same_beside_a_handoff_copy("daily-copy-log", &["day", "log"]);
+}
+
+#[test]
+fn day_send_skips_a_handoff_copy() {
+    same_beside_a_handoff_copy("daily-copy-send", &["day", "send"]);
+}
+
+#[test]
+fn watch_once_skips_a_handoff_copy() {
+    same_beside_a_handoff_copy("daily-copy-watch", &["watch", "--once"]);
+}
+
+#[test]
+fn handoff_show_and_start_stop_on_a_handoff_copy() {
+    let h = home("daily-copy-stop", &[], &[ZONE, PLAIN, COPY]);
+    for args in [&["day", "handoff", "show"][..], &["start"][..]] {
+        let got = observe(&h, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{args:?}: {}", got.stdout);
+        assert!(
+            got.stdout.contains("copy of a handoff file"),
+            "{}",
+            got.stdout
+        );
+    }
+}
+
 /// The native rows of `machine ready`. Not compared with a recorded answer:
 /// Python adds a row about the native build, which a test binary never has.
 fn native_rows(h: &mut Home) -> String {
@@ -110,7 +157,7 @@ fn machine_ready_quotes_any_level_name_like_python() {
     assert!(ladder.is_file(), "no plugin ladder");
     std::fs::write(
         ladder,
-        "id: zyxquo-eng\nname: Synthetic ladder\nwindow_months: 12\nlevels: [mid, \"sénior\", \"lead d'équipe\"]\ncompetencies:\n  - id: delivery\n    name: Delivery\n    weight: 1\n    signals: {tags: [delivery]}\n    expect: {mid: 1}\n    how_to_close: Ship.\n",
+        "id: zyxquo-eng\nname: Synthetic ladder\nwindow_months: 12\nlevels: [mid, \"sénior\", \"lead d'équipe\"]\ncompetencies:\n  - id: delivery\n    name: Delivery\n    weight: 1\n    signals: {tags: [delivery]}\n    expect: {mid: 1, \"sénior\": 1, \"lead d'équipe\": 1}\n    how_to_close: Ship.\n",
     )
     .unwrap();
     let rows = native_rows(&mut h);
@@ -128,10 +175,14 @@ fn machine_ready_takes_a_number_name_and_an_accented_level() {
                 "settings.yaml",
                 "timezone: Etc/UTC\nrun_pages: false\ntarget_level: sénior\n",
             ),
-            ("profile.yaml", "name: 42\n"),
+            ("profile.yaml", "name: 42\nemployer: Synthetic Co\n"),
         ],
     );
-    native_rows(&mut h);
+    let rows = native_rows(&mut h);
+    let name_row = "ok    profile.yaml has your real name and company";
+    assert!(rows.contains(name_row), "{rows}");
+    let level_row = "FAIL  target_level 'sénior' is a level of the active ladder";
+    assert!(rows.contains(level_row), "{rows}");
 }
 
 #[test]
