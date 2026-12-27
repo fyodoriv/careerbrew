@@ -260,6 +260,9 @@ impl ZoneBlocks {
             .into_iter()
             .filter(|event| event.name.as_str() == "VEVENT")
             .collect::<Vec<_>>();
+        if self.definitions.values().all(Option::is_none) {
+            return window(events.iter().collect(), from, to, tz, me).map(Some);
+        }
         // Only a series or a duration needs a simulated wall clock. A
         // standalone event can convert each named endpoint straight to UTC.
         let mut series = BTreeMap::new();
@@ -408,7 +411,7 @@ fn until_on_clock(rule: &str, parts: &[Onset]) -> Result<String> {
         .map_err(|_| SourceError::value("bad recurrence cutoff"))?;
     let local = on_clock(parts, at)?;
     Ok(format!(
-        "{head}UNTIL:{}Z{tail}",
+        "{head}UNTIL={}Z{tail}",
         local.format("%Y%m%dT%H%M%S")
     ))
 }
@@ -1066,19 +1069,6 @@ mod tests {
         let after = file("Eastern Standard Time", custom, "20261115");
         assert_eq!(utc(&before, 11, 14), "12:00");
         assert_eq!(utc(&after, 11, 15), "13:00");
-    }
-
-    #[test]
-    fn the_day_starts_before_the_local_spring_transition() {
-        let source = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:Local/Shift\r\n\
-            BEGIN:STANDARD\r\nDTSTART:20251102T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\n\
-            BEGIN:DAYLIGHT\r\nDTSTART:20260308T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n\
-            BEGIN:VEVENT\r\nUID:night\r\nDTSTART;TZID=Local/Shift:20260307T233000\r\nDTEND;TZID=Local/Shift:20260307T234500\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        // Midnight at UTC-04 is 23:00 in the custom zone until 07:00 UTC.
-        let day = NaiveDate::from_ymd_opt(2026, 3, 8).unwrap();
-        let events = parse_ics(source, day, zone("Etc/GMT+4").unwrap(), &[]).unwrap();
-        assert_eq!(events[0].start.format("%H:%M").to_string(), "00:30");
-        assert_eq!(events[0].end.format("%H:%M").to_string(), "00:45");
     }
 
     #[test]

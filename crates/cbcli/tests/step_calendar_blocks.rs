@@ -137,3 +137,18 @@ fn transitions() {
         );
     replay("before-transition-until", &[late]);
 }
+
+#[test]
+fn the_day_starts_before_the_local_spring_transition() {
+    use careerbrew_sources::calendar::{parse_ics, zone};
+    use chrono::NaiveDate;
+    let source = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:Local/Shift\r\n\
+        BEGIN:STANDARD\r\nDTSTART:20251102T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\n\
+        BEGIN:DAYLIGHT\r\nDTSTART:20260308T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n\
+        BEGIN:VEVENT\r\nUID:night\r\nDTSTART;TZID=Local/Shift:20260307T233000\r\nDTEND;TZID=Local/Shift:20260307T234500\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    // Midnight at UTC-04 is 23:00 in the custom zone until 07:00 UTC.
+    let day = NaiveDate::from_ymd_opt(2026, 3, 8).unwrap();
+    let events = parse_ics(source, day, zone("Etc/GMT+4").unwrap(), &[]).unwrap();
+    assert_eq!(events[0].start.format("%H:%M").to_string(), "00:30");
+    assert_eq!(events[0].end.format("%H:%M").to_string(), "00:45");
+}
