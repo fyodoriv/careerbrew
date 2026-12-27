@@ -919,21 +919,17 @@ fn a_later_source_error_keeps_the_earlier_git_call() {
     assert!(cursors.contains("TypeError"), "{cursors}");
 }
 
-/// A damaged later source stops the start before git has run for the
-/// earlier one.
+/// The second repository has invalid authors. Only the first starts Git.
 #[test]
-fn a_later_damaged_source_stops_before_git_runs() {
+fn a_later_bad_author_field_keeps_the_first_git_call() {
     strict(NOW);
     let id = "rust29f-used-git-user";
     let h = watched_git(id, &[PLAIN, USED_TASKS, TWO_GITS]);
-    restore(&h);
-    assert_eq!(observe(&h, ARGS, &Side::Native).code, Some(1), "{id}");
-    assert_no_git_log(&h, id);
-    assert_damage(
-        &h,
-        ARGS,
-        "error: work/sources.yaml, line 3: authors must be text, a list or a mapping with text keys (fix: restore it from a backup). Nothing was changed.",
-    );
+    let out = start_reason(&h);
+    assert!(out.status.success(), "{out:?}");
+    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap();
+    assert_eq!(calls.lines().count(), 1, "{calls}");
+    assert!(h.data.join("day/plan-2026-11-30.json").is_file());
 }
 
 /// A home whose git only writes down how it was called.
@@ -948,11 +944,6 @@ fn watched_git(id: &'static str, files: &'static [(&'static str, &'static str)])
         )],
     );
     h
-}
-
-fn assert_no_git_log(h: &Home, id: &str) {
-    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
-    assert!(!calls.contains("sample-repo"), "{id}: {calls}");
 }
 
 /// A malformed cache entry fails only its repository.
@@ -2031,7 +2022,7 @@ esac"#,
     }
 }
 #[test]
-fn a_later_refusal_precedes_mail_and_subscription_reads() {
+fn a_damaged_source_list_precedes_mail_and_subscription_reads() {
     strict(NOW);
     let id = "subscription-refusal";
     let (url, requests) = subscription_server(false);
@@ -2048,15 +2039,9 @@ fn a_later_refusal_precedes_mail_and_subscription_reads() {
     )
     .unwrap();
     std::fs::write(h.data.join("mail.yaml"),format!("accounts:\n- {{kind: imap, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:CB_LINK', password: 'env:CB_LINK'}}\n")).unwrap();
-    std::fs::write(
-        h.data.join("work/sources.yaml"),
-        // A list-valued author now fails only the evidence step. A list
-        // limit still needs handover during collector preflight.
-        "sources:\n- {kind: gh, limit: []}\n",
-    )
-    .unwrap();
+    std::fs::write(h.data.join("work/sources.yaml"), "sources: 3\n").unwrap();
     keep(&h);
-    assert_refused_unwritten(&h, ARGS, id);
+    assert_damage(&h, ARGS, "error: work/sources.yaml, line 1: sources must be a list (fix: restore it from a backup). Nothing was changed.");
     assert_eq!(requests.try_iter().count(), 0);
     assert_eq!(calls.try_iter().count(), 0);
     assert!(!h.home.join("reads").exists());
