@@ -666,6 +666,75 @@
       "served": true,
       "start": "6ccf551356db1c9c63e98817a6d7cbe5e63447343a79c1da843170a02394f162"
     },
+    "goals_read_hand_edited_values_as_python#0": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-hand",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 487 b875644543d57ec6"
+        ],
+        "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk (by 2027-06-01 10:30:00)\nlong-term: Write a book (by 2027-06-01 10:30:00+00:00)\nlong-term: Run a team (by 2028)\nlong-term: Teach a course (by 2028.5)\nlong-term: Keep learning\n→ Learn graphs [learn] · 2026-11-25\n  Grow the craft [grow]\nupcoming: Learn graphs [learn] · 5 day(s) left · 30 min/day\nfocus: your learning topics\n"
+      },
+      "served": true,
+      "start": "3f57c2dbd82a7b7c77cb0d7b433ff0bdbc8058231494ae9f306f1a4c7e340b78"
+    },
+    "goals_read_hand_edited_values_as_python#1": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-hand-work",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 487 b875644543d57ec6",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk (by 2027-06-01 10:30:00)\nlong-term: Write a book (by 2027-06-01 10:30:00+00:00)\nlong-term: Run a team (by 2028)\nlong-term: Teach a course (by 2028.5)\nlong-term: Keep learning\n→ Learn graphs [learn] · 2026-11-25\n  Grow the craft [grow]\nupcoming: Learn graphs [learn] · 5 day(s) left · 30 min/day\nfocus: your learning topics\n"
+      },
+      "served": true,
+      "start": "3d51beec0efafa01f3caaea00aabf095869667bff90e75a883185c0fddff4fb5"
+    },
+    "goals_read_hand_edited_values_as_python#2": {
+      "args": [
+        "goals",
+        "set",
+        "Ship the thing",
+        "--kind",
+        "custom",
+        "--minutes",
+        "40"
+      ],
+      "label": "goals.set hand-edited file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 3;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1004 b907082a58613f08",
+          "goals.yaml 809 2c4f205324a740fa"
+        ],
+        "stdout": "goal added to the queue: Ship the thing. Learn graphs stays current until 2026-11-25; to switch sooner, remove it in Goals in the web app. Today re-planned: 3 study block(s) first.\n"
+      },
+      "served": true,
+      "start": "3a6e065d94d6460b59cb49abc6221fe0f5f03fa6f5b2899c1aa7cb40a96a4ab6"
+    },
     "goals_set_matches_python#0": {
       "args": [
         "goals",
@@ -752,6 +821,27 @@
       },
       "served": false,
       "start": "5e5880271d5dc8ca434edef214044b46cfb8a3de69bfd88044a0c2da30d58d33"
+    },
+    "goals_show_answers_a_lower_case_zone_as_python#0": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show lower-case zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.show\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "settings.yaml 24 9229a1b82375151f"
+        ],
+        "stdout": "error: 'No time zone found with key europe/berlin'\n"
+      },
+      "served": true,
+      "start": "d1efac3a901880bd7509806345f35a8adb6dbc976d2649ff18bf53b065a65dbb"
     },
     "goals_show_matches_python#0": {
       "args": [
