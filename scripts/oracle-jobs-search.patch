@@ -1,0 +1,23 @@
+diff --git a/tests/oracles/record_jobs_search.py b/tests/oracles/record_jobs_search.py
+index 18b8c72d4..ef41790dd 100644
+--- a/tests/oracles/record_jobs_search.py
++++ b/tests/oracles/record_jobs_search.py
+@@ -332,2 +332,2 @@ CASES |= {
+-# A date as a number or in a compact or week form: only Python reads it.
+-ONLY_PYTHON_DATES = {}
++# A date as a number or in a compact or week form.
++ODD_DATES = {}
+@@ -335 +335 @@ for _label, _date in (("number", 20261116.0), ("whole number", 20261116), ("comp
+-    ONLY_PYTHON_DATES.update(
++    ODD_DATES.update(
+@@ -344 +344 @@ for _label, _date in (("number", 20261116.0), ("whole number", 20261116), ("comp
+-CASES.update({name: (files, False) for name, files in ONLY_PYTHON_DATES.items()})
++CASES.update({name: (files, False) for name, files in ODD_DATES.items()})
+@@ -346,2 +346,2 @@ CASES.update({name: (files, False) for name, files in ONLY_PYTHON_DATES.items()}
+-# The native front must forward these; Python's answer is recorded all the same.
+-FORWARDED = {"switch nested too deep for the native reader", *ONLY_PYTHON_DATES}
++# The native page names this file instead; Python's answer is recorded all the same.
++NAMED = {"switch nested too deep for the native reader"}
+@@ -387 +387 @@ def main():
+-        case = {"name": name, "sealed": sealed, "native": name not in FORWARDED, "now": now, "files": files, "want": answer["body"]}
++        case = {"name": name, "sealed": sealed, "native": name not in NAMED, "now": now, "files": files, "want": answer["body"]}

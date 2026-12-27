@@ -274,6 +274,17 @@ fn pinned_web_sources_still_match() {
         record["sources"][driver],
         "80ae28b9eaa63373b06f1f4c1a6d006449563d5747e147c8724e2f15fbcef36f"
     );
+    // A full checkout still holds the driver: its bytes must match the pin.
+    let revision = record["revision"].as_str().unwrap();
+    let archived = Command::new("git")
+        .current_dir(root)
+        .args(["show", &format!("{revision}:{driver}")])
+        .output()
+        .unwrap();
+    if archived.status.success() {
+        let digest = format!("{:x}", Sha256::digest(&archived.stdout));
+        assert_eq!(record["sources"][driver], digest, "{driver}");
+    }
     if careerbrew_xtask::project::python_retired(root) {
         return;
     }
