@@ -2734,7 +2734,7 @@ fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
 
 /// Count by selector after the second owner check enters stop_answering.
 /// A failed probe does not advance the counter. A retry must repeat it.
-fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) {
+fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) -> usize {
     let port = free_port();
     let mut h = upgrade_home("rust28a-interrupted", port);
     let browser = fake_browser(&h.home);
@@ -2825,6 +2825,23 @@ exec lsof "$@"
             "{stage}: stopped through untracked cleanup"
         );
     }
+    lines(&h.home.join("probes"))
+        .iter()
+        .filter(|point| *point == stage)
+        .count()
+}
+
+#[test]
+fn open_waits_for_a_slow_success_and_limits_the_retry_after_a_timeout() {
+    // A busy lookup that takes longer than two seconds still answers once.
+    assert_eq!(interrupted_lookup("proof", "sleep 3", false), 1);
+    // After a ten-second timeout, seven more seconds would exceed the budget.
+    let fault = r#"if test ! -f "$HOME/first"; then
+        touch "$HOME/first"
+        exec sleep 60
+    fi
+    exec /usr/bin/perl -e 'sleep 7; exec "lsof", @ARGV' -- "$@""#;
+    assert_eq!(interrupted_lookup("proof", fault, true), 2);
 }
 
 #[test]
@@ -2859,7 +2876,7 @@ fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
 
 #[test]
 fn open_needs_proof_before_signalling_and_before_claiming_a_stop() {
-    interrupted_lookup("signal", "exit 0", true);
+    assert_eq!(interrupted_lookup("signal", "exit 0", true), 1);
     interrupted_lookup("owner", "lsof \"$@\"; exit 1", true);
     for stage in ["signal", "term"] {
         interrupted_lookup(stage, "exit 1", true);

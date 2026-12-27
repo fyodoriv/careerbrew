@@ -719,7 +719,7 @@ pub(super) fn other_server(
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
 fn answering_pids(port: u16) -> Option<Vec<i64>> {
-    lsof_pids(&[&format!("-i4TCP@127.0.0.1:{port}")], LOOKUP_LIMIT)
+    lsof_pids(&[&format!("-i4TCP@127.0.0.1:{port}")], PROCESS_LOOKUP)
 }
 
 /// When the process `pid` started: with the pid, it names one process.
@@ -734,7 +734,7 @@ fn started_at(pid: i64) -> Option<String> {
 
 /// macOS has no `/proc`. An unreadable field cannot prove identity.
 fn process_field(pid: i64, field: &str, proc_field: impl Fn() -> Option<String>) -> Option<String> {
-    lookup(LOOKUP_LIMIT, |limit| {
+    lookup(PROCESS_LOOKUP, |limit| {
         if std::path::Path::new("/proc/self/stat").exists() {
             return proc_field().filter(|text| !text.trim().is_empty());
         }
@@ -761,7 +761,7 @@ fn user_listeners(port: u16, candidates: &[i64]) -> Option<Vec<i64>> {
         .join(",");
     lsof_pids(
         &["-a", "-u", &user, "-p", &pids, &format!("-iTCP:{port}")],
-        Duration::from_secs(10),
+        PROCESS_LOOKUP,
     )
 }
 
@@ -1114,7 +1114,7 @@ fn stop_pids(pids: &[i64], port: u16) -> Option<()> {
 fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     let end = Instant::now() + wait;
     loop {
-        match lsof_pids(&[&format!("-iTCP:{port}")], LOOKUP_LIMIT) {
+        match lsof_pids(&[&format!("-iTCP:{port}")], STOP_POLL) {
             Some(held) if !held.is_empty() => {
                 if !pids.iter().any(|pid| held.contains(pid)) {
                     return Some(true);
@@ -1131,22 +1131,40 @@ fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     }
 }
 
-const LOOKUP_LIMIT: Duration = Duration::from_secs(2);
+#[derive(Clone, Copy)]
+struct LookupBudget {
+    attempt: Duration,
+    total: Duration,
+}
+
+const PROCESS_LOOKUP: LookupBudget = LookupBudget {
+    attempt: Duration::from_secs(10),
+    total: Duration::from_secs(15),
+};
+
+const STOP_POLL: LookupBudget = LookupBudget {
+    attempt: Duration::from_secs(2),
+    total: Duration::from_secs(4),
+};
 
 /// Ask once more on failure (#2398, #2871). A successful empty answer
 /// is distinct from a timeout or an unsuccessful exit, even with stdout.
-fn lookup<T>(limit: Duration, mut ask: impl FnMut(Duration) -> Option<T>) -> Option<T> {
-    ask(limit).or_else(|| ask(limit))
+fn lookup<T>(budget: LookupBudget, mut ask: impl FnMut(Duration) -> Option<T>) -> Option<T> {
+    let deadline = Instant::now() + budget.total;
+    ask(budget.attempt).or_else(|| {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        ask(remaining.min(budget.attempt))
+    })
 }
 
 /// Only positive matches prove ownership. A caller needing a free socket
 /// must still bind it or use `left_port`.
 fn listening_pids(port: u16) -> Vec<i64> {
-    lsof_pids(&[&format!("-iTCP:{port}")], LOOKUP_LIMIT).unwrap_or_default()
+    lsof_pids(&[&format!("-iTCP:{port}")], PROCESS_LOOKUP).unwrap_or_default()
 }
 
-fn lsof_pids(select: &[&str], limit: Duration) -> Option<Vec<i64>> {
-    lookup(limit, |limit| {
+fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
+    lookup(budget, |limit| {
         let mut command = Command::new("lsof");
         command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
         let out = careerbrew_sources::transport::read_tool(command, limit)?;
