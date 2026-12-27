@@ -845,27 +845,29 @@ fn proxied_subscription_hands_over_before_the_keychain_or_request() {
 
 #[test]
 fn an_invalid_subscription_keeps_the_other_calendars_results() {
-    let mut h = linked_only();
-    with_env(&mut h, "SYNTH_ICS", "invalid-url");
-    plant(
-        &h,
-        &[(
-            "day/calendars.yaml",
-            "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n- {kind: ics, path: ~/work.ics}\n",
-        )],
-    );
-    keep(&h);
-    let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
-    assert_eq!(got.code, Some(0), "{:?}", got.events);
-    assert!(
-        got.events
-            .iter()
-            .any(|row| row.contains("calendar.error") && row.contains("valueerror")),
-        "{:?}",
-        got.events
-    );
-    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
-    assert!(rows.contains("Weekly review"), "{rows}");
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n- {kind: ics, path: ~/work.ics}\n";
+    for (url, class) in [
+        ("invalid-url", "valueerror"),
+        ("https://[", "valueerror"),
+        ("unknown://example.invalid/", "urlerror"),
+    ] {
+        let mut h = linked_only();
+        with_env(&mut h, "SYNTH_ICS", url);
+        plant(&h, &[("day/calendars.yaml", calendars)]);
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{:?}", got.events);
+        assert!(
+            got.events
+                .iter()
+                .any(|row| row.contains("calendar.error") && row.contains(class)),
+            "{:?}",
+            got.events
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"), "{url}: {rows}");
+    }
 }
 
 #[test]

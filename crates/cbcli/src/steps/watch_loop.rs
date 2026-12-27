@@ -20,6 +20,7 @@ use crate::registry::Registry;
 use crate::steps::unowned::{canon_int, emit_fields, review_clock_ok};
 use crate::steps::Ctx;
 use crate::{events, Env, Outcome};
+use careerbrew_day::meetings::CalendarRead;
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -479,7 +480,7 @@ fn work_turn(
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
-        crate::steps::rust28c::next_step(ctx, &extra, false, promo_failed)?;
+        crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed)?;
     }
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
@@ -548,7 +549,8 @@ fn suggest(
     promo_failed: bool,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true, promo_failed)?;
+    let (_, nudge) =
+        crate::steps::rust28c::next_step(ctx, extra, CalendarRead::WatchPlan, promo_failed)?;
     let Some(nudge) = nudge else {
         return Some(());
     };

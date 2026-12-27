@@ -533,6 +533,8 @@ fn save<T>(
     today.remote_calendars |= remote;
     if checking {
         today.calendar_read = meetings::CalendarRead::Check;
+    } else if watch {
+        today.calendar_read = meetings::CalendarRead::WatchPlan;
     }
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();

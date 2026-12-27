@@ -44,6 +44,8 @@ pub enum CalendarRead {
     #[default]
     Plan,
     Check,
+    /// A watcher rebuilding its plan or log after preflight.
+    WatchPlan,
     Facts,
 }
 
@@ -367,8 +369,8 @@ enum Located {
 }
 
 /// The `url` of a row, resolved. None when only Python can fetch it. With
-/// `kept` there is no hand-over: a secret tool ran or the day is claimed, so
-/// a link this program cannot read is an error.
+/// `kept`, an unreadable subscription is a source error after a watcher
+/// preflight, a secret command or a day-end claim.
 fn located(
     reference: &str,
     network: &Transport,
@@ -394,11 +396,21 @@ fn located(
         .split_once('#')
         .map_or(url.as_str(), |(before, _)| before);
     let url = url.replacen("webcal://", "https://", 1);
+    // urllib validates bracketed addresses before opening a connection.
+    if let Some((_, rest)) = url.split_once("://") {
+        let authority = rest.split(['/', '?']).next().unwrap_or_default();
+        if authority.contains(['[', ']'])
+            && !authority
+                .strip_prefix('[')
+                .and_then(|s| s.split_once(']'))
+                .is_some_and(|(address, _)| address.parse::<std::net::Ipv6Addr>().is_ok())
+        {
+            return Some(Located::Read(Err("ValueError")));
+        }
+    }
     let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
-        // A missing scheme is a source error even before a secret tool runs.
-        // Other schemes may still need Python's URL handlers.
-        return (kept || !url.contains(':'))
-            .then(|| Located::Read(Err(refused_link(&url, allowed))));
+        let class = refused_link(&url, allowed);
+        return (kept || class == "ValueError").then_some(Located::Read(Err(class)));
     };
     if network.proxied(&parsed.host) {
         return None;
@@ -775,6 +787,8 @@ pub fn load(
     };
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
+    let committed = matches!(mode, CalendarRead::Facts | CalendarRead::WatchPlan);
+    let facts = matches!(mode, CalendarRead::Check | CalendarRead::Facts);
     for (index, row) in rows.into_iter().enumerate() {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
@@ -782,10 +796,10 @@ pub fn load(
         match kind.as_str() {
             "ics" if remote && link(&row).is_some() => {
                 out.linked = true;
-                let me = if mode == CalendarRead::Plan {
-                    vec![]
-                } else {
+                let me = if facts {
                     me_addresses(field(&row, "me"))?
+                } else {
+                    vec![]
                 };
                 if mode == CalendarRead::Check {
                     // The host is part of the secret. Only a blanket proxy
@@ -800,10 +814,12 @@ pub fn load(
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let link = link(&row)?;
-                // A day end cannot hand over after its claim, and no run can
-                // after its secret tool.
-                let kept = runs_a_tool(link) || refresh_started.is_some();
-                sources.push(match located(link, &network, allowed, links, kept)? {
+                // After preflight the watcher must keep the other calendars,
+                // even when the link came from an environment variable.
+                let kept = committed || runs_a_tool(link) || refresh_started.is_some();
+                let located = located(link, &network, allowed, links, kept)
+                    .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
+                sources.push(match located {
                     Located::Link(url) => Source::Link(url, kept, me),
                     Located::Read(Ok(text)) => {
                         feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
@@ -818,10 +834,10 @@ pub fn load(
                 };
                 match read {
                     Ok(text) => {
-                        let me = if mode == CalendarRead::Plan {
-                            vec![]
-                        } else {
+                        let me = if facts {
                             me_addresses(field(&row, "me"))?
+                        } else {
+                            vec![]
                         };
                         sources.push(Source::Ics(text, me));
                     }
@@ -851,7 +867,9 @@ pub fn load(
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    readable(&read_texts(&sources), &days, parses)?;
+    if !committed {
+        readable(&read_texts(&sources), &days, parses)?;
+    }
     if checks_only {
         return Some(out);
     }
@@ -896,7 +914,9 @@ pub fn load(
             drop_unread(&mut sources, &linked, &days, parses);
         }
         // A feed the parser refuses stops before a token refresh writes.
-        readable(&read_texts(&sources), &days, parses)?;
+        if !committed {
+            readable(&read_texts(&sources), &days, parses)?;
+        }
     }
     enum CalendarFeed {
         Ics(String, Vec<String>),
@@ -940,9 +960,10 @@ pub fn load(
         let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
-                CalendarFeed::Ics(text, me) => match zones.parse(text, date, zone, me).ok()? {
-                    Some(events) => events,
-                    None => {
+                CalendarFeed::Ics(text, me) => match zones.parse(text, date, zone, me) {
+                    Ok(Some(events)) => events,
+                    Err(_) if !committed => return None,
+                    Ok(None) | Err(_) => {
                         let note = "ics: ValueError".to_owned();
                         if day == first_day {
                             out.errors.push(note.clone());
@@ -979,7 +1000,7 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
-                if mode != CalendarRead::Plan {
+                if facts {
                     out.events.push(event.clone());
                 }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());

@@ -92,8 +92,9 @@ The linked calendar case in `step_rust29f_changes` checks both sources in one
 turn. If a proxy may apply, the watcher hands over before reading the
 subscription URL from the keychain. A due linked calendar can add meetings
 even when today's log exists. The watcher checks the possible rebuild before
-fetching the calendar. A subscription address without a scheme records a
-calendar error and keeps meetings from the other sources.
+fetching the calendar. After preflight, a bad subscription produces a
+calendar error for that source. The watcher keeps the other meetings
+when it saves results, rebuilds the log and plans the next step.
 A new meeting triggers the native research refresh
 before the inbox and log are rebuilt. The regression checks that a due
 document gets a new status and a fresh document keeps its last check.

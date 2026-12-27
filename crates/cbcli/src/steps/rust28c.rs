@@ -2261,6 +2261,8 @@ fn build_task_plan(
     clock.refresh_outlook = true;
     if usage == PlanUse::CheckWatch {
         clock.calendar_read = meetings::CalendarRead::Check;
+    } else if usage == PlanUse::Watch {
+        clock.calendar_read = meetings::CalendarRead::WatchPlan;
     }
     let home = home(
         root,
@@ -2481,7 +2483,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true, false)?;
+    let (outcome, nudge) = next_step(ctx, &used, meetings::CalendarRead::Plan, false)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2503,12 +2505,12 @@ fn suggestion_failed() -> Option<Outcome> {
 }
 
 /// `planner.next_step` with the plan it saves, as `day next` words it, and
-/// the suggestion it found. `also`: files the caller checks itself. With
-/// `write` off it only checks that this run can serve the home.
+/// the suggestion it found. `also`: files the caller checks itself.
+/// The watcher's calendar preflight checks the home without writing.
 pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
-    write: bool,
+    mode: meetings::CalendarRead,
     promo_failed: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
@@ -2531,9 +2533,8 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
-    if !write {
-        today.calendar_read = meetings::CalendarRead::Check;
-    }
+    let write = mode != meetings::CalendarRead::Check;
+    today.calendar_read = mode;
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
