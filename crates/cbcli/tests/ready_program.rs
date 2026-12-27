@@ -3,6 +3,7 @@
 //! way back. The release is a `file://` folder that holds the program built for
 //! this test run, and the home folder is made up.
 
+mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -805,7 +806,7 @@ fn a_download_that_stops_halfway_is_fetched_again() {
 /// The count for "no command needs Python" (#1236): a start on a clean home
 /// runs with no Python, with the `machine.yaml` that the install wrote there
 /// (#2488). The second start takes the refresh. A file that is not a mapping
-/// still refuses, because Python stops on it. The web app and the watcher are
+/// gets a repair message before any write. The web app and the watcher are
 /// left out: the test would leave them running.
 #[test]
 fn a_start_on_a_clean_home_runs_no_python() {
@@ -818,13 +819,22 @@ fn a_start_on_a_clean_home_runs_no_python() {
     assert!(file.is_file());
     machine.careerbrew(&["start", "--no-web", "--no-watch", "--no-refresh"]);
     machine.careerbrew(&["start", "--no-web", "--no-watch"]);
+    let original = std::fs::read(&file).unwrap();
     std::fs::write(&file, "- personal\n").unwrap();
+    let data = machine.checkout.join("private");
+    let before = common::data_tree(&data);
     let done = machine
         .command(machine.launcher())
+        .env("CAREERBREW_EVENTS", "off")
         .args(["start", "--no-web", "--no-watch", "--no-refresh"])
         .output()
         .unwrap();
-    assert_eq!(done.status.code(), Some(64), "{}", text(&done));
+    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
+    assert!(done.stdout.is_empty(), "{}", text(&done));
+    assert_eq!(String::from_utf8_lossy(&done.stderr),"error: machine.yaml, line 1: expected a mapping for role (fix: restore it from a backup). Nothing was changed.\n");
+    assert_eq!(common::data_tree(&data), before);
+    std::fs::write(file, original).unwrap();
+    machine.careerbrew(&["start", "--no-web", "--no-watch", "--no-refresh"]);
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),
