@@ -10738,7 +10738,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/plugin-acme/knowledge/` (1): `acme-items.yaml`
 - `tests/fixtures/plugin-acme/ladders/` (1): `acme-eng.yaml`
 - CLI handlers it ports out of `cli.py` (11): `cmd_connectors_list`, `cmd_init`, `cmd_machine_set`, `cmd_machine_show`, `cmd_machine_split_plugin_evidence`, `cmd_pair_init`, `cmd_plugin_add`, `cmd_plugin_list`, `cmd_plugin_refresh`, `cmd_plugin_remove`, `cmd_plugin_verify`
-- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `test_mcp_fix.py`
+- Assertions it ports (0 test files, the files themselves are listed under `rust-27`): 
 - Native crate it adds (`keep-native` in the inventory): `crates/setup/` (`plugins.rs`, `machine.rs`, `oauth.rs`, `preflight.rs`, `cli.rs`, `synthetic.rs`, `value.rs`, `lib.rs` and `bin/setup-component.rs`), plus `tests/oracles/rust07.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust07.rs` and `xtask/tests/rust07.rs`.
 
 #### rust-08: Port HTTP sources, calendar and mail (52 files)
@@ -11008,7 +11008,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (11 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_268.py`, `test_issue_406.py`, `test_run_pages.py`, `test_server.py`
+- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_147.py`, `test_issue_268.py`, `test_issue_406.py`, `test_server.py`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11038,7 +11038,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (28): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_199.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_266.py`, `test_issue_268.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_pm_sent_reconciliation.py`, `test_run_pages.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
+  - `tests/unit/` (25): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_199.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_266.py`, `test_issue_268.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_memory_sync.py`, `test_pm_sent_reconciliation.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
