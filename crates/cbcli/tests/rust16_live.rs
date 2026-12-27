@@ -235,7 +235,7 @@ printf '%s\n' '{"started":false,"phase":"work"}'"#,
 }
 
 #[test]
-fn day_loop_run_keeps_an_end_marker() {
+fn day_loop_catch_up_keeps_an_end_marker() {
     strict(NOW);
     const ENDED: &str = "2026-11-20T09:00+00:00";
     let home = prepare_setup(&Setup {
@@ -243,12 +243,16 @@ fn day_loop_run_keeps_an_end_marker() {
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("day/loops.json", r#"{"ended":"2026-11-20T09:00+00:00"}"#),
+            (
+                "day/loops.json",
+                r#"{"ended":"2026-11-20T09:00+00:00","next_at":"2026-11-20T08:00+00:00","passes":[]}"#,
+            ),
         ],
     });
-    let done = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    let done = observe_current(&home, &["day", "loop", "catch-up", "--json"], &Side::Native);
     assert_eq!(done.code, Some(0), "{done:?}");
-    assert_eq!(done.stdout, "watch loop ended after 0 pass(es)\n");
+    let result: serde_json::Value = serde_json::from_str(&done.stdout).unwrap();
+    assert_eq!(result["status"], "current");
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
     assert_eq!(saved["ended"], ENDED);
