@@ -466,6 +466,17 @@ Pushes, pull requests, schedules and `part=all` never use it.
 Wait for `native-cli` (three jobs) to finish before starting another part.
 Then run `native`, `xtask` and `checks` together, followed by `e2e` (two jobs).
 
+The launcher no longer falls back to Python (#2767). These tests use private
+stand-ins and check the native path even when an old checkout still has a Python manifest.
+
+| Suite | What changed |
+|---|---|
+| owner_proof | The native handler checks the pinned token itself. A malformed request starts no Python child. |
+| refresh_cache_proofs | The launcher is the mandatory repair used to test failure and retry. The program no longer runs uv sync. |
+| web_build | Web pages come first in the fixture. Native plugin refresh replaces the uv command. |
+| day_start_live | The sealed result still matches the recording. The dependency step is gone and native plugin refresh emits its own event. |
+| step_rust29f_changes | The watcher refuses the unsupported calendar before starting Git or Python. |
+
 The runner still installs dependencies and builds as usual.
 Before replay and again after setup, the rehearsal masks interpreter and uv executables
 in PATH and the runner tool caches. It replaces the checkout's virtual environment
