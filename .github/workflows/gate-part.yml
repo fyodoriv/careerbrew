@@ -324,7 +324,10 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
-          if [[ $REHEARSE == true ]]; then bash scripts/no-python.sh start; fi
+          if [[ $REHEARSE == true ]]; then
+            bash scripts/no-python.sh start
+            export REHEARSAL_TEST_RUNNER="$RUNNER_TEMP/no-python/runner"
+          fi
           scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers

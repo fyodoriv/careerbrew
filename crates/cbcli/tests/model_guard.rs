@@ -15,21 +15,22 @@ fn past_guard_flags(text: &str) -> usize {
 }
 
 /// `-I` and `-E` drop `PYTHONPATH`, and `-S` skips `sitecustomize`: each
-/// turns the guard off without a word, so no test may pass one. The
-/// recorder in `cli_reference.rs` keeps its probe: it builds its own
-/// environment and only parses the arguments or renders help.
+/// turns the guard off without a word. The isolated parser probe in
+/// `common/cli_reference.rs` builds its own environment and only parses
+/// arguments or renders help.
 #[test]
 fn no_test_starts_python_past_the_guard() {
-    fn visit(dir: &Path, seen: &mut usize) {
+    fn visit(root: &Path, dir: &Path, seen: &mut usize) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             let name = path.file_name().unwrap().to_str().unwrap().to_owned();
             if path.is_dir() {
-                visit(&path, seen);
+                visit(root, &path, seen);
             } else if name.ends_with(".rs") && name != "model_guard.rs" {
                 let text = std::fs::read_to_string(&path).unwrap();
                 let found = past_guard_flags(&text);
-                let allowed = usize::from(name == "cli_reference.rs");
+                let relative = path.strip_prefix(root).unwrap();
+                let allowed = usize::from(relative == Path::new("common/cli_reference.rs"));
                 assert_eq!(found, allowed, "{name}: use -P and -s, not -I, -E or -S");
                 *seen += 1;
             }
@@ -42,6 +43,7 @@ fn no_test_starts_python_past_the_guard() {
         assert_eq!(past_guard_flags(&format!("arg(\"{flag}\")")), 0, "{flag}");
     }
     let mut seen = 0;
-    visit(&common::repo().join("crates/cbcli/tests"), &mut seen);
+    let root = common::repo().join("crates/cbcli/tests");
+    visit(&root, &root, &mut seen);
     assert!(seen > 50, "{seen}");
 }

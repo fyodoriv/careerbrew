@@ -20,6 +20,28 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
 
+## Native story handovers (#2246, #2767)
+
+Use the hosted `e2e` part with `no_python=true` to check the commands in `tests/e2e/handovers.tsv`.
+Read the blocked run's story report as well as the job result.
+An ignored exit status can hide a handover even when the story finishes.
+The planner compares the pinned instant with local work hours when both clocks name the same day.
+The inbox accepts notification settings, and saving a task migrates its old link.
+Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
+An empty legacy link, including false or zero, adds no URL on save.
+A false or zero live adapter uses the file inbox.
+Standup actions turn numeric titles into text and fold whitespace in row names.
+The CLI checks each talking point's row before its bullets and gives the repair without printing the row name.
+Outlook can show a device prompt on a pipe only with recorded HTTP responses in a marked test home.
+Live status checks the saved receipts for file adapters and direct cycles.
+Without a direct cycle, an unreadable check time gives no evidence of a recent check.
+The CLI names invalid feed filters and source kinds before saving anything.
+The ambiguous `jobs search` command prints both alternatives on standard error.
+Project updates and source checks take the existing project lock before reading the records.
+[US-77](../tests/e2e/us-77-project-watch.sh) checks that the concurrent import and project writers keep each other's edits.
+The project view and day warnings use the same plugin host rules.
+An unmarked URL outside the allowed hosts stays a reference unless the plugin delegates URL reads to the agent.
+
 ## CLI reference and session checks (#2767)
 
 The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
@@ -4616,8 +4638,8 @@ keeps locked (#1498).
 `logs/watcher.log` says `watcher: paused` at each paused pass, and says when a
 stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
-`day watch on` hands over before any write when the native clock gives no
-answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
+`day watch on` uses UTC when there is no saved zone, no `TZ`, and
+`/etc/localtime` is a regular file outside the zoneinfo tree.
 At this step, 2 of the 3 watcher rows were native. The signed-plugin home
 still started Python. `tests/oracles/day_watch_loop.py` records the
 expected answers.
@@ -15030,6 +15052,11 @@ On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
 The native work day reads live feed records, PM edits and growth metrics beside the plan.
 A missing growth helper leaves the rest of the plan available.
 PM reports and day end keep the explicit offset of the pinned clock.
+An explicit day end saves the pin's date and time even when the configured zone is still on the previous day.
+The PM edit keeps its own modification time in the configured zone.
+Before ending a day, the CLI checks that each nonblank line of `day/pm-edits.jsonl` is a JSON object.
+If a line is damaged, it names the line and the repair on stderr without showing the draft or writing any records.
+Question validation reports a bad step, empty question or invalid choice before checking the recheck command.
 An unclosed question command and a job-hunt goal on a work machine return their ledger repairs directly.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
 `scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
@@ -15966,9 +15993,16 @@ the encrypted file has no editable line numbers.
 
 Watcher status counts today's results by kind even when a row has no ID.
 A refresh needs each ID to match saved results before it appends new rows.
-With a saved plan and a usable end hour, an interval turn can still suggest
-a task despite a malformed start hour. Python handles that turn before any
-native collection. The web watcher checks that the source and connector
+With today's saved plan and a usable end hour, the pinned Python watcher
+could silently suggest a task despite an invalid `work_start`.
+The native interval launcher stops before writing or collecting and exits 1.
+The repair names the setting in `settings.yaml`. Set it to a quoted time such as `'09:00'`.
+A running interval watcher logs the repair and retries on the next turn.
+It keeps retrying across a reload, including one requested with SIGUSR2.
+With no configured zone or `TZ`, a regular localtime file outside the zoneinfo tree means UTC.
+Quoted hours accept Unicode decimal digits, signed zero and underscores between digits.
+`POST /api/watch/on` returns the same repair with HTTP 400 before starting the watcher.
+The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.
 If the watcher cannot open a sealed record, restore the matching backup
 key. The watcher keeps the sealed file and retries on the next turn.

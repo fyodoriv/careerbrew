@@ -44,8 +44,8 @@
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0`;
-//! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
-//!   (the work hours are read in the local zone);
+//! - `CAREERBREW_NOW` is a form this port does not read, or names a
+//!   different day from the one in the local work zone;
 //! - `day send --yes`, when the web route's send decision
 //!   (`careerbrew_web::pm_send`) would hand over or refuse, or the update is
 //!   already marked as sent;
@@ -466,7 +466,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let warnings = daylog::stale_warnings(
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
-            daylog::open_hosts(ctx),
+            daylog::tracked_urls(ctx),
             &terms,
         )?;
         if pending_calendar {
@@ -1266,8 +1266,17 @@ pub(super) fn report_wall(root: &Path) -> Option<i64> {
 }
 
 fn local_now(root: &Path) -> Option<i64> {
+    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
-    careerbrew_day::loader::local_now(pin.as_deref(), careerbrew_tutor::local_zone(root))
+    let zone = careerbrew_tutor::local_zone(root);
+    careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
+        // Python picks the day from the pin, but compares instants against
+        // local meetings and work hours. Keep both on the same day.
+        let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        let local = at.with_timezone(&zone);
+        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+            .then(|| local.naive_local().and_utc().timestamp_micros())
+    })
 }
 
 /// `loader::planner` over this home; `plain` first checks the task list for
@@ -2330,8 +2339,7 @@ fn build_task_plan(
     })
 }
 
-/// The clock of a run. Python keeps the offset of a pin, so a pin whose
-/// offset is not the local one could name another day: it is Python's.
+/// Use the local instant for work hours without changing the pin's date.
 pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let Some(at) = careerbrew_vault::clock::aware() else {
         return local_now(&ctx.root);
@@ -2339,7 +2347,7 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let local = at
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
-    (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+    (local.date() == at.date_naive()).then(|| local.and_utc().timestamp_micros())
 }
 
 /// The planner's day of a `wall_now` instant.
@@ -2590,7 +2598,7 @@ pub(super) fn next_step(
     let warnings = daylog::stale_warnings(
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
-        daylog::open_hosts(ctx),
+        daylog::tracked_urls(ctx),
         &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);

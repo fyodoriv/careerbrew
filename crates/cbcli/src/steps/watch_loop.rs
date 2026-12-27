@@ -199,6 +199,11 @@ pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
     Some(cmd)
 }
 
+fn interval_problem(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive();
+    careerbrew_web::watch_input::saved_plan_start(store, &ctx.root, &today.to_string())
+}
+
 /// `careerbrew day watch on [--interval N]`.
 pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -211,7 +216,13 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     if state_stops_python(&store, &ctx.root) {
         return stopped_watcher(ctx, &store, &ctx.root, "day.watch");
     }
-    let running = match start(ctx, &store, args.int("interval"))? {
+    let interval = args.int("interval");
+    if interval.is_some_and(|n| n > 0) {
+        if let Some(problem) = interval_problem(ctx, &store) {
+            return Some(crate::steps::rust23::watch_damage::stop(problem));
+        }
+    }
+    let running = match start(ctx, &store, interval)? {
         Ok(running) => running,
         Err(()) => {
             return Some(Outcome {
@@ -355,8 +366,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         .flatten()
         .filter(|s| stops_python(&s.start) || stops_python(&s.end));
     if let Some(hours) = invalid_hours {
-        // next_step can use today's saved schedule with the end hour alone.
-        // Give Python the whole turn before any source collects.
+        // A bad team default is outside the local settings repair.
         if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
             return None;
         }
@@ -882,6 +892,12 @@ fn turn(
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
+    if interval.is_some() {
+        if let Some(problem) = interval_problem(ctx, store) {
+            log(&problem);
+            return Some(0);
+        }
+    }
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
         log(&problem);
         return Some(0);
@@ -1138,6 +1154,18 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
         reg: &reg,
         reason: Default::default(),
     };
+    // An exec resumes a running watcher. Let its turn report a bad edit
+    // and retry it, just as it would without a reload.
+    let reloaded = !start_only && std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
+    std::env::remove_var("CAREERBREW_RELOADED");
+    if !reloaded && interval.is_some() {
+        if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
+            if let Some(problem) = interval_problem(&ctx, &vault.store()) {
+                eprintln!("{problem}");
+                return 1;
+            }
+        }
+    }
     if start_only {
         if !crate::steps::rust18::named_same_repo() {
             return crate::UNSUPPORTED;
@@ -1152,7 +1180,7 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
             None => crate::UNSUPPORTED,
         };
     }
-    watch(&ctx, interval, turns, notify).unwrap_or_else(|message| {
+    watch(&ctx, interval, turns, notify, reloaded).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
     })
@@ -1163,11 +1191,10 @@ fn watch(
     interval: Option<u64>,
     turns: Option<u64>,
     notify: SuggestionNotifier<'_>,
+    reloaded: bool,
 ) -> Result<i32, &'static str> {
     const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
     let root = ctx.root.as_path();
-    let reloaded = std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
-    std::env::remove_var("CAREERBREW_RELOADED");
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });

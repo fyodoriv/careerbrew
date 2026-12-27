@@ -377,6 +377,18 @@ fn gone_stop() -> Option<Outcome> {
 }
 
 fn serve(args: &[String], env: &Env) -> Outcome {
+    // As in cli.main, this hint precedes argument parsing and event emission.
+    if args
+        .get(..2)
+        .is_some_and(|prefix| prefix == ["jobs", "search"])
+    {
+        return Outcome {
+            stdout: String::new(),
+            stderr: "Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)\n".into(),
+            code: 2,
+            emit_event: false,
+        };
+    }
     if args == ["metrics", "field", "--handovers"] {
         return handover::report(env);
     }

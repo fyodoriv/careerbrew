@@ -4981,6 +4981,59 @@
       "served": true,
       "start": "0ba96c574222ad2753d8949cce8d21e34d6f5cc6ace09e5f62f4c1d516d0b3f1"
     },
+    "project_writers_keep_another_projects_changes#0": {
+      "args": [
+        "work",
+        "project",
+        "update",
+        "alpha",
+        "project",
+        "update from alpha"
+      ],
+      "label": "US-77 append",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 233 eaca09794c5d71d2"
+        ],
+        "stdout": "alpha: project update noted at 2026-11-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+      },
+      "served": true,
+      "start": "929a1ce6d6913f67527f0c3c6a29700826d14ddebad8277b2235b5f705cc7fcd"
+    },
+    "project_writers_keep_another_projects_changes#1": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "doc-9",
+        "--status",
+        "seen by alpha"
+      ],
+      "label": "US-77 check",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 206 ce81c77e90ed648c"
+        ],
+        "stdout": "checked 1 source(s) of alpha\n"
+      },
+      "served": true,
+      "start": "14310f6ff147c16c3ebdedcdb5d6dbc48277096e9f423eac36d98a2e7f6f5fab"
+    },
     "removal_keeps_the_notes_tasks_and_priority_entry#0": {
       "args": [
         "work",

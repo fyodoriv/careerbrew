@@ -130,9 +130,10 @@ fn environment(cmd: &mut Command, home: &Home, events: &str) {
 /// The stdout of `code` in the recorded Python tree.
 fn python(home: &Home, events: &str, code: &str, args: &[&str]) -> String {
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    cmd.args(["-B", "-c", code]).args(args);
+    cmd.args(["-P", "-s", "-B", "-c", code]).args(args);
     environment(&mut cmd, home, events);
-    cmd.env("CAREERBREW_NATIVE", "off");
+    cmd.env("CAREERBREW_NATIVE", "off")
+        .env("PYTHONPATH", common::model_guard());
     let out = cmd.output().unwrap();
     assert!(
         out.status.success(),
@@ -207,6 +208,7 @@ fn python_server_at(home: &Home, now: &str) -> Server {
         .args(["--serve-python", &port.to_string()]);
     environment(&mut cmd, home, "off");
     cmd.env("CAREERBREW_NATIVE", "off")
+        .env("PYTHONPATH", common::model_guard())
         .env("CAREERBREW_NOW", now)
         .env("CAREERBREW_NATIVE_BIN", BIN)
         .stdin(Stdio::null())
