@@ -118,23 +118,23 @@ fn indie_run_rejects_measurements_without_usable_bet_keys() {
 #[test]
 fn web_checks_the_machine_record_before_serving_job_and_other_views() {
     strict(NOW);
-    // The last field: the shared reader leaves this text to Python (#2331).
-    for (label, text, status, left) in [
-        ("invalid YAML", "role: [", 500, true),
-        ("list", "[personal]", 500, false),
-        ("text", "personal", 500, false),
-        ("number", "7", 500, false),
-        ("tab-only line", "role: personal\n\t\n", 500, true),
-        ("BEL in comment", "role: personal # \x07\n", 500, false),
+    // Broken YAML returns a repair before the request reaches a view.
+    for (label, text, status, repair_line) in [
+        ("invalid YAML", "role: [", 500, Some(1)),
+        ("list", "[personal]", 500, None),
+        ("text", "personal", 500, None),
+        ("number", "7", 500, None),
+        ("tab-only line", "role: personal\n\t\n", 500, Some(2)),
+        ("BEL in comment", "role: personal # \x07\n", 500, Some(1)),
         (
             "merge key",
             "base: &b {label: a}\n<<: *b\nrole: personal\n",
             200,
-            false,
+            None,
         ),
-        ("integer tag", "role: personal\nn: !!int 1\n", 200, false),
-        ("empty file", "", 200, false),
-        ("empty list", "[]", 200, false),
+        ("integer tag", "role: personal\nn: !!int 1\n", 200, None),
+        ("empty file", "", 200, None),
+        ("empty list", "[]", 200, None),
     ] {
         let home = plain_home("bad-web-machine", &[("machine.yaml", text)]);
         let mut cmd = Command::new(repo().join(".venv/bin/python"));
@@ -169,22 +169,31 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
                 headers: vec![("Host".into(), format!("127.0.0.1:{port}")), ("X-Careerbrew-Token".into(), TOKEN.into())],
                 http09: false,
             };
-            (path, python, front.handle(&request, b""))
+            let before = data_tree(&home.data);
+            let outcome = front.handle(&request, b"");
+            if repair_line.is_some() {
+                assert_eq!(data_tree(&home.data), before, "{label}: {path}");
+            }
+            (path, python, outcome)
         }).collect();
         child.kill().unwrap();
         child.wait().unwrap();
         for (path, python, outcome) in responses {
             assert_eq!(python, status, "{label}: {path}: Python");
             match outcome {
-                Outcome::Answer(_) if left => panic!("{label}: {path}: no hand-over"),
                 Outcome::Answer(response) if status == 500 || path == "/api/tab-key" => {
                     assert_eq!(response.status, status, "{label}: {path}");
+                    if let Some(n) = repair_line {
+                        let body: serde_json::Value =
+                            serde_json::from_slice(&response.body).unwrap();
+                        assert_eq!(body["error"], format!("error: machine.yaml, line {n}: invalid YAML for role (fix: restore it from a backup). Nothing was changed."), "{label}: {path}");
+                    }
                 }
                 Outcome::Answer(_) => {}
                 // The guard passed; the search view itself may still hand over.
                 Outcome::Forward(_) => {
                     assert!(
-                        left || (status == 200 && path == "/api/jobs/search"),
+                        status == 200 && path == "/api/jobs/search",
                         "{label}: {path}"
                     );
                 }

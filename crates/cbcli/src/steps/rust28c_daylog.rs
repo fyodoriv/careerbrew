@@ -259,6 +259,11 @@ fn cache_record(relative: &str) -> bool {
 /// Records that no part of the day log reads. They must not make the web day
 /// log hand the request over.
 fn unread_by_web_log(relative: &str) -> bool {
+    // Only the sender reads its duplicate-send marks. A day log can
+    // still read the sent update and receipt through pm_plan_file.
+    if super::send_marks_file(relative) {
+        return true;
+    }
     matches!(
         relative,
         "jobs/notion-board.json"
@@ -531,6 +536,9 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // A goal can use both exercise records. home() has already
+            // checked them in python_reads before it asks about extra files.
+            || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
             // The PM draft reads the learned edits and their resets.
             || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
             || (web
@@ -629,11 +637,15 @@ fn save<T>(
     };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
-    let stored_tasks;
+    let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
     } else {
         stored_tasks = priorities::load(root).ok()?;
+        // Log details read the task rows again, separately from the planner.
+        if watch && !stored_tasks.is_empty() {
+            plan::saved_texts(root, &store)?.read_dues(&mut stored_tasks);
+        }
         &stored_tasks
     };
     let projects_file = match today.projects.as_ref() {

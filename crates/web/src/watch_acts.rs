@@ -13,6 +13,37 @@ use careerbrew_workexec::watch::{day_watcher_running, signal_loop, LOOP_LOCK};
 use std::time::{Duration, Instant};
 
 const STATE: &str = "day/watch.json";
+
+/// Read without creating the probe lock or a key.
+pub fn state_problem(ctx: &Context) -> Option<String> {
+    let path = ctx.root.join(STATE);
+    if std::fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return None;
+    }
+    let stored = ctx.store().read_json(&path, Canon::Null, false);
+    let (key, wrong) = match stored {
+        Ok(Canon::Map(ref state)) => match get(state, "version") {
+            Some(v) if crate::token::to_i64(v).is_none() => {
+                ("version", "version must be an integer")
+            }
+            _ => return None,
+        },
+        _ => ("state", "cannot read the watcher state"),
+    };
+    let place = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| careerbrew_vault::damaged::line_of(&raw, "json", &[key]))
+        .map_or_else(
+            || format!("item 1, key {key}"),
+            |line| format!("line {line}"),
+        );
+    Some(careerbrew_vault::damaged::message(
+        STATE,
+        &place,
+        wrong,
+        "restore it from a backup",
+    ))
+}
 const STOP_WAIT: Duration = Duration::from_secs(10);
 /// The reply once something changed: Python must not run the request again.
 const UNFINISHED: &str =
@@ -198,6 +229,14 @@ fn wait_for_stop(ctx: &Context) {
 }
 
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
+    if path == "/api/watch/on" {
+        if let Some(problem) = state_problem(ctx).or_else(|| {
+            let today = Clock::now(&ctx.root)?.at.date_naive();
+            crate::watch_input::turn(&ctx.store(), &ctx.root, &today.to_string())
+        }) {
+            return Some(Err((400, problem)));
+        }
+    }
     let action = path.rsplit('/').next()?;
     // The action first: an unknown one leaves the home as it was.
     if !matches!(action, "on" | "off" | "pause" | "resume" | "reload") {

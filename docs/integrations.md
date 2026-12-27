@@ -61,7 +61,8 @@ Fixtures: `tests/fixtures/http/login.microsoftonline.com/` answers by tenant, on
 adapter running state, fixed repair commands and the next expiry. Missing,
 stopped, stale, error and unknown are distinct. A missing declaration never
 passes merely because its required count is zero.
-Native adapter status uses 15 minutes when the saved default source age is outside 1 to 10080 minutes (#2084).
+Live status shows the saved default age on direct and adapter rows, including zero.
+An explicit source age takes priority. A default outside the supported expiry range falls back to 15 minutes (#2084).
 The pinned Python release uses the saved integer directly and can overflow when it computes expiry.
 
 For direct intake, the producer runs the configured tools, retains supported
