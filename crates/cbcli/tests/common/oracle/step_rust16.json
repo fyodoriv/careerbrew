@@ -8045,7 +8045,7 @@
           "action\": \"remind\";event\": \"workday.end\";prs\": 1;questions\": 1;reminded\": true;status\": \"wrap-up\";v\": \"0.1.0\";"
         ]
       ],
-      "start": "3ddade94060d7e460dd09257bb239632950c73c72463d5947a06ed13d4d55c41"
+      "start": "7ab55e11a57bc6c50ee2f468c912f0f4c6622b4d9af0fb78a53e8a6a79e3618a"
     },
     "day_loop_runs_a_review_ask_step_like_python#0": {
       "answer": [
@@ -8274,7 +8274,7 @@
           "action\": \"end\";by_clock\": true;event\": \"workday.end\";loops_left\": 1;needs_you\": 0;pm_edited\": false;prs\": 1;questions\": 1;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";"
         ]
       ],
-      "start": "fac8b86758120f31c1f42936df437448a57010562b17f7113aa4bafd74cf0f16"
+      "start": "3c1f25cd0651d11e329bb2074b68fa0cdb4b0301b27398fe48cea2e22227c7b3"
     },
     "day_loop_wraps_with_team_work_hours#0": {
       "answer": [
@@ -8311,7 +8311,7 @@
           "action\": \"remind\";event\": \"workday.end\";prs\": 1;questions\": 1;reminded\": false;status\": \"wrap-up\";v\": \"0.1.0\";"
         ]
       ],
-      "start": "f1cc87dc3d14981085b0032b4ef35d24555660fc27523da94bca48c90b4881dc"
+      "start": "b3d48f65c9ce7a1a5bb2252c3c9cd978f4c27cc6a4bdbfef2134ff1e68b1fe0b"
     },
     "day_loop_writes_a_due_handoff_once_with_reminders_off#0": {
       "answer": [
@@ -8348,7 +8348,7 @@
           "action\": \"remind\";event\": \"workday.end\";prs\": 1;questions\": 1;reminded\": false;status\": \"wrap-up\";v\": \"0.1.0\";"
         ]
       ],
-      "start": "f79e139626934c55a00b1298090d0d4620577007a28837fd7bddf6b547bdc7d0"
+      "start": "2ace1e65b7ab913bb5a984b5da3ecdead894235a96e1773d5a67261701280341"
     },
     "day_next_matches_python#0": {
       "args": [
@@ -14242,7 +14242,7 @@
     },
     "plugin/due-team-wrap": {
       "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
-      "start": "245dcb7ec0782ebf0645630ee9d8f0ad9e6d0bcb5f4595ab2696bb2cb4182fb3"
+      "start": "e40daf095503d87a98929cd62f619e7a90f75a4cd634eb1bbd3add4314533c50"
     },
     "plugin/grant-grouped": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",

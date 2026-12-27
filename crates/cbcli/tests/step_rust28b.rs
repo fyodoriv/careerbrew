@@ -1725,6 +1725,16 @@ fn update_only_skips_the_dependencies_without_a_python_project() {
     strict(NOW);
     let mut h = start_home("repair-no-python", &[ZONE, PLAIN], "current", "0", false);
     update_checkout::linked_checkout(&mut h, &built(), false);
+    let checkout = h._dir.path().join("checkout");
+    for name in ["src", "uv.lock"] {
+        let link = checkout.join(name);
+        if link.is_symlink() {
+            std::fs::remove_file(link).unwrap();
+        }
+    }
+    for name in ["src/careerbrew", "uv.lock", "pyproject.toml", ".venv"] {
+        assert!(!checkout.join(name).exists());
+    }
     fake_tools(&mut h, &[("uv", "echo \"$1\" >> \"$HOME/seen\"")]);
     h.path = h._dir.path().join("fake-bin").display().to_string();
     let out = observe(
@@ -1745,7 +1755,12 @@ fn update_only_skips_the_dependencies_without_a_python_project() {
         ["native program", "web pages", "launcher", "plugins"]
     );
     let seen = std::fs::read_to_string(h.home.join("seen")).unwrap_or_default();
-    assert!(!seen.lines().any(|line| line == "sync"), "{seen}");
+    assert!(seen.is_empty(), "{seen}");
+    std::fs::remove_file(h._dir.path().join("fake-bin/uv")).unwrap();
+    let update = observe(&h, &["update", "--force", "--json"], &Side::Native);
+    assert_eq!(update.code, Some(0), "{update:?}");
+    let again: serde_json::Value = serde_json::from_str(&update.stdout).unwrap();
+    assert_eq!(again["repairs"], body["repairs"]);
 }
 
 #[test]

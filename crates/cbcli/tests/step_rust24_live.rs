@@ -30,6 +30,7 @@ fn the_project_web_version_counts_a_nonempty_lock() {
     assert_eq!(version(), before);
     std::fs::write(home.data.join(projects), "projects: {}\n").unwrap();
     let after = version();
+    assert_eq!(after, careerbrew_day::sha256_hex(&row(projects))[..16]);
     assert_ne!(after, before);
     std::fs::write(lock, "unexpected content").unwrap();
     assert_ne!(version(), after);
