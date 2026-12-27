@@ -1,11 +1,10 @@
 //! The start's refresh (`watch.run_cycle`, step `rust-29f`, #452) in the
 //! homes the native start serves (`rust28a_start`).
 //!
-//! In such a home every source has nothing to read, so each one that runs
-//! adds no row: `feed` emits `work.feed.pull`, `evidence` takes its lock and
-//! emits `work.collect`, `memory` takes its two locks, `calendar` and `mail`
-//! do nothing, and `changes` records its baseline snapshot. Each source
-//! touches the day's results lock and checkpoints `day/cursors.json`. A
+//! The cycle reads each due source after preflight. A subscription can
+//! add an ended meeting. A mail check can add a new interview and keeps
+//! its previous successful window when an account fails. Each source
+//! checkpoints `day/cursors.json`. A
 //! source whose cursor is younger than its gap (`MIN_GAP_S`, on the wall
 //! clock as Python measures it) is skipped, and a paused watcher skips all.
 //!

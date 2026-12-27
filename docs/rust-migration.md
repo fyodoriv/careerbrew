@@ -14472,11 +14472,11 @@ Every repository's cache entry is read before the first `git log`, so a bad entr
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
-A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
+Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
-An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work and no source still uses Python.
-So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
+A linked calendar can create the first result in a home with no tasks. The watcher checks the input files before it resolves the subscription link.
+Python may still read a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
 ## Four saved inputs (#1835, #1995)
 

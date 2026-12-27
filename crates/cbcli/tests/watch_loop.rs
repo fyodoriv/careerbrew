@@ -353,23 +353,27 @@ fn handover_files() -> Vec<(&'static str, String)> {
 
 #[test]
 fn a_broken_subscription_does_not_hide_a_healthy_calendar_at_startup() {
-    let home = Home::new();
-    home.write("work/tasks.yaml", ONE_TASK);
-    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
-    home.write("day/calendars.yaml", "calendars:\n- {kind: ics, url: 'env:CB_BROKEN_LINK'}\n- {kind: ics, path: ~/working.ics}\n");
-    let link = home.dir.path().join("bad.ics");
-    fs::write(&link, "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR\n").unwrap();
-    fs::write(home.dir.path().join("working.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sample\nSUMMARY:Healthy meeting\nDTSTART:20261203T010000Z\nDTEND:20261203T013000Z\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
-    let output = home
-        .command(&["start", "--no-web", "--no-watch"])
-        .env("CB_BROKEN_LINK", format!("file://{}", link.display()))
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    assert!(home.python_starts().is_empty());
-    assert!(home.events().iter().any(|e| e["event"] == "calendar.error"));
-    let rows = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
-    assert!(rows.contains("Healthy meeting"), "{rows}");
+    for args in [
+        &["start", "--no-web", "--no-watch"][..],
+        &["__day-watch", "--interval=1", "--turns=1"],
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write("day/calendars.yaml", "calendars:\n- {kind: ics, url: 'env:CB_BROKEN_LINK'}\n- {kind: ics, path: ~/working.ics}\n");
+        let link = home.dir.path().join("bad.ics");
+        fs::write(&link, "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR\n").unwrap();
+        fs::write(home.dir.path().join("working.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sample\nSUMMARY:Healthy meeting\nDTSTART:20261203T010000Z\nDTEND:20261203T013000Z\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+        let output = home
+            .command(args)
+            .env("CB_BROKEN_LINK", format!("file://{}", link.display()))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(home.python_starts().is_empty());
+        assert!(home.events().iter().any(|e| e["event"] == "calendar.error"));
+        let rows = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
+        assert!(rows.contains("Healthy meeting"), "{rows}");
+    }
 }
 
 const ASSIGNED_JIRA: &str =

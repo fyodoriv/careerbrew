@@ -706,7 +706,10 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
         holds_work(&ctx.root, &today)
-            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?,
+            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?
+            // A remote source can create the first result in an empty home.
+            || matches!(crate::steps::rust28c::watch_source(store, &ctx.root, "calendar"), Some(crate::steps::rust28c::WatchSource::Linked))
+            || matches!(crate::steps::rust28c::watch_source(store, &ctx.root, "mail"), Some(crate::steps::rust28c::WatchSource::Mail)),
     )
 }
 
