@@ -636,7 +636,7 @@ pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
-fn graph_config(row: &Fields, network: &Transport, allowed: Option<&[String]>) -> Option<()> {
+fn graph_config(row: &Fields, network: &Transport) -> Option<()> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
@@ -645,13 +645,12 @@ fn graph_config(row: &Fields, network: &Transport, allowed: Option<&[String]>) -
     let Some(Canon::Str(_)) = field(row, "token") else {
         return None;
     };
-    if !device(row) {
-        return Some(());
-    }
-    if network.proxied("login.microsoftonline.com") {
+    if network.proxied("graph.microsoft.com")
+        || (device(row) && network.proxied("login.microsoftonline.com"))
+    {
         return None;
     }
-    careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).ok()
+    Some(())
 }
 
 fn device(row: &Fields) -> bool {
@@ -887,15 +886,22 @@ pub fn load(
             }
             "graph" if remote => {
                 if allowed_hosts.is_none() {
-                    let allowed = careerbrew_sources::allowed_hosts().ok()?;
-                    careerbrew_sources::http::check_host(GRAPH_API, allowed.as_deref()).ok()?;
-                    if network.proxied("graph.microsoft.com") {
-                        return None;
-                    }
-                    allowed_hosts = Some(allowed);
+                    allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
-                graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
                 out.linked = true;
+                // Cache the policy, but check each source before resolving its token.
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                let mut hosts = std::iter::once(GRAPH_API)
+                    .chain(device(&row).then_some("login.microsoftonline.com"));
+                if let Err(error) =
+                    hosts.try_for_each(|host| careerbrew_sources::http::check_host(host, allowed))
+                {
+                    let note = graph_error(error);
+                    out.errors.push(note.clone());
+                    sources.push(Source::Note(note));
+                    continue;
+                }
+                graph_config(&row, &network)?;
                 if mode != CalendarRead::Check {
                     sources.push(Source::Graph(row));
                 }

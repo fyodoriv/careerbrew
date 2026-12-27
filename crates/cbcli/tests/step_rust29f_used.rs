@@ -1747,8 +1747,119 @@ fn count_reads(path: &std::path::Path) -> impl FnOnce() -> usize {
     };
     move || {
         let mut buf = [0; 4096];
-        let n = file.read(&mut buf).unwrap();
+        let n = match file.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return 0,
+            Err(e) => panic!("cannot count fixture reads: {e}"),
+        };
         n / (2 * std::mem::size_of::<libc::inotify_event>())
+    }
+}
+
+fn graph_home(id: &'static str, manifest: &str) -> (Home, std::path::PathBuf) {
+    let mut h = subscription_home(id, "calendar", STALE_SOURCE);
+    with_env(&mut h, "TZ", "UTC");
+    let plugin = h.data.join("plugins/demo");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        h.data.join("plugins.lock.json"),
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        format!("name: demo\nversion: '1'\n{manifest}\n"),
+    )
+    .unwrap();
+    let http = h.home.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+    // Evidence and the calendar have different Graph queries. Only the
+    // calendar asks for busy times.
+    std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+    let reply = graph.join("v1.0_me_calendarView@showAs.json");
+    let meeting = serde_json::json!({"value":[{
+        "id":"sample","subject":"Completed plugin meeting","showAs":"busy",
+        "start":{"dateTime":"2026-11-30T07:00:00Z"},
+        "end":{"dateTime":"2026-11-30T07:30:00Z"}
+    }]});
+    std::fs::write(&reply, meeting.to_string()).unwrap();
+    (h, reply)
+}
+
+#[test]
+fn startup_polls_plugin_outlook_without_a_calendar_file() {
+    strict(NOW);
+    let (mut h, _reply) = graph_home(
+        "plugin-calendar",
+        "provides: {evidence_sources: sources.yaml}\npolicy: {allowed_connectors: [outlook]}",
+    );
+    std::fs::write(
+        h.data.join("plugins/demo/sources.yaml"),
+        "sources: [{kind: outlook, token: 'env:CB_GRAPH'}]\n",
+    )
+    .unwrap();
+    with_env(&mut h, "CB_GRAPH", "canary-graph-bearer");
+    let config = h.data.join("day/calendars.yaml");
+    if config.exists() {
+        std::fs::remove_file(config).unwrap();
+    }
+    #[cfg(target_os = "linux")]
+    let reads = count_reads(&_reply);
+    let got = observe_current(&h, ARGS, &Side::Native);
+    assert_eq!(got.code, Some(0), "{:?}", got.events);
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert_eq!(rows.matches("outlook:sample").count(), 1);
+    assert!(rows.contains("Completed plugin meeting"));
+    #[cfg(target_os = "linux")]
+    assert_eq!(reads(), 1);
+    private_logs(&h, &["canary-graph-bearer"]);
+}
+
+#[test]
+fn denied_graph_never_reads_a_token_or_hides_a_healthy_subscription() {
+    strict(NOW);
+    let graph = "{kind: graph, token: 'op://sample/graph/token'}";
+    let ics = "{kind: ics, url: 'env:CB_LINK'}";
+    for (first, second) in [(graph, ics), (ics, graph)] {
+        let (mut h, _reply) = graph_home(
+            "graph-host-denied",
+            "policy: {allowed_hosts: [calendar.example.invalid]}",
+        );
+        fake_tools(
+            &mut h,
+            &[(
+                "op",
+                r#"echo read >> "$HOME/reads"; echo canary-graph-bearer"#,
+            )],
+        );
+        let link = h.home.join("healthy.ics");
+        std::fs::write(&link,"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one\r\nSUMMARY:Healthy subscription\r\nDTSTART:20261130T070000Z\r\nDTEND:20261130T073000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").unwrap();
+        let url = format!("file://{}", link.display());
+        with_env(&mut h, "CB_LINK", &url);
+        std::fs::write(
+            h.data.join("day/calendars.yaml"),
+            format!("calendars:\n- {first}\n- {second}\n"),
+        )
+        .unwrap();
+        #[cfg(target_os = "linux")]
+        let reads = count_reads(&_reply);
+        let got = observe_current(&h, ARGS, &Side::Native);
+        assert_eq!(got.code, Some(0), "{:?}", got.events);
+        assert!(!h.home.join("reads").exists());
+        #[cfg(target_os = "linux")]
+        assert_eq!(reads(), 0);
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert_eq!(rows.matches("Healthy subscription").count(), 1);
+        assert!(!rows.contains("outlook:sample"));
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
+            .unwrap()
+            .to_ascii_lowercase();
+        assert!(events.lines().any(|row| row.contains("calendar.error")
+            && row.contains("graph")
+            && row.contains("connectorerror")));
+        private_logs(&h, &[&url, "canary-graph-bearer"]);
     }
 }
 

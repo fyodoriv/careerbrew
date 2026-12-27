@@ -552,7 +552,6 @@ pub(super) fn plan_work(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
-    watched: bool,
     also: &dyn Fn(&str) -> bool,
     expected_day: Option<&str>,
 ) -> Option<Refresh> {
@@ -586,7 +585,7 @@ pub(super) fn plan_work(
         work = Some(checked(day, calendar_ok)?);
         Some(())
     };
-    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false, &mut early)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false, &mut early)?;
     // A linked calendar can add a row after preflight even with a saved log.
     if work.is_none()
         && (cycle.added > 0
@@ -616,7 +615,7 @@ pub(super) fn interval_cycle(
         .date_naive()
         .to_string();
     // Reject a date change before a source can start git, even with invalid hours.
-    let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date, _| {
+    let mut cycle = plan_as(ctx, store, vault, false, false, &mut |date, _| {
         (date == day).then_some(())
     })?;
     cycle.work = Some(Work {
@@ -800,18 +799,14 @@ fn weekly_metrics(ctx: &Ctx) {
 }
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
-/// so a stored pause no longer holds. `watched`: the watcher's turn,
-/// which checks company settings with `watcher_plugin`.
+/// so a stored pause no longer holds.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
-    watched: bool,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, watched, true, &mut |_, _| {
-        Some(())
-    })
+    plan_as(ctx, store, vault, watch_on, true, &mut |_, _| Some(()))
 }
 
 use careerbrew_day::meetings::{Calendar, CalendarRead};
@@ -993,7 +988,6 @@ fn plan_as(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
-    watched: bool,
     quiet: bool,
     early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
@@ -1117,7 +1111,8 @@ fn plan_as(
                 source_errors.push(("calendar", class));
                 MeetingPlan::default()
             }
-            WatchSource::Empty if quiet || !watched => MeetingPlan::default(),
+            // An empty calendars file still allows Outlook from a plugin.
+            WatchSource::Empty if quiet => MeetingPlan::default(),
             WatchSource::Local | WatchSource::Linked if quiet => return None,
             WatchSource::Local | WatchSource::Linked | WatchSource::Empty => {
                 meetings(ctx, store, day)?

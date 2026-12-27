@@ -14561,6 +14561,9 @@ Git output that is not UTF-8 fails its source in a start or a watcher turn; `wor
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
+Startup checks plugin Outlook sources even when `day/calendars.yaml` is empty or missing.
+A denied Graph host produces a `calendar.error` before any Graph token lookup or request.
+Other calendars still supply meetings in either source order.
 Each start or watcher turn fetches each subscription once and shares its events or error with the log, plan and suggestion.
 Graph requests one planning window. A bad timestamp affects only the local day identified by the other timestamp.
 If neither timestamp identifies a day, the turn reports the error and keeps the other meetings.

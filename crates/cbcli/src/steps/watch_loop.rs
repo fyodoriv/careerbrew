@@ -482,7 +482,7 @@ fn work_turn(
         }
         crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed, None)?;
     }
-    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
@@ -701,9 +701,9 @@ fn prepare_cycle(
     })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, true, extra, None);
+        return refresh::plan_work(ctx, &store, vault, false, extra, None);
     }
-    let cycle = refresh::plan(ctx, &store, vault, false, true)?;
+    let cycle = refresh::plan(ctx, &store, vault, false)?;
     if cycle.calendar_error.is_none() {
         crate::steps::rust28c::prepare_save(ctx, true, extra)?;
     }
