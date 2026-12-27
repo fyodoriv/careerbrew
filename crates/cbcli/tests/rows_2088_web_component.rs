@@ -1549,7 +1549,9 @@ fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
 #[test]
 fn losing_the_answering_address_before_either_probe_spares_the_process() {
     use std::os::unix::fs::PermissionsExt;
-    for present in [0, 1] {
+    // Pass web_ready and the locked build check. Lose the address after
+    // the trial or at either check in stop_answering.
+    for present in [2, 3, 4] {
         let home = Home::new(&[]);
         with_server(&home, |pid, port, token| {
             home.write("settings.yaml", &format!("serve_port: {port}\n"));
@@ -1581,7 +1583,8 @@ echo {pid}
             );
             assert_ne!(code, 0, "{out} {err}");
             assert!(
-                format!("{out}{err}").contains("keeps running"),
+                format!("{out}{err}")
+                    .contains("cannot be proven yours and stopped, so it keeps running"),
                 "{out} {err}"
             );
             assert_eq!(

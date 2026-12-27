@@ -316,8 +316,8 @@ enum Want {
     Gh(Source),
     Git(GitSource),
     Command(CommandSource),
-    /// A connector (rust-29b): its kind and its map.
-    Connector(String, Canon),
+    /// A connector (rust-29b): its kind and its settings or failure reason.
+    Connector(String, Result<Canon, String>),
 }
 
 struct CommandSource {
@@ -1417,7 +1417,14 @@ pub(super) fn git_sources(
     // Every source is checked before git runs for the first one.
     let (connectors, items): (Vec<_>, Vec<_>) = items
         .iter()
-        .partition(|(origin, item)| super::rust29b_connectors::turn_ready(item, origin));
+        .filter(|(_, item)| match get(item, "kind") {
+            // As evidence.collect, ignore sources without a registered reader.
+            Some(Canon::Str(kind)) => {
+                matches!(kind.as_str(), "git" | "gh") || RUN_KINDS.contains(&kind.as_str())
+            }
+            _ => true,
+        })
+        .partition(|(_, item)| matches!(get(item, "kind"), Some(Canon::Str(kind)) if super::rust29b_connectors::KINDS.contains(&kind.as_str())));
     let sources = items
         .into_iter()
         .map(|(origin, item)| match get(item, "kind") {
@@ -1636,7 +1643,9 @@ fn collect(
             "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 origins.insert(wanted.len(), origin.clone());
-                wanted.push(Want::Connector(other.to_owned(), item.clone()));
+                let settings = super::rust29b_connectors::validate_settings(other, item)
+                    .map(|()| item.clone());
+                wanted.push(Want::Connector(other.to_owned(), settings));
             }
             other if RUN_KINDS.contains(&other) => return None,
             _ => {}
@@ -1646,7 +1655,7 @@ fn collect(
     // marks and team roster (`feed_judge`). A roster that `team.load` cannot
     // read stays with Python.
     let feed_judged = wanted.iter().any(
-        |want| matches!(want, Want::Connector(kind, ..) if kind == "slack" || kind == "pagerduty"),
+        |want| matches!(want, Want::Connector(kind, Ok(_)) if kind == "slack" || kind == "pagerduty"),
     );
     if feed_judged && !team_reads(root) {
         return None;
@@ -1674,7 +1683,7 @@ fn collect(
             _ => return None,
         }
         if wanted.iter().any(|want| {
-            matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
+            matches!(want, Want::Connector(kind, Ok(cfg)) if super::rust29b_connectors::needs_python(kind, cfg))
         }) {
             return None;
         }
@@ -1682,7 +1691,7 @@ fn collect(
         // such an address.
         if run == Run::Checks
             && wanted.iter().any(|want| {
-                matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::odd_address(kind, cfg))
+                matches!(want, Want::Connector(kind, Ok(cfg)) if super::rust29b_connectors::odd_address(kind, cfg))
             })
         {
             return None;
@@ -1800,27 +1809,30 @@ fn collect(
                 ("git", result)
             }
             Want::Command(src) => ("command", collect_command(src, refreshed)),
-            Want::Connector(kind, cfg) => match refusal(kind, connectors.as_deref()) {
-                Some(text) => (kind.as_str(), Err(text)),
-                None => {
-                    let conn = conn.as_mut()?;
-                    conn.origin = origins.get(&n)?.clone();
-                    let result = conn.run(cfg, kind, refreshed);
-                    events.append(&mut conn.events);
-                    (
-                        kind.as_str(),
-                        match result {
-                            Ok(rows) => Ok(rows),
-                            Err(fail) => Err(match fail.text() {
-                                Some(text) => text,
-                                // Only the count and the event are kept.
-                                None if records => "unreadable answer".to_owned(),
-                                None => return None,
-                            }),
-                        },
-                    )
+            Want::Connector(kind, settings) => {
+                match (refusal(kind, connectors.as_deref()), settings) {
+                    (Some(text), _) => (kind.as_str(), Err(text)),
+                    (None, Err(reason)) => (kind.as_str(), Err(reason.clone())),
+                    (None, Ok(cfg)) => {
+                        let conn = conn.as_mut()?;
+                        conn.origin = origins.get(&n)?.clone();
+                        let result = conn.run(cfg, kind, refreshed);
+                        events.append(&mut conn.events);
+                        (
+                            kind.as_str(),
+                            match result {
+                                Ok(rows) => Ok(rows),
+                                Err(fail) => Err(match fail.text() {
+                                    Some(text) => text,
+                                    // Only the count and the event are kept.
+                                    None if records => "unreadable answer".to_owned(),
+                                    None => return None,
+                                }),
+                            },
+                        )
+                    }
                 }
-            },
+            }
         };
         ran.push((n, kind, result, events));
     }
