@@ -16319,3 +16319,25 @@ A send preview still saves the day log without a ladder grade.
 Save `work_checkouts` as a list with `careerbrew config set work_checkouts careerbrew` or supply comma-separated full paths.
 A single YAML string would treat each character as a checkout path, so the day runner stops before looking up repositories.
 A watcher can rebuild an empty inbox when the connector file has only extra keys.
+
+## Command group usage (#2876)
+
+An unknown command, missing required subcommand or unknown group option prints the parser diagnostic on stderr and exits 2.
+For example, `careerbrew day status` lists the available day commands.
+The reader follows the choices on each stored help page, including lists that wrap before the ellipsis.
+A group with a default action still runs that action.
+Bare startup still starts the app.
+The `group_usage` suite walks the registry and compares the exit status and both streams with the pinned CLI.
+The console handles `where` and `--version` before the root parser reads startup switches and their unique prefixes.
+The table repeats each group after every startup switch and checks the whole home with events enabled for invalid calls.
+One parse supplies the startup switches, command path and remaining words to the dispatch and event code.
+A startup switch by itself runs `start`.
+An unknown option waits for the required group choice, so `day --bogus status` still lists the valid day commands.
+The daily send excludes telemetry commands even after a root switch.
+For example, `--no-web telemetry send --dry-run` leaves queued events local.
+The `cli_orders` suite compares the exit status, output stream and text digest for all orders of up to three inputs against the pinned parser.
+The telemetry dry run stays together in every order.
+Startup-only cases use help in this table and start in controlled homes in `start_profile`.
+Negative integers and decimals such as `day -1.5` are positional choices.
+The parser hides unknown option values for `data set` even before the last command word.
+The `day history` and `telemetry users` diagnostics also omit an invalid `--days` value.
