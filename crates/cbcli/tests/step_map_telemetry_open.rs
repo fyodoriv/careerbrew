@@ -1,7 +1,9 @@
-//! `tests/unit/test_telemetry.py`: the cases still open after #2558.
+//! Consent, routing and telemetry delivery after #2558.
 //! Every home, key and collector is made here. The only address a send
 //! reaches is a listener on this machine.
 mod port_home;
+#[path = "common/telemetry_wire.rs"]
+mod telemetry_wire;
 
 use careerbrew_voice::http::{Fixture, Reply};
 use port_home::{Home, Ran};
@@ -416,6 +418,10 @@ fn a_host_policy_without_the_collector_sends_nothing() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(state(&home).get("last_attempt_day").is_none());
     assert!(proxy.seen().is_empty(), "no connection");
+    let blocked = careerbrew_sources::transport::Transport::from_env()
+        .post_collector(url, &[], "{}", Some(&["jira.example.com".to_owned()]))
+        .unwrap_err();
+    assert!(blocked.message.contains("allowed_hosts"), "{blocked:?}");
     plugin(&home, "hosts", "  allowed_hosts: [example.net]\n");
     let (code, out, err) = run_at(&home, url, &[through], STATUS);
     assert_eq!(code, 0, "{out}{err}");
@@ -552,6 +558,35 @@ fn rows(home: &Home, event: &str) -> Vec<Value> {
 }
 
 #[test]
+fn completed_steps_send_their_kinds_and_durations_without_their_names() {
+    let h = home(
+        "role: personal\n",
+        "timezone: Etc/UTC\nwork_steps: [/careerbrew, /standup]\n",
+    );
+    for name in ["/careerbrew", "/standup"] {
+        for status in ["running", "done"] {
+            let (code, out, err) = h.run_with(
+                NOW,
+                &[EVENTS_ON],
+                &["day", "update", name, "--status", status],
+            );
+            assert_eq!(code, 0, "{out}{err}");
+        }
+    }
+    let sent = telemetry_wire::properties(&h.data, "workday.update", "/standup");
+    for logged in [rows(&h, "workday.update"), sent] {
+        let done: Vec<_> = logged
+            .iter()
+            .filter(|row| row["status"] == "done")
+            .collect();
+        assert_eq!(done.len(), 2);
+        assert_eq!(done[0]["step_kind"], "builtin");
+        assert_eq!(done[1]["step_kind"], "workflow");
+        assert!(done.iter().all(|row| row["seconds"].is_u64()));
+    }
+}
+
+#[test]
 fn a_step_row_logs_each_move_once_with_its_class_and_run_time() {
     let home = work_day();
     step(&home, NOW, &["--status", "running"]);
@@ -680,7 +715,12 @@ fn program() -> Vec<String> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|x| x == "rs") {
+            } else if path.extension().is_some_and(|x| x == "rs")
+                // Fixture programs deliberately construct private examples.
+                && !path.ends_with("vault/src/synthetic.rs")
+                && !path.ends_with("live/src/synthetic.rs")
+                && !path.ends_with("exercise-fixture-runner.rs")
+            {
                 texts.push(fs::read_to_string(path).unwrap());
             }
         }
@@ -695,6 +735,275 @@ fn literals<'a>(text: &'a str, before: &str) -> impl Iterator<Item = &'a str> {
         let rest = rest.trim_start().strip_prefix('"')?;
         rest.split_once('"').map(|(name, _)| name)
     })
+}
+
+// Only accept literal results, including both branches of a choice and
+// the string constructors used by the CLI and web event writers.
+fn fixed_action(expr: &syn::Expr, found: &mut std::collections::BTreeSet<String>) -> bool {
+    use syn::Expr;
+    match expr {
+        Expr::Lit(lit) => {
+            let syn::Lit::Str(id) = &lit.lit else {
+                return false;
+            };
+            let id = id.value();
+            if !careerbrew_reports::allowlists::ACTIONS.contains(&id.as_str()) {
+                return false;
+            }
+            found.insert(id);
+            true
+        }
+        Expr::Call(call) if call.args.len() == 1 => {
+            string_constructor(&call.func) && fixed_action(&call.args[0], found)
+        }
+        Expr::MethodCall(call) if call.method == "into" && call.args.is_empty() => {
+            fixed_action(&call.receiver, found)
+        }
+        Expr::If(choice) => {
+            fixed_block(&choice.then_branch, found)
+                && choice
+                    .else_branch
+                    .as_ref()
+                    .is_some_and(|(_, other)| fixed_action(other, found))
+        }
+        Expr::Block(block) => fixed_block(&block.block, found),
+        Expr::Match(choice) => choice.arms.iter().all(|arm| fixed_action(&arm.body, found)),
+        _ => false,
+    }
+}
+
+fn fixed_block(block: &syn::Block, found: &mut std::collections::BTreeSet<String>) -> bool {
+    matches!(block.stmts.as_slice(), [syn::Stmt::Expr(value, None)] if fixed_action(value, found))
+}
+
+// Walk token groups so macro arguments (vec! and json!) are inspected too.
+// Ignore comments, string contents and similarly named non-event records.
+fn check_emissions(
+    stream: proc_macro2::TokenStream,
+    inside: bool,
+    found: &mut std::collections::BTreeSet<String>,
+) -> Result<(), String> {
+    use proc_macro2::{Delimiter, TokenTree};
+    let tokens: Vec<_> = stream.into_iter().collect();
+    // Change::Save can carry event: Some(event). Its two possible vectors
+    // live in sibling brace groups of the same let statement.
+    let mut event_choice = false;
+    for (i, token) in tokens.iter().enumerate() {
+        if matches!(token, TokenTree::Punct(p) if p.as_char() == ';') {
+            event_choice = false;
+        } else if matches!(&tokens[i..],
+            [TokenTree::Ident(binding), TokenTree::Ident(name), TokenTree::Punct(eq), TokenTree::Ident(choice), ..]
+            if binding == "let" && name == "event" && eq.as_char() == '=' && choice == "if"
+        ) {
+            event_choice = true;
+        }
+        let TokenTree::Group(group) = token else {
+            continue;
+        };
+        let previous = |n| {
+            i.checked_sub(n)
+                .and_then(|j| tokens.get(j))
+                .filter(|t| !matches!(t, TokenTree::Group(_)))
+                .map(ToString::to_string)
+        };
+        let name = previous(1).unwrap_or_default();
+        // The inbox and LinkedIn event helpers start with a fixed event
+        // name. transcript::event takes a feed object instead.
+        let named_event = name == "event"
+            && matches!(
+                group.stream().into_iter().next(),
+                Some(TokenTree::Literal(_))
+            );
+        let call = group.delimiter() == Delimiter::Parenthesis
+            && (name == "emit" || name.starts_with("emit_") || named_event);
+        let staged = (name == "push" && previous(3).as_deref() == Some("events"))
+            || (name == "Some" && previous(3).as_deref() == Some("event"))
+            || (name == "!"
+                && previous(2).as_deref() == Some("vec")
+                && ((matches!(previous(4).as_deref(), Some("fields" | "events"))
+                    && previous(3).as_deref() == Some(":"))
+                    || (group.stream().to_string().starts_with("(\"action\",")
+                        && previous(4).as_deref() == Some("fields"))));
+        // In event("cli.run", timestamp, ...), the arguments are not a
+        // field tuple. Still descend into the call to check its fields.
+        let tuple = group.delimiter() == Delimiter::Parenthesis
+            && !matches!(
+                i.checked_sub(1).and_then(|j| tokens.get(j)),
+                Some(TokenTree::Ident(_))
+            );
+        if inside && (tuple || group.delimiter() == Delimiter::Brace) {
+            let mut parts = group.stream().into_iter();
+            while let Some(token) = parts.next() {
+                let TokenTree::Literal(key) = token else {
+                    continue;
+                };
+                let Ok(key) = syn::parse_str::<syn::LitStr>(&key.to_string()) else {
+                    continue;
+                };
+                let sep = if group.delimiter() == Delimiter::Brace {
+                    ':'
+                } else {
+                    ','
+                };
+                if !matches!(parts.next(),Some(TokenTree::Punct(p)) if p.as_char()==sep) {
+                    continue;
+                }
+                let value: proc_macro2::TokenStream = parts
+                    .by_ref()
+                    .take_while(|t| !matches!(t,TokenTree::Punct(p) if p.as_char()==','))
+                    .collect();
+                let key = key.value();
+                if key == "action" {
+                    if !syn::parse2(value.clone()).is_ok_and(|expr| fixed_action(&expr, found)) {
+                        return Err(format!("dynamic or unknown action: {value}"));
+                    }
+                } else if text_field(&key, &value) && !allowed_text(&key) {
+                    return Err(format!("unapproved text field {key}: {value}"));
+                }
+                if sep == ',' {
+                    break;
+                }
+            }
+        }
+        let branch = event_choice && group.delimiter() == Delimiter::Brace;
+        check_emissions(group.stream(), inside || call || staged || branch, found)?;
+    }
+    Ok(())
+}
+
+fn string_constructor(func: &syn::Expr) -> bool {
+    let syn::Expr::Path(path) = func else {
+        return false;
+    };
+    let name = path.path.segments.last().unwrap().ident.to_string();
+    [
+        "Id", "Str", "str", "S", "Text", "quoted", "quote", "text", "s", "key", "ckey",
+    ]
+    .contains(&name.as_str())
+}
+
+fn text_field(key: &str, value: &proc_macro2::TokenStream) -> bool {
+    use syn::Expr;
+    match syn::parse2::<Expr>(value.clone()) {
+        Ok(Expr::Lit(lit)) => matches!(lit.lit, syn::Lit::Str(_)),
+        Ok(Expr::Call(call)) => string_constructor(&call.func),
+        Ok(Expr::Macro(_) | Expr::If(_) | Expr::Match(_)) => true,
+        // Bare variables have no type at the call site. Only the known
+        // counters and booleans can use that form without a text key.
+        Ok(Expr::Path(_) | Expr::Reference(_)) => !matches!(
+            key,
+            "ms" | "duration_ms"
+                | "seconds"
+                | "hours"
+                | "share"
+                | "score"
+                | "live"
+                | "changed"
+                | "unknown"
+                | "failed"
+                | "interval"
+                | "closed"
+                | "open"
+                | "fast_forwarded"
+                | "not_touched"
+                | "traps"
+                | "ok"
+                | "prs"
+                | "questions"
+        ),
+        _ => false,
+    }
+}
+
+fn allowed_text(key: &str) -> bool {
+    use careerbrew_setup::value::{from_canon, to_canon};
+    let probe = json!({(key): "webroute"});
+    from_canon(&careerbrew_vault::events::clean(&to_canon(&probe)).unwrap()) == probe
+}
+
+#[test]
+fn staged_project_actions_must_be_fixed_in_both_branches() {
+    let source = r#"
+        let event = if command == "work.project.gate" {
+            vec![("action", quoted("gate")), ("status", quoted("ok"))]
+        } else {
+            vec![("action", quoted("quiz")), ("status", quoted("ok"))]
+        };
+        Some(Change::Save { yaml, out, event: Some(event) })
+    "#;
+    let mut found = std::collections::BTreeSet::new();
+    check_emissions(source.parse().unwrap(), false, &mut found).unwrap();
+    assert_eq!(found, ["gate", "quiz"].map(String::from).into());
+    for action in [r#"quoted("gate")"#, r#"quoted("quiz")"#] {
+        let bad = source.replace(action, "quoted(name)");
+        let error = check_emissions(bad.parse().unwrap(), false, &mut found).unwrap_err();
+        assert!(error.contains("dynamic or unknown action"), "{error}");
+    }
+}
+
+#[test]
+fn command_and_action_ids_survive_the_log_and_the_sender() {
+    use careerbrew_reports::{allowlists, telemetry};
+    let names = telemetry::command_names();
+    for name in ["day.log", "telemetry.send", "review"] {
+        assert!(names.contains(name));
+    }
+    assert!(!names.contains("nope.nope"));
+    for &name in allowlists::USER_COMMANDS {
+        assert!(name == "start" || names.contains(name), "{name}");
+    }
+    let mut actions = std::collections::BTreeSet::new();
+    check_emissions(
+        r#"let events = vec![event("cli.run", "1970-01-02T00:00:00Z", "start")];
+           transcript::event(&json!({"id": stamp, "title":"bad"}), "chat");
+           let events = vec![json!({"id":"incoming"})];
+           emit(root, "workday.update", json!({"seconds":seconds}));"#
+            .parse()
+            .unwrap(),
+        false,
+        &mut actions,
+    )
+    .unwrap();
+    for bad in [
+        r#"emit(root, "day.inbox.accept", vec![("kind", Canon::Str(kind))]);"#,
+        r#"events.push(event("work.project", vec![("action", name)]));"#,
+        r#"emit(ctx, "work.project", &[("action", name)]);"#,
+        r#"emit_json(ctx, "work.project", &[("action", quoted("private"))]);"#,
+        r#"emit(root, "work.session", json!({"title":"private"}));"#,
+        r#"emit(ctx, "work.project", &[("title", name)]);"#,
+    ] {
+        assert!(
+            check_emissions(bad.parse().unwrap(), false, &mut actions).is_err(),
+            "{bad}"
+        );
+    }
+    let errors: Vec<_> = program()
+        .into_iter()
+        .filter(|text| text.contains("emit") || text.contains("event"))
+        .filter_map(|text| check_emissions(text.parse().unwrap(), false, &mut actions).err())
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    for id in [
+        "add", "set", "remove", "import", "update", "handoff", "close", "gate", "quiz",
+    ] {
+        assert!(actions.contains(id), "{id}");
+    }
+    for action in actions {
+        let fields = json!({"action":action,"status":"ok"});
+        let row = careerbrew_vault::events::record(
+            "work.project",
+            &careerbrew_setup::value::to_canon(&fields),
+            &stamp(),
+            "0.1.0",
+        )
+        .unwrap();
+        let row = careerbrew_setup::value::from_canon(&row);
+        let got = telemetry::to_event(&row, INSTALL, YES);
+        for key in ["action", "status"] {
+            assert_eq!(row[key], fields[key]);
+            assert_eq!(got["properties"][key], fields[key]);
+        }
+    }
 }
 
 #[test]
@@ -749,8 +1058,12 @@ fn the_setup_trap_keeps_the_exit_code_and_uses_only_the_checkout_command() {
     let bare = Home::new(&[]);
     let got = trap(&bare, "/usr/bin:/bin");
     assert_eq!(got.status.code(), Some(7));
-    assert!(got.stderr.is_empty());
-    assert_eq!(fs::read_dir(bare.base.join("trap")).unwrap().count(), 1);
+    assert!(got.stdout.is_empty() && got.stderr.is_empty(), "{got:?}");
+    let files: Vec<_> = fs::read_dir(bare.base.join("trap"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["s.sh"]);
 
     let own = Home::new(&[]);
     let called = own.base.join("called");

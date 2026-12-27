@@ -6,14 +6,14 @@
 
 # This checkout's own careerbrew command (both scripts run from the repo root).
 _telemetry_cb() {
-  [ -x target/release/careerbrew-native ] || return 1
-  CAREERBREW_NATIVE_REPO="$PWD" target/release/careerbrew-native "$@"
+  [ -x target/release/careerbrew-native ] || return 127
+  CAREERBREW_NATIVE_REPO="$PWD" target/release/careerbrew-native "$@" >/dev/null 2>&1
 }
 
 _telemetry_install_exit() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
-    _telemetry_cb telemetry record-install --started "$TELEMETRY_INSTALL_STARTED_MS" --ok false >/dev/null 2>&1 || true
+    _telemetry_cb telemetry record-install --started "$TELEMETRY_INSTALL_STARTED_MS" --ok false || true
   fi
   exit "$rc"
 }
@@ -24,5 +24,5 @@ telemetry_install_begin() {
 }
 
 telemetry_install_ok() {
-  _telemetry_cb telemetry record-install --started "$TELEMETRY_INSTALL_STARTED_MS" --ok true >/dev/null 2>&1 || true
+  _telemetry_cb telemetry record-install --started "$TELEMETRY_INSTALL_STARTED_MS" --ok true || true
 }

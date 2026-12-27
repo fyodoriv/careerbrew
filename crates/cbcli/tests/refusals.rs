@@ -328,7 +328,7 @@ const CASES: &[Case] = &[
             "--proof",
             "bad.json",
         ],
-        "A --talk, --extra or --proof input is refused",
+        "A standup note needs repair",
     ),
     (
         &[

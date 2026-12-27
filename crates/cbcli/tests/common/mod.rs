@@ -635,6 +635,64 @@ pub fn restore(home: &Home) {
     copy_tree(&live.with_file_name("snap"), live);
 }
 
+#[allow(dead_code)]
+pub fn data_tree(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut rows = Vec::new();
+    for entry in std::fs::read_dir(path).unwrap() {
+        let p = entry.unwrap().path();
+        let bytes = if p.is_symlink() {
+            std::fs::read_link(&p)
+                .unwrap()
+                .as_os_str()
+                .as_encoded_bytes()
+                .to_vec()
+        } else if p.is_dir() {
+            rows.extend(data_tree(&p));
+            vec![]
+        } else {
+            std::fs::read(&p).unwrap()
+        };
+        rows.push((p, bytes));
+    }
+    rows.sort();
+    rows
+}
+
+/// Check a live synthetic home, including empty folders, locks and link targets.
+#[allow(dead_code)]
+pub fn assert_damage(home: &Home, args: &[&str], expected: &str) {
+    let before = data_tree(&home.data);
+    let bin = home._dir.path().join("forbidden");
+    std::fs::create_dir_all(&bin).unwrap();
+    for tool in [
+        "python",
+        "python3",
+        "uv",
+        "open",
+        "xdg-open",
+        "osascript",
+        "curl",
+        "sendmail",
+        "slack",
+    ] {
+        use std::os::unix::fs::PermissionsExt;
+        let p = bin.join(tool);
+        std::fs::write(&p, "#!/bin/sh\necho called > \"$HOME/called\"\nexit 70\n").unwrap();
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let result = cmd.env("PATH", bin).args(args).output().unwrap();
+    assert_eq!(
+        String::from_utf8(result.stderr).unwrap(),
+        format!("{expected}\n")
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert!(!home.home.join("called").exists());
+    assert_eq!(data_tree(&home.data), before);
+}
+
 /// Damages the home, then requires exit 1, a stderr line that starts with
 /// `want`, and every data file as it was (#2275).
 #[allow(dead_code)]
@@ -663,8 +721,23 @@ pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl 
     assert_eq!(data(), before, "{want}: wrote");
 }
 
-/// Damages one file of the home (a folder or a mode the snapshot cannot
-/// hold), then requires a hand-over that leaves every data file as it was.
+/// Verify the damage boundary alongside the existing Python control.
+#[allow(dead_code)]
+pub fn assert_repairs(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let out = cmd.current_dir(&home.data).args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{label}: {out:?}");
+    assert!(out.stdout.is_empty(), "{label}: {out:?}");
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        err.starts_with("error: ") && err.ends_with("). Nothing was changed.\n"),
+        "{label}: {err}"
+    );
+}
+
 #[allow(dead_code)]
 pub fn assert_hands_over_damaged(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
     restore(home);

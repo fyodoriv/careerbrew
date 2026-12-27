@@ -1402,6 +1402,7 @@ pub(super) struct GitRead {
 pub(super) fn git_sources(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
+    ready: &dyn Fn() -> Option<()>,
 ) -> Option<GitRead> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let items = evidence_sources(root, store, &plugins)?;
@@ -1433,6 +1434,9 @@ pub(super) fn git_sources(
         || sources
             .iter()
             .any(|wanted| matches!(wanted, Want::Gh(_) | Want::Command(_)));
+    if read.collects {
+        ready()?;
+    }
     // A damaged cache is looked for before the first `git`: every entry must
     // read, and each source's own entry must hold items.
     if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
@@ -1450,7 +1454,8 @@ pub(super) fn git_sources(
             }
         }
     }
-    // Every cache entry is read before the first log.
+    // Every cache entry is read before the first log. An entry's name holds the
+    // commit id, so only `rev-parse` runs before this.
     let entries = sources
         .iter()
         .filter_map(|wanted| match wanted {
@@ -1641,7 +1646,7 @@ fn collect(
     // marks and team roster (`feed_judge`). A roster that `team.load` cannot
     // read stays with Python.
     let feed_judged = wanted.iter().any(
-        |want| matches!(want, Want::Connector(kind, _) if kind == "slack" || kind == "pagerduty"),
+        |want| matches!(want, Want::Connector(kind, ..) if kind == "slack" || kind == "pagerduty"),
     );
     if feed_judged && !team_reads(root) {
         return None;

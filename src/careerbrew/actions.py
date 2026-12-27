@@ -4,11 +4,6 @@ CLI rows come from the command parser. Web-only rows come from WEB_ACTIONS.
 Agents read either kind with `careerbrew actions --json`. The web app lists them
 at GET /api/actions and runs them through POST /api/actions/<name>.
 
-A few actions need a terminal (a hidden secret prompt, an interactive session, an editor); they
-are listed with that reason and a hint instead of a form. Actions that change or send something
-hard to undo need `confirm`. `tests/unit/test_action_parity.py` fails when any CLI command misses
-one of the three paths.
-
 Lifecycle: `_LOCAL` is thread-local scope: while a thread runs an action, its stdout, stderr, and
 stdin go to that run's own buffers through `_Router` (installed once, process-wide, on the first
 run); other threads keep the real streams, so concurrent requests never wait on or mix output.

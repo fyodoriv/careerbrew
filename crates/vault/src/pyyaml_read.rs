@@ -141,6 +141,20 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
                 }
                 builder.event(event.data);
             }
+            // Only a parser error at the end of an open flow collection
+            // proves a missing closer. A literal bracket does not open a frame.
+            Err(error)
+                if error.kind() == libyaml_safer::ErrorKind::Parser
+                    && matches!(
+                        builder.stack.last(),
+                        Some(Frame::Seq { flow: true, .. } | Frame::Map { flow: true, .. })
+                    )
+                    && error
+                        .problem_mark()
+                        .is_some_and(|mark| mark.index == text.chars().count() as u64) =>
+            {
+                return Err(NoValue::Error);
+            }
             // The pure loader reads some text that this parser rejects: inside
             // brackets and after an unknown directive. The tab rule is not the
             // parser's. The parser limits a key to 1024 bytes and PyYAML to

@@ -16,9 +16,18 @@ const SLACK: &str = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n
 /// Run `call` with the environment the recorder used and `CAREERBREW_HOME` on
 /// `root`: the context and the learning step both read it.
 fn at<T>(root: &Path, now: &str, call: impl FnOnce(&Context) -> T) -> T {
+    with_settings(root, now, &[], call)
+}
+
+fn with_settings<T>(
+    root: &Path,
+    now: &str,
+    extra: &[(&str, &str)],
+    call: impl FnOnce(&Context) -> T,
+) -> T {
     static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let set = [
+    let mut set = vec![
         ("CAREERBREW_HOME", root.to_str().unwrap()),
         ("CAREERBREW_NOW", now),
         ("CAREERBREW_EVENTS", "on"),
@@ -26,6 +35,7 @@ fn at<T>(root: &Path, now: &str, call: impl FnOnce(&Context) -> T) -> T {
         ("CAREERBREW_NOTIFY", "off"),
         ("TZ", "UTC"),
     ];
+    set.extend_from_slice(extra);
     let old: Vec<_> = set
         .iter()
         .map(|(name, _)| (*name, std::env::var_os(name)))
@@ -497,6 +507,48 @@ fn a_send_around_midnight_is_not_posted_twice() {
         200
     );
     assert_eq!(calls, 2);
+}
+
+#[test]
+fn the_pm_route_requires_confirmation_before_repeating_a_send() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    let replies = tempfile::tempdir().unwrap();
+    let reply = replies.path().join("slack.com/api_chat.postMessage.json");
+    std::fs::create_dir_all(reply.parent().unwrap()).unwrap();
+    let settings = [
+        ("CAREERBREW_HTTP_FIXTURES", replies.path().to_str().unwrap()),
+        ("CB_SYNTH_SLACK", "synthetic"),
+    ];
+    with_settings(dir.path(), "2026-11-20T10:00", &settings, |ctx| {
+        let post = |body: &Value| {
+            careerbrew_web::acts::post(ctx, "/api/pm/send", body).expect("native send")
+        };
+        for (bad, fix) in [
+            (json!({"text":"update"}), "reload the page"),
+            (
+                json!({"text":"update","to":"#old-channel"}),
+                "destination is now #synthetic",
+            ),
+        ] {
+            assert!(matches!(post(&bad), Err((400, message)) if message.contains(fix)));
+        }
+        let deliver_once = |body: &Value, ts: &str| {
+            std::fs::write(&reply, json!({"ok":true,"ts":ts}).to_string()).unwrap();
+            let answer = post(body).unwrap();
+            let sent: Value = serde_json::from_str(&json::dumps(&answer)).unwrap();
+            assert_eq!(sent["sent"]["ts"], ts);
+            std::fs::remove_file(&reply).unwrap();
+        };
+        let mut body = json!({"text":"update","to":"#synthetic"});
+        deliver_once(&body, "1700000000.000100");
+        assert!(matches!(post(&body), Err((409, _))));
+        body["again"] = json!(true);
+        deliver_once(&body, "1700000000.000200");
+    });
 }
 
 #[test]

@@ -200,13 +200,17 @@ fn left_out(steps: &[String]) -> BTreeMap<String, BTreeSet<String>> {
     left
 }
 
-/// The unit test modules an e2e story runs, with conftest.py and the modules
-/// they import; None: all of them.
+/// The unit test modules an e2e story of this repo runs.
 fn story_run_tests() -> Option<BTreeSet<String>> {
-    let unit = root().join("tests/unit");
+    story_run_tests_in(&root().join("tests/e2e"), &root().join("tests/unit"))
+}
+
+/// The unit test modules a story in `e2e` runs, with conftest.py and the
+/// modules in `unit` they import; None: all of them.
+fn story_run_tests_in(e2e: &Path, unit: &Path) -> Option<BTreeSet<String>> {
     let mut found = BTreeSet::new();
     let named = re(r"tests/unit/(\w+)\.py");
-    for entry in fs::read_dir(root().join("tests/e2e")).unwrap() {
+    for entry in fs::read_dir(e2e).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|e| e != "sh") {
             continue;
@@ -453,14 +457,46 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     assert!(names(r#"cat "$ROOT/TASKS.md""#, "TASKS.md"));
     assert!(!names("scripts/learnings-table.py", "docs/learnings"));
     let steps = ["unit".to_owned(), "e2e".to_owned()];
-    let run = story_run_tests();
+    // Synthetic folders: no story of this repo has to run a unit test.
+    let folder = tempfile::tempdir().unwrap();
+    let (e2e, unit) = (folder.path().join("e2e"), folder.path().join("unit"));
+    fs::create_dir(&e2e).unwrap();
+    fs::create_dir(&unit).unwrap();
+    for (path, body) in [
+        (
+            e2e.join("us-story.sh"),
+            "# uv run pytest tests/unit/test_only_in_a_comment.py\n\
+             uv run pytest tests/unit/test_run_by_a_story.py\n",
+        ),
+        (
+            unit.join("test_run_by_a_story.py"),
+            "from tests.unit.shared_helper import home\nimport json\n",
+        ),
+        (unit.join("shared_helper.py"), ""),
+        (unit.join("test_only_in_a_comment.py"), ""),
+    ] {
+        fs::write(path, body).unwrap();
+    }
+    let run = story_run_tests_in(&e2e, &unit);
+    let expected = ["conftest", "shared_helper", "test_run_by_a_story"];
+    assert_eq!(run, Some(expected.map(str::to_owned).into()));
     let both: BTreeSet<String> = steps.iter().cloned().collect();
-    // us-37 still runs this file.
-    assert_eq!(scope("tests/unit/test_server.py", &steps, &run), both);
+    for name in expected {
+        assert_eq!(
+            scope(&format!("tests/unit/{name}.py"), &steps, &run),
+            both,
+            "{name}"
+        );
+    }
     assert_eq!(
-        scope("tests/unit/test_synthetic_unit_only.py", &steps, &run),
+        scope("tests/unit/test_only_in_a_comment.py", &steps, &run),
         BTreeSet::from(["unit".to_owned()])
     );
+    fs::write(e2e.join("us-all.sh"), "uv run pytest tests/unit\n").unwrap();
+    let all = story_run_tests_in(&e2e, &unit);
+    assert_eq!(all, None);
+    let any = scope("tests/unit/test_only_in_a_comment.py", &steps, &all);
+    assert_eq!(any, both);
     let (walk, at_repo) = (re(WALK), re(AT_ROOT));
     assert!(walk.is_match(r#"tar -C "$root" -cf - ."#));
     assert!(at_repo.is_match(r#"tar -C "$root" -cf - ."#));
@@ -484,8 +520,6 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     assert!(!other_var("git ls-files | xargs cat"));
     assert!(re(CD_ROOT).is_match(r#"cd "$ROOT""#));
     assert!(!re(CD_ROOT).is_match(r#"cd "$ROOT/web""#));
-    let run = run.unwrap_or_default();
-    assert!(run.contains("conftest") && run.contains("test_server"));
 }
 
 /// Any JSON value, read only to fail on an object that repeats a key.

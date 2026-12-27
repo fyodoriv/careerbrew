@@ -187,7 +187,10 @@ fn store_records(
             ctx,
             "work.proofs",
             &[
-                ("action", quoted(action)),
+                (
+                    "action",
+                    quoted(if action == "save" { "save" } else { "import" }),
+                ),
                 ("status", quoted("ok")),
                 ("added", added.to_string()),
                 ("merged", merged.to_string()),
@@ -359,9 +362,8 @@ const DATELESS_KEYS: &[&str] = &[
     "body",
 ];
 
-/// `from_canon`, which turns a YAML date into text. A date as a claim stays
-/// something that is no text, so it is refused as Python refuses it. A date
-/// in another field that reads text gives None: only Python knows it.
+/// Keep YAML dates in claims and projects non-text through `from_canon`
+/// so the normal proof checks report the first invalid field in Python's order.
 fn plain(data: &Canon) -> Option<Value> {
     fn keep(data: &Canon, key: &str) -> Option<Canon> {
         Some(match data {
@@ -396,7 +398,9 @@ fn plain(data: &Canon) -> Option<Value> {
             {
                 return None
             }
-            Canon::Date(_) | Canon::DateTime(_) if key == "claim" => Canon::Bool(true),
+            Canon::Date(_) | Canon::DateTime(_) if matches!(key, "claim" | "project") => {
+                Canon::Bool(true)
+            }
             Canon::Date(day) if key == "metric" => Canon::Str(day.clone()),
             Canon::DateTime(time) if key == "date" || key == "window" => {
                 Canon::Date(time.get(..10)?.to_owned())

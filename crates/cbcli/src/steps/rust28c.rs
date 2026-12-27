@@ -156,6 +156,11 @@ fn planner_policy(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// False after a write or a calendar fetch: Python would repeat it.
+pub fn may_forward() -> bool {
+    !careerbrew_vault::write_mark::started() && !careerbrew_day::meetings::link_was_read()
+}
+
 /// Probe the write locks without creating a file or taking another writer's lock.
 fn lock_ready(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {
@@ -209,6 +214,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
     };
+    if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
+        args.accept(&["again", "via", "record", "json"]);
+        return Some(damaged_stop(message));
+    }
     match inputs::stops_on(&store, &ctx.root, &today, page) {
         Some(inputs::Unread::Stop(rel, code)) => {
             args.accept(&["again"]); // Nothing is sent.
@@ -1556,6 +1565,10 @@ pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     startup_problem(store, root)
         .or_else(|| damaged_day(store, root, DayCommand::Plan))
         .or_else(|| damaged_loop(store, root))
+        .or_else(|| {
+            let day = wall_day(local_now(root)?);
+            inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
+        })
 }
 
 fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
@@ -1609,6 +1622,10 @@ pub(super) fn after_work_hours(ctx: &Ctx) -> Option<bool> {
 /// (#1995). Python stops, or answers in another way, on other shapes, so those
 /// homes stay with it. Call it before the first write. `planner.build` never
 /// opens the sessions, inbox, handoff or shown-PM files, so they are not here.
+pub(super) fn replan_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    inputs::damage(store, root, day, None)
+}
+
 pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();

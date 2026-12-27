@@ -479,7 +479,10 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         "work.promise",
         vec![
             ("status", text("ok")),
-            ("action", text(how)),
+            (
+                "action",
+                text(if how == "done" { "done" } else { "dropped" }),
+            ),
             ("count", int(1)),
         ],
     );

@@ -206,7 +206,16 @@ fn a_review_says_keep_watch_or_pivot_and_no_data() {
     put(temp.path(), "goals.yaml", goals);
     ok(temp.path(), &["review", "--html"]);
     let page = read(temp.path(), "out/dashboard.html");
-    assert!(page.contains("keep \u{2264} 1.3, pivot &gt; 2.0"), "{page}");
+    let ratio = page
+        .split("<li>")
+        .filter_map(|row| row.split_once("</li>"))
+        .map(|(item, _)| item)
+        .find(|item| item.starts_with("PIVOT: estimate_ratio = "))
+        .unwrap();
+    assert!(
+        ratio.contains("(keep \u{2264} 1.3, pivot &gt; 2.0)"),
+        "{ratio}"
+    );
     // A goal where higher is better, which is the default.
     let goal = vec![
         (Canon::Str("success".into()), Canon::Float(0.8)),

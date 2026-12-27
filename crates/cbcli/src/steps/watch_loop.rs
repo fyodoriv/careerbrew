@@ -311,8 +311,13 @@ fn holds_work(root: &Path, today: &str) -> bool {
     let unplanned = root.join(format!("day/log-{today}.md")).exists()
         && !root.join(format!("day/plan-{today}.json")).is_file();
     unplanned
-        || ["work/tasks.yaml", "goals.yaml", "work/projects.yaml"]
-            .iter()
+        || [
+            "work/tasks.yaml",
+            "goals.yaml",
+            "work/projects.yaml",
+            "day/notifications.json",
+        ]
+        .iter()
             .any(|rel| root.join(rel).exists())
         // The evidence source reads these, and may make today's first result.
         // An empty feed or evidence file holds no row, and only the work turn
@@ -333,7 +338,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
-    if holds_work(root, &today) || crate::steps::rust28b2_collect::any_source(root, &store)? {
+    if work_home(ctx, &store)? {
         return work_turn(ctx, &vault, &examples);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
@@ -546,7 +551,8 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("day/notifications.json") {
+    if there("day/notifications.json") && !crate::steps::rust13::watch::broken_notices(store, root)
+    {
         let saved = store
             .read_json(&root.join("day/notifications.json"), Canon::Null, false)
             .ok()?;
@@ -599,19 +605,27 @@ fn work_turn(
     };
     // An unreadable term list hands over before any write.
     ctx.say_terms()?;
-    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
-    // One day for the whole turn, so midnight cannot split it.
-    let today = cycle.day();
     // Every refusal of the plan and the next step comes before the first
-    // write.
-    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
-    if cycle.calendar_error.is_none() {
-        if !planned {
-            crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
-            refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
+    // write, and before `plan_work` starts `git`.
+    let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    if crate::steps::rust28c::watch_source(&store, root, "calendar")?
+        .failure()
+        .is_none()
+    {
+        if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
+            crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
+            refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
         crate::steps::rust28c::next_step(ctx, &extra, false)?;
     }
+    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
+    // One day for the whole turn, so midnight cannot split it.
+    let today = cycle.day();
+    // The checks above are for `day`: a new day hands over.
+    if today != day {
+        return None;
+    }
+    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {
@@ -750,9 +764,9 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
     if !matches!(saved, Canon::Map(_)) {
         return false;
     }
-    // A corporate machine has other study blocks.
+    // The study blocks read the role; a role this cannot read is Python's.
     if rel == "machine.yaml" {
-        return crate::steps::rust28c::personal_machine(rel);
+        return careerbrew_setup::machine::role().is_ok();
     }
     rel != "work/team.yaml"
         || crate::steps::rust14::get(&saved, "team").is_none_or(|team| {
@@ -816,6 +830,7 @@ fn prepare_cycle(
     Some(cycle)
 }
 
+/// A home with work, or with a source that the turn collects evidence from.
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
@@ -985,6 +1000,12 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
             }
             None => return python_turn(store, &ctx.root, interval, lock),
         }
+    }
+    if let Some(error) = std::env::var_os("HOME").and_then(|home| {
+        careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
+    }) {
+        log(&error);
+        return Some(0);
     }
     native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
@@ -1332,7 +1353,7 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
 mod popup_tests {
     use super::super::refresh::pop_up_through;
 
-    /// `test_v2_grader.py`: the employer of `profile.yaml` and the terms of
+    /// The employer of `profile.yaml` and the terms of
     /// `sensitive-terms.txt` leave a pop-up, and the message is one argument.
     /// Both pop-ups go through `pop_up`, which redacts once.
     #[test]
@@ -1346,13 +1367,15 @@ mod popup_tests {
         // `act` is also inside `[REDACTED]`: a second pass would match it.
         std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\nact\n").unwrap();
         let sent = |message: &str| {
-            let args = std::cell::RefCell::new(Vec::new());
+            let calls = std::cell::RefCell::new(Vec::new());
             pop_up_through(&root, message, &|given| {
-                *args.borrow_mut() = given.to_vec();
+                calls.borrow_mut().push(given.to_vec());
                 Some(())
             })
             .unwrap();
-            args.into_inner()
+            let mut calls = calls.into_inner();
+            assert_eq!(calls.len(), 1);
+            calls.pop().unwrap()
         };
 
         let title = r#"migrate PROJECTZEBRA for CANARYCORP "quoted" \"#;
@@ -1365,10 +1388,16 @@ mod popup_tests {
             !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
             "{all}"
         );
-        let script = script.join(" ");
-        assert!(
-            script.contains("item 1 of argv") && !script.contains("migrate"),
-            "{script}"
+        assert_eq!(
+            script,
+            [
+                "-e",
+                "on run argv",
+                "-e",
+                r#"display notification (item 1 of argv) with title "careerbrew""#,
+                "-e",
+                "end run",
+            ]
         );
 
         let args = sent("1 change(s): act now.");
