@@ -85,11 +85,15 @@ fn active() -> Result<()> {
 struct Group(Child);
 impl Group {
     fn launch(cmd: &mut Command) -> Result<Self> {
+        Self::launch_to(cmd, Stdio::null())
+    }
+
+    fn launch_to(cmd: &mut Command, stderr: Stdio) -> Result<Self> {
         active()?;
         cmd.process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(stderr)
             .spawn()
             .map(Self)
             .map_err(|_| "cannot start seed command")
@@ -132,6 +136,13 @@ impl Drop for Group {
             let _ = self.0.wait();
         }
     }
+}
+
+/// The program's own fixed sentences. Other error text can hold a path or the
+/// server token, so it is not shown.
+fn refusal(text: &str) -> String {
+    let fixed = |line: &&str| line.starts_with("refused: ") || line.starts_with("native: ");
+    text.lines().filter(fixed).collect::<Vec<_>>().join("\n")
 }
 
 struct Seed {
@@ -211,6 +222,7 @@ impl Seed {
             "CAREERBREW_WEB_BIN",
             "CAREERBREW_WEB_SEED_BIN",
             "CI",
+            // `E2E_HANDOVERS` stays out: web-seed fails on a hand-over and notes none.
         ] {
             if let Some(value) = env::var_os(key) {
                 cmd.env(key, value);
@@ -232,19 +244,20 @@ impl Seed {
     }
 
     fn cli(&self, args: &[&str]) -> Result<()> {
-        // The program hands a cycle after a `work note` over (#2509).
-        let mut cmd = if args == ["day", "watch", "once"] {
-            let mut python = self.command(".venv/bin/python");
-            python.args(["-m", "careerbrew"]);
-            python
-        } else {
-            self.command(RELEASE)
-        };
+        let mut cmd = self.command(RELEASE);
         cmd.args(args);
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
-        Group::launch(&mut cmd)?.finish()
+        // The refusal names the input, so a failed story needs no second run.
+        let log = self.temp.path().join("command.log");
+        let file = File::create(&log).map_err(|_| "cannot create the command log")?;
+        Group::launch_to(&mut cmd, file.into())?
+            .finish()
+            .inspect_err(|_| {
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                eprintln!("api-timing: {} failed\n{}", args.join(" "), refusal(&text));
+            })
     }
 
     fn get(&self, path: &str) -> Result<Reply> {
@@ -611,6 +624,35 @@ mod tests {
         ] {
             assert!(source.lines().any(|s| s == line));
         }
+    }
+
+    #[test]
+    fn watcher_runs_the_release_program_after_the_note_and_when_idle() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut seed = Seed::new(0).unwrap();
+        seed.root = seed.temp.path().to_owned();
+        let program = seed.root.join(RELEASE);
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, "#!/bin/sh\necho \"$*\" >> calls\n").unwrap();
+        std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        seed.cli(&["work", "note", "fixture"]).unwrap();
+        for _ in 0..2 {
+            seed.cli(&["day", "watch", "once"]).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(seed.root.join("calls")).unwrap(),
+            "work note fixture\nday watch once\nday watch once\n"
+        );
+    }
+
+    #[test]
+    fn a_failed_command_shows_only_the_fixed_sentences() {
+        let text = "panicked at /synthetic/person/file.rs\nrefused: - a reason\n\
+                    token timing-canary\nnative: unsupported day.watch\n";
+        assert_eq!(
+            refusal(text),
+            "refused: - a reason\nnative: unsupported day.watch"
+        );
     }
 
     #[test]

@@ -14,11 +14,8 @@ expect "$(cat "$doc")" "launch export" "doc cites real evidence"
 expect "$(cat "$doc")" "## What is missing (highest priority first)" "doc has gap list"
 [ -f "$CAREERBREW_HOME/out/promo-generic-swe-senior.html" ] || fail "coverage chart written"
 gaps="$(cb work gaps --level senior)"
-python3 - "$gaps" <<'PY' || fail "gaps sorted by priority"
-import re, sys
-p = [float(x) for x in re.findall(r"priority ([0-9.]+)", sys.argv[1])]
-assert p and p == sorted(p, reverse=True), p
-PY
+priorities="$(grep -oE 'priority [0-9.]+' <<<"$gaps" | cut -d' ' -f2 || true)"
+[ -n "$priorities" ] && sort -grc <<<"$priorities" || fail "gaps sorted by priority"
 out="$(cb work promo --level wizard || true)"
 expect "$out" "error: " "error case: unknown level"
 echo "ok US-09 promo"

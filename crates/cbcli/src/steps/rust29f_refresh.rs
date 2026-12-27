@@ -29,6 +29,7 @@
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
@@ -470,6 +471,28 @@ fn merge(
         ]));
     }
     Some(items)
+}
+
+/// `_rebuild` records a failed step and goes on to the next one (#2040).
+/// `class`: the Python name of the error that stopped the write.
+fn step_failed(root: &Path, step: &str, class: &str) {
+    emit_fields(
+        root,
+        "day.source.error",
+        &[("source_kind", key(step)), ("error", key(class))],
+    );
+}
+
+/// The inbox stayed as it was: record the step, and count the stored items.
+fn inbox_failed(
+    root: &Path,
+    store: &Store<'_>,
+    class: &str,
+) -> Result<(usize, usize), &'static str> {
+    step_failed(root, "inbox", class);
+    let (_, stored) =
+        crate::steps::rust13::inbox_items(store, &root.join("day/inbox.json")).ok_or("inbox")?;
+    Ok(open_counts(&stored))
 }
 
 /// (proposals, questions) among the open items, as `_rebuild` counts them.
@@ -1312,10 +1335,15 @@ impl Refresh {
                                 Ok(rows) => added += rows,
                                 Err(class) => failed = Some(class),
                             }
-                        } else {
-                            store
-                                .write_text(&root.join("changes/snapshot.json"), snapshot)
-                                .map_err(|_| "refresh")?;
+                        } else if let Err(error) =
+                            store.write_text(&root.join("changes/snapshot.json"), snapshot)
+                        {
+                            // A failed write of the snapshot is Python's error
+                            // for this source, and the cycle keeps it.
+                            let StoreError::Io(error) = error else {
+                                return Err("refresh");
+                            };
+                            failed = Some(crate::steps::unowned::os_error_name(&error).to_owned());
                         }
                     }
                 }
@@ -1416,16 +1444,25 @@ impl Refresh {
             // reads the projects the two steps above may rewrite.
             let fresh;
             let inbox = match &self.work {
-                Some(work) if added == 0 && !self.projects => &work.inbox,
+                Some(work) if added == 0 && !self.projects => Some(&work.inbox),
                 _ => {
-                    fresh =
-                        crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS).ok_or("inbox")?;
-                    &fresh
+                    fresh = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS);
+                    fresh.as_ref()
                 }
             };
-            let (p, q) = inbox.write(ctx, store).ok_or("inbox")?;
-            if crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &also, true) != Some(true) {
-                return Err("day-log");
+            let written = match inbox {
+                Some(inbox) => inbox.write(ctx, store),
+                None => Err("ValueError"),
+            };
+            let (p, q) = match written {
+                Ok(counts) => counts,
+                Err(class) => inbox_failed(root, store, class)?,
+            };
+            let mut why = "OSError";
+            let saved =
+                crate::steps::rust28c::daylog::save_for_watch_why(ctx, wall, &also, true, &mut why);
+            if saved != Some(true) {
+                step_failed(root, "log", why);
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);
@@ -1436,28 +1473,40 @@ impl Refresh {
             let created_at = crate::steps::rust18::py_now(ctx)
                 .map(|at| careerbrew_career::when::iso_seconds(&at))
                 .ok_or("inbox")?;
-            let (p, q) = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
-                let (_, stored) = crate::steps::rust13::inbox_items(store, &inbox.path)?;
-                let items = merge(&stored, inbox.fresh.as_ref(), &created_at, false)?;
+            let written = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
+                let (_, stored) =
+                    crate::steps::rust13::inbox_items(store, &inbox.path).ok_or("ValueError")?;
+                let items =
+                    merge(&stored, inbox.fresh.as_ref(), &created_at, false).ok_or("ValueError")?;
                 let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
                     text("items"),
                     Canon::List(items.clone()),
                 )]))
-                .ok()?;
-                store.write_text(&inbox.path, &body).ok()?;
-                Some(open_counts(&items))
+                .map_err(|_| "ValueError")?;
+                store
+                    .write_text(&inbox.path, &body)
+                    .map_err(|error| crate::steps::unowned::store_error_name(&error))?;
+                Ok::<_, &'static str>(open_counts(&items))
             })
-            .ok()
-            .flatten()
-            .ok_or("inbox")?;
-            emit_fields(
-                root,
-                "day.inbox",
-                &[("items", canon_int(p + q)), ("status", key("ok"))],
-            );
-            crate::steps::rust28c::prepare_save(ctx, true, extra)
-                .and_then(|saved| saved.write(ctx))
-                .ok_or("day-log")?;
+            .map_err(|error| crate::steps::unowned::os_error_name(&error))
+            .and_then(|counts| counts);
+            let (p, q) = match written {
+                Ok((p, q)) => {
+                    emit_fields(
+                        root,
+                        "day.inbox",
+                        &[("items", canon_int(p + q)), ("status", key("ok"))],
+                    );
+                    (p, q)
+                }
+                Err(class) => inbox_failed(root, store, class)?,
+            };
+            let mut why = "OSError";
+            let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                .and_then(|saved| saved.write_why(ctx, &mut why));
+            if saved.is_none() {
+                step_failed(root, "log", why);
+            }
             self.learn_sent(ctx);
             weekly_metrics(ctx);
             notice(p, q)?;

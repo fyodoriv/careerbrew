@@ -110,10 +110,7 @@ fn proof_output_on_a_pipe_follows_the_plugin_grant() {
             &["work", "proofs", "list"][..],
             &["work", "proofs", "view", "promo", "--json"],
         ] {
-            if common::repo().join(".venv/bin/python").is_file() {
-                assert!(common::assert_same(&home, args, true, "proof policy"));
-            }
-            let got = observe(&home, args, &Side::Native);
+            let (got, _) = oracle::compare_live(&home, args, true, "proof policy");
             assert_eq!(got.stdout.contains("synthetic private"), grant, "{got:?}");
         }
     }

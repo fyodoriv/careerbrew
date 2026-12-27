@@ -25,6 +25,7 @@ wait-timeout = "=0.2.1"
 libc = "=0.2.191"
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 unicode-normalization = "=0.1.26"
+careerbrew-day = { path = "../crates/day" }
 careerbrew-vault = { path = "../crates/vault" }
 careerbrew-setup = { path = "../crates/setup" }
 careerbrew-policy = { path = "../crates/policy" }

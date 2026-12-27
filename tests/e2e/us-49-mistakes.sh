@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # US-49: every mistake is named, becomes a prevention card, and a repeat is called out.
 source "$(dirname "$0")/lib.sh"
-"$ROOT/.venv/bin/careerbrew" init >/dev/null
+cb init >/dev/null
 cb goals set "Practice" >/dev/null
 printf 'def contains_duplicate(nums):\n    return nums[0] in nums[1:]\n' > "$SCRATCH/crash.py"
 out="$(cb exercises submit contains-duplicate "$SCRATCH/crash.py" || true)"

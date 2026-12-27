@@ -253,6 +253,22 @@
       "served": true,
       "start": "073d1685610c37637615dd2aca80b5b93a8ca5d973b3db847ad8a295aa65c61b"
     },
+    "data_set_keeps_an_indented_profile_and_document_markers#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 54 e914d4e2fb7b5a2f"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "start": "fc6a20a2be0696c5f1bfd9926ec32c94fcbf2293099f66d5eea49ec9e9292f3c"
+    },
     "data_set_matches_python#0": {
       "args": [
         "data",
@@ -532,6 +548,141 @@
       },
       "served": false,
       "start": "9491e87209699dfc0a2430a4126ed98cf61ce52f0a8934bcaa03149ae4aab3b2"
+    },
+    "data_set_preserves_profile_crlf_line_endings#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 44 244f2cd6813dca3a"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "start": "c0a444878ebbf1ead37a3c589c57607e6eda405adb076062d050f166509e0d65"
+    },
+    "data_set_preserves_structured_profile_fields_and_unicode#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 102 536d23771178083c"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "start": "126d0413f85bea74e63fb8a63962a99e5d151cde0440943b60ce487b4e40caa0"
+    },
+    "data_set_replaces_a_field_in_a_single_line_flow_profile#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 46 cfaded18ba874ec0"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "start": "31cd0e8fe0167a3cddcffec2fbae8738fc7caf6183171f93a785a234bdab533c"
+    },
+    "data_set_updates_a_single_line_field_in_a_multiline_flow_profile#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 52 de28b4b50e36c800"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "start": "4acdcbc08e6462874b5d0b5163033682853ac9298fef28ca4933073392203294"
+    },
+    "data_show_applies_the_target_policy_to_path_aliases#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 1;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "alias.yaml 31 ce76fc965a18b9df",
+          "notes.txt 24 c8eddc15fa8a098a",
+          "outside.txt 23 d28ec7c3d3083575",
+          "work/Plan.yaml 31 ce76fc965a18b9df"
+        ],
+        "stdout": "synthetic personal note\n"
+      },
+      "start": "c7317fa6aaf4fee50feb48e09fceb634b63db69e5dcf3cf4d381e773595a3d93"
+    },
+    "data_show_applies_the_target_policy_to_path_aliases#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 1;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "alias.yaml 31 ce76fc965a18b9df",
+          "notes.txt 24 c8eddc15fa8a098a",
+          "outside.txt 23 d28ec7c3d3083575",
+          "work/Plan.yaml 31 ce76fc965a18b9df"
+        ],
+        "stdout": "synthetic personal note\n"
+      },
+      "start": "925679600d8ef846eec97e8841940716063f5a3b7ac8561ffaa89a59126e04f2"
+    },
+    "data_show_applies_the_target_policy_to_path_aliases#2": {
+      "answer": {
+        "code": 3,
+        "events": [
+          "event\": \"data.show\";status\": \"hidden\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "alias.yaml 31 ce76fc965a18b9df",
+          "notes.txt 24 c8eddc15fa8a098a",
+          "outside.txt 23 d28ec7c3d3083575",
+          "work/Plan.yaml 31 ce76fc965a18b9df"
+        ],
+        "stdout": "work/Plan.yaml may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show work/Plan.yaml --keys\n"
+      },
+      "start": "5957a3875eed44799a8958228ed0fc84d2949cd11e83b8bc646c1b95c7c5471c"
+    },
+    "data_show_applies_the_target_policy_to_path_aliases#3": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "alias.yaml 31 ce76fc965a18b9df",
+          "notes.txt 24 c8eddc15fa8a098a",
+          "outside.txt 23 d28ec7c3d3083575",
+          "work/Plan.yaml 31 ce76fc965a18b9df"
+        ],
+        "stdout": "no such data file: outside.txt (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "start": "93143c65bbd738f5a5e80479258f75baedc729dcf2877ff1e5e9bc3e8c400ad7"
     },
     "data_show_matches_python#0": {
       "args": [
@@ -826,6 +977,13 @@
       },
       "served": true,
       "start": "888c33299f631910f7ea762a4bb4b8f2913b352105eb79ab9948785cfaa20730"
+    },
+    "decrypt-mixed-missing-key": {
+      "answer": [
+        2,
+        "error: the key at <home>/backup.key is missing but data files are encrypted (fix: restore the key from your password manager)\n"
+      ],
+      "start": "a0f38d3caa81a6641471bb97eea932363d5e30b61e08f23525cd7d23a4b001fe"
     },
     "public/public_export_checks_the_plugin_term_in_the_payload#0": {
       "answer": {
@@ -1433,7 +1591,7 @@
         ],
         "stdout": "review-20261119-080000               ok       2 done, 0 blocker(s), 1 next\n1 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
       },
-      "served": false,
+      "served": true,
       "start": "512d8eeb568bcff0306c413ed1141d21a54632178114e5ff6d94410052291b63"
     },
     "report_public_matches_python#0": {
@@ -1974,5 +2132,5 @@
       "start": "313ce80867d41357378dd5b5b6260f4ec77cdef41e9f7aef51e5524e95be1f04"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

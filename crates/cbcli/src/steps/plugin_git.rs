@@ -30,9 +30,19 @@ fn clone(dir: &Path, source: &str, checkout: &str) -> Option<Output> {
     run_git(dir, &[], &["clone", "--depth", "1", "--", source, checkout])
 }
 
+fn clone_error(output: &Output) -> String {
+    let detail: String = String::from_utf8_lossy(&output.stderr)
+        .trim()
+        .chars()
+        .take(200)
+        .collect();
+    format!("could not clone plugin source (fix: check the URL and your git access): {detail}")
+}
+
 fn run_git(dir: &Path, policy: &[&str], args: &[&str]) -> Option<Output> {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir)
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -207,36 +217,68 @@ fn git_available(source: &str) -> Option<()> {
     Some(())
 }
 
-pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install::Prepared> {
-    let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
-    if Path::new(&local).is_dir() {
-        return None;
-    }
-    git_available(source)?;
-    let scratch = tempfile::Builder::new()
-        .prefix("careerbrew-plugin-")
-        .tempdir()
-        .ok()?;
-    let checkout = scratch.path().join("plugin");
-    clone(scratch.path(), source, checkout.to_str()?).filter(|result| result.status.success())?;
-    let checkout = checkout.canonicalize().ok()?;
+pub(super) fn prepare_new_user(
+    ctx: &Ctx,
+    source: &str,
+    must_finish: &mut bool,
+) -> Option<Result<plugin_install::Prepared, Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
+    let terms = ctx.say_terms()?;
+    let failed = |message: &str| {
+        let error = super::rust14::cli_error(ctx, "machine.new-user", "pluginerror", message);
+        super::said(error, &terms, super::Said::One).map(Err)
+    };
+    let store = vault.store();
+    let scratch = tempfile::Builder::new()
+        .prefix("careerbrew-plugin-")
+        .tempdir()
+        .ok()?;
+    let checkout = scratch.path().canonicalize().ok()?.join("plugin");
+    // This is the user's interactive clone. Like Python, inherit their Git
+    // configuration, working directory and input. Capture the error text.
+    let child = Command::new("git")
+        .args(["clone", "--depth", "1", "--", source])
+        .arg(&checkout)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    *must_finish = true;
+    let output = child.wait_with_output().ok()?;
+    if !output.status.success() {
+        return failed(&clone_error(&output));
+    }
+    let installed = plugin_install::read_installed(&ctx.root, &store)?;
+    if let Some(message) =
+        plugin_install::source_refusal(&store, &checkout, None, &installed.plugins)
+    {
+        return failed(&message);
+    }
+    let source_path = checkout.to_str()?;
+    if let Err(message) = plugin_install::add_settings_preflight(ctx, &store, &checkout)? {
+        return Some(Err(super::rust05::settings_refusal(message)));
+    }
     let prepared = plugin_install::prepare_source(
         ctx,
-        &vault.store(),
-        checkout.to_str()?,
+        &store,
+        source_path,
         false,
         None,
         plugin_install::SourceMode::Git {
             include_history: true,
-            deploy: false,
+            deploy: true,
         },
     )?;
+    let mut prepared = prepared.with_installed(ctx, &store, installed)?;
+    if let Err(message) = prepared.plan_deployment(&vault) {
+        return failed(&message);
+    }
     prepared.terms_after(ctx)?;
-    Some(prepared.with_checkout(source, scratch))
+    Some(Ok(prepared.with_checkout(source, scratch)))
 }
 
 struct Checkout {
@@ -291,14 +333,7 @@ fn prepare_checkout(
     } else {
         let cloned = clone(scratch.path(), source, checkout.to_str()?)?;
         if !cloned.status.success() {
-            let detail: String = String::from_utf8_lossy(&cloned.stderr)
-                .trim()
-                .chars()
-                .take(200)
-                .collect();
-            return Some(Err(format!(
-                "could not clone plugin source (fix: check the URL and your git access): {detail}"
-            )));
+            return Some(Err(clone_error(&cloned)));
         }
         Vec::new()
     };

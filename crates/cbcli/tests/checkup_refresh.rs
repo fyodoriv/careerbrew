@@ -263,46 +263,54 @@ fn a_change_made_while_a_source_is_read_is_kept() {
 
 #[test]
 fn a_source_another_step_checks_during_the_run_is_not_read_again() {
-    use std::io::Write;
-    let (home, answers) = stale_repo("[]");
+    use std::sync::Arc;
+    const FIRST: &str = "http://pages.example.net/plan";
+    const SECOND: &str = "http://pages.example.net/other";
+    let home = Arc::new(with_source("url", FIRST));
     home.ok(
         NOW,
-        &["work", "project", "source", "billing", "repo", "acme/other"],
+        &["work", "project", "source", "billing", "url", SECOND],
     );
-    // The first answer is a pipe, so the other step runs during the first read.
-    let folder = std::path::Path::new(&answers).join("api.github.com");
-    let pipe = folder.join("repos_acme_billing_pulls.json");
-    std::fs::remove_file(&pipe).unwrap();
-    let made = std::process::Command::new("mkfifo")
-        .arg(&pipe)
-        .status()
-        .unwrap();
-    assert!(made.success());
-    std::fs::write(folder.join("repos_acme_other_pulls.json"), "[]").unwrap();
-    let env = [
-        ("CAREERBREW_HTTP_FIXTURES", answers.as_str()),
-        ("SYNTH_TOKEN", "synthetic"),
-    ];
-    let (code, out, err) = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let mut answer = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
-            home.ok(
+    let listed = sources(&home, "billing");
+    assert_eq!(listed.len(), 2);
+    assert!(
+        listed.iter().all(|row| row["checked_at"].is_null()),
+        "{listed:?}"
+    );
+
+    // Stamp the other source after checkup has listed both, before the first reply.
+    let checker = Arc::downgrade(&home);
+    let (address, asked) = proxy(move |request| {
+        if request == format!("GET {FIRST} HTTP/1.1") {
+            checker.upgrade().unwrap().ok(
                 NOW,
                 &[
                     "work",
                     "project",
                     "check",
                     "billing",
-                    "acme/other",
+                    SECOND,
                     "--status",
                     "checked by another step",
                 ],
             );
-            answer.write_all(b"[]").unwrap();
-        });
-        home.run_with(NOW, &env, &["checkup"])
+        }
+        PAGE
     });
-    assert!(out.contains("refreshed 1"), "exit {code}: {out}{err}");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(matches!(code, 0 | 1), "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1,"), "{out}{err}");
+    let requests = asked.lock().unwrap();
+    assert_eq!(*requests, [format!("GET {FIRST} HTTP/1.1")]);
+    // Checkup prints only refreshed and proposed. Count skipped sources at the proxy.
+    let skipped = listed
+        .iter()
+        .filter(|row| {
+            let url = row["ref"].as_str().unwrap();
+            !requests.contains(&format!("GET {url} HTTP/1.1"))
+        })
+        .count();
+    assert_eq!(skipped, 1);
     let rows = sources(&home, "billing");
     assert_eq!(rows[1]["status"], "checked by another step", "{rows:?}");
 }
@@ -410,7 +418,7 @@ type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 /// A loopback server that stands for an HTTP proxy, so a plain HTTP request
 /// to any name reaches it. It keeps each request line and answers with the
 /// body `answer` gives for it.
-fn proxy(answer: fn(&str) -> &'static str) -> (String, Asked) {
+fn proxy(answer: impl Fn(&str) -> &'static str + Send + 'static) -> (String, Asked) {
     use std::io::{BufRead, BufReader, Write};
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", server.local_addr().unwrap());
@@ -868,7 +876,7 @@ fn an_address_is_read_as_urllib_reads_it() {
             "http://pages.example.net/plan#part",
             "http",
             "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            Some("GET http://pages.example.net/plan#part HTTP/1.1"),
         ),
         (
             "http://pages.example.net/plan/\u{e9}",
@@ -885,8 +893,8 @@ fn an_address_is_read_as_urllib_reads_it() {
         (
             "http://pages.example.net/plan#caf\u{e9}",
             "http",
-            "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            failed("UnicodeEncodeError"),
+            None,
         ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
@@ -906,16 +914,22 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// What only Python can send is handed over before any request: Python reads
-/// the digits of this port.
+/// Python's `int` reads the digits of another script in a proxy port.
 #[test]
-fn a_shape_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+fn a_proxy_port_in_digits_of_another_script_is_read() {
+    let (address, asked) = proxy(|_| PAGE);
+    let port = address.rsplit_once(':').unwrap().1;
+    let wide: String = port
+        .chars()
+        .map(|c| char::from_u32(u32::from(c) - u32::from('0') + 0x660).unwrap())
+        .collect();
     let home = with_source("url", "http://pages.example.net/plan");
-    let env = [("http_proxy", "http://127.0.0.1:\u{668}\u{660}")];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+    let setting = format!("http://127.0.0.1:{wide}");
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        "refreshed: 3 note(s)"
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
 /// An address `ureq` would change is sent as `urllib` sends it: straight to
@@ -951,6 +965,20 @@ fn an_address_ureq_would_change_is_sent_as_it_is() {
     assert!(
         asked.lock().unwrap()[0]
             .starts_with("get http://pages.example.net/a/../{x}#part http/1.1\n"),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+
+    // `urllib` cuts the fragment at the last `#` and sends the others.
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}/p#q#r"),
+    );
+    assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
+    assert!(
+        asked.lock().unwrap()[0].starts_with("get /p#q http/1.1\n"),
         "{:?}",
         asked.lock().unwrap()
     );
@@ -1012,21 +1040,6 @@ fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
         )
     );
     assert_eq!(asked.lock().unwrap().len(), 1);
-}
-
-/// A changed address whose host `urllib` would decode stays with Python.
-#[test]
-fn a_changed_address_with_an_encoded_host_hands_over_before_any_request() {
-    for address in [
-        "http://%70ages.example.net/{plan}",
-        "http://b\u{fc}cher.example.net/{plan}",
-    ] {
-        let (server, asked) = proxy(|_| PAGE);
-        let home = with_saved("url", "http://pages.example.net/added", address);
-        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &server)], &["checkup"]);
-        assert_eq!(code, 64, "{address}: {out}{err}");
-        assert!(asked.lock().unwrap().is_empty(), "{address}");
-    }
 }
 
 /// A connector's changed address is sent as written too.
@@ -1091,11 +1104,14 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
 /// sends anything.
 #[test]
 fn a_connector_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+    let (address, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
     jira(&home, "http://jira.example.invalid");
+    // `urllib` tunnels to this proxy through `HTTPS_PROXY`.
+    let secure = address.replace("http://", "https://");
     let env = [
-        ("http_proxy", "http://127.0.0.1:\u{668}\u{660}"),
+        ("http_proxy", secure.as_str()),
+        ("HTTPS_PROXY", address.as_str()),
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
@@ -1447,6 +1463,27 @@ fn one_host(allowed: &str, link: &str) -> Home {
     home
 }
 
+/// The two GitHub hosts are compared in small letters, so the saved reason is
+/// the unset token and not the host.
+#[test]
+fn github_hosts_are_compared_in_small_letters() {
+    let link = "https://github.acme.example/team/repo/pull/7";
+    let home = one_host("github.acme.example", link);
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  api: https://github.ACME.example/api/v3\n  token: env:SYNTH_TOKEN\n",
+    );
+    checkup(&home, &["checkup"]);
+    let reason = sources(&home, "billing")[0]["stale_reason"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        reason.starts_with("secret env reference did not resolve"),
+        "{reason}"
+    );
+}
+
 /// `_` in an `allowed_hosts` entry is that character only.
 #[test]
 fn a_look_alike_host_is_not_the_allowed_one() {
@@ -1461,30 +1498,44 @@ fn a_look_alike_host_is_not_the_allowed_one() {
 }
 
 /// An entry with other characters allows that host, as in Python: the link
-/// is stale, and a reading refresh of it still goes to Python.
+/// is stale.
 #[test]
 fn an_allowed_entry_with_other_characters_allows_its_host() {
     let home = one_host("a~b.example.org", "https://a~b.example.org/x");
-    let saved = home.read(LEDGER);
     let out = checkup(&home, &["checkup", "--offline"]);
     assert!(out.contains("(1 stale;"), "{out}");
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
 }
 
-/// A reading refresh of a host outside ASCII goes to Python before any
-/// request or write.
+/// The reading refresh of such a host sends the page request.
 #[test]
-fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
+fn a_marked_host_over_a_plain_proxy_is_read_as_python_does() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = one_host("a~b.example.org", "http://a~b.example.org/x");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "GET http://a~b.example.org/x HTTP/1.1"
+    );
+}
+
+/// An entry outside ASCII allows its host, written in capitals, and the
+/// reading refresh tunnels to the IDNA name.
+#[test]
+fn a_reading_refresh_of_an_allowed_host_outside_ascii_is_sent() {
+    let (address, asked) = proxy(|_| "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
     let home = one_host(
         "b\u{fc}cher.example",
         "https://docs.B\u{dc}cher.example/plan",
     );
-    let saved = home.read(LEDGER);
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
+    let (code, out, err) = home.run_with(NOW, &[("https_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(
+        asked.lock().unwrap().as_slice(),
+        ["CONNECT docs.xn--bcher-kva.example:443 HTTP/1.1"],
+        "{out}{err}"
+    );
 }
 
 /// The whole host is made small, after `%` too, and an entry is not.

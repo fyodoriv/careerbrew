@@ -15,20 +15,8 @@ expect "$(cb telemetry record-install --started "$started" --ok true)" "saved lo
 refute "$(cat "$CAREERBREW_HOME/logs/events.jsonl" 2>/dev/null || true)" "careerbrew.install" "setup alone writes no event line"
 # A fake endpoint that records each request body; nothing real is ever sent.
 PORT_FILE="$SCRATCH/port" BODIES="$SCRATCH/bodies.jsonl"
-"$ROOT/.venv/bin/python" -I - "$PORT_FILE" "$BODIES" <<'PY' &
-import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-port_file, out = sys.argv[1], sys.argv[2]
-class H(BaseHTTPRequestHandler):
-    def do_POST(self):
-        with open(out, "ab") as fh:
-            fh.write(self.rfile.read(int(self.headers["Content-Length"])) + b"\n")
-        self.send_response(200); self.end_headers()
-    def log_message(self, *a): pass
-srv = HTTPServer(("127.0.0.1", 0), H)
-open(port_file, "w").write(str(srv.server_address[1]))
-srv.serve_forever()
-PY
+sink="$(xtask_tool story-sink)"
+"$sink" "$PORT_FILE" "$BODIES" &
 FAKE=$!
 trap 'kill $FAKE 2>/dev/null; rm -rf "$SCRATCH"' EXIT
 for _ in $(seq 50); do [ -s "$PORT_FILE" ] && break; sleep 0.1; done
@@ -42,7 +30,7 @@ expect "$dry" '"api_key": "<posthog_key>"' "the dry run hides the key"
 expect "$dry" '"event": "careerbrew.install"' "the yes emits the saved install numbers"
 refute "$dry" '"command": "work.task"' "nothing from before the yes is pending"
 refute "$dry" "phc_$fake" "privacy: the dry run never prints the key"
-installs="$(cb telemetry send --dry-run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(sum(e["event"]=="careerbrew.install" for e in json.load(sys.stdin)["body"]["batch"]))')"
+installs="$(cb telemetry send --dry-run --json | jq '[.body.batch[] | select(.event == "careerbrew.install")] | length')"
 [ "$installs" = 1 ] || fail "one install event after one setup and a yes (got $installs)"
 [ ! -s "$BODIES" ] || fail "a dry run sends nothing"
 cb work task "Second $CANARY_EMPLOYER task" --hours 1 >/dev/null

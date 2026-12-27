@@ -106,6 +106,13 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Every other command here reads each installed plugin, so a refused
+    // manifest, a bad `verify` or `timeout` included, stops it first (#2276).
+    if !name.starts_with("work.session.") && name != "day.active" {
+        if let Some(stop) = ctx.refused_plugin(name) {
+            return Some(stop);
+        }
+    }
     let recheck = name == "day.question.recheck";
     let show_questions = recheck
         && if ctx.terminal() {
@@ -1518,7 +1525,7 @@ fn kept_plan_file(rel: &str) -> bool {
         .is_some_and(day_form)
 }
 
-fn pm_plan_file(rel: &str) -> bool {
+pub(super) fn pm_plan_file(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("day/") else {
         return false;
     };
