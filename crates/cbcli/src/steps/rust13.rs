@@ -170,7 +170,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // An item id comes from the stored inbox, and the inbox is written
         // after the lines are built: this one redacts each text inside.
         "day.inbox" => day_inbox(args, ctx, &terms),
-        "work.task" => lines(work_task(args, ctx)?),
+        "work.task" => lines(work_task(args, ctx, &terms)?),
         "work.promo" => {
             super::rust25::serve_promo(args, ctx, &terms).or_else(|| one(work_promo(args, ctx)?))
         }
@@ -4438,7 +4438,7 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
 
 /// Add an owner's task or save an agent proposal with its inbox item.
 /// The owner check runs before either file can be written.
-fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use super::record_state;
     use super::rust10::work;
     let owner = ctx.owner_input();
@@ -4547,6 +4547,19 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
+    // Python reads an old `link` field as `links`, and saves the new shape.
+    let read_tasks = || {
+        let mut tasks = task_list(&store, &tasks_path, true)?;
+        for task in &mut tasks {
+            careerbrew_day::inbox::migrate_task_link(task).ok()?;
+        }
+        Some(tasks)
+    };
+    // Look before the first lock: a form this reader does not take goes to
+    // Python while nothing is written.
+    if read_tasks().is_none() {
+        return super::rust09::damaged_task_records(ctx);
+    }
     // `None`: the inbox is damaged. Python saves the task before it opens the
     // inbox, so the task is still saved then.
     let inbox_state = if agent {
@@ -4571,8 +4584,8 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
     };
-    let Some(mut tasks) = task_list(&store, &tasks_path, false) else {
-        return super::rust09::damaged_task_records(ctx);
+    let Some(mut tasks) = read_tasks() else {
+        return task_error();
     };
     // The locks exist from here: each failure ends here and never hands over.
     let Some(tid) = careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| {
@@ -4658,12 +4671,15 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return task_error();
         }
         saved_event();
-        return Some(record_state::refused(
+        let mut out = record_state::refused(
             "the task inbox",
             &format!(
                 "task {tid} is saved in work/tasks.yaml, so do not add it again; check or restore day/inbox.json"
             ),
-        ));
+        );
+        // `lines` hides the terms on stdout only.
+        out.stderr = super::say_text(out.stderr.trim_end_matches('\n'), terms);
+        return Some(out);
     };
     let saved = if status == "decided" {
         store.write_text(&tasks_path, &tasks_text)

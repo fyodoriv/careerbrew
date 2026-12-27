@@ -2031,12 +2031,20 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
             Ok(false) => return None,
             // The lock can exist now, so no hand-over.
             Err(error) => {
-                return Some(cli_error(
-                    ctx,
-                    "notify.check",
-                    &error.class.to_ascii_lowercase(),
-                    &error.message,
-                ))
+                let class = error.class.to_ascii_lowercase();
+                // The message can name a path, so it hides the terms as `say`
+                // does. Terms that cannot be applied leave the message out.
+                return Some(
+                    ctx.python_error("notify.check", &class, &error.message)
+                        .unwrap_or_else(|| {
+                            cli_error(
+                                ctx,
+                                "notify.check",
+                                &class,
+                                "the notification queue could not be saved",
+                            )
+                        }),
+                );
             }
         }
     }

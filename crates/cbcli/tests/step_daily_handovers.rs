@@ -268,20 +268,79 @@ fn work_task_after_a_very_large_number() {
 }
 
 /// Python saves the task before it opens the inbox, so damage there does not
-/// lose it.
+/// lose it. The error goes to stderr and hides private terms like the rest.
 #[test]
 fn work_task_is_kept_beside_a_damaged_inbox() {
     strict(NOW);
     let damaged = home(
         "task-damaged-inbox",
-        &[PLAIN, ("day/inbox.json", "{not json")],
+        &[
+            PLAIN,
+            ("day/inbox.json", "{not json"),
+            ("sensitive-terms.txt", "t001\n"),
+        ],
     );
-    let args = ["work", "task", "Keep me", "--why", "synthetic"];
-    let stopped = native_stop(&damaged, &args, "damaged inbox");
-    assert_eq!(stopped.code, Some(2), "{}", stopped.stdout);
+    let mut command = std::process::Command::new(common::BIN);
+    common::base(&mut command, &damaged);
+    let out = command
+        .args(["work", "task", "Keep me", "--why", "synthetic"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("task [REDACTED] is saved"), "{said}");
+    assert!(!said.contains("t001"), "{said}");
     let read = |name: &str| std::fs::read_to_string(damaged.data.join(name)).unwrap();
     assert!(read("work/tasks.yaml").contains("title: Keep me"));
     assert_eq!(read("day/inbox.json"), "{not json");
+}
+
+/// Python saves an old `link` field as `links`.
+#[test]
+fn work_task_beside_an_old_link() {
+    strict(NOW);
+    let old = home(
+        "task-old-link",
+        &[
+            PLAIN,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic\n  link: https://example.com/one\n",
+            ),
+        ],
+    );
+    assert_same(
+        &old,
+        &["work", "task", "Next", "--why", "synthetic"],
+        true,
+        "old link",
+    );
+}
+
+/// A link that only Python reads hands over while nothing is written: no lock
+/// file exists yet.
+#[test]
+fn work_task_looks_at_the_records_before_the_first_lock() {
+    strict(NOW);
+    let number = home(
+        "task-number-link",
+        &[
+            PLAIN,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic\n  link: 5\n",
+            ),
+        ],
+    );
+    let stopped = native_stop(
+        &number,
+        &["work", "task", "Next", "--why", "synthetic"],
+        "number link",
+    );
+    assert_eq!(stopped.code, Some(64), "{}", stopped.stdout);
+    for lock in ["work/.tasks.yaml.lock", "day/inbox.lock"] {
+        assert!(!number.data.join(lock).exists(), "{lock}");
+    }
 }
 
 /// The queue cannot be sealed with this key. The lock exists by then, so
