@@ -528,15 +528,15 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
     }
 }
 
-/// A calendar inside a calendar: the reader refuses it.
-const NESTED: &str = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n";
+/// A calendar with an `END` that closes nothing open: the file is damaged.
+const STRAY_END: &str = "BEGIN:VCALENDAR\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
 #[test]
 fn a_decision_with_a_damaged_feed_says_the_file_line_and_repair() {
     let home = researched();
     let rows = proposals(&cycle(&home, JIRA_NOW), "source");
     let id = rows[0]["id"].as_str().unwrap();
-    let (url, requests) = feed(NESTED);
+    let (url, requests) = feed(STRAY_END);
     home.write(
         "day/calendars.yaml",
         "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
