@@ -685,8 +685,10 @@ fn default_launcher_names_the_rollback_and_counts_each_refusal_once() {
     let report = run(&launcher, &["__handovers"]);
     assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 2 calls stayed native in the last 7 days; 2 went to Python.\n    1  backup create\n    1  other\n");
     let out = run(&launcher, &["SYNTHCANARY"]);
-    assert_eq!(out.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
+    assert_eq!(out.status.code(), Some(2));
+    let usage = String::from_utf8_lossy(&out.stderr);
+    assert!(usage.contains("invalid choice"));
+    assert!(!usage.contains("--python"));
     let report = run(&launcher, &["__handovers"]);
-    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 3 calls stayed native in the last 7 days; 3 went to Python.\n    2  other\n    1  backup create\n");
+    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 33% of 3 calls stayed native in the last 7 days; 2 went to Python.\n    1  backup create\n    1  other\n");
 }

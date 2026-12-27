@@ -80,59 +80,82 @@ const ACTION_GROUPS: [&str; 17] = [
     "career gain",
 ];
 
-/// argparse's "invalid choice" for a word that names no command of the
-/// group before it. None for every other line, which is read elsewhere. The
-/// top level stays out: its words include commands Python's parser does not
-/// name, such as `where`.
-fn unknown_command(args: &[String], env: &Env, reg: &registry::Registry) -> Option<Outcome> {
-    if args.iter().any(|arg| arg == "-h" || arg.starts_with("--h")) {
-        return None;
-    }
-    // The deepest group the line names.
-    let (taken, path, usage) = (1..args.len().min(4)).rev().find_map(|taken| {
-        let words = &args[..taken];
-        if words.iter().any(|w| w.starts_with('-') || w.contains(' ')) {
+/// Follow group choices until a leaf takes over. Argparse can put the
+/// trailing ellipsis on its own line when the choice list is long.
+fn group_input(args: &[String], env: &Env, reg: &registry::Registry) -> Option<Outcome> {
+    let mut path = String::new();
+    let mut words = args.iter();
+    loop {
+        let usage = reg.help(&path)?.split_once("\n\n")?.0;
+        let (names, suffix) = usage.split_once('{')?.1.split_once('}')?;
+        if suffix.trim() != "..." {
             return None;
         }
-        let path = words.join(" ");
-        let usage = reg.help(&path)?.split_once("\n\n")?.0;
-        usage.contains("} ...").then_some((taken, path, usage))
-    })?;
-    let word = args[taken].as_str();
-    let plain = !word.is_empty()
-        && !word.starts_with('-')
-        && word
-            .chars()
-            .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'));
-    let choices: Vec<&str> = usage
-        .split_once('{')?
-        .1
-        .split_once('}')?
-        .0
-        .split(',')
-        .collect();
-    if !plain || choices.contains(&word) {
-        return None;
+        let word = words.next().map(String::as_str);
+        if let Some(child) = word.filter(|w| names.split(',').any(|choice| choice == *w)) {
+            if !path.is_empty() {
+                path.push(' ');
+            }
+            path.push_str(child);
+            continue;
+        }
+
+        let default = args::DEFAULT_GROUPS
+            .iter()
+            .find(|(group, _)| *group == path);
+        let dest = if path.is_empty() {
+            "cmd"
+        } else if ACTION_GROUPS.contains(&path.as_str()) {
+            "action"
+        } else {
+            "sub"
+        };
+        if let (None, Some((_, action))) = (word, default) {
+            let mut expanded = args.to_vec();
+            expanded.push((*action).to_owned());
+            return Some(serve(&expanded, env));
+        }
+        let message = match word {
+            None if path.is_empty() => return None,
+            Some(flag) if flag.starts_with('-') => {
+                if !words.as_slice().is_empty()
+                    || matches!(flag, "-h" | "--h" | "--he" | "--hel" | "--help")
+                    || (path.is_empty() && args::START_FLAGS.contains(&flag))
+                {
+                    return None;
+                }
+                if path.is_empty() || default.is_some() {
+                    path.clear();
+                    format!("unrecognized arguments: {flag}")
+                } else {
+                    format!("the following arguments are required: {dest}")
+                }
+            }
+            Some(name) => format!(
+                "argument {dest}: invalid choice: {} (choose from {})",
+                careerbrew_career::py::repr(name),
+                names.replace(',', ", ")
+            ),
+            None => format!("the following arguments are required: {dest}"),
+        };
+        let prog = if path.is_empty() {
+            "careerbrew".to_owned()
+        } else {
+            format!("careerbrew {path}")
+        };
+        let mut usage = reg.help(&path)?.split_once("\n\n")?.0.to_owned();
+        if !help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+            usage = help::usage_at(&usage, &prog, help::columns(env.columns.as_deref()), |_| {
+                false
+            })?;
+        }
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: format!("{usage}\n{prog}: error: {message}\n"),
+            code: 2,
+            emit_event: false,
+        });
     }
-    let dest = match path.as_str() {
-        group if ACTION_GROUPS.contains(&group) => "action",
-        _ => "sub",
-    };
-    let prog = format!("careerbrew {path}");
-    let mut usage = usage.to_owned();
-    if !help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-        let columns = help::columns(env.columns.as_deref());
-        usage = help::usage_at(&usage, &prog, columns, |_| false)?;
-    }
-    Some(Outcome {
-        stdout: String::new(),
-        stderr: format!(
-            "{usage}\n{prog}: error: argument {dest}: invalid choice: '{word}' (choose from {})\n",
-            choices.join(", ")
-        ),
-        code: 2,
-        emit_event: false,
-    })
 }
 
 /// The environment one run reads.
@@ -405,10 +428,6 @@ fn serve(args: &[String], env: &Env) -> Outcome {
         Ok(reg) => reg,
         Err(_) => return handover::refuse("registry", "registry"),
     };
-    // Python's parser gives `config` the action `show`.
-    if args == ["config"] {
-        return serve(&["config".into(), "show".into()], env);
-    }
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);
     }
@@ -417,7 +436,7 @@ fn serve(args: &[String], env: &Env) -> Outcome {
             return done(page.to_owned());
         }
     }
-    if let Some(outcome) = unknown_command(args, env, &reg) {
+    if let Some(outcome) = group_input(args, env, &reg) {
         return gone_stop().unwrap_or(outcome);
     }
     if let Some(outcome) = routed::run(args, env, &reg) {

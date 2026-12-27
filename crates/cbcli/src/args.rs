@@ -14,7 +14,7 @@ pub(crate) use argparse::DATA_SET;
 pub use argparse::{read, Read};
 mod measurement;
 mod unread;
-pub(crate) use measurement::accepts_measurement;
+pub(crate) use measurement::{accepts_measurement, DEFAULT_GROUPS, START_FLAGS};
 pub(crate) use unread::unread;
 
 /// One parsed value. A flag that was not given holds its registry default

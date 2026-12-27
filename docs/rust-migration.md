@@ -16256,3 +16256,12 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
 - **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
 - **Anchor**: #1835
+
+## Command group usage (#2876)
+
+An unknown command, missing required subcommand or unknown group option prints the parser diagnostic on stderr and exits 2.
+For example, `careerbrew day status` lists the available day commands.
+The reader follows the choices on each stored help page, including lists that wrap before the ellipsis.
+A group with a default action still runs that action.
+Bare startup still starts the app.
+The `group_usage` suite walks the registry and compares the exit status and both streams with the pinned CLI.
