@@ -94,10 +94,7 @@ fn feed_rules(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
     let saved = store
         .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
         .ok()?;
-    let notices = store
-        .read_json(&root.join("day/notifications.json"), Canon::Null, false)
-        .ok()?;
-    let notices = careerbrew_setup::value::from_canon(&notices);
+    let notices = careerbrew_live::notify::load(root).ok()?;
     let notices = notices["items"].as_array().cloned().unwrap_or_default();
     let mut rules = careerbrew_feed::feed::rules(root).ok()?;
     rules.retain(|rule| rule["builtin"] == Value::Bool(false));

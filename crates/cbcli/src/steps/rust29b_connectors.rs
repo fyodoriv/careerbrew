@@ -325,8 +325,7 @@ impl Conn {
         let token = self.token(cfg)?;
         let user = match get(cfg, "user") {
             None => return Err(Fail::Reason(key_error("user"))),
-            Some(Canon::Str(user)) => user.clone(),
-            Some(_) => return Err(Fail::Refuse),
+            Some(value) => careerbrew_day::py_str_ordered(value).ok_or(Fail::Refuse)?,
         };
         let since = now_utc() - chrono::Duration::days(days(cfg, "days", 365)?);
         let auth = vec![("Authorization", format!("Bearer {token}"))];
@@ -400,7 +399,9 @@ impl Conn {
             for review in reviews {
                 let review = obj(review)?;
                 let login = or_obj(review.get("user"))?.and_then(|m| m.get("login"));
-                if login == Some(&Value::String(user.clone())) {
+                if matches!(get(cfg, "user"), Some(Canon::Str(_)))
+                    && login.and_then(Value::as_str) == Some(user.as_str())
+                {
                     let at = fmt(review
                         .get("submitted_at")
                         .unwrap_or(&Value::String(String::new())))?;
@@ -437,8 +438,8 @@ impl Conn {
         let token = self.token(cfg)?;
         let email = match get(cfg, "email") {
             None | Some(Canon::Null) => String::new(),
-            Some(Canon::Str(email)) => email.clone(),
-            Some(_) => return Err(Fail::Refuse),
+            Some(value) if !careerbrew_day::inbox::truthy(value) => String::new(),
+            Some(value) => careerbrew_day::py_str_ordered(value).ok_or(Fail::Refuse)?,
         };
         let auth = vec![(
             "Authorization",
@@ -1227,52 +1228,18 @@ fn as_urllib(url: &str, headers: &[(&str, String)]) -> R<Value> {
     serde_json::from_slice(body).map_err(|_| Fail::Refuse)
 }
 
-/// `127.0.0.1` or `localhost`, with a port or none.
-fn this_machine(netloc: &str) -> bool {
-    ["127.0.0.1", "localhost"].iter().any(|host| {
-        netloc.strip_prefix(host).is_some_and(|rest| {
-            rest.is_empty()
-                || rest
-                    .strip_prefix(':')
-                    .is_some_and(|port| port.bytes().all(|b| b.is_ascii_digit()))
-        })
-    })
-}
-
-/// True for a connector a watcher turn runs: a `github` or `jira` one, or
-/// the person's own Slack, with settings read here as Python reads them,
-/// so no setting stops the turn
-/// after its first write.
-pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
-    let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
-    // Slack uses a fixed endpoint. Only the token reference and optional
-    // search query come from its settings. Resolve the token during collection.
-    if matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "slack") {
-        return origin == "user" && text("token") && opt_str(cfg, "query").is_ok();
+/// Use the work collector for every registered reader. Missing keys and
+/// failed reads count as source errors when the turn collects.
+pub(super) fn turn_ready(cfg: &Canon) -> bool {
+    let Some(Canon::Str(kind)) = get(cfg, "kind") else {
+        return false;
+    };
+    if !KINDS.contains(&kind.as_str()) {
+        return false;
     }
-    let absent_or_text = |key: &str| matches!(get(cfg, key), None | Some(Canon::Str(_)));
-    let safe = |address: &str| {
-        split_url(address).is_some_and(|parts| {
-            parts.scheme == "https" || (parts.scheme == "http" && this_machine(&parts.netloc))
-        })
-    };
-    let settings = match get(cfg, "kind") {
-        Some(Canon::Str(kind)) if kind == "github" => {
-            text("user")
-                && match get(cfg, "api") {
-                    None => true,
-                    Some(Canon::Str(api)) => safe(api),
-                    Some(_) => false,
-                }
-        }
-        Some(Canon::Str(kind)) if kind == "jira" => {
-            matches!(get(cfg, "base_url"), Some(Canon::Str(base)) if safe(base))
-                && (matches!(get(cfg, "email"), Some(Canon::Null)) || absent_or_text("email"))
-                && absent_or_text("jql")
-        }
-        _ => false,
-    };
-    settings && text("token") && days(cfg, "days", 365).is_ok()
+    address_of(kind, cfg).is_none_or(|address| {
+        address.is_empty() || careerbrew_web::watch_input::connector_address(address)
+    })
 }
 
 /// `_fixture_path`'s file name: the path without its outer slashes, each run
@@ -1313,18 +1280,24 @@ fn now_utc() -> chrono::DateTime<chrono::Utc> {
     careerbrew_feed::now_utc()
 }
 
-/// `int(cfg.get(key, default))` for a plain integer; a bounded day count.
+/// Python's integer conversion includes quoted numbers.
 fn days(cfg: &Canon, key: &str, default: i64) -> R<i64> {
-    match get(cfg, key) {
-        None => Ok(default),
-        Some(Canon::Int(n)) => n
-            .to_string()
-            .parse::<i64>()
-            .ok()
-            .filter(|n| n.abs() <= 36_500)
-            .ok_or(Fail::Refuse),
-        Some(_) => Err(Fail::Refuse),
+    let n = match get(cfg, key) {
+        None => Some(default),
+        Some(Canon::Int(n)) => n.to_string().parse().ok(),
+        Some(Canon::Str(text)) => careerbrew_web::token::py_int(text),
+        Some(Canon::Bool(value)) => Some(i64::from(*value)),
+        Some(Canon::Float(f)) if f.is_finite() => Some(*f as i64),
+        _ => None,
     }
+    .ok_or(Fail::Refuse)?;
+    // Check the Python calendar range before subtracting a duration.
+    let window = chrono::Duration::try_days(n).ok_or(Fail::Refuse)?;
+    let since = now_utc().checked_sub_signed(window).ok_or(Fail::Refuse)?;
+    (1..=9999)
+        .contains(&chrono::Datelike::year(&since))
+        .then_some(n)
+        .ok_or(Fail::Refuse)
 }
 
 /// `cfg.get(key, default)` used as a string: None when absent.
@@ -1573,20 +1546,20 @@ mod turn_tests {
 
     #[test]
     fn a_turn_runs_a_connector_only_on_a_safe_address() {
-        assert!(turn_ready(&connector(&[]), "user"));
+        assert!(turn_ready(&connector(&[])));
         for api in [
             "http://127.0.0.1:1",
             "http://localhost",
             "https://example.invalid",
         ] {
-            assert!(turn_ready(&connector(&[("api", api)]), "user"), "{api}");
+            assert!(turn_ready(&connector(&[("api", api)])), "{api}");
         }
         for api in [
             "http://127.0.0.1.example.invalid",
             "http://127.0.0.1:1@example.invalid",
             "http://example.invalid",
         ] {
-            assert!(!turn_ready(&connector(&[("api", api)]), "user"), "{api}");
+            assert!(!turn_ready(&connector(&[("api", api)])), "{api}");
         }
     }
 }

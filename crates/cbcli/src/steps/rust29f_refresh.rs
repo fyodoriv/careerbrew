@@ -214,7 +214,7 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
-    backend: &'static str,
+    backend: String,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
 }
@@ -336,28 +336,6 @@ fn which(name: &str) -> Option<PathBuf> {
             std::fs::metadata(full)
                 .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
         })
-}
-
-/// `notify.backend()[0]` with the default `notify_backend: auto`.
-fn backend(store: &Store<'_>) -> Option<&'static str> {
-    if std::env::var("CAREERBREW_NOTIFY").as_deref() == Ok("off") {
-        return Some("none");
-    }
-    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
-    let want = match crate::steps::rust28a::field(&settings, "notify_backend") {
-        Some(Canon::Str(want)) => want.as_str(),
-        _ => "auto",
-    };
-    for kind in ["alerter", "terminal-notifier"] {
-        if (want == "auto" || want == kind) && which(kind).is_some() {
-            return Some(kind);
-        }
-    }
-    let plain = want == "auto" || want == "osascript";
-    if plain && cfg!(target_os = "macos") && which("osascript").is_some() {
-        return Some("osascript");
-    }
-    Some("none")
 }
 
 /// `watch.notify` shows a pop-up only on macOS with notifications on.
@@ -1118,7 +1096,7 @@ fn plan_as(
     };
     let projects = projects_ready(ctx, store, root)?;
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-    let backend = backend(store)?;
+    let (backend, _, _) = careerbrew_live::notify::backend(root).ok()?;
     // A home with no work and saved evidence or a feed hands over.
     let sourced = !quiet && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
@@ -1593,7 +1571,7 @@ impl Refresh {
                     ("held", canon_int(0)),
                     ("new", canon_int(0)),
                     ("sent", canon_int(0)),
-                    ("source_kind", key(self.backend)),
+                    ("source_kind", key(&self.backend)),
                     ("status", key("off")),
                 ],
             );

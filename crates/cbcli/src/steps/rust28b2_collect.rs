@@ -1417,7 +1417,14 @@ pub(super) fn git_sources(
     // Every source is checked before git runs for the first one.
     let (connectors, items): (Vec<_>, Vec<_>) = items
         .iter()
-        .partition(|(origin, item)| super::rust29b_connectors::turn_ready(item, origin));
+        .filter(|(_, item)| match get(item, "kind") {
+            // As evidence.collect, ignore sources without a registered reader.
+            Some(Canon::Str(kind)) => {
+                matches!(kind.as_str(), "git" | "gh") || RUN_KINDS.contains(&kind.as_str())
+            }
+            _ => true,
+        })
+        .partition(|(_, item)| super::rust29b_connectors::turn_ready(item));
     let sources = items
         .into_iter()
         .map(|(origin, item)| match get(item, "kind") {

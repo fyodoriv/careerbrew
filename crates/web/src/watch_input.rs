@@ -262,6 +262,13 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
     } else {
         file.json()
     };
+    let parsed = parsed.or_else(|| {
+        if field != "items" {
+            return None;
+        }
+        let saved = json_yaml::notification_lists(file.raw.as_deref()?)?;
+        Some(careerbrew_setup::value::to_canon(&saved))
+    });
     let Some(data) = parsed else {
         // The notification step distinguishes broken JSON from valid JSON
         // beyond the native reader’s limits (#2693).
@@ -385,6 +392,13 @@ fn valid_authors(value: &Canon) -> bool {
 }
 
 /// Only the user's source lists. Plugin configuration has its own loader.
+/// A token may only cross the network over HTTPS.
+pub fn connector_address(address: &str) -> bool {
+    careerbrew_sources::http::parse_url(address).is_ok_and(|url| {
+        url.scheme == "https" || matches!(url.host.as_str(), "localhost" | "127.0.0.1")
+    })
+}
+
 fn sources(store: &Store, root: &Path) -> Option<String> {
     for (name, field) in [
         ("work/sources.yaml", "sources"),
@@ -428,17 +442,29 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
                     RESTORE,
                 ));
             }
-            if kind == "github" {
-                for key in ["api", "user", "token"] {
-                    if get(item, key).is_some_and(|v| !text(Some(v))) {
-                        return Some(file.invalid(
-                            &[field, &i.to_string(), key],
-                            i,
-                            key,
-                            &format!("{key} must be text"),
-                            RESTORE,
-                        ));
-                    }
+            let fields: &[&str] = match kind.as_str() {
+                "github" | "outlook" | "pagerduty" => &["api", "token"],
+                "jira" => &["base_url", "token", "jql"],
+                "slack" => &["token", "query"],
+                "gdocs" | "zoom" => &["token"],
+                _ => continue,
+            };
+            for &key in fields {
+                let Some(value) = get(item, key) else {
+                    continue;
+                };
+                let invalid =
+                    |why: &str| file.invalid(&[field, &i.to_string(), key], i, key, why, RESTORE);
+                let Canon::Str(value) = value else {
+                    return Some(invalid(&format!("{key} must be text")));
+                };
+                if matches!(key, "api" | "base_url")
+                    && !value.is_empty()
+                    && !connector_address(value)
+                {
+                    return Some(invalid(&format!(
+                        "{key} needs HTTPS or a loopback HTTP address"
+                    )));
                 }
             }
         }

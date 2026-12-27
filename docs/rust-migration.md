@@ -15075,12 +15075,14 @@ A command needs an installed plugin with permission to run it.
 A rebuild checks due project sources when the plugin grants access to business data.
 Planning checks the jobs without sending requests.
 
-## A watcher turn runs `github` and `jira` connectors (#1835, #2526)
+## A watcher turn runs all registered connectors (#1835, #2526)
 
 A home with a connector handed every watcher turn and every start with a refresh to Python.
-With a `github` or `jira` connector, your own or a plugin's, both now run the step of `work collect`.
-The connector settings must be text: `token`, then `user` and the optional `api` for `github`, or `base_url` and the optional `email` and `jql` for `jira`.
-An address is `https`, or `http` with the host `127.0.0.1` or `localhost`; `days` must be a number.
+Watcher turns and startup use the work collector for GitHub, Jira, Slack, Google Docs, Zoom, Outlook and PagerDuty.
+The collector skips unregistered kinds and checks plugin policy before reading a credential.
+Use HTTPS for remote servers. HTTP is available on localhost and 127.0.0.1.
+The reader accepts a quoted day count. Invalid windows count as failed sources and the turn continues.
+A malformed token reference type, query or server address stops the turn before collection. Restore the source list from a backup.
 Each saved row keeps its connector's origin, also in `work collect` (#2526).
 
 With a `jira` source, the inbox rebuild of the turn asks for the open tickets assigned to you, as Python's does.
@@ -15366,7 +15368,7 @@ A changed native answer now fails the case; write the new fact by hand, with the
 ## A start sends the pop-ups about single events (#1835)
 
 With `notify_events: true`, `start` now runs natively and sends the pop-up, as the watcher turn does.
-The same check runs before the first write: a home whose notices only Python reads still hands over.
+The watcher reads sparse notices and skips unrelated nested metadata. It searches PATH in order and skips non-executable files.
 A home with stored notifications takes the work turn's plan.
 
 Delivery now matches Python in the watcher turn and in `start`:
