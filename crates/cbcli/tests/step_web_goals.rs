@@ -53,6 +53,8 @@ const FILLED: &[(&str, &str)] = &[
 const UNKNOWN_COMPANY: &str =
     r#"{"upcoming": {"kind": "interview", "title": "x", "company": "Zorblatt"}}"#;
 const UP_LEARN: &str = r#"{"upcoming": {"kind": "learn", "title": "  Quibblefrost   evals ", "date": "2026-12-04", "topics": ["AI Engineering", " ", "Zorblatt"], "minutes_per_day": 120}}"#;
+/// The minutes as text: Python reads them with `int()`.
+const UP_TEXT_MINUTES: &str = r#"{"upcoming": {"title": "x", "minutes_per_day": "90"}}"#;
 const UP_PROMOTION: &str =
     r#"{"upcoming": {"kind": "promotion", "title": "Promotion case", "topics": []}}"#;
 const UP_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "Zorblatt"}}"#;
@@ -517,7 +519,6 @@ fn goal_saves_match_the_python_handler() {
             r#"{"upcoming": {"title": "x", "kind": "bad"}}"#,
             r#"{"upcoming": {"title": "x", "date": "soon"}}"#,
             r#"{"upcoming": {"title": "x", "minutes_per_day": 9}}"#,
-            r#"{"upcoming": {"title": "x", "minutes_per_day": "90"}}"#,
             r#"{"queue": [{"title": "x"}, {"title": "X"}]}"#,
             r#"{"queue": null}"#,
             r#"{"long_term": [{"text": "x", "by": "soon"}]}"#,
@@ -594,4 +595,5 @@ fn goal_saves_match_the_python_handler() {
         ],
     );
     same(&old_due, "UTC", false, &[UP_LEARN]);
+    same(&filled, "UTC", false, &[UP_TEXT_MINUTES]);
 }
