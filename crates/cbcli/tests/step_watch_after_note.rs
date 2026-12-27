@@ -51,3 +51,39 @@ fn the_first_cycle_after_a_work_note_needs_no_python() {
     let direct = run(&h, ONCE, &Side::Native, false);
     assert_eq!(oracle::result(&direct), want["python"], "{ONCE:?}");
 }
+
+/// A turn beside a Slack connector pulls the work feed before it collects
+/// evidence, so its asks and mentions reach the feed file. One connector
+/// keeps the event order fixed: several are read in parallel.
+#[test]
+fn a_turn_beside_a_feed_connector_pulls_the_feed() {
+    const AT: &str = "2026-10-21T16:00:00";
+    strict(AT);
+    let mut h = home(
+        Setup {
+            id: "watch-feed-connector",
+            cli: &[&["init"]],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {name: slack, kind: slack, token: 'env:CB_FEED_TEST'}\n",
+                ),
+            ],
+        },
+        false,
+    );
+    native_checkout(&mut h);
+    let replies = h._dir.path().join("http-fixtures");
+    copy_tree(&repo().join("tests/fixtures/http/feed"), &replies);
+    h.oracle_inputs.push(replies.clone());
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        replies.to_str().unwrap(),
+    );
+    with_env(&mut h, "CB_FEED_TEST", "synthetic");
+    same(&h, ONCE, false, "watch feed connector");
+    let feed = std::fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
+    assert!(feed.contains("Mention from sam in #eng-billing"), "{feed}");
+}

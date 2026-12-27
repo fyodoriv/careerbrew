@@ -1588,9 +1588,9 @@ pub(super) mod populated {
         true
     }
 
-    pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
+    /// The configured sources with a feed reader, in Python's order.
+    fn feed_sources(ctx: &Ctx) -> Option<Vec<Value>> {
         let root = &ctx.root;
-        // Resolve every source before the first request.
         let mut configs = Vec::new();
         for (file, key) in [
             ("work/sources.yaml", "sources"),
@@ -1632,15 +1632,12 @@ pub(super) mod populated {
         if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some() {
             return None;
         }
-        // Python reads only the kinds with a feed reader: a git or a command
-        // source beside them does not matter (#1995).
-        if configs.is_empty() {
-            if !super::no_sources::no_base_sources()? {
-                return None;
-            }
-            return super::no_sources::none_pulled(ctx);
-        }
-        for cfg in &configs {
+        Some(configs)
+    }
+
+    /// Check every source before the first request.
+    fn readable(configs: &[Value]) -> Option<()> {
+        for cfg in configs {
             if careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
                 || cfg.get("feed_queries").is_some_and(|queries| {
                     !queries.is_null()
@@ -1661,6 +1658,43 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
+        Some(())
+    }
+
+    /// The feed sources of a watcher turn, checked before its first write.
+    /// The turn's own `memory` step matches the project priorities.
+    pub(crate) fn turn_sources(ctx: &Ctx) -> Option<Vec<Value>> {
+        let configs = feed_sources(ctx)?;
+        if !configs.is_empty() {
+            readable(&configs)?;
+            ready_with_plugins(ctx, true, true, true)?;
+        }
+        Some(configs)
+    }
+
+    /// `feed.pull()` of a watcher turn. A source that fails is one source
+    /// error; Err names the class that stops the whole step.
+    pub(crate) fn pull_turn(
+        root: &Path,
+        configs: &[Value],
+    ) -> std::result::Result<(), &'static str> {
+        sources::pull_configured(root, configs, &Ingest(root))
+            .map(drop)
+            .map_err(|error| error.class)
+    }
+
+    pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
+        let root = &ctx.root;
+        let configs = feed_sources(ctx)?;
+        // Python reads only the kinds with a feed reader: a git or a command
+        // source beside them does not matter (#1995).
+        if configs.is_empty() {
+            if !super::no_sources::no_base_sources()? {
+                return None;
+            }
+            return super::no_sources::none_pulled(ctx);
+        }
+        readable(&configs)?;
         let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,
