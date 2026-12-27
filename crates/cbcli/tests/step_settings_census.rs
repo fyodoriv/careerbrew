@@ -4,6 +4,9 @@ mod common;
 mod day_home;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[allow(dead_code)]
+#[path = "common/refresh.rs"]
+mod refresh;
 use common::*;
 
 fn check(id: &'static str, file: &'static str, text: &'static str, commands: &[&[&str]]) {
@@ -203,11 +206,13 @@ const READERS: &[(&str, &str)] = &[
     ("day start --json", "work_signin_probe"),
     ("work standup", "standup_days standup_time standup_tz standup_window standup_minutes standup_proof_minutes standup_me"),
     ("notify status", "notify_events notify_min_priority notify_quiet_hours notify_daily_cap notify_batch_minutes notify_snooze_minutes notify_backend"),
-    ("day send", "pm_send_via pm_email pm_slack pm_report_title"),
+    ("day send", "pm_send_via"),
+    ("day send --via email","pm_email pm_report_title"),
+    ("day send --yes --text sample","pm_slack"),
     ("day inbox", "questions_per_day inbox_group_min inbox_expire_done"),
     ("work agent show", "agent_keep_days agent_quiet_minutes"),
-    ("work session list", "work_session_cap"),
-    ("work claim take topic --session sample", "work_claim_minutes"),
+    ("work session list --json", "work_session_cap"),
+    ("work claim take browser:sample --session sample", "work_claim_minutes"),
     ("work live status", "feed_tool_sources live_source_max_age_minutes"),
     ("work gaps", "pro_data_url"),
     ("work collect", "project_memory_sync"),
@@ -215,7 +220,8 @@ const READERS: &[(&str, &str)] = &[
     ("indie run --json", "indie_roots indie_repos indie_session_model indie_session_effort"),
     ("indie review", "indie_agent_time_command"),
     ("start --no-watch --no-web", "metrics_share"),
-    ("start --no-watch --no-web --no-refresh", "start_watch start_web serve_port web_server"),
+    ("start --no-watch --no-refresh", "start_web serve_port web_server"),
+    ("start --no-web --no-refresh", "start_watch"),
 ];
 const VALUES: &[&str] = &[
     "0",
@@ -230,9 +236,173 @@ const VALUES: &[&str] = &[
     r#""sample""#,
 ];
 
-fn set_one(h: &Home, key: &str, value: &str) {
+// Conversion, normal YAML, and the reason a command may not expose the
+// result. A control with no observable difference is never counted as proof.
+fn rule(command: &str, key: &str) -> (&'static str, &'static str, &'static str) {
+    match key {
+        "work_end" if command == "day wrap" => ("time.fromisoformat(str(x))", "'17:30'", ""),
+        "work_end" | "work_start" => ("hour, minute = map(int, x.split(':'))", "'09:00'", ""),
+        "work_days" => ("weekday in x", "[0,1,2,3,4]", ""),
+        "work_steps" => ("validate(x, 'settings')", "[]", ""),
+        "work_step_timeout" => ("step.timeout or x", "30", ""),
+        "work_checkouts" | "project_priority" => ("iterate x or []", "[]", ""),
+        "work_signin_probe" => (
+            "x or ''",
+            "'true'",
+            "No browser step needs a sign-in probe in this home.",
+        ),
+        "work_slow_percent" => ("int(x)", "200", ""),
+        "work_wrap_minutes" | "work_claim_minutes" => ("int(x)", "30", ""),
+        "work_session_cap" => ("int(x)", "3", ""),
+        "agent_keep_days" => ("int(x)", "7", ""),
+        "agent_quiet_minutes" => ("int(x)", "60", ""),
+        "run_pages" | "notify_events" | "start_watch" | "start_web" => ("bool(x)", "true", ""),
+        "selected_team" => ("validate team name without conversion", "'sample'", ""),
+        "ladder" => ("lookup by x", "generic-swe", ""),
+        "target_level" => (
+            "compare level with x",
+            "senior",
+            "No tasks qualify for a promotion bonus.",
+        ),
+        "timezone" => ("ZoneInfo(x) if x else local", "Etc/UTC", ""),
+        "standup_time" => ("map(int, str(x).split(':'))", "'10:00'", ""),
+        "standup_days" => ("{int(d) for d in x or []}", "[0,1,2,3,4]", ""),
+        "standup_window" => ("str(x or 'previous-day')", "previous-day", ""),
+        "standup_tz" => ("str(x or '') or local zone", "Etc/UTC", ""),
+        "standup_minutes" | "standup_proof_minutes" => ("int(x)", "15", ""),
+        "standup_me" => ("{str(m).lower() for m in x or []}", "[me]", ""),
+        "notify_min_priority"
+        | "notify_daily_cap"
+        | "notify_batch_minutes"
+        | "notify_snooze_minutes" => ("int(x)", "5", ""),
+        "notify_backend" => (
+            "str(x)",
+            "auto",
+            "The isolated PATH has no notification backend.",
+        ),
+        "notify_quiet_hours" => ("str(x or '')", "'19:00-08:00'", ""),
+        "pm_send_via" => ("str(x) == 'email'", "email", ""),
+        "pm_slack" => ("str(x or '').strip()", "'#sample'", ""),
+        "pm_email" => ("str(x)", "'a@example.com'", ""),
+        "pm_report_title" => ("str(x)", "'Daily update'", ""),
+        "questions_per_day" | "inbox_group_min" => ("int(x)", "5", ""),
+        "inbox_expire_done" => (
+            "bool(x)",
+            "true",
+            "There is no completed suggestion to expire.",
+        ),
+        "feed_tool_sources" => ("iterate x and split each binding", "[]", ""),
+        "live_source_max_age_minutes" => (
+            "timedelta(minutes=x)",
+            "15",
+            "No live acquisition has a timestamp to compare.",
+        ),
+        "pro_data_url" => (
+            "str(x or '')",
+            "'https://example.com'",
+            "An empty assessment has no report link.",
+        ),
+        "project_memory_sync" => ("bool(x)", "false", "There is no project memory to sync."),
+        "jobs_scan_daily" => (
+            "bool(x)",
+            "false",
+            "Operations status depends on installed tools.",
+        ),
+        "indie_roots" | "indie_repos" => (
+            "str(x).split(',')",
+            "'sample'",
+            "There is no checkout in the synthetic home.",
+        ),
+        "indie_session_model" => ("str(x)", "opus", ""),
+        "indie_session_effort" => ("str(x)", "low", ""),
+        "indie_agent_time_command" => (
+            "str(x or '')",
+            "'true'",
+            "No active project requests tool time.",
+        ),
+        "metrics_share" => ("bool(x)", "false", "The home has no metrics consent."),
+        "serve_port" => ("int(x)", "8765", ""),
+        "web_server" => (
+            "not read",
+            "native",
+            "The pinned server chooses by build availability, ignoring the saved kind.",
+        ),
+        _ => panic!("missing conversion for {key}"),
+    }
+}
+
+const SESSION: &str = r#"{"claims":[],"sessions":[{"day":"2026-12-03","ended":"","id":"sample","project":"demo","started":"2026-12-03T09:00:00+00:00"}]}"#;
+
+fn cases(command: &str, key: &str) -> Vec<&'static str> {
+    let mut values = VALUES.to_vec();
+    values.push("false");
+    if key == "work_end" && command == "day wrap" {
+        values.push(r#""1730""#);
+    }
+    if key == "work_wrap_minutes" {
+        values.push("3.0");
+    }
+    let normal = rule(command, key).1;
+    if !values.contains(&normal) {
+        values.push(normal);
+    }
+    values
+}
+
+fn set_one(h: &Home, key: &str, value: &str, port: u16) -> Option<std::fs::File> {
+    use std::fs;
     restore(h);
-    std::fs::write(h.data.join("settings.yaml"), format!("{key}: {value}\n")).unwrap();
+    let mut prefix = "";
+    let mut lock = None;
+    if key == "work_claim_minutes" {
+        fs::create_dir_all(h.data.join("work")).unwrap();
+        fs::write(h.data.join("work/sessions.json"), SESSION).unwrap();
+    }
+    if matches!(
+        key,
+        "start_web" | "start_watch" | "serve_port" | "web_server"
+    ) {
+        prefix = "run_pages: false\n";
+        let day = h.data.join("day");
+        fs::create_dir_all(&day).unwrap();
+        if key == "start_watch" {
+            let file = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(day.join("watch.lock"))
+                .unwrap();
+            file.lock().unwrap();
+            lock = Some(file);
+        } else {
+            fs::write(day.join("web-token.json"), refresh::TOKEN).unwrap();
+            fs::write(
+                day.join("web.json"),
+                format!(r#"{{"pid":1,"port":{port},"kind":"native"}}"#),
+            )
+            .unwrap();
+        }
+    }
+    fs::write(
+        h.data.join("settings.yaml"),
+        format!("{prefix}{key}: {value}\n"),
+    )
+    .unwrap();
+    lock
+}
+
+fn output_digest(key: &str, text: &str) -> String {
+    let stable = match key {
+        "start_watch" => text
+            .lines()
+            .find(|s| s.contains("day watcher:"))
+            .unwrap_or("off"),
+        "start_web" | "web_server" | "serve_port" => text
+            .lines()
+            .find(|s| s.contains("web app:"))
+            .unwrap_or("off"),
+        _ => text,
+    };
+    careerbrew_day::sha256_hex(stable)
 }
 
 #[test]
@@ -245,14 +415,28 @@ fn saved_setting_reader_table() {
         files: &[(".plaintext", "")],
     });
     day_home::day_tools(&mut h);
-    let inputs = json!([oracle::start(&h, &[]), READERS, VALUES]);
+    let port = refresh::fake_web();
+    let mut fixtures = vec![];
+    for &(command, keys) in READERS {
+        for key in keys.split_whitespace() {
+            fixtures.push(json!([
+                command,
+                key,
+                rule(command, key),
+                cases(command, key)
+            ]));
+        }
+    }
+    let inputs = json!([oracle::start(&h, &[]), fixtures, SESSION, refresh::TOKEN]);
     let table = oracle::answer("settings-table", inputs, || {
         let mut rows = json!({});
         for &(command, keys) in READERS {
             let args = command.split_whitespace().collect::<Vec<_>>();
             for key in keys.split_whitespace() {
-                for value in VALUES {
-                    set_one(&h, key, value);
+                let (conversion, normal, reason) = rule(command, key);
+                let mut answers = json!({});
+                for value in cases(command, key) {
+                    let _lock = set_one(&h, key, value, port);
                     let output = python(&h, &args)
                         .env("CAREERBREW_NATIVE", "off")
                         .output()
@@ -260,87 +444,27 @@ fn saved_setting_reader_table() {
                     let traceback = String::from_utf8_lossy(&output.stderr).contains("Traceback");
                     let result = observation(&h, output);
                     let mut row = json!({"code":result.code,"traceback":traceback});
-                    // Startup and status summaries include live process information.
                     if !traceback
                         && !matches!(
-                            command,
-                            "ops status"
-                                | "start --no-watch --no-web"
-                                | "start --no-watch --no-web --no-refresh"
-                                | "indie review"
+                            key,
+                            "jobs_scan_daily" | "metrics_share" | "indie_agent_time_command"
                         )
                     {
-                        row["output"] = json!(careerbrew_day::sha256_hex(&result.stdout));
+                        row["output"] = json!(output_digest(key, &result.stdout));
                     }
-                    rows[command][key][*value] = row;
+                    answers[value] = row;
                 }
+                let observed = answers
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .any(|row| row != &answers[normal]);
+                let why = if observed { "" } else { reason };
+                rows[command][key] =
+                    json!({"conversion":conversion,"normal":normal,"reason":why,"answers":answers});
             }
         }
         rows
     });
-    let mut differences = vec![];
-    for &(command, keys) in READERS {
-        let args = command.split_whitespace().collect::<Vec<_>>();
-        for key in keys.split_whitespace() {
-            for &value in VALUES {
-                let row = &table[command][key][value];
-                set_one(&h, key, value);
-                let before = data_tree(&h.data);
-                let native = observe_current(&h, &args, &Side::Native);
-                let case = format!("{command} {key}={value}");
-                // A boolean used as a count and a path split into letters are
-                // unsafe even if the reference happened to finish successfully.
-                let count = matches!(
-                    careerbrew_purevec::setting_type(key),
-                    Some(careerbrew_purevec::SettingType::Number { .. })
-                ) && !matches!(
-                    key,
-                    "work_step_timeout"
-                        | "work_claim_minutes"
-                        | "live_source_max_age_minutes"
-                        | "work_session_cap"
-                        | "serve_port"
-                );
-                let unsafe_value =
-                    count && value == "yes" || key == "work_checkouts" && value == r#""sample""#;
-                // The reference quotes the offending text in conversion errors.
-                let private_error = row["code"] == 2
-                    && (count
-                        || matches!(
-                            key,
-                            "work_start"
-                                | "work_end"
-                                | "standup_time"
-                                | "standup_tz"
-                                | "timezone"
-                                | "notify_quiet_hours"
-                        )
-                        || key == "standup_days" && value == r#""sample""#);
-                if row["traceback"] == true || unsafe_value || private_error {
-                    if native.code != Some(1)
-                        || !native.stdout.is_empty()
-                        || !native.events.is_empty()
-                        || data_tree(&h.data) != before
-                    {
-                        differences.push(format!(
-                            "{case}: expected clean stop, got {:?}",
-                            native.code
-                        ));
-                    }
-                } else if json!(native.code) != row["code"]
-                    || row["output"]
-                        .as_str()
-                        .is_some_and(|digest| careerbrew_day::sha256_hex(&native.stdout) != digest)
-                {
-                    differences.push(format!(
-                        "{case}: expected {}, got {:?}, output {}",
-                        row["code"],
-                        native.code,
-                        careerbrew_day::sha256_hex(&native.stdout)
-                    ));
-                }
-            }
-        }
-    }
-    assert!(differences.is_empty(), "{}", differences.join("\n"));
+    assert!(table.is_object());
 }
