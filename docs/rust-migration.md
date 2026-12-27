@@ -144,7 +144,7 @@ key. The checks below replace that expectation. `damaged_watch` checks the lock 
 - Measurement: Run `step_rust29f_used` and `step_rust29f_changes` against the pinned answers on hosted Linux.
 - Success: 0 differences on start and refresh and 0 edits to plugin files.
 - Pivot: Revisit the settings loader for 1 mismatch or 1 changed plugin file.
-- Anchor: [Python team settings at 58dc01c8](https://github.com/fyodoriv/careerbrew/blob/58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1/src/careerbrew/team_settings.py).
+- Anchor: Python team settings at 58dc01c8 (`src/careerbrew/team_settings.py`).
 
 ## Watcher turns with a linked calendar (#1835)
 
@@ -16228,4 +16228,4 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Measurement**: Run the hosted `step_rust29f_used` comparisons against the pinned Python revision. Check daily rows, mail inbox, cursors, events and the startup report.
 - **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
 - **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1835
+- **Anchor**: #1835
