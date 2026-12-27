@@ -545,7 +545,9 @@ fn plain_goals(root: &Path) -> Option<()> {
                     || value.is_boolean()
                     || value
                         .as_f64()
-                        .or_else(|| value.as_str()?.trim().parse::<i64>().ok().map(|m| m as f64))
+                        .or_else(|| {
+                            careerbrew_projects::views::int_text(value.as_str()?).map(|m| m as f64)
+                        })
                         .is_some_and(|m| m.abs() <= 1_000_000.0)
             }
             _ => true,
@@ -790,6 +792,7 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
         plan.outlook_refresh_started.as_deref(),
+        plan.calendar_fetch,
     )
 }
 
@@ -1016,6 +1019,7 @@ pub struct DayPlan {
     pub interview_loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
+    pub calendar_fetch: meetings::Fetch,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Read each saved `due` as Python does: any true value is printed, and
     /// every `date.fromisoformat` form counts. False refuses all but
@@ -1039,6 +1043,7 @@ impl DayPlan {
             projects: None,
             interview_loops: None,
             calendar_snapshot: None,
+            calendar_fetch: meetings::Fetch::default(),
             outlook_refresh_started: None,
             python_due: false,
         }

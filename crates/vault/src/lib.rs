@@ -11,6 +11,7 @@ pub mod canon;
 pub mod checkout;
 pub mod cli;
 pub mod clock;
+pub mod damaged;
 pub mod data;
 pub mod events;
 pub mod helpers;

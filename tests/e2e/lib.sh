@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Migration proof (#2246, #2767): run the hosted e2e part with no_python=true and
+# suites="us-37-web-api us-64-fast-views us-67-run-pages us-71-web-sign-in".
+# Each file must pass both runs. A dropped exit status still counts as an interpreter attempt.
 # Shared e2e helpers (not a story file). Each story runs the real CLI against a
 # fresh synthetic data root in a temp dir, so the user's private/ is never touched.
 set -euo pipefail
@@ -34,12 +37,9 @@ export CAREERBREW_TEST_OWNER=1  # e2e scripts act as the owner (adds tasks, sets
 CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
-# cb runs the native program (#2246). Python starts only when the program hands a command over
-# (exit 64), when a story chooses another route (CAREERBREW_NATIVE, another CAREERBREW_NATIVE_BIN,
-# CAREERBREW_ROUTE_*), or, off CI, when there is no release build. Under scripts/e2e.sh each start is
-# noted in $E2E_PYTHON_STARTS and each hand-over in $E2E_HANDOVERS, one file for each story. The
-# runner fails a story on a hand-over that tests/e2e/handovers.tsv does not hold, also when the story
-# drops the exit status. Both paths are only ever files of the runner's own scratch folder.
+# The normal run blocks interpreter commands in each story's private bin.
+# scripts/e2e.sh also replaces absolute paths in its hosted report. Only the
+# exact exit-64 rows in handovers.tsv can use the checkout's console script.
 NATIVE="$ROOT/target/release/careerbrew-native"
 unset E2E_PYTHON_STARTS E2E_HANDOVERS
 if [ -n "${E2E_LOGS:-}" ] && [ -f "$E2E_LOGS/.e2e-runner" ] && [ ! -L "$E2E_LOGS/.e2e-runner" ]; then
@@ -73,54 +73,81 @@ handed_over() { # handed_over <why> <command words>
   local why="$1"; shift
   [ -z "${E2E_HANDOVERS:-}" ] || printf '%s\t%s\n' "$(shape_of "$@")" "$why" >> "$E2E_HANDOVERS"
 }
-python_cb() {
-  python_start "${1:-start}" "${2:-}"
-  if [ -x "$ROOT/.venv/bin/careerbrew" ]; then HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"; else HOME="$CAREERBREW_CLIENT_HOME" uv run --quiet --project "$ROOT" careerbrew "$@"; fi
-}
-# `start` and `checkup` start Python themselves when they hand over. They get this stand-in for
-# the checkout's Python, so that those starts are counted too.
-story_python() {
-  local stand_in="$SCRATCH/bin/story-python"
-  if [ ! -x "$stand_in" ]; then
-    {
-      printf '#!/bin/sh\n'
-      printf '[ -z "${E2E_PYTHON_STARTS:-}" ] || printf '\''%s\\t%%s by-itself\\n'\'' "$E2E_STARTED_BY" >> "$E2E_PYTHON_STARTS"\n' "$(basename "$0" .sh)"
-      printf '[ -z "${E2E_HANDOVERS:-}" ] || printf '\''%%s\\tby itself\\n'\'' "$E2E_STARTED_BY" >> "$E2E_HANDOVERS"\n'
-      printf 'exec "%s" "$@"\n' "$ROOT/.venv/bin/python"
-    } > "$stand_in"
-    chmod +x "$stand_in"
+# The runner checks the hand-over log even when a story ignores the exit code.
+# Use a separate entry for direct attempts. No such entry is a ledger row.
+if [ -n "${E2E_HANDOVERS:-}" ]; then
+  for tool in python python3 uv uvx; do
+    cat > "$SCRATCH/bin/$tool" <<'BLOCK'
+#!/bin/sh
+printf '%s\tdirect start\n' "${0##*/}" >> "$E2E_HANDOVERS"
+exit 127
+BLOCK
+    chmod +x "$SCRATCH/bin/$tool"
+  done
+fi
+export CAREERBREW_NATIVE_PYTHON=off
+handover_cb() {
+  local row
+  row="$(printf "%s\t%s\t%s" "$(basename "$0" .sh)" "$(shape_of "$@")" "$E2E_WHY")"
+  handed_over "$E2E_WHY" "$@"
+  if ! grep -qxF -- "$row" "$ROOT/tests/e2e/handovers.tsv"; then
+    printf "unlisted native hand-over: %s\n" "$row" >&2
+    return 64
   fi
-  printf '%s\n' "$stand_in"
+  python_start "${1:-start}" "${2:-}"
+  HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"
 }
-# True for a command that reads standard input, so a hand-over must give Python the same text.
+# Replay stdin only for a listed hand-over.
 reads_stdin() {
   case "${1:-} ${2:-}" in "drill session"|"cards review"|"day sessions-page"|"pair join"|"work live") return 0 ;; esac
   local word
   for word in "$@"; do [ "$word" != - ] || return 0; done
   return 1
 }
+# The read-only registry has a frozen Python answer (the same one as
+# crates/cbcli/tests/cli.rs). A disabled route reads that answer. An unavailable
+# or refusing override falls back to the release program. Only this query is
+# safe to retry without replaying stdin or duplicating a write.
+actions_json() {
+  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason revision route
+  route="${CAREERBREW_ROUTE_ACTIONS:-}"
+  case "$route" in
+    python|native) ;;
+    *) route="$(awk '$1 == "actions" {print $2}' "$ROOT/config/native-routes.txt")" ;;
+  esac
+  if [ "${CAREERBREW_NATIVE:-}" = off ] || [ "$route" = python ]; then
+    local capture="$ROOT/xtask/tests/fixtures/capture"
+    revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
+    [ -n "$revision" ] || fail "no frozen actions revision"
+    cat "$capture/actions-reference-$revision.json"
+    return
+  fi
+  if [ -x "$selected" ]; then
+    HOME="$CAREERBREW_CLIENT_HOME" "$selected" actions --json || status=$?
+    [ "$status" = 64 ] && [ "$selected" != "$NATIVE" ] || return "$status"
+    event=cli.native_unsupported reason=legacy
+  else
+    event=cli.native_fallback reason=binary
+  fi
+  # The story dispatcher owns these routing events. Never include the
+  # executable path, arguments or the child's diagnostic in the event.
+  if [ "${CAREERBREW_EVENTS:-}" = on ]; then
+    mkdir -p "$CAREERBREW_HOME/logs"
+    printf '{"event": "%s", "command": "actions", "reason": "%s", "via": "cli", "ts": "%s"}\n' \
+      "$event" "$reason" "$(date -u +%FT%TZ)" >> "$CAREERBREW_HOME/logs/events.jsonl"
+  fi
+  HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" actions --json
+}
 cb() {
-  if [ -n "${CAREERBREW_NATIVE:-}" ] || [ "${CAREERBREW_NATIVE_BIN:-$NATIVE}" != "$NATIVE" ] || [ -n "$(compgen -e CAREERBREW_ROUTE_ || true)" ]; then
-    python_cb "$@"; return
-  fi
-  if [ ! -x "$NATIVE" ]; then
-    [ "${CI:-}" != true ] || fail "no release program at $NATIVE: on CI a story does not run on Python instead (scripts/build-native.sh)"
-    python_cb "$@"; return
-  fi
+  if [ "$#" = 2 ] && [ "$1" = actions ] && [ "$2" = --json ]; then actions_json; return; fi
   local status=0
-  # These stream, so a refusal shows its lines, as it does through the console script.
+  local program="${CAREERBREW_NATIVE_BIN:-$NATIVE}"
+  [ -x "$program" ] || program="$NATIVE"
+  [ -x "$program" ] || fail "no native program at $program (scripts/build-native.sh)"
   case "${1:-start} ${2:-}" in
-    start\ *|checkup\ *)
-      if [ -z "${CAREERBREW_NATIVE_PYTHON:-}" ] && [ -x "$ROOT/.venv/bin/python" ]; then
-        HOME="$CAREERBREW_CLIENT_HOME" E2E_STARTED_BY="${1:-start}" CAREERBREW_NATIVE_PYTHON="$(story_python)" "$NATIVE" "$@" || status=$?
-      else
-        HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
-      fi
-      if [ "$status" = 64 ]; then handed_over streamed "$@"; python_cb "$@"; return; fi
-      return "$status" ;;
-    serve\ *|"ops run"|"ops install")
-      HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
-      if [ "$status" = 64 ]; then handed_over streamed "$@"; python_cb "$@"; return; fi
+    start\ *|checkup\ *|serve\ *|"ops run"|"ops install")
+      HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" || status=$?
+      if [ "$status" = 64 ]; then E2E_WHY=streamed handover_cb "$@"; return; fi
       return "$status" ;;
   esac
   local errors piped=""
@@ -128,17 +155,16 @@ cb() {
   if [ ! -t 0 ] && reads_stdin "$@"; then
     piped="$(mktemp "$SCRATCH/cb-stdin.XXXXXX")"
     cat > "$piped"
-    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" < "$piped" 2>"$errors" || status=$?
+    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" < "$piped" 2>"$errors" || status=$?
   else
-    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
+    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" 2>"$errors" || status=$?
   fi
   if [ "$status" = 64 ]; then
     local E2E_WHY
     E2E_WHY="$(why_of "$errors")"
-    handed_over "$E2E_WHY" "$@"
     rm -f "$errors"
     status=0
-    if [ -n "$piped" ]; then python_cb "$@" < "$piped" || status=$?; else python_cb "$@" || status=$?; fi
+    if [ -n "$piped" ]; then handover_cb "$@" < "$piped" || status=$?; else handover_cb "$@" || status=$?; fi
   else
     cat "$errors" >&2
   fi
@@ -204,7 +230,8 @@ browser_story() {
   CAREERBREW_E2E_PORT="$(story_data port)"
   export CAREERBREW_E2E_PORT PWTEST_CACHE_DIR="$SCRATCH/playwright-cache"
   CAREERBREW_WEB_SEED_BIN="$(xtask_tool web-seed)"  # the seed, built outside a server's start limit
-  export CAREERBREW_WEB_SEED_BIN
+  CAREERBREW_STORY_DATA_BIN="$(dirname "$CAREERBREW_WEB_SEED_BIN")/story-data"
+  export CAREERBREW_WEB_SEED_BIN CAREERBREW_STORY_DATA_BIN
   # The Next step server of web/playwright.config.ts runs these two, beside the seed.
   (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2 || fail "the native web programs did not build"
   # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).

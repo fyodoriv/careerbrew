@@ -19,7 +19,7 @@ if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -
   echo "web seed requires a test home" >&2
   exit 2
 fi
-server="${CAREERBREW_E2E_WEB_SERVER:-python}"
+server="${CAREERBREW_E2E_WEB_SERVER:-standalone}"
 web="${CAREERBREW_WEB_BIN:-}"
 # The native front runs careerbrew-native beside it. Build both here, before HOME changes.
 # A story builds both programs beside its seed; it can have a made-up HOME, where cargo must not run.
@@ -46,7 +46,6 @@ mkdir -p "$HOME"
 export CAREERBREW_CLAUDE_CONFIG="$HOME/.claude.json" CAREERBREW_CODEX_CONFIG="$HOME/.codex/config.toml"
 export XDG_STATE_HOME="$HOME/.local/state"
 # Only the base knowledge set (5 sample companies): pictures do not depend on optional batch files.
-# `api-timing` turns this off: with the variable set, the Rust server hands the planner views to Python.
 [[ -n "${CAREERBREW_E2E_ALL_KNOWLEDGE:-}" ]] || export CAREERBREW_EXTRA_KNOWLEDGE=0
 export CAREERBREW_LLM=off CAREERBREW_NOTIFY=off CAREERBREW_NOW="${CAREERBREW_NOW:-2026-10-19T09:00}"
 export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAREERBREW_PAIR_KEY_FILE="${CAREERBREW_PAIR_KEY_FILE:-$CAREERBREW_HOME/../pair}" CAREERBREW_BACKUP_DIRS="${CAREERBREW_BACKUP_DIRS:-$CAREERBREW_HOME/../backups}"
@@ -73,17 +72,13 @@ case "$server" in
     export CAREERBREW_NATIVE_PYTHON=off
     exec "$ROOT/target/release/careerbrew-native" serve --port "${1:-8799}"
     ;;
-  python) exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}" ;;
   native)
     if [[ -z "${CAREERBREW_SERVE_TOKEN:-}" ]]; then
       echo "the native browser server requires CAREERBREW_SERVE_TOKEN" >&2
       exit 2
     fi
-    export CAREERBREW_TEST_OWNER=1
-    "$ROOT/.venv/bin/careerbrew" config set web_server native >/dev/null
-    # `--python` stays until no route forwards (#2476). Early requests wait in the front for that handler.
-    export CAREERBREW_NATIVE=off CAREERBREW_NATIVE_PYTHON="$ROOT/.venv/bin/python" CAREERBREW_NATIVE_REPO="$ROOT"
-    exec "$web" serve --port "${1:-8799}" --python "$ROOT/.venv/bin/python" --dist "$ROOT/web/dist"
+    export CAREERBREW_NATIVE_PYTHON=off
+    exec "$web" serve --port "${1:-8799}" --dist "$ROOT/web/dist"
     ;;
-  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python, native or standalone" >&2; exit 2 ;;
+  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be native or standalone" >&2; exit 2 ;;
 esac

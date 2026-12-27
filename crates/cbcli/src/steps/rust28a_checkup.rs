@@ -757,6 +757,17 @@ fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
+    if !offline {
+        if let Some((name, wrong, fix)) = careerbrew_sources::transport::checkup_proxy_error() {
+            let message = careerbrew_vault::damaged::message("proxy settings", &name, wrong, fix);
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{message}\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+    }
     if !review_clock_ok() {
         return None;
     }
@@ -1139,8 +1150,12 @@ mod tests {
             stamp(input, 30);
             let stale = web_row(web).unwrap();
             assert!(!stale.ok, "{input}");
-            assert_eq!(stale.fix.contains("npm ci"), input == "package-lock.json");
-            assert!(stale.fix.ends_with("npm run build"));
+            let expected = if input == "package-lock.json" {
+                "cd web && npm ci && npm run build"
+            } else {
+                "cd web && npm run build"
+            };
+            assert_eq!(stale.fix, expected, "{input}");
             stamp("dist/index.html", 30);
             let rebuilt = web_row(web).unwrap();
             assert!(rebuilt.ok, "{input}");

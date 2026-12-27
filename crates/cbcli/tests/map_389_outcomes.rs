@@ -1,4 +1,4 @@
-//! The cases of `tests/unit/test_issue_389_outcomes.py` that had no native
+//! The cases of issue #389 that had no native
 //! proof (#2088 Part A): the sent-update writers and `accept` as library
 //! calls, with the native `work promise` readers. Synthetic data only.
 use careerbrew_day::promises::{accept, PromiseRecorder, ProsePromises};
@@ -115,6 +115,7 @@ impl Fx {
             cmd.env(key, std::env::var_os(key).unwrap());
         }
         let done = cmd.args(args).output().unwrap();
+        assert!(done.stderr.is_empty(), "{args:?}: {done:?}");
         (
             done.status.code().unwrap(),
             String::from_utf8(done.stdout).unwrap(),
@@ -548,6 +549,7 @@ fn skipped() -> (Fx, String) {
     assert_eq!(due, text(&fx.d["missed_day"]));
     let missed = text(&fx.d["missed_day"]);
     assert!(pm_learn::pm_sent_text(&fx.root, missed).unwrap().is_none());
+    assert!(!fx.root.join(pm_learn::receipt_relative(missed)).exists());
     at(text(&fx.d["next_clock"]));
     (fx, name)
 }
@@ -652,7 +654,22 @@ fn child_save_under_a_size_limit() {
         return;
     };
     let d: Value = serde_json::from_str(HISTORIES).unwrap();
-    let body = format!("{}\n{}", text(&d["O02"]["sent"]), "x".repeat(20_000));
+    let mut body = text(&d["O02"]["sent"]).to_owned();
+    if let Ok(size) = std::env::var("CB389_REVISION_LIMIT") {
+        // The replacement text fits. The larger revision cannot be written.
+        let size = size.parse().unwrap();
+        let limit = libc::rlimit {
+            rlim_cur: size,
+            rlim_max: size,
+        };
+        // SAFETY: this child runs only this case. The limit lives through the call.
+        unsafe {
+            assert_ne!(libc::signal(libc::SIGXFSZ, libc::SIG_IGN), libc::SIG_ERR);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &limit), 0);
+        }
+    } else {
+        body.push_str(&"x".repeat(20_000));
+    }
     let day = text(&d["next_day"]);
     let receipt = Some(&d["next_receipt"]);
     save_to(Path::new(&root), day, &body, receipt, &ProsePromises).unwrap();
@@ -724,22 +741,33 @@ fn a_failed_write_of_the_receipt_retires_the_old_proposal() {
     retired(&fx, &original, &old);
 }
 
-/// The folder stands in place of the old revision, so no check here can say
-/// what became of the old proposal: the text and receipt stops show that a
-/// save of a changed update removes it before the first write.
 #[test]
-fn a_failed_write_of_the_revision_is_reported() {
+fn a_failed_write_of_the_revision_retires_the_old_proposal() {
     let (fx, original) = setup();
     fx.next("O01");
+    let old = fx.id(&original);
     let day = text(&fx.d["next_day"]).to_owned();
     let revision = fx.root.join(pm_learn::outcome_relative(&day));
-    block(&revision);
-    // The same text and receipt, so the save reaches the write of the revision.
-    let body = text(&fx.d["O01"]["sent"]);
-    let next = Some(&fx.d["next_receipt"]);
-    assert!(save_to(&fx.root, &day, body, next, &ProsePromises).is_err());
-    std::fs::remove_dir(&revision).unwrap();
-    assert!(fx.record(&original)["promise"].get("closed").is_none());
-    fx.next("O02");
-    assert_eq!(fx.row(&original)["state"], "moved");
+    // Both revisions contain a fixed-width digest and a fixed-width token.
+    let limit = revision.metadata().unwrap().len() - 1;
+    let receipt = fx.root.join(pm_learn::receipt_relative(&day));
+    let before = std::fs::read(&receipt).unwrap();
+    assert!(before.len() as u64 <= limit);
+    assert!((text(&fx.d["O02"]["sent"]).len() as u64) < limit);
+    let done = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child_save_under_a_size_limit"])
+        .env("CB389_ROOT", &fx.root)
+        .env("CB389_REVISION_LIMIT", limit.to_string())
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(101), "{done:?}");
+    assert!(
+        String::from_utf8_lossy(&done.stdout).contains("feed storage operation failed"),
+        "{done:?}"
+    );
+    let sent = std::fs::read_to_string(fx.root.join(pm_learn::sent_relative(&day))).unwrap();
+    assert_eq!(sent.trim(), text(&fx.d["O02"]["sent"]));
+    assert_eq!(std::fs::read(receipt).unwrap(), before);
+    assert!(!revision.exists());
+    retired(&fx, &original, &old);
 }

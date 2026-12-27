@@ -1,5 +1,4 @@
-//! `tests/unit/test_issue_110.py`, function by function: each test here keeps
-//! the facts of the Python test with the same name (#1835).
+//! Standup windows, matching, saved rows and private output (#110, #1835).
 mod port_home;
 
 use port_home::Home;
@@ -90,6 +89,18 @@ fn window_counts_from_the_last_standup_that_ended() {
     let window = view(&home, "2026-10-20T09:00:00-04:00")["window"].clone();
     assert_eq!(window["start"], "2026-10-19T10:00:00-04:00");
     assert_eq!(window["since"], "Mon Oct 19, 10:00");
+    for (extra, time, since) in [
+        ("", "10:05", "Fri Oct 16, 10:00"),
+        ("", "10:15", "Mon Oct 19, 10:00"),
+        ("standup_minutes: 30\n", "10:15", "Fri Oct 16, 10:00"),
+    ] {
+        home.write(
+            "settings.yaml",
+            &format!("{ZONE}standup_window: since-last\n{extra}"),
+        );
+        let report = view(&home, &format!("2026-10-19T{time}:00-04:00"));
+        assert_eq!(report["window"]["since"], since);
+    }
 }
 
 #[test]
@@ -246,6 +257,51 @@ fn feed_project_titles_can_be_null() {
         .collect();
     titles.sort();
     assert_eq!(titles, ["Closed a ticket", "Moved a ticket to review"]);
+}
+
+#[test]
+fn tooling_precedes_aliases_and_only_whole_words_match() {
+    let at = "2026-10-16T15:00:00-04:00";
+    let home = home(
+        ZONE,
+        &[
+            commit("git:tools:abc111", "tools", "feat: export tool", at),
+            commit("git:shop:def222", "shop", "feat: export as CSV", at),
+            note("note:1", "Reviewed the queue design", at),
+            note("note:2", "Cleaned the catalog page", at),
+        ],
+    );
+    pass_rows(
+        &home,
+        MONDAY,
+        &json!({
+            "rows":[{"title":"Order export","owner":"me","aliases":["export","log"]}],
+            "groups":[{"label":"Tooling","repos":["tools"],"never_rows":true},{"label":"Reviews","aliases":["reviewed"]}]
+        }),
+    );
+    let report = view(&home, MONDAY);
+    assert_eq!(each(&report["rows"], "title"), [json!("Order export")]);
+    assert_eq!(
+        each(&report["rows"][0]["actions"], "title"),
+        [json!("feat: export as CSV")]
+    );
+    assert_eq!(
+        each(&report["groups"], "label"),
+        [json!("Tooling"), json!("Reviews"), json!("Other work")]
+    );
+    for (index, title) in [
+        "feat: export tool",
+        "Reviewed the queue design",
+        "Cleaned the catalog page",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            each(&report["groups"][index]["actions"], "title"),
+            [json!(title)]
+        );
+    }
 }
 
 #[test]
@@ -421,13 +477,20 @@ fn a_note_and_a_feed_event_of_one_action_are_one_line() {
 
 #[test]
 fn bad_rows_name_the_fix_and_write_nothing() {
-    let home = Home::new(&[("settings.yaml", ZONE)]);
+    let home = home(
+        ZONE,
+        &[note(
+            "note:1",
+            "Wrote the export spec",
+            "2026-10-16T14:00:00-04:00",
+        )],
+    );
     std::fs::remove_file(home.data.join(".plaintext")).unwrap();
     home.ok(MONDAY, &["data", "encrypt"]);
     pass_rows(
         &home,
         MONDAY,
-        &json!([{"title":"Order export","owner":"me"}]),
+        &json!([{"title":"Order export","owner":"me","aliases":["export"]}]),
     );
     let path = home.data.join("work/standup.json");
     let saved = std::fs::read(&path).unwrap();
@@ -461,8 +524,15 @@ fn bad_rows_name_the_fix_and_write_nothing() {
         assert_eq!(out, format!("error: {why}\n"), "{bad}");
         assert_eq!(std::fs::read(&path).unwrap(), saved, "{bad}");
     }
-    // The last good rows stay.
-    assert_eq!(view(&home, MONDAY)["has_rows"], true);
+    // Match the saved row after all refusals, without re-supplying it.
+    let report = view(&home, MONDAY);
+    assert_eq!(report["has_rows"], true);
+    assert_eq!(report["window"]["since"], "Fri Oct 16, 10:00");
+    assert!(report["page"]
+        .as_str()
+        .unwrap()
+        .ends_with("/out/standup.html"));
+    assert_eq!(each(&report["rows"], "title"), [json!("Order export")]);
 }
 
 #[test]
@@ -515,8 +585,8 @@ fn the_page_puts_a_talking_point_first_then_status_then_evidence() {
     assert!(section.contains(r#"<ul class="talk"><li>Retry the export on timeout (1 commit).</li><li>Add the export endpoint (1 PR).</li></ul>"#), "{section}");
     assert!(section.contains("<b>Status:</b> In review"), "{section}");
     assert!(!page.contains("<script>") && page.contains("&lt;script&gt;"));
-    assert!(page.contains("Order &lt;export&gt;"));
-    assert!(page.contains(&format!(r#"href="{url}""#)));
+    assert!(section.contains("Order &lt;export&gt;"));
+    assert!(section.contains(&format!(r#"href="{url}""#)));
     // The page loads nothing from the network.
     assert!(!page.contains("<link") && !page.contains("src="));
 }

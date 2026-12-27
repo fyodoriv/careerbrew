@@ -527,6 +527,7 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
 
 #[test]
 fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
+    const PROJECT: &str = "synthetic-zebra-project";
     let server = Fixture::start(vec![reply(500), reply(200), reply(200)]).unwrap();
     let home = opted_in();
     let mut saved = state(&home);
@@ -534,8 +535,13 @@ fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
     save_state(&home, saved);
     home.write(
         "work/evidence.jsonl",
-        &format!("{}\n", json!({"at":"2026-11-10T09:00:00Z","title":CANARY})),
+        &format!(
+            "{}\n",
+            json!({"at":"2026-11-10T09:00:00Z","title":CANARY,"project":PROJECT})
+        ),
     );
+    home.write("tutor/card-reviews.jsonl", "");
+    home.write("tutor/exercise-attempts.jsonl", "");
     log(
         &home,
         [json!({"event":"cli.run","command":"day.log","ts":"2026-11-10T09:00:00Z"})],
@@ -551,14 +557,24 @@ fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
     for request in requests {
         let body = request.body.unwrap();
         assert!(!body.to_string().contains(CANARY));
+        assert!(!body.to_string().contains(PROJECT));
         let batch = body["batch"].as_array().unwrap();
         let week: Vec<_> = batch
             .iter()
             .filter(|e| e["event"] == "careerbrew.week")
             .collect();
         assert_eq!(week.len(), 1);
-        assert_eq!(week[0]["properties"]["evidence_items"], 1);
-        assert_eq!(week[0]["properties"]["days_active"], 1);
+        let machine = careerbrew_reports::telemetry::machine_fields();
+        assert_eq!(
+            week[0]["properties"],
+            json!({
+                "app_version": machine["app_version"], "os": machine["os"],
+                "arch": machine["arch"], "runtime": "python", "story": "us-89",
+                "$process_person_profile": false, "$geoip_disable": true,
+                "evidence_items": 1, "days_active": 1, "cards_reviewed": 0,
+                "exercises_solved": 0, "work_days_started": 0
+            })
+        );
         let upgrades: Vec<_> = batch
             .iter()
             .filter(|e| e["event"] == "careerbrew.upgrade")

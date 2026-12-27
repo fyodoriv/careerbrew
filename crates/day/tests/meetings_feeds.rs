@@ -1,6 +1,6 @@
 //! `meetings::load` on subscribed and refused calendar feeds. The data folder
 //! is an environment setting, so these run in their own process.
-use careerbrew_day::meetings::{load, Calendar, FILE};
+use careerbrew_day::meetings::{load, Calendar, Fetch, FILE};
 use careerbrew_vault::store::Store;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +39,7 @@ fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
         20787..20788,
         Some(Vec::new()),
         Some(started),
+        Fetch::Strict,
     )
 }
 
@@ -61,6 +62,29 @@ fn a_calendar_link_typed_as_text_is_refused_and_gives_no_meetings() {
     assert_eq!(loaded.errors_on(20787), ["ics: SecretError"]);
 }
 
+/// Python keeps the zone block of one calendar for the next one.
+#[test]
+fn a_zone_block_of_one_file_counts_for_the_next() {
+    let block = "BEGIN:VTIMEZONE\r\nTZID:/Eastern Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0300\r\nTZOFFSETTO:+0300\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+    let calendar = |body: &str| format!("BEGIN:VCALENDAR\r\n{body}END:VCALENDAR\r\n");
+    let event = "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Eastern Standard Time:20261130T100000\r\nSUMMARY:Synthetic\r\nEND:VEVENT\r\n";
+    std::fs::write(home().join("block.ics"), calendar(block)).unwrap();
+    std::fs::write(home().join("uses.ics"), calendar(event)).unwrap();
+    let rows = |names: &[&str]| {
+        names.iter().fold("calendars:\n".to_owned(), |text, name| {
+            let path = home().join(name);
+            format!("{text}- {{kind: ics, path: '{}'}}\n", path.display())
+        })
+    };
+    // A block that no event uses, and an event with no block: both are read.
+    for alone in ["block.ics", "uses.ics"] {
+        let home = format!("alone-{alone}");
+        assert!(read(&home, &rows(&[alone]), &AtomicBool::new(false)).is_some());
+    }
+    let both = rows(&["block.ics", "uses.ics"]);
+    assert!(read("block-of-another", &both, &AtomicBool::new(false)).is_none());
+}
+
 #[test]
 fn a_refused_feed_hands_over_before_a_token_refresh() {
     let feed = home().join("work.ics");
@@ -76,7 +100,7 @@ fn a_refused_feed_hands_over_before_a_token_refresh() {
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_some());
     assert!(started.load(Ordering::Relaxed));
-    write("Eastern Standard Time");
+    write("Synthetic Standard Time");
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_none());
     assert!(!started.load(Ordering::Relaxed));

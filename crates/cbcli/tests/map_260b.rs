@@ -1,4 +1,4 @@
-//! The day-start cases of `tests/unit/test_issue_260.py` that need real git
+//! The day-start cases that need real git
 //! checkouts (#2088 Part A). The expected values are the ones the Python
 //! tests assert. Every repository here is a temporary one with a local bare
 //! remote.
@@ -196,7 +196,10 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
             .clone()
     };
     let head = git(&folder, &["rev-parse", "--short=12", "HEAD"]);
-    assert!(step("/careerbrew")["source"]["commit"].is_string());
+    let repo = repo();
+    let own_commit = git(&repo, &["rev-parse", "--short=12", "HEAD"]);
+    assert!(!own_commit.is_empty());
+    assert_eq!(step("/careerbrew")["source"]["commit"], own_commit);
     assert_eq!(
         step("/team-sync")["source"],
         json!({"path": folder.to_str().unwrap(), "commit": head}),
@@ -251,6 +254,7 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
         );
         assert!(out.stdout.contains("plugin:start-co"), "{args:?}");
         assert!(out.stdout.contains("setting"), "{args:?}");
+        assert!(out.stdout.contains(repo.to_str().unwrap()), "{args:?}");
     }
 }
 

@@ -288,7 +288,7 @@ fn a_carriage_return_ends_a_line_and_an_empty_verdict_has_words() {
     assert!(empty.contains("<strong>Verdict:</strong> Blocked: fix the blockers first"));
 }
 
-/// The open-work cases of `test_run_pages.py`: a failed check, a landed and a
+/// The open-work cases for run pages: a failed check, a landed and a
 /// retired branch, and a landed branch whose worktree has files.
 #[test]
 fn open_work_is_told_as_python_tells_it() {
@@ -419,31 +419,79 @@ fn a_failed_gate_a_broken_story_and_the_last_run_are_told() {
 }
 
 #[test]
-fn the_script_asks_python_when_the_binary_does_not_know_the_entry() {
+fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
     let home = Home::new();
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/report-html.sh");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for script in [
+        "report-html.sh",
+        "native.sh",
+        "build-native.sh",
+        "rust-readiness.sh",
+    ] {
+        let script = format!("scripts/{script}");
+        home.write(
+            &format!("repo/{script}"),
+            &std::fs::read_to_string(root.join(script)).unwrap(),
+        );
+    }
     home.write(
-        "repo/scripts/report-html.sh",
-        &std::fs::read_to_string(script).unwrap(),
+        "repo/rust-toolchain.toml",
+        &std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap(),
     );
+    home.write("repo/target/release/careerbrew-native.release", "v0.0.1\n");
+    home.write("repo/alternate.release", "v0.0.2\n");
+    std::os::unix::fs::symlink(BIN, home.path("repo/alternate")).unwrap();
     for (name, body) in [
         (
             "repo/target/release/careerbrew-native",
-            "#!/bin/sh\nexit 64\n",
+            "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\necho call >> attempts\nexit \"$RELEASE_CODE\"\n",
         ),
-        ("repo/.venv/bin/python", "#!/bin/sh\necho \"python $*\"\n"),
+        (
+            "repo/.venv/bin/python",
+            "#!/bin/sh\ntouch unexpected; exit 91\n",
+        ),
     ] {
         home.write(name, body);
         let mode = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(home.path(name), mode).unwrap();
     }
-    let mut command = Command::new("/bin/bash");
-    home.env(&mut command);
-    let output = command
-        .arg(home.path("repo/scripts/report-html.sh"))
-        .args(["t", "a", "b"])
-        .output()
-        .unwrap();
+    home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
+    let render = |code: &str, alternate: bool| {
+        let mut command = Command::new("/bin/bash");
+        home.env(&mut command);
+        if alternate {
+            command.env("CAREERBREW_NATIVE_BIN", home.path("repo/alternate"));
+        }
+        command
+            .current_dir(home.path("repo"))
+            .env("RELEASE_CODE", code)
+            .args([
+                "scripts/report-html.sh",
+                "private-title-canary",
+                "run.log",
+                "out/copy.html",
+            ])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(render("1", true).status.code(), Some(1));
+    assert!(!home.path("repo/out/copy.html").exists());
+    let refused = render("64", false);
+    assert!(refused.status.success(), "{refused:?}");
+    assert!(said(&refused).starts_with("page: out/copy.html\n"));
+    let recovery = home.read("repo/out/copy.html");
+    assert!(recovery.contains("No compatible renderer"));
+    assert!(recovery.contains("scripts/native-program.sh"));
+    assert!(!recovery.contains("private-title-canary") && !recovery.contains("checkup: healthy"));
+    let output = render("64", true);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert_eq!(said(&output), "python -m careerbrew.report html t a b\n");
+    assert!(home.read("repo/out/copy.html").contains("status-ok"));
+    assert!(!home.path("repo/unexpected").exists());
+    std::fs::remove_file(home.path("repo/target/release/careerbrew-native")).unwrap();
+    let missing = render("0", false);
+    assert_eq!(missing.status.code(), Some(127), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("scripts/native-program.sh"));
+    assert!(home.read("repo/out/copy.html").contains("status-ok"));
+    assert!(!home.path("repo/unexpected").exists());
+    assert_eq!(home.read("repo/attempts"), "call\ncall\ncall\n");
 }

@@ -16,6 +16,7 @@ mod odd_host;
 mod proxy_send;
 pub mod synthetic;
 pub mod transport;
+mod windows_zones;
 
 use careerbrew_setup::value;
 

@@ -458,30 +458,46 @@ fn feed(text: &'static str) -> (String, std::sync::Arc<std::sync::atomic::Atomic
     (format!("http://{address}/lone.ics"), requests)
 }
 
+/// A repeating meeting that starts in one zone and ends in UTC.
+const TWO_ZONES: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:zones\r\n\
+    DTSTART;TZID=America/Toronto:20261007T090000\r\nDTEND:20261007T140000Z\r\n\
+    RRULE:FREQ=DAILY\r\nSUMMARY:Synthetic sync\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+/// An event that lasts more than a year.
+const OVER_A_YEAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:long\r\n\
+    DTSTART:20261001T130000Z\r\nDTEND:20271201T140000Z\r\nSUMMARY:Synthetic leave\r\n\
+    END:VEVENT\r\nEND:VCALENDAR\r\n";
+
+/// A calendar inside a calendar.
+const NESTED: &str = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\n\
+    END:VCALENDAR\r\nEND:VCALENDAR\r\n";
+
 #[test]
-fn a_decision_fetches_a_lone_event_feed_once_and_saves() {
-    let home = researched();
-    let rows = proposals(&cycle(&home, JIRA_NOW), "source");
-    let id = rows[0]["id"].as_str().unwrap();
-    let (url, requests) = feed(LONE_EVENT);
-    home.write(
-        "day/calendars.yaml",
-        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
-    );
-    // `post_with` fails on a hand-over, which would make Python fetch again.
-    let (code, body) = post_with(
-        &home,
-        JIRA_NOW,
-        &format!("/api/inbox/{id}/accept"),
-        &json!({}),
-        &[("SYNTHETIC_ICS", &url)],
-    );
-    assert_eq!(code, 200, "{body}");
-    assert_eq!(body["item"]["status"], "accepted", "{body}");
-    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
-    let kept = rows[0]["data"]["ref"].as_str().unwrap();
-    let refs = sources(&home);
-    assert!(refs.iter().any(|found| found == kept), "{refs:?}");
+fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
+    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, NESTED] {
+        let home = researched();
+        let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+        let id = rows[0]["id"].as_str().unwrap();
+        let (url, requests) = feed(text);
+        home.write(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        );
+        // `post_with` fails on a hand-over, which would make Python fetch again.
+        let (code, body) = post_with(
+            &home,
+            JIRA_NOW,
+            &format!("/api/inbox/{id}/accept"),
+            &json!({}),
+            &[("SYNTHETIC_ICS", &url)],
+        );
+        assert_eq!(code, 200, "{text}: {body}");
+        assert_eq!(body["item"]["status"], "accepted", "{body}");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let kept = rows[0]["data"]["ref"].as_str().unwrap();
+        let refs = sources(&home);
+        assert!(refs.iter().any(|found| found == kept), "{refs:?}");
+    }
 }
 
 #[test]
