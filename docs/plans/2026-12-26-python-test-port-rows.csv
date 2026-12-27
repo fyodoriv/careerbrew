@@ -11,11 +11,9 @@ tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan
 tests/unit/test_indie.py,partly,,refuse rows: indie.run indie.bet indie.decide indie.review indie.scan indie.measure; proof gap; web actions in-process,low
 tests/unit/test_issue_338.py,partly,439,refuse rows: work.project.sync work.project.absorb; proof gap; Python-only mark_unreadable,medium
 tests/unit/test_issue_394.py,partly,172,refuse rows: day.question.recheck connect; proof gap; Python HTTP handler used by all Python connectors,medium
-tests/unit/test_mcp_fix.py,partly,,refuse rows: day.start; day start --update-only always Python (console.py); proof gap; web action in-process,high
 tests/unit/test_career_ops.py,partly,829 172,refuse rows: ops.run ops.mode ops.install ops.status; proof gap; daily scan in Python watcher turns; web actions in-process,low
 tests/unit/test_day.py,partly,691 172 858 801 844,"refuse rows: day.next day.plan work.focus day.watch; proof gap (stored feed asks, Outlook calendar); py web",medium
 tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exercises.submit; learner code runs need Python (ledger refuse 615),medium
-tests/unit/test_issue_110.py,partly,858,refuse rows: work.standup config.set; proof gap; py web standup view,medium
 tests/unit/test_issue_147.py,partly,700 875 907,refuse rows: day.inbox day.accept-all day.dismiss-all checklist; proof gap; py web inbox-group route,medium
 tests/unit/test_issue_239.py,partly,856 871 172,refuse rows: day.log day.watch; proof gap,medium
 tests/unit/test_issue_336.py,partly,859 172,refuse rows: day.log day.send; proof gap,medium

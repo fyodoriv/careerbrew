@@ -75,7 +75,7 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
 
     // A repair alone reaches the same probe, also when it fails.
     for script in [
-        "exit 7",
+        "echo synthetic-probe-failure >&2; exit 7",
         "echo synthetic-present",
         "echo synthetic-present; exit 7",
     ] {
@@ -86,6 +86,9 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
         let (code, out, err) = home.run_with(NOW, &env, &args);
         assert_eq!(code, 0, "{out}{err}");
         let reply: Value = serde_json::from_str(&out).unwrap();
+        for canary in ["synthetic-probe-failure", "synthetic-present"] {
+            assert!(!out.contains(canary) && !err.contains(canary));
+        }
         assert_eq!(reply["changed"], 0);
         let calls = home.base.join("probes");
         assert_eq!(fs::read_to_string(&calls).unwrap(), "getenv GITHUB_TOKEN\n");
@@ -104,7 +107,8 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     );
     let written = fs::read_to_string(&target).unwrap();
     let saved: Value = serde_json::from_str(&written).unwrap();
-    assert_eq!(saved["unrelated"]["keep"], true);
+    assert_eq!(saved["unrelated"], serde_json::json!({"keep":true}));
+    assert_eq!(fs::read_link(&link).unwrap(), target);
     assert_eq!(
         saved["mcpServers"]["fixture"]["headers"],
         serde_json::json!({"X-Test":"keep"})
