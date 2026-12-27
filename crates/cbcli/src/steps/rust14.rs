@@ -1647,7 +1647,7 @@ fn last_cycle(last: &Canon) -> Check {
             .all(|key| get(last, key).is_some()),
     )?;
     optional(last, "not_stored", |names| {
-        if !super::rust13::truthy(names) || matches!(names, Canon::Str(_)) {
+        if !super::rust13::truthy(names) || matches!(names, Canon::Str(_) | Canon::Map(_)) {
             return Ok(());
         }
         texts(names)

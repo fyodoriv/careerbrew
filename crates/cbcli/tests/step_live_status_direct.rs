@@ -386,6 +386,36 @@ fn any_usable_age_limit_is_shown_like_python() {
 }
 
 #[test]
+fn status_preserves_mapping_order_and_escapes_nested_text() {
+    strict(NOW);
+    let state = r#"{
+        "cycles": ["a\nb", {"z\nk":"x\ty","a":"b\rc"}],
+        "last": {"n": 3, "status": "failed", "at": "now",
+                 "not_stored": {"tickets": false, "chat": false}}
+    }"#;
+    let h = home(&[(STATE, state)]);
+    let got = observe(&h, &["work", "live", "status"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        got.stdout.lines().next().unwrap(),
+        r#"live feed: stopped; ['a\nb', {'z\nk': 'x\ty', 'a': 'b\rc'}] cycle(s); last 3 failed at now"#
+    );
+    assert!(
+        got.stdout
+            .lines()
+            .any(|line| line == "  not_stored: tickets, chat"),
+        "{got:?}"
+    );
+    let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(
+        output["last"]["not_stored"],
+        json!({"tickets": false, "chat": false})
+    );
+}
+
+#[test]
 fn status_reads_only_the_state_fields_it_uses() {
     strict(NOW);
     let samples: serde_json::Value =
@@ -395,8 +425,9 @@ fn status_reads_only_the_state_fields_it_uses() {
         (r#""cursors": {}"#, r#""cursors": 0"#),
         (r#""cycles": 1"#, r#""cycles": 100000000000000000000"#),
         (r#""cycles": 1"#, r#""cycles": 7"#),
-        ("{", r#"{"running": null, "#),
+        ("{", r#"{"running": true, "#),
         ("null", "[]"),
+        (r#""running": false"#, r#""running": null"#),
         ("false", r#""sample""#),
         (r#""seen": {}"#, r#""seen": []"#),
         (r#""seen": {}, "#, ""),
@@ -419,7 +450,7 @@ fn status_reads_only_the_state_fields_it_uses() {
         });
         let got = observe(&h, &["work", "live", "status"], &Side::Native);
         assert_eq!(got.code, Some(0), "{raw}: {got:?}");
-        let running = if input["running"] == false {
+        let running = if input["running"].is_null() || input["running"] == false {
             "stopped"
         } else {
             "running"
@@ -437,6 +468,9 @@ fn status_reads_only_the_state_fields_it_uses() {
         let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
         for key in ["running", "cycles", "started_at"] {
             assert_eq!(output[key], input[key], "{raw}");
+        }
+        if input["running"].is_null() {
+            assert_eq!(output.get("running"), Some(&serde_json::Value::Null));
         }
         assert_eq!(output["last"], json!({}));
     }
