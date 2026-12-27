@@ -2082,9 +2082,10 @@ fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
     dated(rel, "day/work-")
         && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
             serde_json::from_str::<Value>(text).is_ok_and(|data| {
-                rows(&data, "questions")
-                    .iter()
-                    .all(|q| !q["id"].is_array() && !q["id"].is_object())
+                rows(&data, "questions").iter().all(|q| {
+                    !careerbrew_day::truthy(q.get("id"))
+                        || (!q["id"].is_array() && !q["id"].is_object())
+                })
             })
         })
         .is_ok()

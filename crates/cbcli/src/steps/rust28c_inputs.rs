@@ -179,6 +179,53 @@ pub(super) fn damage(
         }
     }
     let (record, key) = if matches!(page, Some(Page::Grade | Page::Send)) {
+        // PM promises read session listings, including their claims and
+        // open questions. Focus does not read this store.
+        let sessions = "work/sessions.json";
+        if root.join(sessions).exists() {
+            let Ok(data @ Canon::Map(_)) =
+                store.read_json(&root.join(sessions), Canon::Null, false)
+            else {
+                return Some(problem(sessions, &["sessions"], 1, "sessions"));
+            };
+            for (group, fields) in [
+                (
+                    "sessions",
+                    &["id", "project", "day", "started", "ended"][..],
+                ),
+                ("claims", &["resource", "session", "until"][..]),
+            ] {
+                let Some(rows) = get(&data, group) else {
+                    continue;
+                };
+                let Canon::List(rows) = rows else {
+                    return Some(problem(sessions, &[group], 1, group));
+                };
+                for (i, row) in rows.iter().enumerate() {
+                    for &field in fields {
+                        let ok = match get(row, field) {
+                            Some(Canon::Str(text)) => match field {
+                                "day" => careerbrew_workexec::parse_date(text).is_some(),
+                                "ended" if text.is_empty() => true,
+                                "started" | "ended" | "until" => {
+                                    careerbrew_workexec::parse_iso(text).is_some()
+                                }
+                                _ => !text.is_empty(),
+                            },
+                            _ => false,
+                        };
+                        if !ok {
+                            return Some(problem(
+                                sessions,
+                                &[group, &i.to_string(), field],
+                                i + 1,
+                                field,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         let log = format!("day/log-{today}.md");
         if store.read_text(&root.join(&log), None, false).is_err() {
             return Some(problem(&log, &[], 1, "log"));
@@ -193,6 +240,21 @@ pub(super) fn damage(
             return Some(problem(&record, &[key], 1, key));
         };
         if key == "work" {
+            // Python skips empty IDs, then indexes the questions by ID.
+            if let Some(Canon::List(questions)) = get(&plan, "questions") {
+                for (i, q) in questions.iter().enumerate() {
+                    if get(q, "id").is_some_and(|id| {
+                        !falsy(id) && matches!(id, Canon::List(_) | Canon::Map(_))
+                    }) {
+                        return Some(problem(
+                            &record,
+                            &["questions", &i.to_string(), "id"],
+                            i + 1,
+                            "id",
+                        ));
+                    }
+                }
+            }
             if let Some(rows) = get(&plan, "rows") {
                 let Canon::List(rows) = rows else {
                     return Some(problem(&record, &["rows"], 1, "rows"));

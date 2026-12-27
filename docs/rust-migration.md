@@ -15718,3 +15718,5 @@ Review follow-up for #2276
 - **Success**: 0 mismatches and 0 changed files on damage.
 - **Pivot**: 1 mismatch means check the reader and the saved representation before expanding the accepted forms.
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+PM grading and sending now identify an unreadable work record, a bad session or claim field, or a question ID that cannot index the open questions. They stop before updating the draft or sending a message. Empty question IDs are skipped as in Python. A sealed record uses the item and key when the line is unavailable.

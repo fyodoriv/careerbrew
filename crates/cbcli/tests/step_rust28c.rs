@@ -74,8 +74,7 @@ fn the_used_home_is_served() {
     }
 }
 
-/// Python stops on session and question records it cannot read, so the grade
-/// and the update leave a home that holds one to Python.
+/// A broken work file stops the grade and update before either writes.
 fn unreadable_session_records_are_refused() {
     strict("2026-11-30T10:00:00");
     for (id, rel, text) in [
@@ -85,6 +84,8 @@ fn unreadable_session_records_are_refused() {
             "work/sessions.json",
             "{\"sessions\": [{\"id\": \"a\"}], \"claims\": []}",
         ),
+        ("claim-time", "work/sessions.json", r#"{"claims":[{"session":"a","resource":"r","until":"yesterday"}]}"#),
+        ("work-map-id", "day/work-2026-11-30.json", r#"{"questions":[{"id":{"a":1}}]}"#),
         ("work-text", "day/work-2026-11-30.json", "{"),
         (
             "sessions-ended",
@@ -109,7 +110,25 @@ fn unreadable_session_records_are_refused() {
             files: Box::leak(Box::new(files)),
         });
         for args in [&["day", "pm-grade"][..], &["day", "send"]] {
-            assert_refused(&home, args, id);
+            let key = match id {
+                "work-text" => "work",
+                "work-id" | "work-map-id" => "id",
+                "sessions-list" => "sessions",
+                "sessions-row" => "project",
+                "sessions-day" => "day",
+                "sessions-ended" => "ended",
+                "claim-time" => "until",
+                _ => unreachable!(),
+            };
+            check_damage(&home, args, rel, key, &format!("item 1, key {key}"));
+            let repaired = if rel == "work/sessions.json" {
+                "{}"
+            } else {
+                // Python drops questions with a false ID before indexing.
+                r#"{"questions":[{"id":[]},{"id":{}}]}"#
+            };
+            std::fs::write(home.data.join(rel), repaired).unwrap();
+            assert_eq!(observe_current(&home,args,&Side::Native).code,Some(0),"{id}");
         }
     }
 }
