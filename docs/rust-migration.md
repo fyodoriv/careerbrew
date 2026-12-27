@@ -587,6 +587,8 @@ For a sealed record or one-line JSON use an item number and key instead. Never s
 The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
 The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI against Python answers recorded at `58dc01c8`.
+For direct-cycle receipts, the matrix accepts the older live-status refusal only for a known fixture, field and mutation with the matching reason and no writes.
+Valid edits still have to match the recorded answer.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
