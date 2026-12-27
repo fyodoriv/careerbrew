@@ -476,7 +476,7 @@ The report excludes arguments, environment values and machine paths.
 A synthetic control makes an identical blocked call with and without the
 suite marker. Both contribute one row.
 The model-guard check allows one isolated parser launch in the CLI recording
-adapter. Other test launchers keep the guard active during recording.
+adapter. The web component recorder loads the pinned guard with `-P -s`.
 
 Read the `blocked` lines even for passing cases. Count only passes without a
 blocked call or a recorded handover. Missing cases are unmeasured.
