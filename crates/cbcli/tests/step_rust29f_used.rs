@@ -90,6 +90,187 @@ fn used(
     h
 }
 
+fn chosen_team(id: &'static str, selected: &str, teams: Option<&str>) -> Home {
+    let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS]);
+    std::fs::write(h.data.join("settings.yaml"), selected).unwrap();
+    if let Some(text) = teams {
+        let root = h.data.join("plugins/demo");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            h.data.join("plugins.lock.json"),
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("careerbrew-plugin.yaml"),
+            "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_start: '10:00'\n").unwrap();
+        std::fs::write(root.join("teams.yaml"), text).unwrap();
+    }
+    keep(&h);
+    h
+}
+
+const SELECTED: &str = "selected_team: example\n";
+const HOURS: &str = "example:\n  work_start: '11:00'\n  work_end: '15:00'\n";
+
+fn start_reason(h: &Home) -> std::process::Output {
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, h);
+    cmd.args(ARGS)
+        .env("CAREERBREW_NATIVE_REASON", "1")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn start_uses_personal_then_team_then_plugin_hours() {
+    strict(NOW);
+    for (id, selected, teams) in [
+        ("chosen-no-plugin", SELECTED, None),
+        ("chosen-missing", "selected_team: absent\n", Some(HOURS)),
+        ("chosen-hours", SELECTED, Some(HOURS)),
+        ("chosen-workflow", SELECTED, Some("example:\n  work_days: [0, 2, 4]\n  standup_minutes: 10\n  notify_min_priority: 2\n")),
+        ("chosen-null", "selected_team: null\n", Some(HOURS)),
+        (
+            "chosen-target",
+            SELECTED,
+            Some("example:\n  target_level: staff\n"),
+        ),
+        (
+            "chosen-personal",
+            "selected_team: example\nwork_start: '12:00'\n",
+            Some(HOURS),
+        ),
+    ] {
+        let h = chosen_team(id, selected, teams);
+        let got = start_reason(&h);
+        assert!(got.status.success(), "{id}: {got:?}");
+        restore(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
+#[test]
+fn a_start_uses_the_team_without_tasks_or_a_refresh() {
+    strict(NOW);
+    let id = "chosen-plain";
+    let h = used(id, &[&["init"]], &[PLAIN, ("settings.yaml", SELECTED)]);
+    same(&h, ARGS, false, id);
+    let h = chosen_team("chosen-no-refresh", SELECTED, Some(HOURS));
+    oracle::assert_same(
+        &h,
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+        true,
+        "chosen-no-refresh",
+    );
+}
+
+#[test]
+fn a_start_reads_only_the_sources_list() {
+    strict(NOW);
+    for (id, text) in [
+        ("chosen-empty-sources", "# No sources yet\n"),
+        ("chosen-skip-source", "sources:\n- kind: future_source\n"),
+        (
+            "chosen-source-notes",
+            "notes: plugin settings\nsources: []\n",
+        ),
+    ] {
+        let h = chosen_team(id, SELECTED, None);
+        std::fs::write(h.data.join("work/sources.yaml"), text).unwrap();
+        keep(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
+/// The terms overlap each other but only one occurs in the summary.
+#[test]
+fn a_chosen_team_keeps_run_page_redaction() {
+    strict(NOW);
+    let id = "chosen-redaction";
+    let h = chosen_team(id, SELECTED, Some(HOURS));
+    std::fs::write(h.data.join("sensitive-terms.txt"), "planned\nnedwork\n").unwrap();
+    keep(&h);
+    same(&h, ARGS, false, id);
+}
+
+#[test]
+fn start_checks_the_other_saved_inputs_with_a_chosen_team() {
+    strict(NOW);
+    let h = chosen_team(
+        "chosen-inputs",
+        "selected_team: example\nladder: local-example\n",
+        Some(HOURS),
+    );
+    let ladder = std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml"))
+        .unwrap()
+        .replacen("id: generic-swe", "id: local-example", 1);
+    std::fs::create_dir_all(h.data.join("ladders")).unwrap();
+    std::fs::write(h.data.join("ladders/local-example.yaml"), ladder).unwrap();
+    std::fs::write(
+        h.data.join("work/team.yaml"),
+        "team:\n- name: sample-mate\n",
+    )
+    .unwrap();
+    std::fs::write(h.data.join("machine.yaml"), "role: personal\n").unwrap();
+    std::fs::write(h.data.join("work/sources.yaml"), "sources: []\n").unwrap();
+    keep(&h);
+    let got = start_reason(&h);
+    assert!(got.status.success(), "{got:?}");
+    restore(&h);
+    same(&h, ARGS, false, "chosen-inputs");
+}
+
+#[test]
+fn start_reports_unsupported_inputs_before_writing() {
+    strict(NOW);
+    for (id, file, text, reason) in [
+        (
+            "future-setting",
+            "settings.yaml",
+            "future_setting: enabled\n",
+            "handler",
+        ),
+        (
+            "untyped-source",
+            "work/sources.yaml",
+            "sources:\n- kind: []\n",
+            "handler",
+        ),
+        (
+            "future-team",
+            "plugins/demo/teams.yaml",
+            "example:\n  future_setting: enabled\n",
+            "team",
+        ),
+    ] {
+        let h = chosen_team(id, SELECTED, Some(HOURS));
+        std::fs::write(h.data.join(file), text).unwrap();
+        let before = data_tree(&h.data);
+        let got = start_reason(&h);
+        assert_eq!(got.status.code(), Some(64), "{id}: {got:?}");
+        assert_eq!(String::from_utf8(got.stderr).unwrap(), reason, "{id}");
+        assert!(got.stdout.is_empty());
+        assert_eq!(before, data_tree(&h.data), "{id}");
+    }
+}
+
+#[test]
+fn start_stops_before_writes_on_a_damaged_team_file() {
+    strict(NOW);
+    let h = chosen_team(
+        "chosen-broken",
+        SELECTED,
+        Some("example:\n  work_start: [\n"),
+    );
+    assert_damage(&h, ARGS, "error: plugins/demo/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.");
+    let h = chosen_team(
+        "chosen-bad-hour",
+        SELECTED,
+        Some("example:\n  work_start: unreadable\n"),
+    );
+    assert_damage(&h, ARGS, "error: plugins/demo/teams.yaml, line 2: invalid team setting work_start (fix: restore the team file from a backup). Nothing was changed.");
+}
+
 /// A home in daily use: the refresh is the watcher's work turn and the page
 /// lists the overdue task and the open inbox items.
 #[test]

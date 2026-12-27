@@ -484,15 +484,9 @@ fn save<T>(
     let log = watch || startup || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
-        if log {
-            // Like day end, the saved log ranks gaps on the selected ladder.
-            let layers = if ctx.plugins_present() {
-                Some(ctx.team_layers()?)
-            } else {
-                None
-            };
-            careerbrew_day::loader::settings_for_end(&store, root, layers)
-        } else if web {
+        // The log uses the effective ladder, hours and priorities, even
+        // when the saved team no longer matches an installed plugin.
+        if log || web {
             careerbrew_day::loader::web_log_settings(&store, root)
         } else {
             settings(&store, root, true)
