@@ -31,6 +31,8 @@ The CLI names invalid feed filters and source kinds before saving anything.
 The ambiguous `jobs search` command prints both alternatives on standard error.
 Project updates and source checks take the existing project lock before reading the records.
 This keeps edits made by a concurrent import or another writer.
+The project view and day warnings use the same plugin host rules.
+An unmarked URL outside the allowed hosts stays a reference unless the plugin delegates URL reads to the agent.
 
 ## CLI reference and session checks (#2767)
 

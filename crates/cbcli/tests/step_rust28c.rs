@@ -1513,6 +1513,18 @@ fn late_focus_uses_the_plan_before_an_evening_meeting() {
 
 fn plugin_grant_shows_focus_and_plan_titles() {
     strict("2026-11-30T10:00:00");
+    let restricted = prepare_setup(&Setup {
+        id: "project-url-policy",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("work/projects.yaml", "projects:\n  demo:\n    sources:\n    - {kind: url, ref: 'https://portal.example.com/app'}\n    - {kind: url, ref: 'https://jira.example.com/item'}\n"),
+        ],
+    });
+    let (got, _) = compare_live(&restricted, &["day", "next"], true, "US-50 host policy");
+    assert!(got.stdout.contains("jira.example.com/item"));
+    assert!(!got.stdout.contains("portal.example.com/app"));
     let home = prepare_setup(&Setup {
         id: "focus-plan-business",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],

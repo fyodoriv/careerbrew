@@ -12,7 +12,7 @@ use careerbrew_career::py::Re;
 use careerbrew_day::loader::Plan;
 use careerbrew_day::planner as plan;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
-use careerbrew_projects::{priorities, projects};
+use careerbrew_projects::{priorities, projects, views::Reading};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
@@ -117,12 +117,10 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
-/// `open_hosts`: no plugin is installed, so no policy limits the hosts a `url`
-/// source may name.
 fn stale_sources(
     file: &Canon,
     now: DateTime<FixedOffset>,
-    open_hosts: bool,
+    reading: Option<Reading>,
 ) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
@@ -164,9 +162,13 @@ fn stale_sources(
                     continue;
                 }
                 // A plugin's allowed hosts and readers decide an unmarked URL.
-                // With no plugin, Python tracks it.
-                if kind == "url" && !open_hosts {
-                    return None;
+                if kind == "url"
+                    && !reading
+                        .as_ref()?
+                        .unreadable_reason(reference, kind)?
+                        .is_empty()
+                {
+                    continue;
                 }
             }
             let age = if careerbrew_day::truthy(source.get("checked_at")) {
@@ -195,17 +197,20 @@ fn stale_sources(
     Some(notes)
 }
 
-/// No installed plugin limits the hosts: there is none, or each one only
-/// adds redaction terms.
-pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> bool {
-    use careerbrew_setup::redaction::{installed, terms_only};
-    !ctx.plugins_present() || installed().is_some_and(|all| all.iter().all(terms_only))
+/// Use the project view's host policy and delegated readers for warnings.
+pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> Option<Reading> {
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    super::super::rust24::project_reading(ctx, &policy)
 }
 
 /// The five stalest sources, one housekeeping line each.
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> Option<Vec<String>> {
+fn housekeeping(
+    file: &Canon,
+    now: DateTime<FixedOffset>,
+    reading: Option<Reading>,
+) -> Option<Vec<String>> {
     Some(
-        stale_sources(file, now, open_hosts)?
+        stale_sources(file, now, reading)?
             .into_iter()
             .take(5)
             .map(|s| {
@@ -224,13 +229,13 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> O
 pub(in crate::steps) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
-    open_hosts: bool,
+    reading: Option<Reading>,
     terms: &[String],
 ) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, open_hosts)?;
+    let notes = stale_sources(file, now, reading)?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {
