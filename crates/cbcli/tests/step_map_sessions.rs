@@ -398,11 +398,9 @@ fn an_unclosed_recheck_quote_is_refused_with_the_fix() {
         ]
     };
     let (code, out, err) = home.run(now, &args("sh -c 'open"));
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(
-        err.contains("The --recheck command has an unclosed quote"),
-        "{err}"
-    );
+    assert_eq!(code, 2, "{out}{err}");
+    assert_eq!(out,"error: The --recheck command has an unclosed quote, so close the quote and add the question again. (breaks US-104)\n");
+    assert!(err.is_empty(), "{err}");
     let list = ["day", "question", "list", "--json"];
     let kept = || home.json(now, &list)["questions"].as_array().unwrap().len();
     assert_eq!(kept(), 0);

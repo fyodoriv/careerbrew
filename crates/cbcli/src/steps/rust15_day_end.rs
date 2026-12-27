@@ -7,7 +7,7 @@ use super::{
     business_hidden, lock_beside, out, plan_locks, plan_with, work_day_run, Ctx, Opts, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust28c::{daylog, wall_now};
+use crate::steps::rust28c::daylog;
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::Outcome;
 use careerbrew_career::py::Re;
@@ -429,7 +429,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     let by_clock = !matches!(by, EndBy::Owner(_));
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
-    let wall = wall_now(ctx)?;
+    let wall = crate::steps::rust28c::report_wall(root)?;
     if !by_clock {
         // `local_now` cannot read the pin `day end` may have set; `wall` can.
         let day = crate::steps::rust28c::wall_day(wall);
@@ -523,8 +523,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     crate::steps::rust30::counts_readable(ctx)?;
     // Python reads `_now()` once: the day, the stamp and the page come from
     // the one read the day log is built on.
-    let now = match by {
-        EndBy::Clock(schedule, _) | EndBy::Check(schedule) => schedule.at,
+    let now = match (&by, careerbrew_vault::clock::aware()) {
+        (EndBy::Clock(schedule, _) | EndBy::Check(schedule), _) => schedule.at,
+        (_, Some(at)) => at,
         _ => chrono::DateTime::from_timestamp_micros(wall)?
             .naive_utc()
             .and_local_timezone(careerbrew_tutor::local_zone(root))
@@ -621,7 +622,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     let file_ok = |rel: &str| {
         end_file_ok(rel)
             || configured_file(rel)
-            || (by_clock && clock_loop_file(rel))
+            || (by_clock && (clock_loop_file(rel) || rel == "day/work-history.json"))
             || (!by_clock
                 && (crate::steps::rust15::other_record(root, rel)
                     || crate::steps::rust15::used_day_file(rel)))
