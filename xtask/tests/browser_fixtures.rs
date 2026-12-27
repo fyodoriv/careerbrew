@@ -9,32 +9,10 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
     process::{Command, Stdio},
-    sync::{mpsc, OnceLock},
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
-
-fn python(dir: &Path) -> Command {
-    static PYTHON: OnceLock<String> = OnceLock::new();
-    let path = PYTHON.get_or_init(|| {
-        let out = Command::new("uv")
-            .current_dir(root())
-            .args([
-                "run",
-                "--offline",
-                "--no-sync",
-                "python",
-                "-I",
-                "-c",
-                "import sys; print(sys.executable)",
-            ])
-            .output()
-            .unwrap();
-        assert!(out.status.success());
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
-    });
-    command(dir, path)
-}
 
 fn ready_line(port: u16) -> Regex {
     let config = include_str!("../../web/playwright.config.ts");
@@ -66,25 +44,16 @@ fn serve(dir: &Path, port: u16, built: bool) -> Command {
     if built {
         fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
     }
-    let mut cmd = python(dir);
-    let entry = r#"import sys
-from pathlib import Path
-from careerbrew import cli, server
-server.DIST = Path(sys.argv[1])
-sys.exit(cli.main(sys.argv[2:]))"#;
+    let bin = Path::new(env!("CARGO_BIN_EXE_web-seed")).with_file_name("web-component");
+    let mut cmd = command(dir, bin.to_str().unwrap());
     cmd.env("CAREERBREW_SERVE_TOKEN", "synthetic-test-only")
-        .args(["-c", entry])
-        .arg(dist)
-        .args(["serve", "--port", &port.to_string()]);
+        .args(["serve", "--port", &port.to_string(), "--dist"])
+        .arg(dist);
     cmd
 }
 
 #[test]
 fn server_is_ready_only_when_listening_even_if_web_build_is_missing() {
-    // Retired with Python (#304): it runs `careerbrew serve`.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     for built in [true, false] {
         let tmp = tempfile::tempdir().unwrap();
         let addr = TcpListener::bind(("127.0.0.1", 0))
@@ -111,9 +80,7 @@ fn server_is_ready_only_when_listening_even_if_web_build_is_missing() {
         child.wait().unwrap();
         reader.join().unwrap();
         let first = result.unwrap();
-        if !built {
-            assert!(first.contains("not built yet"), "{first}");
-        }
+        assert!(first.contains("web app (native)"), "{first}");
     }
 }
 
@@ -139,15 +106,14 @@ fn connect_when_ready(
 
 #[test]
 fn occupied_port_never_announces_readiness() {
-    // Retired with Python (#304): it runs `careerbrew serve`.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let tmp = tempfile::tempdir().unwrap();
     let holder = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = holder.local_addr().unwrap().port();
     let (out, err) = run(&mut serve(tmp.path(), port, false), 60, 1);
-    assert!(err.contains("Address already in use"), "{err}");
+    assert!(
+        err.contains(&format!("cannot listen on 127.0.0.1:{port}")),
+        "{err}"
+    );
     assert!(!ready_line(port).is_match(&out));
 }
 

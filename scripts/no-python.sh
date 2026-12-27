@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# rust-tooling: measure hosted gate dependencies after the runner build.
+# rust-tooling: enforce the hosted Python boundary after setup.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${REHEARSAL_RUNNER:-} == github-hosted &&
-   ${RUNNER_OS:-} == Linux && ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || exit 2
+   ${RUNNER_OS:-} == Linux ]] || exit 2
 report="$RUNNER_TEMP/no-python"
 finish() {
   [[ -d $report ]] || return 0
+  local status=0
   if [[ -d $report/venv ]]; then
+    rm -f "$report/venv/bin/learner-python"
     mv .venv "$report/stubs"
     mv "$report/venv" .venv
   fi
@@ -14,7 +16,10 @@ finish() {
   echo "no-python: blocked calls (count, step, suite or story, test thread)"
   sort "$report/calls" | uniq -c | sed 's/^/blocked /'
   echo "no-python: total $(wc -l < "$report/calls")"
+  sort "$report/allowed" | uniq -c | sed 's/^/learner /'
+  if [[ -s $report/calls ]]; then status=1; fi
   rm -rf "$report"
+  return "$status"
 }
 
 start() {
@@ -26,8 +31,10 @@ start() {
   mkdir "$report/suites"
   : > "$report/mounts"
   : > "$report/calls"
+  : > "$report/allowed"
+  cp crates/exercises/src/harness.txt "$report/harness"
   echo replay > "$report/step"
-  trap finish EXIT
+  trap 'status=$?; finish || status=1; exit "$status"' EXIT
   stub="$report/stand-in"
   for role in stand-in runner; do
     {
@@ -41,6 +48,12 @@ start() {
   runner_var=CARGO_TARGET_${host^^}_RUNNER
   runner_var=${runner_var//-/_}
   git ls-files 'tests/e2e/us-*.sh' > "$report/stories"
+
+  # Retain the exercise interpreter and its installed grader in the moved
+  # environment. Only the exact practice commands in the shim may use it.
+  if [[ -x .venv/bin/python ]]; then
+    cp -L .venv/bin/python "$report/learner-python"
+  fi
 
   # Cover absolute paths and cleared environments. Mount over the canonical
   # file once, so aliases also fail. Unmount before setup or cache cleanup.
@@ -61,6 +74,7 @@ start() {
   if [[ -d .venv ]]; then
     mv .venv "$report/venv"
     mkdir -p .venv/bin
+    if [[ -x $report/learner-python ]]; then mv "$report/learner-python" "$report/venv/bin/learner-python"; fi
     for file in "$report"/venv/bin/* python python3 uv uvx careerbrew; do
       cp "$stub" ".venv/bin/${file##*/}"
     done
@@ -82,15 +96,22 @@ start() {
   : > "$report/calls"
   LC_ALL=C.UTF-8 "$probe" "$report/control"
   rm -f "$probe"
-  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  [[ $(<"$report/calls") == $'replay\tunknown\t'*-python ]]
   : > "$report/calls"
   (export LC_ALL=C.UTF-8; exec -a rehearsal_probe /bin/bash "$report/control")
-  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  [[ $(<"$report/calls") == $'replay\tunknown\tbash-python' ]]
   echo "no-python: counted one blocked call with and without a named caller"
   echo "no-python: preserved the test locale"
   echo "no-python: attributed a blocked child of a passing test"
   echo "no-python: wrote only step and caller names"
   : > "$report/calls"
+  # Even a reviewed exercise caller cannot start arbitrary Python.
+  echo e2e > "$report/step"
+  status=0
+  E2E_STORY=us-46-exercises /usr/bin/python3 -I -c 'exit(0)' || status=$?
+  [[ $status == 127 && $(<"$report/calls") == $'e2e\tus-46-exercises.sh\t-' ]]
+  : > "$report/calls"
+  echo replay > "$report/step"
   for file in python python3 uv uvx .venv/bin/python; do
     command -v "$file" >/dev/null || continue
     status=0

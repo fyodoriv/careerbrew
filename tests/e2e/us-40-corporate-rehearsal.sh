@@ -13,7 +13,7 @@ git -c advice.detachedHead=false clone -q "$SCRATCH/careerbrew.bundle" "$SCRATCH
 git -C "$SCRATCH/clone" remote set-url --push origin no-push-from-corporate
 expect "$(git -C "$SCRATCH/clone" remote get-url --push origin)" "no-push-from-corporate" "pushes blocked"
 # 2. Install with the corporate role (run from this checkout: the clone has no venv).
-out="$(cd "$ROOT" && SETUP_SKIP_DEPS=1 scripts/install.sh --role corporate --label work-laptop)"
+out="$(cd "$ROOT" && CAREERBREW_BIN="$NATIVE" SETUP_SKIP_DEPS=1 scripts/install.sh --role corporate --label work-laptop)"
 expect "$out" "role: corporate" "corporate role set"
 expect "$(cb machine ready 2>&1 || true)" "machine-ready: blocked: " "error case: a fresh install is not ready yet"
 expect "$(cb report latest)" "-> fix: " "and its page says why, with each fix"

@@ -1574,6 +1574,25 @@ fn the_replay_part_saves_no_shared_cache() {
 }
 
 #[test]
+fn linux_runs_the_python_guard_by_default() {
+    let flow = workflow(CI);
+    let jobs = &flow["jobs"];
+    assert_eq!(jobs["linux-rust"]["with"]["rehearse"].as_bool(), Some(true));
+    assert_eq!(
+        text(&jobs["linux"]["with"]["rehearse"]),
+        "${{ matrix.part.steps == 'e2e' || (inputs.rehearse == true && inputs.part == 'checks') }}"
+    );
+    let part = workflow("gate-part.yml");
+    let gate = named_step(
+        &part["jobs"]["part"],
+        "name",
+        "Gate part (scripts/check.sh)",
+    );
+    assert_eq!(text(&gate["env"]["REHEARSE"]), "${{ inputs.rehearse }}");
+    assert!(text(&gate["run"]).contains("exec bash scripts/no-python.sh gate"));
+}
+
+#[test]
 fn the_cli_test_shares_name_every_share_once() {
     let shares: Vec<String> = parts("linux")
         .iter()
