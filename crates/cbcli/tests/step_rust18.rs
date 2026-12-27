@@ -2000,3 +2000,106 @@ fn standup_rows_that_python_refuses_save_nothing() {
         "work.standup one valid row and group",
     );
 }
+
+// #2895: a saved term is hidden before a value is cut or split. Every value
+// below is made up.
+
+const TERM: (&str, &str) = ("profile.yaml", "sensitive:\n- Blue Otter\n");
+
+fn term_home(id: &'static str) -> Home {
+    strict(NOW);
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[ZONE, PLAIN, TERM],
+    })
+}
+
+/// Run over the home as it is, keeping the files this test wrote.
+fn run_native(home: &Home, args: &[&str]) -> String {
+    let got = observe_current(home, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    got.stdout
+}
+
+fn put(home: &Home, name: &str, text: &str) -> String {
+    let path = home.data.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_term_across_a_standup_cut_is_not_shown_or_saved() {
+    let home = term_home("term-standup-cut");
+    let title = format!("{} Blue Otter", "a".repeat(194));
+    let status = format!("{} Blue Otter", "b".repeat(54));
+    let rows = put(
+        &home,
+        "rows.json",
+        &json!([{"title": title, "status": status, "owner": "me"}]).to_string(),
+    );
+    let out = run_native(&home, &["work", "standup", "--rows", &rows, "--show"]);
+    assert!(out.contains("aaaa") && out.contains("bbbb"), "{out}");
+    assert!(!out.contains("Blue"), "{out}");
+    let saved = std::fs::read_to_string(home.data.join("work/standup.json")).unwrap();
+    assert!(!saved.contains("Blue"), "{saved}");
+}
+
+#[test]
+fn a_term_across_a_talking_point_cut_is_not_shown() {
+    let home = term_home("term-talking-point");
+    let rows = put(&home, "rows.json", r#"[{"title":"Order export"}]"#);
+    // The point is cut at 70, inside "Otter".
+    let title = format!("Agree {} Blue Otter", "a".repeat(56));
+    let extra = put(
+        &home,
+        "extra.json",
+        &json!([{"title": title, "kind": "call", "at": "2026-11-20T08:15", "row": "Order export"}])
+            .to_string(),
+    );
+    let out = run_native(
+        &home,
+        &[
+            "work", "standup", "--rows", &rows, "--extra", &extra, "--show",
+        ],
+    );
+    assert!(out.contains("aaaa"), "{out}");
+    assert!(!out.contains("Blue"), "{out}");
+}
+
+#[test]
+fn a_term_across_a_day_log_cut_is_not_saved() {
+    let home = term_home("term-day-log-cut");
+    let title = format!("Ship {} Blue Otter", "a".repeat(57));
+    put(
+        &home,
+        "work/tasks.yaml",
+        &format!("tasks:\n- id: t001\n  title: {title}\n  due: '2026-11-02'\n  estimate_h: 1\n"),
+    );
+    let out = run_native(&home, &["work", "focus"]);
+    assert!(!out.contains("Blue"), "{out}");
+    let mut cut_titles = 0;
+    for entry in std::fs::read_dir(home.data.join("day")).unwrap() {
+        let text = std::fs::read(entry.unwrap().path()).unwrap();
+        let text = String::from_utf8_lossy(&text);
+        cut_titles += usize::from(text.contains("aaaa…") || text.contains("REDACTED"));
+        assert!(!text.contains("Blue…"), "{text}");
+    }
+    assert!(cut_titles > 0, "no day file holds the cut title");
+}
+
+#[test]
+fn a_term_with_a_line_break_is_hidden_in_a_saved_report() {
+    let home = term_home("term-report-line-break");
+    put(
+        &home,
+        "out/reports/work-20261120-090000.json",
+        &json!({"run": "work", "status": "ok", "at": "2026-11-20T09:00:00",
+            "headline": "Blue\nOtter is ready", "done": [], "blockers": [], "next": []})
+        .to_string(),
+    );
+    let out = run_native(&home, &["report", "latest"]);
+    assert!(out.contains("is ready"), "{out}");
+    assert!(!out.contains("Blue") && !out.contains("Otter"), "{out}");
+}
