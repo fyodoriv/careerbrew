@@ -2891,6 +2891,58 @@ impl Home {
 const ONE_TASK: &str =
     "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n";
 
+#[test]
+fn a_bad_source_field_does_not_block_the_next_command() {
+    for (field, kind) in [
+        ("kind: git, path: ., authors: {3: private}", "git"),
+        ("kind: git, path: ., authors: [{3: private}]", "git"),
+        ("kind: git, path: [], authors: []", "git"),
+        ("kind: gh, limit: []", "gh"),
+        ("kind: gh, host: [private]", "gh"),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write(
+            "work/sources.yaml",
+            &format!("sources:\n- {{{field}}}\n- {{kind: gh, author: next}}\n"),
+        );
+        let path = home.fake_tool(
+            "gh",
+            r#"
+printf '%s %s\n' "$4" "$6" >> "$HOME/calls"
+if [ "$4" = next ]; then echo '[]'; else exit 1; fi"#,
+        );
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{field}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{field}");
+        let calls = fs::read_to_string(home.dir.path().join("calls")).unwrap();
+        let expected = if field.contains("limit") {
+            "@me []\nnext 200\n"
+        } else {
+            "next 200\n"
+        };
+        assert_eq!(calls, expected, "{field}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|row| row["event"] == "work.collect.error" && row["source_kind"] == kind),
+            "{field}: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|row| row["event"] == "work.collect" && row["errors"] == 1),
+            "{field}: {events:?}"
+        );
+        assert!(home.data().join("day/plan-2026-12-03.json").exists());
+    }
+}
+
 /// A `gh` source runs once in a turn, alone or beside a connector, and an
 /// answer that is no JSON counts as one failed source.
 #[test]
