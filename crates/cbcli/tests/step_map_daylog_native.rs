@@ -381,7 +381,6 @@ fn web_get(h: &Home, path: &str) -> Value {
     }
 }
 
-/// The first object below `value` that holds `key`.
 /// The web server reads the process environment, so every web check of this
 /// file is in this one test: the plan and done rows with their details, the
 /// text of each suggestion, and the goal that only the web app approves.

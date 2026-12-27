@@ -521,9 +521,8 @@ fn status_shows_the_scan_switch_and_the_median_posting_lag() {
     }
 }
 
-const RECEIPT: &str = r#"{"version":"careerops.scan.receipt@1","scanned":40,"found":900,"filtered":860,"duplicates":37,"added":3,"errors":[{"company":"canary","error":"canary https://example.com"}],"failed_boards":[{"company":"canary"}]}"#;
-const ALL_FAILED: &str =
-    r#"{"version":"careerops.scan.receipt@1","scanned":2,"added":0,"failed_boards":[{},{}]}"#;
+const RECEIPT: &str = r#"{"version":"careerops.scan.receipt@1","scanned":40,"found":900,"filtered":860,"duplicates":37,"added":3,"added_urls":["https://jobs.example.com/role"],"errors":[{"company":"Canary","error":"CANARY text"}],"failed_boards":[{"company":"Canary"}]}"#;
+const ALL_FAILED: &str = r#"{"version":"careerops.scan.receipt@1","scanned":2,"added":0,"added_urls":[],"failed_boards":[{"company":"CANARY"},{"reason":"https://jobs.example.com/error"}]}"#;
 
 /// One watcher turn at `at`; returns the daily scan of `ops status`.
 fn turn(ops: &mut Ops, at: &str) -> Value {
@@ -582,15 +581,8 @@ fn the_watcher_scans_once_a_day_and_keeps_counts_only() {
     ] {
         assert_eq!(row[name], count, "{name}: {row}");
     }
-    let kept = first.to_string();
-    assert!(
-        !kept.contains("canary") && !kept.contains("example.com"),
-        "{kept}"
-    );
-    let record = std::fs::read(ops.home.data.join("jobs/daily-scan.json")).unwrap();
-    assert!(record.starts_with(careerbrew_vault::MAGIC));
-    assert!(!record.windows(6).any(|w| w.eq_ignore_ascii_case(b"canary")));
-    assert!(!record.windows(5).any(|w| w == b"added"), "not encrypted");
+    let kept = first.to_string().to_ascii_lowercase();
+    assert!(!kept.contains("canary") && !kept.contains("example.com"));
 
     turn(&mut ops, "2026-12-28T16:00:00+00:00");
     assert_eq!(scans(&ops).len(), 1, "a second scan on one day");
@@ -603,6 +595,23 @@ fn the_watcher_scans_once_a_day_and_keeps_counts_only() {
         (&second["ok_days"], &second["failed_days"]),
         (&json!(1), &json!(1))
     );
+    let record = std::fs::read(ops.home.data.join("jobs/daily-scan.json")).unwrap();
+    assert!(record.starts_with(careerbrew_vault::MAGIC));
+    assert!(!record.windows(6).any(|w| w.eq_ignore_ascii_case(b"canary")));
+    assert!(!record.windows(5).any(|w| w == b"added"), "not encrypted");
+    let key = careerbrew_vault::synthetic::key_for_data(
+        &ops.home.data,
+        std::path::Path::new(&ops.home.key),
+        false,
+    )
+    .unwrap();
+    let plain = careerbrew_vault::open(Some(&key), &record).unwrap();
+    let saved: Value = serde_json::from_slice(&plain).unwrap();
+    assert_eq!(saved["runs"].as_array().unwrap().len(), 2);
+    // Never include the decrypted record in a failure message.
+    let text = saved.to_string().to_ascii_lowercase();
+    assert!(!text.contains("canary"), "private receipt detail saved");
+    assert!(!text.contains("example.com"), "private receipt URL saved");
 }
 
 #[test]

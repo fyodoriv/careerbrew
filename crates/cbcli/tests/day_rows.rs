@@ -595,20 +595,27 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
     }
 }
 
-/// A watcher turn saves no suggestion for an ask in the feed, so it sends no
-/// notification for it either.
+/// A feed ask stays on the next-step screen and out of watcher suggestions.
 #[test]
 fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
+    // The watcher installs signal handlers, so run each turn in its own process.
+    if let Some(expected) = std::env::var_os("EXPECTED_SUGGESTIONS") {
+        let calls = std::cell::Cell::new(0);
+        let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|_| {
+            calls.set(calls.get() + 1);
+            Some(())
+        });
+        assert_eq!(code, 0);
+        assert_eq!(calls.get().to_string(), expected.to_str().unwrap());
+        return;
+    }
     let mut day = feed("day-watch-ask", &[row("cli", "dm")]);
     day.home.env.retain(|(name, _)| name != "CAREERBREW_NOTIFY");
-    let stub = r#"echo called >> "$HOME/notifications""#;
-    fake_tools(
-        &mut day.home,
-        &[
-            ("osascript", stub),
-            ("notify-send", stub),
-            ("terminal-notifier", stub),
-        ],
+    with_env(&mut day.home, "CAREERBREW_NOTIFY", "on");
+    day.tasks(&[]);
+    day.put(
+        "day/watch.json",
+        r#"{"state":"on","last_plan_day":"2026-10-19","last_suggestion":"task:previous"}"#,
     );
     let said = day.run(&["day", "next"]);
     assert_eq!(said, "next: Read and respond to this ask (5 min).\n");
@@ -616,10 +623,51 @@ fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
         owner(&mut day),
         "next: Read and respond to this ask (5 min). — Synthetic next step cli\n"
     );
-    day.run(&["day", "watch", "once"]);
-    assert!(!day.home.home.join("notifications").try_exists().unwrap());
+    let turn = |expected: &str| {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        base(&mut child, &day.home);
+        use wait_timeout::ChildExt;
+        let mut watcher = child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env("EXPECTED_SUGGESTIONS", expected)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        if watcher
+            .wait_timeout(std::time::Duration::from_secs(30))
+            .unwrap()
+            .is_none()
+        {
+            let _ = watcher.kill();
+        }
+        let out = watcher.wait_with_output().unwrap();
+        let log = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{log}");
+        assert!(
+            !log.contains("step failed") && !log.contains("Python"),
+            "{log}"
+        );
+        let state: Value =
+            serde_json::from_slice(&std::fs::read(day.home.data.join("day/watch.json")).unwrap())
+                .unwrap();
+        assert!(state["last_cycle"].is_object());
+        state
+    };
+    let state = turn("0");
+    assert_eq!(state["last_suggestion"], "task:previous");
+    assert!(day
+        .run(&["day", "next"])
+        .contains("Synthetic next step cli"));
     let suggestions = day.home.data.join("day/suggestions.jsonl");
     if suggestions.try_exists().unwrap() {
-        assert_eq!(std::fs::read_to_string(suggestions).unwrap(), "");
+        assert!(std::fs::read(suggestions).unwrap().is_empty());
     }
+    // A shipped change in the same home must reach the callback on Linux too.
+    day.put(&format!("day/{MONDAY}.jsonl"),
+        "{\"id\":\"pr:1\",\"at\":\"2026-10-19T17:00:00-04:00\",\"kind\":\"pr\",\"title\":\"Synthetic shipped work\"}\n");
+    assert_eq!(turn("1")["last_suggestion"], "log:");
 }
