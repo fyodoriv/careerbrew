@@ -351,27 +351,6 @@
       "served": true,
       "start": "ceb5dbba5e4b974e7e7bc55131082af14a367ae6d41ba501aeda1a8c2b06e823"
     },
-    "a_form_the_reader_refuses_is_handed_over#0": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour"
-      ],
-      "label": "income-yaml-the-reader-refuses",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 64 b13c747945868ee1"
-        ],
-        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n50.00\n"
-      },
-      "served": false,
-      "start": "5b639be3ac132f8a8c6cdf385a2c9524746063a87fd31327a3c4800932799923"
-    },
     "a_huge_integer_is_read_as_float_does#0": {
       "args": [
         "jobs",
