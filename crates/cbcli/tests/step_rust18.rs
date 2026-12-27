@@ -2000,3 +2000,163 @@ fn standup_rows_that_python_refuses_save_nothing() {
         "work.standup one valid row and group",
     );
 }
+
+// #2895: a saved term is hidden before a value is cut or split. Every value
+// below is made up.
+
+const TERM: (&str, &str) = ("profile.yaml", "sensitive:\n- Blue Otter\n");
+
+fn term_home(id: &'static str) -> Home {
+    strict(NOW);
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[ZONE, PLAIN, TERM],
+    })
+}
+
+/// Run over the home as it is, keeping the files this test wrote.
+fn run_native(home: &Home, args: &[&str]) -> String {
+    let got = observe_current(home, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    got.stdout
+}
+
+/// The text of every file in one data folder. A run that is not at a terminal
+/// hides titles, so the tests read what it saved.
+fn saved_text(home: &Home, folder: &str) -> String {
+    let Ok(entries) = std::fs::read_dir(home.data.join(folder)) else {
+        return String::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| std::fs::read(entry.path()).ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .collect()
+}
+
+fn put(home: &Home, name: &str, text: &str) -> String {
+    let path = home.data.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_term_across_a_standup_cut_is_not_shown_or_saved() {
+    let home = term_home("term-standup-cut");
+    let title = format!("{} Blue Otter", "a".repeat(194));
+    let status = format!("{} Blue Otter", "b".repeat(54));
+    let rows = put(
+        &home,
+        "rows.json",
+        &json!([{"title": title, "status": status, "owner": "me"}]).to_string(),
+    );
+    let out = run_native(&home, &["work", "standup", "--rows", &rows, "--show"]);
+    assert!(!out.contains("Blue"), "{out}");
+    let saved = saved_text(&home, "work") + &saved_text(&home, "out");
+    assert!(
+        saved.contains("aaaa") && saved.contains("bbbb"),
+        "{out}\n{saved}"
+    );
+    assert!(!saved.contains("Blue"), "{saved}");
+}
+
+#[test]
+fn a_term_across_a_talking_point_cut_is_not_shown() {
+    let home = term_home("term-talking-point");
+    let rows = put(&home, "rows.json", r#"[{"title":"Order export"}]"#);
+    // The point is cut at 70, inside "Otter".
+    let title = format!("Agree {} Blue Otter", "a".repeat(56));
+    let extra = put(
+        &home,
+        "extra.json",
+        &json!([{"title": title, "kind": "call", "at": "2026-11-20T08:15", "row": "Order export"}])
+            .to_string(),
+    );
+    let out = run_native(
+        &home,
+        &[
+            "work", "standup", "--rows", &rows, "--extra", &extra, "--show",
+        ],
+    );
+    assert!(!out.contains("Blue"), "{out}");
+    // The page lists the whole title below the point. Only the point is cut.
+    let page = saved_text(&home, "out");
+    let (_, rest) = page.split_once("class=\"talk\">").expect(&page);
+    let (point, _) = rest.split_once("</p>").expect(&page);
+    assert!(point.contains("aaaa"), "{point}");
+    assert!(!point.contains("Blue"), "{point}");
+}
+
+#[test]
+fn a_term_across_a_day_log_cut_is_not_saved() {
+    let home = term_home("term-day-log-cut");
+    let title = format!("Ship {} Blue Otter", "a".repeat(57));
+    put(
+        &home,
+        "work/tasks.yaml",
+        &format!("tasks:\n- id: t001\n  title: {title}\n  due: '2026-11-02'\n  estimate_h: 1\n"),
+    );
+    let got = observe_current(&home, &["day", "pm-grade"], &Side::Native);
+    // The log's own file. The day plan beside it keeps the whole title.
+    let saved = std::fs::read_to_string(home.data.join("day/pm-shown-2026-11-20.json"))
+        .unwrap_or_else(|_| panic!("{got:?}"));
+    assert!(saved.contains("aaaa"), "{saved}");
+    // A cut inside the term would leave its first word here.
+    assert!(!saved.contains("Blue"), "{saved}");
+}
+
+#[test]
+fn a_term_with_a_line_break_is_hidden_in_a_saved_report() {
+    let home = term_home("term-report-line-break");
+    put(
+        &home,
+        "out/reports/work-20261120-090000.json",
+        &json!({"run": "work", "status": "ok", "at": "2026-11-20T09:00:00",
+            "headline": "Blue\nOtter is ready", "done": [], "blockers": [], "next": []})
+        .to_string(),
+    );
+    let out = run_native(&home, &["report", "latest"]);
+    assert!(out.contains("is ready"), "{out}");
+    assert!(!out.contains("Blue") && !out.contains("Otter"), "{out}");
+}
+
+#[test]
+fn a_term_across_an_echoed_input_cut_is_not_shown() {
+    let home = term_home("term-echo-cut");
+    let url = format!("{} Blue Otter", "a".repeat(74));
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &home);
+    let got = cmd.args(["work", "review-ask", &url]).output().unwrap();
+    let said = [got.stdout, got.stderr].concat();
+    let said = String::from_utf8_lossy(&said);
+    assert_eq!(got.status.code(), Some(2), "{said}");
+    assert!(said.contains("aaaa"), "{said}");
+    assert!(!said.contains("Blue"), "{said}");
+}
+
+#[test]
+fn a_term_across_a_replay_git_error_cut_is_not_shown() {
+    // A long term, so that the cut lands inside it whatever git says first.
+    let term = "Blue Otter Harbor Lantern Meadow Falcon Granite Willow Copper Summit Ridge Valley Orchard Beacon Cedar Prairie";
+    let home = term_home("term-replay-cut");
+    put(&home, "profile.yaml", &format!("sensitive:\n- {term}\n"));
+    let repo = home.data.join("shop");
+    std::fs::create_dir_all(repo.join(".git/objects")).unwrap();
+    std::fs::create_dir_all(repo.join(".git/refs")).unwrap();
+    std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    // git prints this bad value in its error, which is cut at character 200.
+    let config = format!(
+        "[core]\n\trepositoryformatversion = {} {term}\n",
+        "a".repeat(100)
+    );
+    std::fs::write(repo.join(".git/config"), config).unwrap();
+    let repo = repo.to_str().unwrap();
+    let args = ["learn", "replay", "measure", "--repo", repo];
+    let got = observe_current(&home, &args, &Side::Native);
+    let shown = &got.stdout;
+    assert!(shown.contains("git log --first-parent failed"), "{got:?}");
+    assert!(shown.contains("aaaa"), "{got:?}");
+    assert!(!shown.contains("Blue"), "{got:?}");
+}

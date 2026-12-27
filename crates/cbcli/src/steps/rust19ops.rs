@@ -98,14 +98,12 @@ fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Opt
     if name == "ops.run" && result.stdout.is_empty() {
         return Some(result);
     }
-    if result.code == 2 {
-        return super::said(result, terms, super::Said::One);
-    }
     // Mode prints the path verbatim. The ops commands use print for JSON.
-    if name == "ops.mode" || args.flag("json") {
+    if result.code != 2 && (name == "ops.mode" || args.flag("json")) {
         return Some(result);
     }
-    super::said(result, terms, super::Said::Lines)
+    // The whole text at once: a term can span lines.
+    super::said(result, terms, super::Said::One)
 }
 
 fn dispatch(

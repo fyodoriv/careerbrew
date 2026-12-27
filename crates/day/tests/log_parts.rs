@@ -114,7 +114,7 @@ fn plain_words_labels_and_states_read_like_python() {
 fn a_done_phrase_reads_like_python() {
     let ticket = pm_text::Ticket::new(&[], &[]);
     replay("done_phrase", |input| {
-        pm_text::done_phrase(rows(&input[0]), str_of(&input[1]), &ticket)
+        pm_text::done_phrase(rows(&input[0]), str_of(&input[1]), &ticket, &[])
             .ok()
             .map(|phrase| json!(phrase))
     });
@@ -133,4 +133,17 @@ fn content_rules_with_done_work_read_like_python() {
                 .collect(),
         )
     });
+}
+
+#[test]
+fn a_term_across_a_done_title_cut_is_hidden() {
+    let ticket = pm_text::Ticket::new(&[], &[]);
+    let title = format!("Ship {} Blue Otter", "a".repeat(57));
+    let terms = ["Blue Otter".to_owned()];
+    for noun in ["PR", "led meeting"] {
+        let items = [json!({"noun": noun, "title": title, "repo": "shop"})];
+        let phrase = pm_text::done_phrase(&items, "shop", &ticket, &terms).unwrap();
+        assert!(phrase.contains("aaaa"), "{phrase}");
+        assert!(!phrase.contains("Blue"), "{phrase}");
+    }
 }

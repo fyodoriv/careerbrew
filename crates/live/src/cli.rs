@@ -391,6 +391,14 @@ pub fn review_ask_with_view(
         let line = line.strip_suffix('\n').unwrap_or(&line);
         format!("{}\n", careerbrew_policy::outputs::redact(line, terms))
     };
+    // A refused link is echoed cut at 80: hide a term on that cut first.
+    let hidden;
+    let url = if review::parse_url(url).is_err() {
+        hidden = careerbrew_policy::outputs::cut(url, 80, terms);
+        hidden.as_str()
+    } else {
+        url
+    };
     let result = if let Some(check) = check {
         check.and_then(|text| review::check_pr(root, url, &text)).map(|result| {
             if !truthy(field(&result, "ok")) {

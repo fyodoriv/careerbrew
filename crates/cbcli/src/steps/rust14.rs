@@ -88,19 +88,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if json && out.code <= 1 {
                 return Some(out);
             }
-            (out, Said::Lines)
+            (out, Said::One)
         }
-        // One `say` per line; `live_start` checks that before it writes.
-        "work.live.start" => (live_start(args, ctx, started, &terms)?, Said::Lines),
-        "work.live.cycle" => {
-            let out = live_cycle(ctx, &terms)?;
-            let how = if out.code == 2 {
-                Said::One
-            } else {
-                Said::Lines
-            };
-            (out, how)
-        }
+        // The whole text at once: a term can span lines.
+        "work.live.start" => (live_start(args, ctx, started, &terms)?, Said::One),
+        "work.live.cycle" => (live_cycle(ctx, &terms)?, Said::One),
         "work.live.status" if json => return live_status(args, ctx),
         "work.live.status" => {
             let out = live_status(args, ctx)?;

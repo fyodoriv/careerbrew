@@ -567,13 +567,13 @@ mod impact {
     }
 
     /// `" ".join(text.split())[:300]` uses character counts.
-    fn squeeze(text: &str) -> String {
+    fn squeeze(text: &str, terms: &[String]) -> String {
         let joined = text
             .split(python_space)
             .filter(|w| !w.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
-        joined.chars().take(300).collect()
+        careerbrew_policy::outputs::cut(&joined, 300, terms)
     }
 
     /// `dict(value or {})` for a stored impact mapping with printable keys.
@@ -695,7 +695,11 @@ mod impact {
         if !(expected.is_empty() && who.is_empty() && metric.is_empty()) {
             for (key, value) in [("hypothesis", expected), ("who", who), ("metric", metric)] {
                 if !value.is_empty() {
-                    set(&mut plan, key, Canon::Str(squeeze(value)));
+                    set(
+                        &mut plan,
+                        key,
+                        Canon::Str(squeeze(value, &ctx.say_terms().unwrap_or_default())),
+                    );
                 }
             }
             set(t, "expected_impact", Canon::Map(plan.clone()));
@@ -708,7 +712,10 @@ mod impact {
                 } else {
                     ""
                 };
-                shown_result = format!("{prefix}{}", squeeze(result));
+                shown_result = format!(
+                    "{prefix}{}",
+                    squeeze(result, &ctx.say_terms().unwrap_or_default())
+                );
                 set(&mut got, "result", Canon::Str(shown_result.clone()));
             }
             // `dict.fromkeys([*stored, *new])`: stored duplicates go too.
@@ -1346,7 +1353,8 @@ mod no_sources {
                 "no github connector (fix: careerbrew connect github)".to_owned()
             }
         } else {
-            let head: String = url.chars().take(80).collect();
+            let head =
+                careerbrew_policy::outputs::cut(url, 80, &ctx.say_terms().unwrap_or_default());
             format!(
                 "not a pull request link: {head} (fix: pass https://<host>/<owner>/<repo>/pull/<number>)"
             )
