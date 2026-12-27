@@ -157,6 +157,18 @@ fn a_task_offer_keeps_its_identity_and_does_not_reopen_a_decision() {
     }
 }
 
+fn billing_source(home: &Home) -> Value {
+    let records = careerbrew_setup::value::yaml_read(&home.read("work/projects.yaml")).unwrap();
+    let mut sources = records["projects"]["billing"]["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["kind"] != "memory");
+    let source = sources.next().expect("one saved item");
+    assert!(sources.next().is_none(), "{records}");
+    source.clone()
+}
+
 #[test]
 fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
@@ -168,7 +180,17 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     std::os::unix::fs::symlink(&documents, &link).unwrap();
     let alias = link.join("notes.md");
     let alias = alias.to_str().unwrap();
-    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "add",
+            "billing",
+            "--memory",
+            home.data.join("work/notes.md").to_str().unwrap(),
+        ],
+    );
     home.ok(NOW, &["work", "project", "source", "billing", "doc", alias]);
     let saved = home.data.join("work/projects.yaml");
     let snapshot = || {
@@ -177,16 +199,25 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
             fs::metadata(&saved).unwrap().modified().unwrap(),
         )
     };
-    assert!(home
-        .read("work/projects.yaml")
-        .contains(actual.to_str().unwrap()));
+    assert_eq!(billing_source(&home)["ref"], actual.to_str().unwrap());
     fs::remove_file(&actual).unwrap();
+    inbox_plugin(&home, false);
     let before = snapshot();
-    let out = home.ok(
-        NOW,
-        &["work", "project", "check", "billing", alias, "--since"],
+    let out = guarded_since(&home, alias, &actual);
+    let lines: Vec<_> = out.lines().collect();
+    let [_, row, summary] = lines.as_slice() else {
+        panic!("{out}")
+    };
+    assert_eq!(
+        *row,
+        format!(
+            "  {:<10} {:<8} {}  never checked",
+            "never read",
+            "doc",
+            actual.display()
+        )
     );
-    assert!(out.contains("never checked"), "{out}");
+    assert!(summary.starts_with("read these 1 of 1 "), "{out}");
     assert_eq!(snapshot(), before);
     let unrelated = link.join("unrelated.md");
     let (code, out, err) = home.run(
@@ -205,17 +236,24 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     assert!(out.contains("has no source"), "{out}");
     assert_eq!(snapshot(), before);
     home.ok(NOW, &["work", "project", "reference", "billing", alias]);
-    let tagged = home.read("work/projects.yaml");
-    assert!(tagged.contains("reference: true") && tagged.contains("checked_at: null"));
+    let tagged = billing_source(&home);
+    assert_eq!(tagged["reference"], true);
+    assert_eq!(tagged.get("checked_at"), Some(&Value::Null));
+    assert_eq!(tagged["status"], "");
+    assert_eq!(tagged["ref"], actual.to_str().unwrap());
     home.ok(
         NOW,
         &[
             "work", "project", "check", "billing", alias, "--status", "Reviewed",
         ],
     );
-    let updated = home.read("work/projects.yaml");
-    assert!(updated.contains("status: Reviewed") && !updated.contains("checked_at: null"));
-    assert_eq!(updated.matches("kind: doc").count(), 1);
+    let checked = billing_source(&home);
+    assert_eq!(checked["ref"], actual.to_str().unwrap());
+    assert_eq!(checked["kind"], "doc");
+    assert_eq!(checked["status"], "Reviewed");
+    assert!(checked["checked_at"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
 }
 
 #[test]
@@ -378,11 +416,49 @@ fn absorption_reads_only_the_requested_pull_request_or_issue() {
             notes.contains("Synthetic billing ledger") && notes.contains(description),
             "{notes}"
         );
-        let records = home.read("work/projects.yaml");
-        assert!(
-            records.contains(&url) && !records.contains("kind: repo"),
-            "{records}"
+        let source = billing_source(&home);
+        assert_eq!(source["kind"], "url");
+        assert_eq!(source["ref"], url);
+
+        // Record every requested URL, including ones with no fixture file.
+        use careerbrew_voice::http::{Fixture, Reply};
+        let proxy = Fixture::start(vec![Reply::Json(200, fs::read(&reply).unwrap())]).unwrap();
+        let api = "http://github.example.com";
+        let other=Home::new(&[
+            ("settings.yaml","timezone: Etc/UTC\n"),
+            ("work/connectors.yaml","connectors: [{kind: github, token: 'env:CB_SYNTH_ITEM', api: 'http://github.example.com'}]\n")
+        ]);
+        other.ok(
+            NOW,
+            &[
+                "work",
+                "project",
+                "add",
+                "billing",
+                "--memory",
+                "work/notes.md",
+            ],
         );
+        let item = format!("https://github.example.com/acme/billing/{link}");
+        let (code, out, err) = other.run_with(
+            NOW,
+            &[
+                ("CAREERBREW_NATIVE_STDOUT_TTY", "1"),
+                ("http_proxy", &proxy.url()),
+                token,
+            ],
+            &["work", "project", "absorb", "billing", &item],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let requests = proxy.seen();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "GET");
+        assert_eq!(
+            requests[0].path,
+            format!("{api}/repos/acme/billing/{}", path.replace('_', "/"))
+        );
+        assert_eq!(billing_source(&other)["ref"], item);
+        assert!(other.read("work/notes.md").contains(description));
     }
 }
 
@@ -419,12 +495,10 @@ fn absorption_with_reading_off_saves_only_the_item_and_skips_the_connector() {
     assert_eq!(code, 0, "{out}{err}");
     #[cfg(target_os = "linux")]
     assert_reads(watch, 0);
-    let saved = home.read("work/projects.yaml");
-    assert!(
-        saved.contains(url) && !saved.contains("kind: repo"),
-        "{saved}"
-    );
-    assert!(!saved.contains("Synthetic protected title"), "{saved}");
+    let source = billing_source(&home);
+    assert_eq!(source["kind"], "url");
+    assert_eq!(source["ref"], url);
+    assert!(!source.to_string().contains("Synthetic protected title"));
 }
 
 #[test]
@@ -758,16 +832,20 @@ fn a_document_reached_by_a_folder_link_is_checked_as_the_saved_file() {
     assert!(since.contains("of 1 "), "{since}");
     assert_eq!(home.read("work/projects.yaml"), added);
     home.ok(NOW, &["work", "project", "reference", "billing", alias]);
-    assert!(home.read("work/projects.yaml").contains("reference: true"));
+    assert_eq!(billing_source(&home)["reference"], true);
     home.ok(
         NOW,
         &[
             "work", "project", "check", "billing", alias, "--status", "Reviewed",
         ],
     );
-    let checked = home.read("work/projects.yaml");
-    assert!(checked.contains("status: Reviewed") && !checked.contains("checked_at: null"));
-    assert_eq!(checked.matches("kind: doc").count(), 1);
+    let checked = billing_source(&home);
+    assert_eq!(checked["ref"], actual.to_str().unwrap());
+    assert_eq!(checked["kind"], "doc");
+    assert_eq!(checked["status"], "Reviewed");
+    assert!(checked["checked_at"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
 }
 
 #[test]
@@ -800,6 +878,9 @@ fn an_item_is_never_read_with_the_connector_of_another_host() {
             "work/notes.md",
         ],
     );
+    #[cfg(target_os = "linux")]
+    let watch =
+        watch_reads(&replies.join("github.other.example.com/repos_acme_billing_pulls_41.json"));
     let (code, out, err) = home.run_with(
         NOW,
         &[
@@ -824,4 +905,83 @@ fn an_item_is_never_read_with_the_connector_of_another_host() {
         "{code}: {all}"
     );
     assert!(!all.contains("Synthetic other ledger"), "{all}");
+    #[cfg(target_os = "linux")]
+    assert_reads(watch, 0);
+}
+
+fn guarded_since(home: &Home, alias: &str, actual: &std::path::Path) -> String {
+    use std::process::{Command, Stdio};
+    use wait_timeout::ChildExt;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let api = format!("https://{}", listener.local_addr().unwrap());
+    home.write(
+        "work/connectors.yaml",
+        &json!({"connectors":[
+            {"kind":"github","api":api,"user":"me","token":"env:CB_T"},
+            {"kind":"jira","base_url":api,"email":"me@example.com","token":"env:CB_T"},
+            {"kind":"gdocs","api":api,"token":"env:CB_T"},
+            {"kind":"slack","api":api,"token":"env:CB_T"}
+        ]})
+        .to_string(),
+    );
+    let since = || {
+        // The proxy also catches requests to fixed service URLs.
+        let mut child = home
+            .command(
+                NOW,
+                &[
+                    ("CB_T", "synthetic"),
+                    ("http_proxy", &proxy),
+                    ("https_proxy", &proxy),
+                ],
+                &["work", "project", "check", "billing", alias, "--since"],
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if child
+            .wait_timeout(std::time::Duration::from_secs(10))
+            .unwrap()
+            .is_none()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("--since blocked on a business file or connector");
+        }
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    // With no writer, opening either FIFO for reading blocks even if errors are ignored.
+    let fifo = |path: &std::path::Path| {
+        assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
+    };
+    let memory = home.data.join("work/notes.md");
+    fifo(&memory);
+    // Also detect nonblocking opens on the Linux runner.
+    #[cfg(target_os = "linux")]
+    let memory_watch = watch_reads(&memory);
+    assert!(!actual.exists());
+    let missing = since();
+    fifo(actual);
+    #[cfg(target_os = "linux")]
+    let document_watch = watch_reads(actual);
+    assert_eq!(since(), missing);
+    #[cfg(target_os = "linux")]
+    {
+        assert_reads(memory_watch, 0);
+        assert_reads(document_watch, 0);
+    }
+    fs::remove_file(actual).unwrap();
+    fs::remove_file(memory).unwrap();
+    missing
 }

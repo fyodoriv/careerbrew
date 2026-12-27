@@ -404,8 +404,6 @@ tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper w
 tests/unit/test_issue_147.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_239.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_indie.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_336.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_338.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_72.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_73.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_mail_plan.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

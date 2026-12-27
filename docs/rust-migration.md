@@ -10940,7 +10940,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
 - `tests/fixtures/standup/` (2): `extra.json`, `proof.json`
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
-- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`
+- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_72.py`, `test_issue_73.py`
 
 - Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
@@ -11041,7 +11041,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (12): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
+  - `tests/unit/` (10): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -15729,3 +15729,25 @@ If the current inputs cannot be prepared, it stops with the native watch error.
 The review inventory still accepts old settings that name the retired script, and invokes the Rust inventory from the checkout.
 
 The setup fixtures, the CLI replay and watcher suites, and the review inventory test use scratch checkouts without the retired product files.
+
+## Review, item and PM tests (#2276)
+
+- **Hypothesis**: Native tests catch wrong review headers, incorrect item reads and a false merge in a PM update.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_map_c4_review step_map_c6_recheck map_pm_checks map_c_worker2"` and inspect each retired function.
+- **Success**: 33 functions accounted for, 3 suites retired and 0 failing tests.
+- **Pivot**: Keep a suite if 1 visible behavior lacks proof or 1 focused check fails.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: A missing document resolves once with damaged project memory. Replacing a question during the reply still uses one credential and one request. Edit fields must contain text.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="map_c_worker2 step_map_c6_recheck wrong_answers_1812c"`
+- **Success**: 1 canonical row, 1 secret lookup and 1 request and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Missing document privacy review for #2276
+- **Hypothesis**: With business reading off, a missing alias yields one canonical result without opening project memory or connecting to any configured service.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=map_c_worker2` checks the missing alias and repeats it with an unreadable document.
+- **Success**: Both commands finish within 10 seconds each, with 0 connections and 0 saved project changes.
+- **Pivot**: Investigate 1 timeout, 1 connection or 1 changed record before retiring the proof.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
