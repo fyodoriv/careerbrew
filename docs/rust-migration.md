@@ -16,6 +16,12 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
 
+## Native story handovers (#2246, #2767)
+
+Use the hosted `e2e` part with `no_python=true` to check the commands in `tests/e2e/handovers.tsv`.
+Read the blocked run's story report as well as the job result.
+An ignored exit status can hide a handover even when the story finishes.
+
 ## CLI reference and session checks (#2767)
 
 The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
