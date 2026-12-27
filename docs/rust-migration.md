@@ -15479,6 +15479,8 @@ Damage reports use the original line numbers. A zone name with no mapping or def
 With `X-WR-TIMEZONE`, a UTC instant keeps its place in the repeated hour when clocks go back.
 The pinned Python reader moves 06:30 UTC to 05:30 UTC on 1 November 2026 with a Toronto calendar default.
 Native keeps the explicit 06:30 UTC start. The recorded test compares the resulting plan with the same UTC event without the default.
+Timed durations run from each occurrence’s instant. A 15-minute meeting at the second 01:30 ends at the second 01:45.
+Exclusions and overrides use the full instant. All-day events still end at local midnight, even on a 25-hour day.
 Local files and subscriptions can contain nested calendars. The reader walks their events in file order and fetches each subscription once.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
 Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.

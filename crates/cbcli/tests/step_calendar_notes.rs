@@ -558,6 +558,22 @@ fn a_calendar_zone_preserves_the_second_0130() {
     assert_eq!(toronto.pointer(start).unwrap(), "2026-11-01T05:30+00:00");
     assert_eq!(native.pointer(start).unwrap(), "2026-11-01T06:30+00:00");
     assert_eq!(native, utc, "an explicit UTC instant must survive the fold");
+
+    let duration = calendar.replace("DTEND:20261101T070000Z", "DURATION:PT15M");
+    let control = recorded(
+        "fold/utc-duration",
+        &duration.replace("X-WR-TIMEZONE:America/Toronto\r\n", ""),
+    );
+    assert_eq!(control.pointer(start).unwrap(), "2026-11-01T06:30+00:00");
+    assert_eq!(
+        control["plan"]["meetings"][0]["end"],
+        "2026-11-01T06:45+00:00"
+    );
+    for extra in ["", "RRULE:FREQ=DAILY;COUNT=1\r\n"] {
+        let event = duration.replace("SUMMARY:", &format!("{extra}SUMMARY:"));
+        put(&h, "fold.ics", Some(event.as_bytes()));
+        assert_eq!(observe_plan(Side::Native), control, "{extra}");
+    }
 }
 
 /// A day end claims the day and then reads its calendars, so it stays native

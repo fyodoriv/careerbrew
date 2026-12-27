@@ -817,15 +817,11 @@ fn span(event: &Component, tz: Tz) -> Result<(DateTime<Tz>, DateTime<Tz>, bool)>
                         Duration::zero()
                     }
                 });
-            let end = start
-                .naive_local()
-                .checked_add_signed(duration)
-                .ok_or_else(|| SourceError::value("calendar duration ends out of range"))?;
-            start
-                .timezone()
-                .from_local_datetime(&end)
-                .earliest()
-                .ok_or_else(|| SourceError::value("no such local calendar time"))?
+            if all_day {
+                clock_add(start, duration)?
+            } else {
+                elapsed_end(start, duration)?
+            }
         }
     };
     // Python swaps reversed ends.
@@ -867,15 +863,56 @@ fn clock_between(later: DateTime<Tz>, earlier: DateTime<Tz>) -> Duration {
     }
 }
 
+fn elapsed_end(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
+    at.checked_add_signed(by)
+        .ok_or_else(|| SourceError::value("calendar duration ends out of range"))
+}
+
 fn clock_add(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
     let local = at
         .naive_local()
         .checked_add_signed(by)
         .ok_or_else(|| SourceError::value("calendar time out of range"))?;
+    // Prefer the same occurrence of an ambiguous wall time. A whole
+    // calendar day still ends at local midnight across an offset change.
+    if let Some(end) = at
+        .checked_add_signed(by)
+        .filter(|end| end.naive_local() == local)
+    {
+        return Ok(end);
+    }
     at.timezone()
         .from_local_datetime(&local)
         .earliest()
         .ok_or_else(|| SourceError::value("no such local calendar time"))
+}
+
+/// A timed duration measures elapsed time. Date spans and recurring
+/// wall-clock endpoints follow the calendar across clock changes.
+#[derive(Clone, Copy)]
+enum Length {
+    Elapsed(Duration),
+    Wall(Duration),
+}
+
+impl Length {
+    fn between(event: &Component, start: DateTime<Tz>, end: DateTime<Tz>, all_day: bool) -> Self {
+        if all_day
+            || (prop(event, "DURATION").is_none()
+                && (prop(event, "RRULE").is_some() || prop(event, "RECURRENCE-ID").is_some()))
+        {
+            Self::Wall(clock_between(end, start))
+        } else {
+            Self::Elapsed(end - start)
+        }
+    }
+
+    fn end(self, start: DateTime<Tz>) -> Result<DateTime<Tz>> {
+        match self {
+            Self::Elapsed(by) => elapsed_end(start, by),
+            Self::Wall(by) => clock_add(start, by),
+        }
+    }
 }
 
 /// A `RECURRENCE-ID;RANGE=THISANDFUTURE` change: later instances move by the
@@ -883,7 +920,7 @@ fn clock_add(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
 struct Onward {
     after: DateTime<Tz>,
     shift: Duration,
-    length: Duration,
+    length: Length,
     all_day: bool,
     facts: Facts,
 }
@@ -909,7 +946,7 @@ fn onward(
             out.push(Onward {
                 after: *after,
                 shift: clock_between(start, *after),
-                length: clock_between(end, start),
+                length: Length::between(event, start, end, all_day),
                 all_day,
                 facts: facts(event, me),
             });
@@ -943,7 +980,7 @@ fn periods(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, Duration)>>
             let length = if last.starts_with(['P', '+']) {
                 ics_duration(last)?
             } else {
-                clock_between(one(last)?.0, start)
+                one(last)?.0 - start
             };
             if length < Duration::zero() {
                 return Err(SourceError::value("event ends before it starts"));
@@ -951,6 +988,42 @@ fn periods(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, Duration)>>
             Ok((start, length))
         })
         .collect()
+}
+
+/// The rule iterator constructs local times from midnight, so it would
+/// discard a second-hour DTSTART as earlier than the supplied instant.
+/// Count from the first wall occurrence, restore the exact start, then
+/// apply explicit inclusion and exclusion dates to the resulting instants.
+fn series_set(rule: &str, start: DateTime<Tz>, limit: DateTime<Tz>) -> Result<RRuleSet> {
+    let seed = start
+        .timezone()
+        .from_local_datetime(&start.naive_local())
+        .earliest()
+        .unwrap_or(start);
+    let set = rule
+        .parse::<RRule<Unvalidated>>()
+        .map_err(|_| SourceError::value("bad recurrence rule"))?
+        .build(seed)
+        .map_err(|_| SourceError::value("bad recurrence rule"))?;
+    if seed == start {
+        return Ok(set);
+    }
+    let until = set
+        .get_rrule()
+        .first()
+        .and_then(|rule| rule.get_until())
+        .copied();
+    let mut found = set.before(limit).all(u16::MAX);
+    if found.limited {
+        return Err(SourceError::value("recurrence limit reached"));
+    }
+    if found.dates.first() == Some(&seed) {
+        found.dates[0] = start;
+    }
+    found
+        .dates
+        .retain(|date| *date >= start && until.is_none_or(|last| *date <= last));
+    Ok(RRuleSet::new(start).set_rdates(found.dates))
 }
 
 fn occurrences(
@@ -963,21 +1036,26 @@ fn occurrences(
     recurring: bool,
 ) -> Result<Vec<Event>> {
     let (start, end, all_day) = span(event, tz)?;
-    let length = end - start;
+    let length = Length::between(event, start, end, all_day);
     let rule = property_text(event, "RRULE");
     // A series keeps the wall-clock end across a clock change, as Python does.
     // Ends in two zones have no one wall clock.
     if rule.is_some() && start.timezone() != end.timezone() {
         return Err(SourceError::value("series ends in another time zone"));
     }
-    let wall = (rule.is_some() || all_day || prop(event, "DURATION").is_some())
-        .then(|| end.naive_local() - start.naive_local());
+    let changes = if prop(event, "RECURRENCE-ID").is_some() {
+        Vec::new()
+    } else {
+        onward(exceptions, tz, me)?
+    };
+    // An instance moved earlier can start past the window's end.
+    let reach = changes
+        .iter()
+        .map(|change| -change.shift)
+        .fold(Duration::zero(), Duration::max);
+    let limit = clock_add(to, reach)?;
     let mut set = match rule {
-        Some(rule) => rule
-            .parse::<RRule<Unvalidated>>()
-            .map_err(|_| SourceError::value("bad recurrence rule"))?
-            .build(start)
-            .map_err(|_| SourceError::value("bad recurrence rule"))?,
+        Some(rule) => series_set(&rule, start, limit)?,
         None => RRuleSet::new(start).rdate(start),
     };
     let mut lengths = BTreeMap::new();
@@ -989,7 +1067,7 @@ fn occurrences(
         if property.val.as_str().contains('/') {
             for (date, length) in periods(property, tz)? {
                 let date = date.with_timezone(&start.timezone());
-                lengths.insert(date, length);
+                lengths.insert(date, Length::Elapsed(length));
                 set = set.rdate(date);
             }
             continue;
@@ -1016,20 +1094,11 @@ fn occurrences(
             set = set.exdate(date);
         }
     }
-    let changes = if prop(event, "RECURRENCE-ID").is_some() {
-        Vec::new()
-    } else {
-        onward(exceptions, tz, me)?
-    };
-    // An instance moved earlier can start past the window's end.
-    let reach = changes
-        .iter()
-        .map(|change| -change.shift)
-        .fold(Duration::zero(), Duration::max);
-    let found = set.before(clock_add(to, reach)?).all(u16::MAX);
+    let found = set.before(limit).all(u16::MAX);
     if found.limited {
         return Err(SourceError::value("recurrence limit reached"));
     }
+    let set_start = start;
     let own = facts(event, me);
     let mut out = Vec::new();
     for instant in found.dates {
@@ -1047,14 +1116,14 @@ fn occurrences(
             ),
             None => (instant, all_day, &own),
         };
-        let by_clock = lengths
-            .get(&instant)
-            .copied()
-            .or_else(|| change.map(|change| change.length))
-            .or(wall);
-        let end = match by_clock {
-            Some(by) => clock_add(start, by)?,
-            None => start + length,
+        let end = if let Some(by) = lengths.get(&instant) {
+            by.end(start)?
+        } else if let Some(change) = change {
+            change.length.end(start)?
+        } else if instant == set_start {
+            end
+        } else {
+            length.end(start)?
         };
         if start < to && (end > from || (start == end && start >= from)) {
             out.push(occurrence(
@@ -1280,6 +1349,51 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].start.format("%H:%M").to_string(), "15:00");
         assert_eq!(events[0].end.format("%H:%M").to_string(), "16:00");
+    }
+
+    #[test]
+    fn duration_and_exceptions_distinguish_both_toronto_hours() {
+        let day = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let events = |body: &str| {
+            let text = format!("BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:a\r\n{body}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+            parse_ics(&text, day, Tz::UTC, &[])
+                .unwrap()
+                .into_iter()
+                .map(|e| {
+                    (
+                        e.start.format("%H:%M").to_string(),
+                        e.end.format("%H:%M").to_string(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let second = "DTSTART:20261101T063000Z\r\nDURATION:PT15M\r\nRRULE:FREQ=DAILY;COUNT=1";
+        let expected = [("06:30".to_owned(), "06:45".to_owned())];
+        assert_eq!(
+            events(&format!("{second}\r\nEXDATE:20261101T053000Z")),
+            expected
+        );
+        assert!(events(&format!("{second}\r\nEXDATE:20261101T063000Z")).is_empty());
+        let first = "DTSTART:20261031T053000Z\r\nDURATION:PT15M";
+        for date in [
+            "RDATE:20261101T063000Z",
+            "RDATE;VALUE=PERIOD:20261101T063000Z/PT15M",
+        ] {
+            assert_eq!(events(&format!("{first}\r\n{date}")), expected);
+        }
+        let moved = format!("{second}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20261101T063000Z\r\nDTSTART:20261101T063500Z\r\nDURATION:PT15M");
+        assert_eq!(events(&moved), [("06:35".to_owned(), "06:50".to_owned())]);
+    }
+
+    #[test]
+    fn all_day_ends_at_local_midnight_after_the_repeated_hour() {
+        let day = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261031\r\nDURATION:P1D\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let tz = zone("America/Toronto").unwrap();
+        let events = parse_ics(text, day, tz, &[]).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].end - events[0].start, Duration::hours(25));
+        assert_eq!(events[0].end.time(), NaiveTime::MIN);
     }
 
     #[test]
