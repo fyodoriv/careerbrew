@@ -36199,6 +36199,81 @@
         ]
       ],
       "start": "48e4d2a0f901121011e5795428fc5ef4e724f7f3a8304e7b90feb86bc173a121"
+    },
+    "protected": {
+      "answer": [
+        [
+          2,
+          "stderr",
+          "005040cdf4f6c7fdb40b4f353646e00334c1f69078353c655c235c7e1e5265d1"
+        ],
+        [
+          2,
+          "stderr",
+          "243ea2e6b944494b0403f25efd4027fab8ec18e88deb81e16b9eba2b166ec096"
+        ],
+        [
+          2,
+          "stderr",
+          "005040cdf4f6c7fdb40b4f353646e00334c1f69078353c655c235c7e1e5265d1"
+        ],
+        [
+          2,
+          "stderr",
+          "243ea2e6b944494b0403f25efd4027fab8ec18e88deb81e16b9eba2b166ec096"
+        ],
+        [
+          2,
+          "stderr",
+          "005040cdf4f6c7fdb40b4f353646e00334c1f69078353c655c235c7e1e5265d1"
+        ],
+        [
+          2,
+          "stderr",
+          "243ea2e6b944494b0403f25efd4027fab8ec18e88deb81e16b9eba2b166ec096"
+        ],
+        [
+          2,
+          "stderr",
+          "005040cdf4f6c7fdb40b4f353646e00334c1f69078353c655c235c7e1e5265d1"
+        ],
+        [
+          2,
+          "stderr",
+          "243ea2e6b944494b0403f25efd4027fab8ec18e88deb81e16b9eba2b166ec096"
+        ],
+        [
+          2,
+          "stderr",
+          "b9a3359a1e85ccb51d62cab3aeb05871e99e5b77e5adc2386b6a0ccdd122ff18"
+        ],
+        [
+          2,
+          "stderr",
+          "b9a3359a1e85ccb51d62cab3aeb05871e99e5b77e5adc2386b6a0ccdd122ff18"
+        ],
+        [
+          2,
+          "stderr",
+          "b9a3359a1e85ccb51d62cab3aeb05871e99e5b77e5adc2386b6a0ccdd122ff18"
+        ],
+        [
+          2,
+          "stderr",
+          "b9a3359a1e85ccb51d62cab3aeb05871e99e5b77e5adc2386b6a0ccdd122ff18"
+        ],
+        [
+          2,
+          "stderr",
+          "397e380e19d8e0d221c02219e3d3e95e419a4935789558ce16ede7ff6ebc9df1"
+        ],
+        [
+          2,
+          "stderr",
+          "b1bc98c52566aaefe263bd292fc160f3e4b57699208fe4b048f993d951729302"
+        ]
+      ],
+      "start": "6f31bbe93e61859d6463beaeffa07f761a6eaf32f15368b1122a207941d103ba"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
