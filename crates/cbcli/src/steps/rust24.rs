@@ -37,8 +37,8 @@
 //!   `--title` and `--group` when the project graph has no problem; each
 //!   one's `ProjectError` lines too;
 //! - `work project explain`: the outline of a project with no source, the
-//!   unknown-project error, and `--check` of an ASCII file outside the data
-//!   root;
+//!   unknown-project error, and `--check` of a file under any path whose
+//!   text reads the same in Python;
 //! - wave 6: `metrics time-saved` (text and `--json`) when every event row
 //!   and baseline setting it reads has a shape Python reads the same way; it
 //!   writes `out/time-saved.json` (a plaintext-by-design folder) only when
@@ -49,6 +49,9 @@
 //!   public deck goes to Python: it dumps YAML at width 100, which
 //!   `pyyaml::safe_dump` does not port.
 //!
+//! - outside ASCII (with UTF-8 output): file paths, the data folder path,
+//!   and an invalid name in `add` and `show`, which gets Python's error.
+//!   A `source` with no kind or reference gets its error line too;
 //! - wave 7: the `ProjectError` lines of `work project add` (a new record
 //!   holds a random id, so a successful add goes to Python); `work project
 //!   show` of a project whose sources have no
@@ -279,6 +282,12 @@ fn typed_line(text: &str) -> bool {
 fn printable_name(args: &Parsed) -> Option<&str> {
     args.text("name")
         .filter(|name| !name.is_empty() && printable(name))
+}
+
+/// The name for a command that answers an invalid one with an error.
+fn typed_name(args: &Parsed) -> Option<&str> {
+    args.text("name")
+        .filter(|name| !name.is_empty() && typed_line(name))
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the id
@@ -1102,8 +1111,12 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return edit_source(ctx, name, SourceEdit::Restore(token));
     }
-    let kind = args.text("kind")?;
-    args.text("ref")?;
+    let (Some(kind), Some(_)) = (args.text("kind"), args.text("ref")) else {
+        return project_error(
+            ctx,
+            "give <kind> <ref> to add a source, or --remove <ref> to remove one",
+        );
+    };
     if !printable(kind) {
         return None;
     }
@@ -3009,7 +3022,7 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
         || typed.ends_with('/')
         || typed == "."
         || typed.starts_with('~');
-    if odd || !printable(typed) {
+    if odd || !typed_line(typed) {
         return None;
     }
     let last = typed.rsplit('/').next()?;
@@ -3460,9 +3473,7 @@ fn project_explain(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// Python uses the store for documents in the data root and plain text elsewhere.
 fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     let command = doc.command();
-    if !printable(check) {
-        return None;
-    }
+    // The path is read and never printed: any spelling will do.
     let file = Path::new(check);
     if !std::fs::metadata(file).ok()?.is_file() {
         return None;
@@ -3639,7 +3650,7 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             "could not confirm the outline write; check the output file before retrying",
         );
     }
-    let shown = out.display();
+    let shown = super::pathlib_str(&out.to_string_lossy());
     emit_json(
         ctx,
         &format!("work.{command}"),
@@ -4072,7 +4083,8 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
         int_of(get(data, "measured_baselines"))?,
         baselines.len(),
     ));
-    printable_lines(&out).then_some(out)
+    // The path may hold letters outside ASCII; the counted lines may not.
+    (typed_line(path) && printable_lines(&out.replace(path, ""))).then_some(out)
 }
 
 fn time_saved(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -4705,8 +4717,32 @@ fn add_record(
     Some(Ok(fresh))
 }
 
+const OVERLAP_WARNING: &str = "warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\n";
+
+/// `projects.overlaps_inactive`.
+fn overlaps_inactive(every: &[(String, Canon)], name: &str, parent: &str) -> Option<bool> {
+    let words: Vec<_> = name.split('-').filter(|word| !word.is_empty()).collect();
+    let parent = if parent == "none" { "" } else { parent.trim() };
+    let mut overlap = false;
+    for (existing, record) in every {
+        let record = plain_map(record)?;
+        if shown_text(record, "kind")? == "promise" {
+            continue;
+        }
+        if !get(record, "archived_at").is_some_and(truthy)
+            && shown_text(record, "status")? != "inactive"
+        {
+            continue;
+        }
+        overlap |= existing.split('-').any(|word| words.contains(&word))
+            || (!parent.is_empty()
+                && (existing == parent || shown_text(record, "parent")? == parent));
+    }
+    Some(overlap)
+}
+
 fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let name = printable_name(args)?;
+    let name = typed_name(args)?;
     let text = |key: &str| args.text(key).unwrap_or("");
     let (stale, title, group, parent, kind, event_on) = (
         args.text("stale_after")?,
@@ -4732,10 +4768,19 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if !valid_name(name) {
-        return writer_early_error(
+        // `cmd_work_project` warns about an overlap before `add` refuses.
+        let overlap = !printable(name) && {
+            let every = load_projects(&store, &ctx.root)?;
+            overlaps_inactive(&every, name, parent)?
+        };
+        let mut said = writer_early_error(
             ctx,
             "a project name uses lowercase letters, digits, and dashes (max 40)",
-        );
+        )?;
+        if overlap {
+            said.stdout = OVERLAP_WARNING.to_owned();
+        }
+        return Some(said);
     }
     let typed = text("memory");
     let expanded = match typed.strip_prefix('~') {
@@ -4760,23 +4805,8 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         |store| {
             let mut every = load_projects(store, &ctx.root)?;
-            let words: Vec<_> = name.split('-').filter(|word| !word.is_empty()).collect();
+            let overlap = overlaps_inactive(&every, name, parent)?;
             let parent = if parent == "none" { "" } else { parent.trim() };
-            let mut overlap = false;
-            for (existing, record) in &every {
-                let record = plain_map(record)?;
-                if shown_text(record, "kind")? == "promise" {
-                    continue;
-                }
-                if !get(record, "archived_at").is_some_and(truthy)
-                    && shown_text(record, "status")? != "inactive"
-                {
-                    continue;
-                }
-                overlap |= existing.split('-').any(|word| words.contains(&word))
-                    || (!parent.is_empty()
-                        && (existing == parent || shown_text(record, "parent")? == parent));
-            }
             let fields = match add_record(
                 &every, name, stale, title, group, parent, links, kind, event_on,
             )? {
@@ -4819,7 +4849,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             record.extend(fields);
             let mut out = String::new();
             if overlap {
-                out.push_str("warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\n");
+                out.push_str(OVERLAP_WARNING);
             }
             out.push_str(&format!("project {name} added (stale after {days}d)\n"));
             if kind == "prep" {
@@ -5199,7 +5229,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    let name = printable_name(args)?;
+    let name = typed_name(args)?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -5699,11 +5729,8 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
 fn printed_root(ctx: &Ctx) -> Option<String> {
     let root_text = ctx.root.to_str()?;
     let given = std::env::var("CAREERBREW_HOME").ok()?;
-    let odd = root_text.contains("//")
-        || root_text.contains("/./")
-        || root_text.ends_with("/.")
-        || root_text.ends_with('/');
-    (given == root_text && !odd && printable(root_text)).then(|| root_text.to_owned())
+    // Python prints the root as `pathlib` spells it.
+    (given == root_text && typed_line(root_text)).then(|| super::pathlib_str(root_text))
 }
 
 /// The topics of `tutor.items()` in first-seen order, from the base bank
