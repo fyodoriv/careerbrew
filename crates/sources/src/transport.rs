@@ -1897,7 +1897,11 @@ fn exchange(
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
         let host = &parsed.host;
-        let authority = url.split('/').nth(2).unwrap_or(host).to_ascii_lowercase();
+        let authority = url
+            .split(['/', '?', '#'])
+            .nth(2)
+            .unwrap_or(host)
+            .to_ascii_lowercase();
         let proxy = if public.is_some() {
             None
         } else {

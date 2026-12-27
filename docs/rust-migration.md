@@ -11879,6 +11879,10 @@ A link is fetched once: when the native program cannot read what it got, it stop
 A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is reported as `ValueError`.
 A Windows zone block that differs from its zone gives the times of its events by its own offsets.
 A 401 or 404 is reported at once, and redirects follow the `urllib` rules.
+A link with a query right after its host, as in `https://calendar.example.com?feed=work`, asks for `/?feed=work`, as `urllib` does.
+The part of a link after `#` is dropped before the policy check and the request.
+A day end claims the day before it reads a link: a feed it cannot read, or one that only Python reads, is then an error row, and a calendar inside a calendar gives its events.
+The same holds after a secret tool gave the link.
 
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
 - **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
@@ -15343,7 +15347,7 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
-Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
+Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
 
 ## A feed import next to an odd project file (#2496)
