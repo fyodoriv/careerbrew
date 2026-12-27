@@ -472,7 +472,7 @@ fn build_in(
     let mut lines = Vec::new();
     let mut notes = BTreeMap::new();
     for (name, line) in &order {
-        let written = log_detail::line(name, &line.parts, &ticket)?;
+        let written = log_detail::line(name, &line.parts, &ticket, &terms)?;
         if written.is_empty() {
             continue;
         }

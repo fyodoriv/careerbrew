@@ -2113,3 +2113,19 @@ fn a_term_across_an_echoed_input_cut_is_not_shown() {
     assert!(got.stdout.contains("aaaa"), "{got:?}");
     assert!(!got.stdout.contains("Blue"), "{got:?}");
 }
+
+#[test]
+fn a_term_across_a_replay_git_error_cut_is_not_shown() {
+    let home = term_home("term-replay-cut");
+    let repo = home.data.join("shop");
+    std::fs::create_dir_all(&repo).unwrap();
+    // git names this path in its error; the term lies across character 200.
+    let gitdir = format!("gitdir: /nope/{} Blue Otter\n", "a".repeat(158));
+    std::fs::write(repo.join(".git"), gitdir).unwrap();
+    let repo = repo.to_str().unwrap();
+    let args = ["learn", "replay", "measure", "--repo", repo];
+    let got = observe_current(&home, &args, &Side::Native);
+    let shown = &got.stdout;
+    assert!(shown.contains("git log --first-parent failed"), "{got:?}");
+    assert!(!shown.contains("Blue"), "{got:?}");
+}

@@ -4070,11 +4070,11 @@ fn competency_questions(
         let digest = careerbrew_vault::helpers::digest(&[ctext("competency"), ctext(tid)]).ok()?;
         let id = format!("competency-{}", digest.get(..8)?);
         // `_full`: whitespace collapsed, at most 500 characters.
-        let title: String = careerbrew_day::words(title)
-            .join(" ")
-            .chars()
-            .take(500)
-            .collect();
+        let title = careerbrew_policy::outputs::cut(
+            &careerbrew_day::words(title).join(" "),
+            500,
+            &ctx.say_terms()?,
+        );
         let text = format!(
             "Which promotion competency does {tid} ({title}) show? Answer one or more of: {known} (comma-separated)"
         );

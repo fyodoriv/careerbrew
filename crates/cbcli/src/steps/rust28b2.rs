@@ -265,7 +265,7 @@ fn resolve(repo: &str) -> Option<std::path::PathBuf> {
 
 /// The `RuntimeError` text of `replay._git` when the first `git log` fails,
 /// or `Some(None)` when it works.
-fn log_failure(repo: &str) -> Option<Option<String>> {
+fn log_failure(repo: &str, terms: &[String]) -> Option<Option<String>> {
     let out = Command::new("git")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .args([
@@ -284,11 +284,11 @@ fn log_failure(repo: &str) -> Option<Option<String>> {
     let name = Path::new(repo).file_name()?.to_str()?;
     let stderr = String::from_utf8(out.stderr).ok()?;
     let stderr = stderr.replace("\r\n", "\n").replace('\r', "\n");
-    let stderr: String = stderr
-        .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-        .chars()
-        .take(200)
-        .collect();
+    let stderr = careerbrew_policy::outputs::cut(
+        stderr.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)),
+        200,
+        terms,
+    );
     Some(Some(format!(
         "git log --first-parent failed in {name}: {stderr}"
     )))
@@ -658,7 +658,7 @@ fn replay_measure(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     };
     let resolved = resolve(&repo)?;
     let resolved = resolved.to_str()?;
-    if let Some(message) = log_failure(resolved)? {
+    if let Some(message) = log_failure(resolved, terms)? {
         return Some(cli_error(ctx, "learn.replay", "runtimeerror", &message));
     }
     let limit = args.int("limit").unwrap_or(50);

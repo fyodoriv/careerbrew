@@ -3763,7 +3763,7 @@ pub(crate) fn prepare_save(
     home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let terms = ctx.say_terms().unwrap_or_default();
+    let terms = ctx.say_terms()?;
     let log = day_log(
         &planner,
         &day_plan,

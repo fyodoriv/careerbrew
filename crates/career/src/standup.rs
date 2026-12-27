@@ -161,7 +161,7 @@ fn hidden(s: &str, n: usize, terms: &[String]) -> String {
     let joined = s.split_whitespace().collect::<Vec<_>>().join(" ");
     careerbrew_policy::outputs::cut(&joined, n, terms)
 }
-fn words(v: &Value) -> Option<Vec<String>> {
+fn words(v: &Value, terms: &[String]) -> Option<Vec<String>> {
     let mut result = Vec::new();
     let values = if v.is_string() {
         std::slice::from_ref(v)
@@ -169,14 +169,14 @@ fn words(v: &Value) -> Option<Vec<String>> {
         list(v)?
     };
     for value in values {
-        let text = clean(value.as_str()?, 120);
+        let text = hidden(value.as_str()?, 120, terms);
         if !text.is_empty() && !result.contains(&text) {
             result.push(text);
         }
     }
     Some(result)
 }
-fn project(v: &Value) -> String {
+fn project(v: &Value, terms: &[String]) -> String {
     let name = if v.is_object() {
         if truthy(v.get("title")) {
             &v["title"]
@@ -186,7 +186,7 @@ fn project(v: &Value) -> String {
     } else {
         v
     };
-    clean(name.as_str().unwrap_or(""), 120)
+    hidden(name.as_str().unwrap_or(""), 120, terms)
 }
 fn http(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
@@ -214,6 +214,33 @@ fn badges(keys: &[String]) -> String {
         .collect()
 }
 
+/// The keys to save: the checked ones, or their hidden forms when a term
+/// is on a cut.
+fn saved_keys(v: &Value, checked: &[String], terms: &[String]) -> Option<Vec<String>> {
+    let mut keys: Vec<String> = Vec::new();
+    for key in words(&v["keys"], terms)?
+        .into_iter()
+        .chain(words(&v["key"], terms)?)
+    {
+        let key = key.to_uppercase();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    Some(if terms.is_empty() {
+        checked.to_vec()
+    } else {
+        keys
+    })
+}
+
+/// Is `saved` the title `name`? An older version and Python saved the plain
+/// cut; native saves the hidden cut.
+fn same_title(saved: &str, name: &str, terms: &[String]) -> bool {
+    let saved = clean(saved, 200);
+    saved == hidden(name, 200, terms) || saved == clean(name, 200)
+}
+
 struct Target {
     title: String,
     project: String,
@@ -226,7 +253,10 @@ struct Target {
 impl Target {
     fn new(v: &Value, title: String, valid: &Regex) -> Option<Self> {
         let mut keys = Vec::new();
-        for k in words(&v["keys"])?.into_iter().chain(words(&v["key"])?) {
+        for k in words(&v["keys"], &[])?
+            .into_iter()
+            .chain(words(&v["key"], &[])?)
+        {
             if !valid.is_match(&k) {
                 return None;
             }
@@ -236,18 +266,21 @@ impl Target {
             }
         }
         let mut repos = Vec::new();
-        for repo in words(&v["repos"])?.into_iter().chain(words(&v["repo"])?) {
+        for repo in words(&v["repos"], &[])?
+            .into_iter()
+            .chain(words(&v["repo"], &[])?)
+        {
             repos.push(repo.rsplit('/').next()?.to_lowercase());
             repos.push(repo.to_lowercase());
         }
         let mut aliases = Vec::new();
-        for word in words(&v["aliases"])? {
+        for word in words(&v["aliases"], &[])? {
             let re = Regex::new(&format!(r"(?i)(?:^|\W){}(?:$|\W)", regex::escape(&word))).ok()?;
             aliases.push((word, re));
         }
         Some(Self {
             title,
-            project: project(&v["project"]).to_lowercase(),
+            project: project(&v["project"], &[]).to_lowercase(),
             keys,
             repos,
             aliases,
@@ -513,7 +546,7 @@ fn collect(
             } else {
                 r["repo"].as_str()?.into()
             };
-            let mut project = project(&r["project"]);
+            let mut project = project(&r["project"], &[]);
             if project.is_empty() && !ranked.is_empty() {
                 let keys = project_priority::keys(&title, &repo, url, "", ranked);
                 if let Some(hit) = project_priority::matching(&keys, ranked) {
@@ -802,12 +835,12 @@ pub fn matches_live_rows(saved: &Value, events: &[Value], at: At) -> Option<bool
         .iter()
         .map(|row| Target::new(row, String::new(), &valid_key))
         .collect::<Option<Vec<_>>>()?;
-    let mut prefixes = words(&saved["ticket_projects"])?
+    let mut prefixes = words(&saved["ticket_projects"], &[])?
         .into_iter()
         .map(|prefix| prefix.to_ascii_uppercase())
         .collect::<BTreeSet<_>>();
     for row in rows.iter().chain(groups) {
-        for key in words(&row["keys"])? {
+        for key in words(&row["keys"], &[])? {
             prefixes.insert(key.split_once('-')?.0.to_ascii_uppercase());
         }
     }
@@ -822,7 +855,7 @@ pub fn matches_live_rows(saved: &Value, events: &[Value], at: At) -> Option<bool
             title: title.to_owned(),
             repo: String::new(),
             url: String::new(),
-            project: project(&event["project"]),
+            project: project(&event["project"], &[]),
             keys: tickets.keys(title),
             kinds: Vec::new(),
             via: String::new(),
@@ -895,7 +928,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
     )?);
     let mut prefixes = BTreeSet::new();
     let valid = Regex::new(r"^[a-zA-Z][a-zA-Z0-9]+$").ok()?;
-    for name in words(&saved["ticket_projects"])? {
+    for name in words(&saved["ticket_projects"], &[])? {
         if !valid.is_match(&name) {
             return None;
         }
@@ -1114,9 +1147,9 @@ pub fn parse_rows(data: &Value, stamp: &str, terms: &[String]) -> Option<Value> 
     let key = Regex::new(r"^[A-Za-z][A-Za-z0-9]+-\d+$").ok()?;
     let normalize = |v: &Value, group: bool| -> Option<Value> {
         let target = Target::new(v, String::new(), &key)?;
-        let mut repos = words(&v["repos"])?;
-        repos.extend(words(&v["repo"])?);
-        let mut out = json!({"project":project(&v["project"]),"keys":target.keys,"repos":repos,"aliases":words(&v["aliases"])?});
+        let mut repos = words(&v["repos"], terms)?;
+        repos.extend(words(&v["repo"], terms)?);
+        let mut out = json!({"project":project(&v["project"], terms),"keys":saved_keys(v, &target.keys, terms)?,"repos":repos,"aliases":words(&v["aliases"], terms)?});
         if group {
             out["label"] = hidden(v["label"].as_str()?, 60, terms).into();
             out["never_rows"] = match v.get("never_rows") {
@@ -1146,7 +1179,7 @@ pub fn parse_rows(data: &Value, stamp: &str, terms: &[String]) -> Option<Value> 
         .iter()
         .map(|v| normalize(v, true))
         .collect::<Option<Vec<_>>>()?;
-    let prefixes = words(&data["ticket_projects"])?
+    let prefixes = words(&data["ticket_projects"], terms)?
         .into_iter()
         .map(|p| p.to_ascii_uppercase())
         .collect::<Vec<_>>();
@@ -1204,7 +1237,7 @@ pub fn proof_error(saved: &Value, data: &Value, terms: &[String]) -> Option<Stri
     let label = crate::py::repr(&careerbrew_policy::outputs::cut(&title, 60, terms));
     let mut known = false;
     for row in rows {
-        known |= clean(row["title"].as_str()?, 200) == title;
+        known |= same_title(row["title"].as_str()?, name, terms);
     }
     if !known {
         return Some(format!(
@@ -1252,13 +1285,11 @@ fn parse_check(value: &Value, terms: &[String]) -> Option<Value> {
 
 /// Match notes against the same whitespace-folded names used when saving them.
 pub fn known_row(saved: &Value, name: &str, terms: &[String]) -> Option<bool> {
-    let name = hidden(name, 200, terms);
-    Some(
-        saved["rows"]
-            .as_array()?
-            .iter()
-            .any(|r| r["title"].as_str().is_some_and(|s| clean(s, 200) == name)),
-    )
+    Some(saved["rows"].as_array()?.iter().any(|r| {
+        r["title"]
+            .as_str()
+            .is_some_and(|s| same_title(s, name, terms))
+    }))
 }
 
 fn action_text(value: &Value, limit: usize, terms: &[String]) -> Option<String> {
@@ -1306,7 +1337,10 @@ pub fn parse_notes(
         if let Some(data) = inputs.get(key) {
             let mut map = serde_json::Map::new();
             for (name, value) in data.as_object()? {
-                let title = hidden(name, 200, terms);
+                let mut title = hidden(name, 200, terms);
+                if !titles.contains(&title) {
+                    title = clean(name, 200);
+                }
                 if !titles.contains(&title) || map.contains_key(&title) {
                     return None;
                 }
@@ -1328,7 +1362,10 @@ pub fn parse_notes(
             let title = action_text(&x["title"], 200, terms)?;
             let kind = action_text(&x["kind"], 30, terms)?.to_lowercase();
             let stamp = w.stamp(x["at"].as_str()?)?;
-            let row = action_row(x, terms)?;
+            let mut row = action_row(x, terms)?;
+            if row.as_ref().is_some_and(|name| !titles.contains(name)) {
+                row = action_row(x, &[])?;
+            }
             let url = action_text(&x["url"], 500, terms)?;
             if title.is_empty()
                 || kind.is_empty()

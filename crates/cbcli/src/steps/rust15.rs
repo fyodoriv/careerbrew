@@ -377,7 +377,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
-        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
+        let message = no_session(&hidden_target(target, &terms))?;
         return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
@@ -687,6 +687,11 @@ pub(super) fn no_session(target: &str) -> Option<String> {
     Some(no_session_text(&plain_repr(&shown)?))
 }
 
+/// The target with its saved terms hidden, before `no_session` cuts it.
+fn hidden_target(target: &str, terms: &[String]) -> String {
+    careerbrew_policy::outputs::redact(target, terms)
+}
+
 /// The text of `sessions._must` around the target's `repr`.
 pub(super) fn no_session_text(shown: &str) -> String {
     format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)")
@@ -941,7 +946,8 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let sessions = ask_sessions(root)?;
     // `live`: `_must`, then `state`, then `projects.quiet`.
     let Some(session) = find(&sessions, target) else {
-        return session_error(root, no_session(target)?);
+        let target = hidden_target(target, &ctx.say_terms()?);
+        return session_error(root, no_session(&target)?);
     };
     let sid = string(session, "id")?;
     let day = string(session, "day")?;
@@ -3942,7 +3948,8 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     read_json(&ctx.root, "work/sessions.json")?;
     let store = sessions::load(&ctx.root).ok()?;
     if sessions::find(&store, target, true).is_none() {
-        return store_error(&ctx.root, no_session(target)?);
+        let target = hidden_target(target, &ctx.say_terms()?);
+        return store_error(&ctx.root, no_session(&target)?);
     }
     super::rust16::pin_local_clock(&ctx.root)?;
     // Resolve again under the session lock. A reused id can also name an
