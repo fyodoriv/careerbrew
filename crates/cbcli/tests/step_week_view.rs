@@ -594,6 +594,11 @@ fn check(case: &Case, paths: &[&str]) {
     let dir = tempfile::tempdir().unwrap();
     let ours = dir.path().join("native");
     make(case, &ours);
+    // A case can override the initial task file. Compare the bytes that
+    // were actually present when the requests began.
+    let path = ours.join("data/work/tasks.yaml");
+    let tasks = || path.try_exists().unwrap().then(|| fs::read(&path).unwrap());
+    let before = tasks();
     let keeps = |path: &str| matches!(path, "/api/focus/now" | "/api/focus");
     let native = |path: &str| match case.want {
         Want::Same => true,
@@ -653,17 +658,7 @@ fn check(case: &Case, paths: &[&str]) {
         assert_eq!(folders(), [true, true], "{name}");
         assert_eq!(python["folders"], json!([true, true]), "{name}: Python");
     }
-    for (_, tasks) in case
-        .files
-        .iter()
-        .filter(|(path, _)| *path == "work/tasks.yaml")
-    {
-        assert_eq!(
-            &fs::read_to_string(ours.join("data/work/tasks.yaml")).unwrap(),
-            tasks,
-            "{name}: saved tasks"
-        );
-    }
+    assert_eq!(tasks(), before, "{name}: saved tasks");
 }
 
 /// The `day.plan` rows in the home's event log.

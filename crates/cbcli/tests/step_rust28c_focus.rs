@@ -284,15 +284,33 @@ fn scores_written_by_work_task_are_valid() {
 #[test]
 fn saved_large_scores_match_python() {
     strict("2026-11-30T10:00:00");
-    type Case = (&'static str, &'static [(&'static str, &'static str)]);
+    const fn files(tasks: &'static str) -> [(&'static str, &'static str); 3] {
+        [PLAIN, SETTINGS, ("work/tasks.yaml", tasks)]
+    }
+    type Case = (&'static str, [(&'static str, &'static str); 3]);
     const CASES: &[Case] = &[
-        ("long-impact", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Large integer, impact: 999999999999999999999999}\n")]),
-        ("decimal-impact", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Decimal boundary, impact: 1000000000000000.5}\n")]),
-        ("text-impact", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Text exponent, impact: '1e16'}\n")]),
-        ("text-urgency", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Negative urgency, urgency: '-1e15'}\n")]),
-        ("decimal-exponent", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Decimal exponent, impact: -1.25e+20}\n")]),
+        (
+            "long-impact",
+            files("tasks:\n- {id: t001, title: Large integer, impact: 999999999999999999999999}\n"),
+        ),
+        (
+            "decimal-impact",
+            files("tasks:\n- {id: t001, title: Decimal boundary, impact: 1000000000000000.5}\n"),
+        ),
+        (
+            "text-impact",
+            files("tasks:\n- {id: t001, title: Text exponent, impact: '1e16'}\n"),
+        ),
+        (
+            "text-urgency",
+            files("tasks:\n- {id: t001, title: Negative urgency, urgency: '-1e15'}\n"),
+        ),
+        (
+            "decimal-exponent",
+            files("tasks:\n- {id: t001, title: Decimal exponent, impact: -1.25e+20}\n"),
+        ),
     ];
-    for &(id, files) in CASES {
+    for (id, files) in CASES {
         for args in ALL {
             let home = prepare_setup(&Setup {
                 id,

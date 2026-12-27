@@ -644,9 +644,13 @@ fn in_due(stack: &[Frame]) -> bool {
 }
 
 fn binary_due(text: &str) -> Result<Canon, String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    let bytes = STANDARD
-        .decode(text.split_whitespace().collect::<String>())
+    // PyYAML calls decodebytes on ASCII input. Like the token decoder it
+    // ignores stray characters and unused padding bits. Its alphabet
+    // excludes the URL-safe alternatives.
+    if !text.is_ascii() {
+        return Err("non-ASCII binary due date".into());
+    }
+    let bytes = crate::python_token_bytes(text.replace(['-', '_'], "").as_bytes())
         .map_err(|_| "invalid binary due date".to_owned())?;
     if bytes.is_empty() {
         return Ok(Canon::Null);
