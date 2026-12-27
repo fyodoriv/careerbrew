@@ -6362,75 +6362,94 @@
         "python": {
           "code": 0,
           "events": [
-            "command\": \"telemetry.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:00Z\",\"command\":\"status\";",
+            "event\":\"cli.run\",\"ts\":\"2001-01-01T00:00:00Z\";",
+            "event\":\"not.listed\",\"ts\":\"2099-01-01T00:00:00Z\";",
+            "not json;",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\";",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}{\"command\": \"telemetry.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
             "settings.yaml 25 6c3a9486a439b93a",
             "telemetry.json 100 8eb5179d1e55815c"
           ],
-          "stdout": "telemetry: on (on)\nconsent: yes since 2026-11-01T09:00:00Z  key: env\nendpoint: https://eu.i.posthog.com/batch/  install id: 0123456789abcdef0123456789abcdef (random)\npending: 0 event(s); last send: never\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n"
+          "stdout": "telemetry: on (on)\nconsent: yes since 2026-11-01T09:00:00Z  key: env\nendpoint: https://eu.i.posthog.com/batch/  install id: 0123456789abcdef0123456789abcdef (random)\npending: 2 event(s); last send: never\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n"
         },
         "served": true
       },
-      "start": "5e23f859d0884dc09c30eff89ab1008c70f21ca5cfd29a055b27520d3617a6ce"
+      "start": "8c70572f03cd412e1388980f439cfa4d44bf64a51bafdc521c6cc0e3bf228973"
     },
     "telemetry_status_counts_pending_events_like_python#1": {
       "answer": {
         "python": {
           "code": 0,
           "events": [
-            "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:00Z\",\"command\":\"status\";",
+            "event\":\"cli.run\",\"ts\":\"2001-01-01T00:00:00Z\";",
+            "event\":\"not.listed\",\"ts\":\"2099-01-01T00:00:00Z\";",
+            "not json;",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\";",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}{\"command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
             "settings.yaml 25 6c3a9486a439b93a",
             "telemetry.json 100 8eb5179d1e55815c"
           ],
-          "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": []\n },\n \"events_pending\": 0,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"on\",\n \"would_send\": true\n}\ndry run: nothing sent\n"
+          "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": [\n   {\n    \"distinct_id\": \"0123456789abcdef0123456789abcdef\",\n    \"event\": \"cli.run\",\n    \"properties\": {\n     \"$geoip_disable\": true,\n     \"$process_person_profile\": false,\n     \"app_version\": \"<version>\",\n     \"arch\": \"<arch>\",\n     \"os\": \"<os>\",\n     \"runtime\": \"python\"\n    },\n    \"timestamp\": \"2099-01-01T00:00:00Z\"\n   },\n   {\n    \"distinct_id\": \"0123456789abcdef0123456789abcdef\",\n    \"event\": \"cli.run\",\n    \"properties\": {\n     \"$geoip_disable\": true,\n     \"$process_person_profile\": false,\n     \"app_version\": \"<version>\",\n     \"arch\": \"<arch>\",\n     \"os\": \"<os>\",\n     \"runtime\": \"python\"\n    },\n    \"timestamp\": \"2099-01-01T00:00:01Z\"\n   }\n  ]\n },\n \"events_pending\": 2,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"on\",\n \"would_send\": true\n}\ndry run: nothing sent\n"
         },
         "served": true
       },
-      "start": "ac691882105307d8ae94a8f0df36776011244dfe54f1e67b1f464714443cd980"
+      "start": "05909c7cab7f6fd424ca1b9872cb59f53d5ca5a892e01bf339ee5df7b3bb2668"
     },
     "telemetry_status_counts_pending_events_like_python#2": {
       "answer": {
         "python": {
           "code": 0,
           "events": [
-            "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:00Z\",\"command\":\"status\";",
+            "event\":\"cli.run\",\"ts\":\"2001-01-01T00:00:00Z\";",
+            "event\":\"not.listed\",\"ts\":\"2099-01-01T00:00:00Z\";",
+            "not json;",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\";",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}{\"command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
             "settings.yaml 25 6c3a9486a439b93a",
             "telemetry.json 100 8eb5179d1e55815c"
           ],
-          "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": []\n },\n \"events_pending\": 0,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"on\",\n \"would_send\": true\n}\n"
+          "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": [\n   {\n    \"distinct_id\": \"0123456789abcdef0123456789abcdef\",\n    \"event\": \"cli.run\",\n    \"properties\": {\n     \"$geoip_disable\": true,\n     \"$process_person_profile\": false,\n     \"app_version\": \"<version>\",\n     \"arch\": \"<arch>\",\n     \"os\": \"<os>\",\n     \"runtime\": \"python\"\n    },\n    \"timestamp\": \"2099-01-01T00:00:00Z\"\n   },\n   {\n    \"distinct_id\": \"0123456789abcdef0123456789abcdef\",\n    \"event\": \"cli.run\",\n    \"properties\": {\n     \"$geoip_disable\": true,\n     \"$process_person_profile\": false,\n     \"app_version\": \"<version>\",\n     \"arch\": \"<arch>\",\n     \"os\": \"<os>\",\n     \"runtime\": \"python\"\n    },\n    \"timestamp\": \"2099-01-01T00:00:01Z\"\n   }\n  ]\n },\n \"events_pending\": 2,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"on\",\n \"would_send\": true\n}\n"
         },
         "served": true
       },
-      "start": "2a2080cb3b101aa73f7a4c444ee8a405d9d5101da56075d779186b8f5bb10f12"
+      "start": "6e38cb969e0282b5703a56f47956f6c6b9e40a5f793be7d9516ac6163f3b1428"
     },
     "telemetry_status_counts_pending_events_like_python#3": {
       "answer": {
         "python": {
-          "code": 0,
+          "code": 1,
           "events": [
-            "count\": 0;event\": \"telemetry.send\";status\": \"ok\";story\": \"us-89\";v\": \"0.1.0\";",
-            "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:00Z\",\"command\":\"status\";",
+            "event\":\"cli.run\",\"ts\":\"2001-01-01T00:00:00Z\";",
+            "event\":\"not.listed\",\"ts\":\"2099-01-01T00:00:00Z\";",
+            "not json;",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\";",
+            "event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}{\"error\": \"urlerror\";event\": \"telemetry.send\";status\": \"fail\";story\": \"us-89\";v\": \"0.1.0\";",
+            "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
-            ".settings.yaml.lock 0 cbf29ce484222325",
             "settings.yaml 25 6c3a9486a439b93a",
-            "telemetry.json 154 22c41ffb2dd988ed",
+            "telemetry.json 100 8eb5179d1e55815c",
             "telemetry.lock 0 cbf29ce484222325"
           ],
-          "stdout": "sent 0 event(s)\n"
+          "stdout": "send failed (URLError); the events stay queued for the next send\n"
         },
         "served": true
       },
-      "start": "b8c7b372cccfbac0d725bf9c104d0f386a1e8258bbf38eb98c6bc0f0c8189003"
+      "start": "d8f7ae549c619bb1679923c8496b4c3406269a14217c934b82a272cde4fa7a25"
     },
     "telemetry_status_matches_python#0": {
       "answer": {
