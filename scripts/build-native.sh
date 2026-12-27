@@ -137,13 +137,22 @@ for built in "$out/$host"/release/*; do
   name="${built##*/}"
   # A new file, then one rename: a running command keeps the old file, and nobody reads half a program.
   staged="target/release/.$name.$$"
-  cp "$built" "$staged" && mv -f "$staged" "target/release/$name" || unwritable
+  cp "$built" "$staged" || unwritable
+  if [ "target/release/$name" = "$program" ] && [ -n "$keep" ]; then
+    ln "$program" "$program.previous.$$" || unwritable
+  fi
+  mv -f "$staged" "target/release/$name" || unwritable
 done
 "$program" --version >/dev/null 2>&1 </dev/null || {
-  rm -f "$program"
+  if [ -f "$program.previous.$$" ]; then
+    mv -f "$program.previous.$$" "$program" || unwritable
+  elif [ -z "$keep" ]; then
+    rm -f "$program"
+  fi
   echo "native program build left no program that runs at $program; run scripts/build-native.sh$aside"
   exit 1
 }
+rm -f "$program.previous.$$"
 staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
 rm -f "$program.old" "$program.release"

@@ -937,6 +937,28 @@ fn the_installed_server_starts_directly() {
         ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
         ("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on"),
     ];
+    let info = home.path("lib/python3.12/site-packages/mcp_server_linkedin-4.31.0.dist-info");
+    std::fs::create_dir_all(&info).unwrap();
+    let metadata = info.join("METADATA");
+    for version in ["4.31.01", "4.31.0rc1", "4.30.0"] {
+        std::fs::write(
+            &metadata,
+            format!("Name: mcp-server-linkedin\nVersion: {version}\n"),
+        )
+        .unwrap();
+        for mode in ["login", "status", "serve"] {
+            let out = home.command(mode, &env).output().unwrap();
+            assert_eq!(out.status.code(), Some(2), "{out:?}");
+            let said = String::from_utf8(out.stderr).unwrap();
+            assert_eq!(said.lines().count(), 1);
+            assert!(
+                said.contains("pipx install --force mcp-server-linkedin==4.31.0"),
+                "{said}"
+            );
+            assert!(!home.path("fake.log").exists());
+        }
+    }
+    std::fs::write(metadata, "Name: mcp-server-linkedin\nVersion: 4.31.0\n").unwrap();
     for mode in ["login", "status"] {
         let output = home.command(mode, &env).output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{output:?}");
