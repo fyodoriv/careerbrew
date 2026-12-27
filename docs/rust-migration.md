@@ -14522,6 +14522,14 @@ The `work task` command can save integer scores of 1e15 or more. Focus, grading 
 An impact outside that range, a decimal impact or a text score with magnitude at least 1e15 can still go to Python before a write.
 Only a nonfinite number or an impact collection with an unprintable timestamp or colliding keys gets a score repair message.
 
+### Tied promotion gaps (#1835)
+
+- **Hypothesis**: Sharing the gap check with `changes` will stop `work promo` before it requests a summary or overwrites a report when equal priorities require comparing a numeric ID to text.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_promo mixed_gap_ids` on hosted Linux. Count summary requests and compare every data file with its original bytes.
+- **Success**: 0 requests and 0 changed files for tied mixed IDs. Unequal priorities and covered competencies still produce a report.
+- **Pivot**: 1 request, changed file or false refusal means the check runs too late or includes the wrong rows.
+- **Anchor**: Python `work.promo.gaps` (2026) orders uncovered competencies by priority and then by ID.
+
 ### Numeric keys in promotion guidance (#1835)
 
 - **Hypothesis**: Reusing the snapshot's numeric sort and keeping the order in the saved guidance will let native replans write the same document as Python.
