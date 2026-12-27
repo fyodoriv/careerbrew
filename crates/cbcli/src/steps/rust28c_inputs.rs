@@ -15,6 +15,7 @@ use crate::steps::rust14::{get, read_yaml};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Page {
     Focus,
+    FocusAfterHours,
     Grade,
     Send,
 }
@@ -75,11 +76,7 @@ pub(super) fn damage(
             return Some(problem(rel, &[key], 1, key));
         }
         if key == "long_term" {
-            if !when_present(
-                &file,
-                key,
-                |v| matches!(v,Canon::List(rows) if rows.iter().all(|r|matches!(r,Canon::Map(_)))),
-            ) {
+            if !when_present(&file, key, |v| items_are(v, |r| matches!(r, Canon::Map(_)))) {
                 return Some(problem(rel, &[key], 1, key));
             }
             if page.is_some() && !goals_queue_reads(&file) {
@@ -99,7 +96,7 @@ pub(super) fn damage(
                     return Some(problem(rel, &[key], i + 1, key));
                 };
                 if get(row, "archived_at").is_none_or(falsy)
-                    && !matches!(get(row, "sources"), Some(Canon::List(_)))
+                    && !get(row, "sources").is_some_and(|sources| items_are(sources, |_| true))
                 {
                     return Some(problem(rel, &[key, name, "sources"], i + 1, "sources"));
                 }
@@ -125,7 +122,9 @@ pub(super) fn damage(
                 }
                 continue;
             }
-            if !links_are_text(row) {
+            if !links_are_text(row)
+                && (!matches!(page, Some(Page::Grade | Page::Send)) || !links_read(row))
+            {
                 return bad("links");
             }
             if !get(row, "id").is_some_and(is_text) {
@@ -167,6 +166,7 @@ pub(super) fn damage(
                 };
                 let ok = match key {
                     "title" => is_text(value),
+                    "tags" if page.is_some() => hashable_tags(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
                     _ if page.is_some() => evidence_time_reads(&row, || {
                         ladder.get_or_init(|| ladder_competencies(root))
@@ -181,6 +181,9 @@ pub(super) fn damage(
                 }
             }
         }
+    }
+    if page == Some(Page::FocusAfterHours) {
+        return None;
     }
     let (record, key) = if matches!(page, Some(Page::Grade | Page::Send)) {
         // PM promises read session listings, including their claims and
@@ -277,6 +280,9 @@ pub(super) fn damage(
         }
         if key == "schedule" {
             if let Some(rows) = get(&plan, key) {
+                if page.is_some() && items_are(rows, |_| false) {
+                    return None;
+                }
                 let Canon::List(rows) = rows else {
                     return Some(problem(&record, &[key], 1, key));
                 };
@@ -285,7 +291,7 @@ pub(super) fn damage(
                         key
                     } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
                         "carry_over"
-                    } else if !when_present(row, "title", is_text)
+                    } else if (page.is_none() && !when_present(row, "title", is_text))
                         || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))
                             && get(row, "title").is_none())
                     {
@@ -322,13 +328,17 @@ pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) 
     let stop = |rel: &str| Some(Unread::Stop(rel.to_owned(), 1));
     // Python opens these as files and stops on a folder in their place.
     let record = match page {
-        Page::Focus => format!("day/plan-{today}.json"),
-        Page::Grade | Page::Send => format!("day/work-{today}.json"),
+        Page::FocusAfterHours => None,
+        Page::Focus => Some(format!("day/plan-{today}.json")),
+        Page::Grade | Page::Send => Some(format!("day/work-{today}.json")),
     };
-    for rel in ["work/tasks.yaml", "metrics.jsonl", &record] {
+    for rel in ["work/tasks.yaml", "metrics.jsonl"]
+        .into_iter()
+        .chain(record.as_deref())
+    {
         if root.join(rel).is_dir() {
             // Focus reads today's plan only at some times of the day.
-            if page == Page::Focus && rel == record {
+            if page == Page::Focus && Some(rel) == record.as_deref() {
                 return Some(Unread::Python);
             }
             return stop(rel);
@@ -364,7 +374,9 @@ pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) 
                 return stop("work/tasks.yaml");
             }
             // Focus reads the links of a closed task too.
-            if !tasks.iter().all(links_are_text) {
+            if matches!(page, Page::Focus | Page::FocusAfterHours)
+                && !tasks.iter().all(links_are_text)
+            {
                 return Some(Unread::Python);
             }
         }
@@ -372,6 +384,9 @@ pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) 
     let notes = "work/evidence.jsonl";
     if rated && store.read_jsonl(&root.join(notes), false).is_ok() && !evidence_reads(store, root) {
         return stop(notes);
+    }
+    if page == Page::FocusAfterHours {
+        return None;
     }
     if page == Page::Focus {
         let rel = format!("day/plan-{today}.json");
@@ -399,7 +414,7 @@ fn projects_stop(file: &Canon, page: Page) -> Option<i32> {
         if !matches!(project, Canon::Map(_)) {
             return Some(1);
         }
-        if page != Page::Focus
+        if matches!(page, Page::Grade | Page::Send)
             && get(project, "promise")
                 .is_some_and(|promise| !falsy(promise) && !matches!(promise, Canon::Map(_)))
         {

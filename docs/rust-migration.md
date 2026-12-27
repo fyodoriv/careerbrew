@@ -15765,3 +15765,13 @@ Review follow-up for #2276
 PM grading and sending now identify an unreadable work record, a bad session or claim field, or a question ID that cannot index the open questions. They stop before updating the draft or sending a message. Empty question IDs are skipped as in Python. A sealed record uses the item and key when the line is unavailable.
 
 For focus and PM commands, a note that matches no ladder competency needs no time comparison. An unparseable time string falls back to the assessment time. A matching note with an offset-free date still stops before any write.
+
+### Saved shapes in the CE replay (#2824)
+
+- **Hypothesis**: Checking only fields a command reads preserves Python answers for empty iterables and gives a repair message for damaged saved goals and calendar owners.
+- **Measurement**: Run focus_saved_shapes and day_hand_over_writes with native-cli on hosted Linux. Compare the synthetic data folders before and after each stop.
+- **Success**: 0 changed files on a damaged record and 0 mismatches on readable records.
+- **Pivot**: 1 mismatch means check when Python opens the record and which value it uses.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+Focus skips the kept plan after work. Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
