@@ -42,7 +42,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[path = "rust28a_start.rs"]
 mod start;
@@ -534,10 +534,10 @@ fn running_url(
         let holders = listening_pids(port16);
         // Only this user's careerbrew servers can be cleared off the port.
         let mine = user_listeners(port16);
-        if holders
-            .iter()
-            .any(|pid| *pid != spid && !(mine.contains(pid) && runs_serve(*pid)))
-            || (port16 != sport && holders.is_empty() && server::bind(port16).is_err())
+        if holders.iter().any(|pid| {
+            *pid != spid
+                && !(mine.as_ref().is_some_and(|pids| pids.contains(pid)) && runs_serve(*pid))
+        }) || (port16 != sport && holders.is_empty() && server::bind(port16).is_err())
         {
             *failed = Some(format!(
                 "port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)"
@@ -566,8 +566,8 @@ fn running_url(
         }
         // A server that left the port needs no signal. If it still listens
         // elsewhere on the port, keep it out of the untracked cleanup.
-        let answering = answering_pids(sport).contains(&spid);
-        if answering || listening_pids(sport).contains(&spid) {
+        let answering = answering_pids(sport).is_some_and(|pids| pids.contains(&spid));
+        if answering || listening_pids(sport).contains(&spid) || server::bind(sport).is_err() {
             if !answering || stop_answering(spid, sport, tok).is_none() {
                 *failed = Some(format!(
                     "the older web server (pid {spid}, port {sport}) cannot be proven yours and stopped, so it keeps running (fix: stop it, then try again)"
@@ -598,6 +598,7 @@ fn running_url(
         if sport != 0
             && sport != port16
             && listening_pids(sport).contains(&spid)
+            && user_listeners(sport).is_some_and(|mine| mine.contains(&spid))
             && runs_serve(spid)
         {
             stop_servers(ctx, &[spid], sport);
@@ -713,61 +714,65 @@ pub(super) fn other_server(
     };
     let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
         && served_change().is_none_or(|ours| saved.is_some_and(|saved| saved >= ours));
-    !current && answering_pids(port).contains(&pid)
+    !current && answering_pids(port).is_some_and(|pids| pids.contains(&pid))
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
-fn answering_pids(port: u16) -> Vec<i64> {
-    lsof_pids(&[&["-i4TCP@127.0.0.1:", &port.to_string()].concat()])
+fn answering_pids(port: u16) -> Option<Vec<i64>> {
+    lsof_pids(&[&format!("-i4TCP@127.0.0.1:{port}")], lookup_deadline())
 }
 
 /// When the process `pid` started: with the pid, it names one process.
 fn started_at(pid: i64) -> Option<String> {
-    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+    process_field(pid, "lstart=", || {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         // The name in brackets can hold spaces; the start is field 22.
         let fields = stat.rsplit_once(')')?.1;
-        return fields.split_whitespace().nth(19).map(str::to_owned);
-    }
-    // macOS has no `/proc`.
-    let mut ps = Command::new("/bin/ps");
-    ps.args(["-o", "lstart=", "-p", &pid.to_string()]);
-    let text = bounded_output(ps)?.trim().to_owned();
-    (!text.is_empty()).then_some(text)
+        fields.split_whitespace().nth(19).map(str::to_owned)
+    })
+}
+
+/// macOS has no `/proc`. An unreadable field cannot prove identity.
+fn process_field(pid: i64, field: &str, proc_field: impl Fn() -> Option<String>) -> Option<String> {
+    lookup(lookup_deadline(), |limit| {
+        if std::path::Path::new("/proc/self/stat").exists() {
+            return proc_field().filter(|text| !text.trim().is_empty());
+        }
+        let mut ps = Command::new("/bin/ps");
+        ps.args(["-o", field, "-p", &pid.to_string()]);
+        let text = careerbrew_sources::transport::read_tool(ps, limit)?;
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    })
 }
 
 /// The holders of TCP `port` that are processes of this user.
-fn user_listeners(port: u16) -> Vec<i64> {
+fn user_listeners(port: u16) -> Option<Vec<i64>> {
     // SAFETY: getuid has no preconditions.
     let user = unsafe { libc::getuid() }.to_string();
-    let owned = || lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
-    let mine = owned();
-    // No answer can be a lookup that failed or timed out: ask once more (#2398).
-    if mine.is_empty() {
-        return owned();
-    }
-    mine
+    lsof_pids(
+        &["-a", "-u", &user, &format!("-iTCP:{port}")],
+        lookup_deadline(),
+    )
 }
 
 /// Stops the tracked server: a careerbrew server of this user that answers the
 /// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
-    let ours = user_listeners(port).contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
-    if !(ours && answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
+    let ours = user_listeners(port)?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
+    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
-        if !(answering_pids(port).contains(&pid) && started_at(pid).as_ref() == Some(&started)) {
+        if !(answering_pids(port)?.contains(&pid) && started_at(pid).as_ref() == Some(&started)) {
             return None;
         }
         let _ = Command::new("/bin/kill")
             .args([signal, &pid.to_string()])
             .output();
-        for _ in 0..50 {
-            if !listening_pids(port).contains(&pid) {
-                return Some(());
-            }
-            std::thread::sleep(Duration::from_millis(100));
+        if left_port(port, &[pid], Duration::from_secs(5))? {
+            return Some(());
         }
     }
     None
@@ -937,9 +942,11 @@ fn stop_untracked(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
     }
     let answers = answers_as_careerbrew(port);
     let mine = user_listeners(port);
-    let (ours, others): (Vec<i64>, Vec<i64>) = holders
-        .into_iter()
-        .partition(|pid| (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid));
+    let (ours, others): (Vec<i64>, Vec<i64>) = holders.into_iter().partition(|pid| {
+        (answers || *pid == tracked)
+            && mine.as_ref().is_some_and(|pids| pids.contains(pid))
+            && runs_serve(*pid)
+    });
     if !others.is_empty() {
         let pids: Vec<String> = others.iter().map(i64::to_string).collect();
         return Err(format!(
@@ -975,7 +982,9 @@ fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
 
 /// Stops these careerbrew servers and writes Python's `web.untracked` row.
 fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
-    stop_pids(pids, port);
+    if stop_pids(pids, port).is_none() {
+        return;
+    }
     emit_fields(
         &ctx.root,
         "web.untracked",
@@ -988,15 +997,11 @@ fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
 
 /// The command line of the process `pid`; empty when it cannot be read.
 fn command_of(pid: i64) -> String {
-    match std::fs::read(format!("/proc/{pid}/cmdline")) {
-        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
-        // macOS has no `/proc`.
-        Err(_) => {
-            let mut ps = Command::new("/bin/ps");
-            ps.args(["-o", "command=", "-p", &pid.to_string()]);
-            bounded_output(ps).unwrap_or_default()
-        }
-    }
+    process_field(pid, "command=", || {
+        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        Some(String::from_utf8_lossy(&raw).replace('\0', " "))
+    })
+    .unwrap_or_default()
 }
 
 /// True when the process runs `serve` of the front `CAREERBREW_WEB_BIN`
@@ -1071,49 +1076,90 @@ fn answers_as_careerbrew(port: u16) -> bool {
 }
 
 /// `server._stop`: SIGTERM, then SIGKILL, until none of `pids` listens.
-fn stop_pids(pids: &[i64], port: u16) {
+fn stop_pids(pids: &[i64], port: u16) -> Option<()> {
+    let starts = pids
+        .iter()
+        .map(|&pid| started_at(pid))
+        .collect::<Option<Vec<_>>>()?;
     for signal in ["-TERM", "-KILL"] {
-        for pid in pids {
+        let mine = user_listeners(port)?;
+        for (pid, start) in pids.iter().zip(&starts) {
+            if !mine.contains(pid) || !runs_serve(*pid) || started_at(*pid)? != *start {
+                return None;
+            }
             let _ = Command::new("/bin/kill")
                 .args([signal, &pid.to_string()])
                 .output();
         }
-        for _ in 0..30 {
-            let held = listening_pids(port);
-            if !pids.iter().any(|pid| held.contains(pid)) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(100));
+        if left_port(port, pids, Duration::from_secs(3))? {
+            return Some(());
         }
+    }
+    None
+}
+
+/// An absent answer is not evidence that a signalled process stopped.
+/// Real lsof also exits 1 for no matches. In that case prove independently
+/// that the server socket is free. Never escalate on an inconclusive poll.
+fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
+    let end = Instant::now() + wait;
+    loop {
+        match lsof_pids(&[&format!("-iTCP:{port}")], end) {
+            Some(held) if !held.is_empty() => {
+                if !pids.iter().any(|pid| held.contains(pid)) {
+                    return Some(true);
+                }
+            }
+            _ => return server::bind(port).is_ok().then_some(true),
+        }
+        let remaining = end.saturating_duration_since(Instant::now());
+        if remaining <= Duration::from_millis(100) {
+            return Some(false);
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
-/// `server.listening_pids`: pids that listen on TCP `port` (lsof); empty
-/// when lsof is missing or finds none.
+const LOOKUP_LIMIT: Duration = Duration::from_secs(2);
+
+fn lookup_deadline() -> Instant {
+    Instant::now() + 2 * LOOKUP_LIMIT
+}
+
+/// Retry one failed process lookup (#2398, #2871). Both attempts share
+/// the caller's deadline, including during the wait after a signal.
+fn lookup<T>(end: Instant, mut ask: impl FnMut(Duration) -> Option<T>) -> Option<T> {
+    for _ in 0..2 {
+        let left = end.checked_duration_since(Instant::now())?;
+        if let Some(answer) = ask(left.min(LOOKUP_LIMIT)) {
+            return Some(answer);
+        }
+    }
+    None
+}
+
+/// Only positive matches prove ownership. A caller needing a free socket
+/// must still bind it or use `left_port`.
 fn listening_pids(port: u16) -> Vec<i64> {
-    lsof_pids(&[&format!("-iTCP:{port}")])
+    lsof_pids(&[&format!("-iTCP:{port}")], lookup_deadline()).unwrap_or_default()
 }
 
-fn lsof_pids(select: &[&str]) -> Vec<i64> {
-    let mut command = Command::new("lsof");
-    command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
-    let Some(out) = bounded_output(command) else {
-        return Vec::new();
-    };
-    let mut pids: Vec<i64> = out
-        .split_whitespace()
-        .filter(|x| x.bytes().all(|b| b.is_ascii_digit()))
-        .filter_map(|x| x.parse().ok())
-        .collect();
-    pids.sort_unstable();
-    pids.dedup();
-    pids
-}
-
-/// The stdout of a lookup, whatever its exit status, within Python's 10 s: a
-/// lookup that hangs must not hang `open` (#2323).
-fn bounded_output(command: Command) -> Option<String> {
-    careerbrew_sources::transport::tool_output(command, Duration::from_secs(10))
+fn lsof_pids(select: &[&str], end: Instant) -> Option<Vec<i64>> {
+    lookup(end, |limit| {
+        let mut command = Command::new("lsof");
+        command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
+        let out = careerbrew_sources::transport::read_tool(command, limit)?;
+        let mut pids = out
+            .split_whitespace()
+            .map(|word| {
+                let pid = word.parse::<i32>().ok()?;
+                (pid > 0).then_some(i64::from(pid))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        pids.sort_unstable();
+        pids.dedup();
+        Some(pids)
+    })
 }
 
 fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
@@ -1157,14 +1203,16 @@ fn ping(port: u16, tok: &str, secs: u64) -> bool {
 
 /// One `GET /api/ping`: the status code and the body.
 fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
+    let end = Instant::now() + Duration::from_secs(secs);
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(secs),
     ) else {
         return None;
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(secs)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(secs)));
+    stream
+        .set_write_timeout(Some(end.checked_duration_since(Instant::now())?))
+        .ok()?;
     let request = format!(
         "GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {tok}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
     );
@@ -1172,8 +1220,18 @@ fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
         return None;
     }
     let mut answer = Vec::new();
-    if stream.read_to_end(&mut answer).is_err() && answer.is_empty() {
-        return None;
+    // A slow stream of bytes must not renew the ping timeout.
+    let mut chunk = [0; 4096];
+    loop {
+        stream
+            .set_read_timeout(Some(end.checked_duration_since(Instant::now())?))
+            .ok()?;
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => answer.extend_from_slice(&chunk[..n]),
+            Err(_) if !answer.is_empty() => break,
+            Err(_) => return None,
+        }
     }
     let text = String::from_utf8_lossy(&answer);
     let (head, body) = text.split_once("\r\n\r\n")?;

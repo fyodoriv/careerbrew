@@ -2732,8 +2732,8 @@ fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
     assert_eq!(saved, state);
 }
 
-/// Count successful probes by selector. A retry must repeat the same
-/// selector. The first address and owner checks happen before the trial.
+/// Count by selector after the second owner check enters stop_answering.
+/// A failed probe does not advance the counter. A retry must repeat it.
 fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) {
     let port = free_port();
     let mut h = upgrade_home("rust28a-interrupted", port);
@@ -2755,18 +2755,23 @@ case " $* " in
   *' -i4TCP@'*) kind=address ;;
   *) kind=all ;;
 esac
+if test "$kind" = address; then
+  if test ! -f "$HOME/owner"; then exec lsof "$@"; fi
+  if test "$(cat "$HOME/owner")" = 1; then kind=trial; fi
+fi
 n=0
 if test -f "$HOME/$kind"; then read -r n < "$HOME/$kind"; fi
 n=$((n+1))
 point="$kind-$n"
 case "$point" in
   owner-2) point=owner ;;
-  address-3) point=proof ;;
-  address-4) point=signal ;;
-  address-5) point=kill ;;
+  trial-1) point=trial ;;
+  address-1) point=proof ;;
+  address-2) point=signal ;;
+  address-3) point=kill ;;
   all-2) point=term ;;
 esac
-if test "$kind" = all && test -f "$HOME/address" && test "$(cat "$HOME/address")" = 5; then
+if test "$kind" = all && test -f "$HOME/address" && test "$(cat "$HOME/address")" = 3; then
   point=after-kill
 fi
 if test "$point" = "{stage}" && {{ {refuses} || test ! -e "$HOME/interrupted"; }}; then
@@ -2819,14 +2824,30 @@ exec lsof "$@"
 
 #[test]
 fn open_retries_a_failed_lookup_while_replacing_its_server() {
-    for stage in ["proof", "signal", "owner", "term", "kill", "after-kill"] {
+    for stage in [
+        "proof",
+        "signal",
+        "owner",
+        "trial",
+        "term",
+        "kill",
+        "after-kill",
+    ] {
         interrupted_lookup(stage, "exit 1", false);
     }
 }
 
 #[test]
 fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
-    for stage in ["signal", "proof", "owner", "term", "kill", "after-kill"] {
+    for stage in [
+        "signal",
+        "proof",
+        "owner",
+        "trial",
+        "term",
+        "kill",
+        "after-kill",
+    ] {
         interrupted_lookup(stage, "exec sleep 60", false);
     }
 }
@@ -2834,6 +2855,7 @@ fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
 #[test]
 fn open_needs_proof_before_signalling_and_before_claiming_a_stop() {
     interrupted_lookup("signal", "exit 0", true);
+    interrupted_lookup("owner", "lsof \"$@\"; exit 1", true);
     for stage in ["signal", "term"] {
         interrupted_lookup(stage, "exit 1", true);
     }
