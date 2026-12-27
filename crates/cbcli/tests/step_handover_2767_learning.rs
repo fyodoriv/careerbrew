@@ -44,10 +44,14 @@ fn teach_and_stale_research_on_a_corporate_machine_match_python() {
     for args in [
         &["teach", "feedback", "slower lessons please"][..],
         &["teach", "improvements"],
-        &["research", "stale"],
     ] {
         assert_same(&h, args, true, "2767 corporate");
     }
+    // The recorder's console script runs from the pinned checkout, so its
+    // native program would hand `research stale` over: it runs Python alone.
+    let mut h = home("h2767-stale", &[PLAIN, CORPORATE]);
+    common::with_env(&mut h, "CAREERBREW_NATIVE", "off");
+    assert_same(&h, &["research", "stale"], true, "2767 research.stale");
 }
 
 /// Every form that `date.fromisoformat` takes is saved as one form, and each
