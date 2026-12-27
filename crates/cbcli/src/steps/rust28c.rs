@@ -423,6 +423,21 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name != "work.focus",
     )?;
     if name == "work.focus" {
+        // A later meeting can leave a free window even past work_end.
+        // Use the calendar already fetched by the planner, just as next_step does.
+        let home = if page == inputs::Page::FocusAfterHours
+            && matches!(planner.moment(day.0, day_plan.now), plan::Moment::Free(minutes) if minutes > 0)
+            && ctx.root.join(format!("day/plan-{day}.json")).exists()
+        {
+            if let Some(message) = inputs::plan_damage(&store, &ctx.root, &today, true) {
+                return Some(damaged_stop(message));
+            }
+            read_saved_plan(home, &store, &ctx.root, day, SavedPlan::Read, &|rel| {
+                matches!(rel, GOALS | PROJECTS)
+            })?
+        } else {
+            home
+        };
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
@@ -1718,22 +1733,34 @@ fn home(
     } else {
         Some(Vec::new())
     };
+    let home = Home {
+        plan: Plan::Missing,
+        files: Files {
+            tasks,
+            metrics,
+            yesterday,
+        },
+        questions,
+        study_ends: Vec::new(),
+        block_titles: Vec::new(),
+    };
     if !kept || uses == SavedPlan::Unread {
-        return Some(Home {
-            plan: Plan::Missing,
-            files: Files {
-                tasks,
-                metrics,
-                yesterday,
-            },
-            questions,
-            study_ends: Vec::new(),
-            block_titles: Vec::new(),
-        });
+        return Some(home);
     }
+    read_saved_plan(home, &ctx.store(), root, day, uses, extra)
+}
+
+fn read_saved_plan(
+    home: Home,
+    store: &Store,
+    root: &Path,
+    day: Day,
+    uses: SavedPlan,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<Home> {
     let path = root.join(format!("day/plan-{day}.json"));
     let rebuilt = uses == SavedPlan::Rebuilt;
-    let saved = match ctx.store().read_json(&path, Canon::Null, false) {
+    let saved = match store.read_json(&path, Canon::Null, false) {
         Ok(saved) => saved,
         Err(careerbrew_vault::atomic::StoreError::Codec(_)) if rebuilt => Canon::Str("?".into()),
         Err(_) => return None,
@@ -1743,14 +1770,7 @@ fn home(
     if empty || (rebuilt && !usable_plan(&saved)) {
         return Some(Home {
             plan: if empty { Plan::Missing } else { Plan::Unusable },
-            files: Files {
-                tasks,
-                metrics,
-                yesterday,
-            },
-            questions,
-            study_ends: Vec::new(),
-            block_titles: Vec::new(),
+            ..home
         });
     }
     let Canon::Map(pairs) = saved else {
@@ -1816,14 +1836,9 @@ fn home(
     }
     Some(Home {
         plan: Plan::Kept(ids, reasons),
-        files: Files {
-            tasks,
-            metrics,
-            yesterday,
-        },
-        questions,
         study_ends,
         block_titles,
+        ..home
     })
 }
 
