@@ -15252,6 +15252,9 @@ names the file, line and repair.
 The startup probes in `step_rust29f_used` set `CAREERBREW_NATIVE_REASON=1`.
 They check the selected team with a local ladder, a roster, a personal
 machine, work hours, a promotion target and an empty source list.
+The target check uses the same leadership evidence and tasks in both homes.
+The plan names the leadership gap for staff. With no matching team, the
+evidence meets the default senior bar and the plan omits that gap.
 Startup reads only the sources list in a source file. A comment-only
 file means no sources. The run summary and terminal use the same
 privacy terms as the open command. An unregistered source kind is skipped.
