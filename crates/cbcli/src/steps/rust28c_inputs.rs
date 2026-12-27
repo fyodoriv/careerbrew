@@ -26,6 +26,20 @@ pub(super) fn damage(
     today: &str,
     page: Option<Page>,
 ) -> Option<String> {
+    page_damage(store, root, today, page, false)
+}
+
+pub(super) fn watch_damage(store: &Store<'_>, root: &Path, today: &str) -> Option<String> {
+    page_damage(store, root, today, Some(Page::Focus), true)
+}
+
+fn page_damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    page: Option<Page>,
+    watching: bool,
+) -> Option<String> {
     use careerbrew_vault::damaged::{line_of, message};
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         let format = rel.rsplit('.').next().unwrap_or("");
@@ -57,7 +71,11 @@ pub(super) fn damage(
         ("work/tasks.yaml", "tasks"),
         ("day/calendars.yaml", "calendars"),
     ] {
-        if page.is_none() && matches!(key, "tasks" | "calendars") {
+        // A watcher records a calendar failure per source. The planner then
+        // skips its writes, while the other sources still run.
+        if (watching && key == "calendars")
+            || (page.is_none() && matches!(key, "tasks" | "calendars"))
+        {
             continue;
         }
         let path = root.join(rel);

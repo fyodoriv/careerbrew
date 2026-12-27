@@ -8,6 +8,9 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/refresh.rs"]
 mod refresh;
+#[allow(dead_code)]
+#[path = "common/sealed_day.rs"]
+mod sealed_day;
 
 use common::*;
 use refresh::*;
@@ -101,6 +104,349 @@ fn after(id: &'static str, files: Files, cli: &'static [&'static [&'static str]]
     h
 }
 
+fn damaged(h: &Home, args: &[&str], file: &str, line: usize, wrong: &str, repaired: &str) {
+    restore(h);
+    let tree = || {
+        let mut files = Vec::new();
+        sealed_day::tree(&h.data, &mut files);
+        files
+    };
+    let before = tree();
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, h);
+    let traps = tempfile::tempdir().unwrap();
+    let tool = traps.path().join("unexpected");
+    std::fs::write(
+        &tool,
+        "#!/bin/sh\necho called >> \"$HOME/called\"\nexit 9\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for name in [
+        "python", "python3", "open", "xdg-open", "sendmail", "curl", "gh", "git",
+    ] {
+        std::os::unix::fs::symlink(&tool, traps.path().join(name)).unwrap();
+    }
+    cmd.env("PATH", traps.path())
+        .env("BROWSER", &tool)
+        .env("CAREERBREW_NATIVE_PYTHON", &tool);
+    let result = cmd.args(args).output().unwrap();
+    assert!(!h.home.join("called").exists());
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(result.stdout.is_empty());
+    let detail = if line == 0 {
+        format!("item 1, key {wrong}: cannot open the sealed record (fix: restore the file and its matching key from a backup)")
+    } else {
+        format!("line {line}: {wrong} (fix: restore it from a backup)")
+    };
+    assert_eq!(
+        String::from_utf8(result.stderr).unwrap(),
+        format!("error: {file}, {detail}. Nothing was changed.\n")
+    );
+    assert_eq!(tree(), before);
+    std::fs::write(h.data.join(file), repaired).unwrap();
+    base(&mut cmd, h);
+    let result = cmd.output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    restore(h);
+}
+
+#[test]
+fn start_uses_the_selected_ladder_in_the_data_folder() {
+    strict(NOW);
+    let h = used("day-records-ladder", &[PLAIN, TASKS]);
+    let ladder = std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml"))
+        .unwrap()
+        .replacen("id: generic-swe", "id: sample-ladder", 1)
+        .replacen("weight: 2", "weight: 9", 1)
+        .replacen("Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.", "Run the sample recovery drill.", 1);
+    late(&h, ("ladders/sample-ladder.yaml", &ladder));
+    late(
+        &h,
+        (
+            "settings.yaml",
+            "ladder: sample-ladder\ntarget_level: senior\n",
+        ),
+    );
+    let result = run(&h, START, &Side::Native, false);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("changes/snapshot.json")).unwrap())
+            .unwrap();
+    assert!(snapshot["ladders"]["sample-ladder"].is_string());
+    let log = std::fs::read_to_string(h.data.join("day/log-2026-11-30.md")).unwrap();
+    assert!(
+        log.contains("This quarter: Code quality and reliability: Run the sample recovery drill."),
+        "{log}"
+    );
+}
+
+#[test]
+fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check() {
+    strict(NOW);
+    for args in [START, ONCE] {
+        for (file, text, source, class) in [
+            ("mail.yaml", "accounts: 3\n", "mail", "TypeError"),
+            (
+                "day/calendars.yaml",
+                "calendars: 3\n",
+                "calendar",
+                "TypeError",
+            ),
+            ("mail.yaml", "accounts: [\n", "mail", "ParserError"),
+            (
+                "day/calendars.yaml",
+                "calendars: [\n",
+                "calendar",
+                "ParserError",
+            ),
+        ] {
+            let h = used("start-source-list", &[PLAIN, TASKS]);
+            late(&h, (file, text));
+            late(
+                &h,
+                (
+                    "day/cursors.json",
+                    r#"{"mail":{"last_good":"2026-01-01T00:00:00"}}"#,
+                ),
+            );
+            let result = run(&h, args, &Side::Native, false);
+            let code = i32::from(args == START && source == "calendar");
+            assert_eq!(
+                result.code,
+                Some(code),
+                "{args:?} {file}: {}",
+                result.stdout
+            );
+            let cursors: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap())
+                    .unwrap();
+            assert_eq!(cursors[source]["ok"], false, "{cursors}");
+            assert_eq!(cursors[source]["error"], class);
+            assert_eq!(cursors["changes"]["ok"], true);
+            assert!(
+                result
+                    .events
+                    .iter()
+                    .any(|event| event.contains("day.source.error") && event.contains(source)),
+                "{:?}",
+                result.events
+            );
+            if source == "mail" {
+                assert_eq!(cursors["mail"]["last_good"], "2026-01-01T00:00:00");
+                assert_eq!(cursors["calendar"]["ok"], true);
+            } else {
+                assert_eq!(cursors["mail"]["ok"], true);
+            }
+            assert_eq!(
+                h.data.join("day/log-2026-11-30.md").is_file(),
+                source == "mail"
+            );
+            if source == "calendar" {
+                assert!(!h.data.join("day/plan-2026-11-30.json").exists());
+                assert!(result
+                    .events
+                    .iter()
+                    .any(|event| event.contains("day.source.error") && event.contains("\"log\"")));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_broken_calendar_preserves_meetings_logs_and_suggestion_state() {
+    strict(NOW);
+    let plan = (
+        "day/plan-2026-11-30.json",
+        r#"{"day":"2026-11-30","schedule":[],"meetings":[{"title":"Synthetic meeting","start":"2026-11-30T09:00+00:00","end":"2026-11-30T10:00+00:00"}]}"#,
+    );
+    let log = ("day/log-2026-11-30.md", "# Synthetic meeting\n");
+    for args in [
+        START,
+        ONCE,
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+    ] {
+        let h = used("start-preserve-calendar", &[PLAIN, TASKS]);
+        for file in [
+            plan,
+            log,
+            // Fresh evidence forces a rebuild even with a log on disk.
+            (
+                "work/evidence.jsonl",
+                r#"{"at":"2026-11-30T08:20:00Z","id":"note:new","kind":"note","origin":"user","tags":["delivery"],"title":"Synthetic change"}
+"#,
+            ),
+            ("day/calendars.yaml", "calendars: 3\n"),
+            (
+                "day/watch.json",
+                r#"{"state":"on","last_plan_day":"2026-11-29","last_suggestion":"task:previous"}"#,
+            ),
+        ] {
+            late(&h, file);
+        }
+        let result = run(&h, args, &Side::Native, false);
+        assert_eq!(
+            result.code,
+            Some(i32::from(args == START)),
+            "{args:?} {}",
+            result.stdout
+        );
+        for (file, text) in [plan, log] {
+            assert_eq!(
+                std::fs::read(h.data.join(file)).unwrap(),
+                text.as_bytes(),
+                "{args:?} {file}"
+            );
+        }
+        let read = |path: &str| {
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(h.data.join(path)).unwrap())
+                .unwrap()
+        };
+        let cursors = read("day/cursors.json");
+        assert_eq!(cursors["calendar"]["ok"], false, "{args:?} {cursors}");
+        assert_eq!(cursors["mail"]["ok"], true);
+        assert!(h.data.join("day/2026-11-30.jsonl").is_file(), "{args:?}");
+        let state = read("day/watch.json");
+        assert_eq!(state["last_plan_day"], "2026-11-29");
+        assert_eq!(state["last_suggestion"], "task:previous");
+        assert!(!h.data.join("day/suggestions.jsonl").exists());
+    }
+}
+
+#[test]
+fn skipped_mail_neither_stops_start_nor_changes_status() {
+    strict(NOW);
+    let h = used("start-no-collection", &[PLAIN]);
+    late(&h, ("mail.yaml", "accounts: [\n"));
+    for args in [
+        &["start", "--no-watch", "--no-web", "--no-refresh"][..],
+        &["day", "watch", "status"],
+    ] {
+        let result = run(&h, args, &Side::Native, false);
+        assert_eq!(result.code, Some(0), "{args:?}: {}", result.stdout);
+        assert!(!h.data.join("day/cursors.json").exists());
+    }
+}
+
+#[test]
+fn a_throttled_account_is_not_polled() {
+    strict(NOW);
+    let h = used("start-throttled", &[PLAIN, TASKS]);
+    late(
+        &h,
+        (
+            "mail.yaml",
+            "accounts:\n- {kind: imap, host: mail.example.invalid}\n",
+        ),
+    );
+    late(
+        &h,
+        (
+            "day/cursors.json",
+            r#"{"mail":{"at":"2099-01-01T00:00:00","ok":true}}"#,
+        ),
+    );
+    let result = run(&h, ONCE, &Side::Native, false);
+    assert_eq!(result.code, Some(0));
+    let cursors: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(
+        cursors["mail"],
+        serde_json::json!({"at":"2099-01-01T00:00:00","ok":true})
+    );
+    assert_eq!(cursors["changes"]["ok"], true);
+}
+
+#[test]
+fn a_sealed_team_still_stops_start_before_writes() {
+    strict(NOW);
+    let h = used("start-sealed-team", &[PLAIN]);
+    late(
+        &h,
+        (
+            TEAM.0,
+            std::str::from_utf8(careerbrew_vault::MAGIC).unwrap(),
+        ),
+    );
+    damaged(&h, START, TEAM.0, 0, "team", TEAM.1);
+}
+
+#[test]
+fn a_quoted_port_connects_to_the_tracked_server() {
+    strict(NOW);
+    let port = fake_web();
+    let h = used("start-no-collection", &[PLAIN]);
+    late(
+        &h,
+        (
+            "mail.yaml",
+            "accounts:\n- {kind: imap, host: mail.example.invalid}\n",
+        ),
+    );
+    let quoted = format!("{}_{:03}", port / 1000, port % 1000);
+    late(&h, ("settings.yaml", &format!("serve_port: '{quoted}'\n")));
+    late(&h, ("day/web-token.json", TOKEN));
+    late(
+        &h,
+        ("day/web.json", &format!(r#"{{"pid":1,"port":{port}}}"#)),
+    );
+    let result = run(
+        &h,
+        &["start", "--no-watch", "--no-refresh"],
+        &Side::Native,
+        false,
+    );
+    assert_eq!(result.code, Some(0));
+    assert!(!h.data.join("day/cursors.json").exists());
+    let summary: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("out/reports/latest.json")).unwrap())
+            .unwrap();
+    let web = summary["done"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "web")
+        .unwrap();
+    assert_eq!(
+        web["evidence"],
+        format!("http://127.0.0.1:{quoted}/ (local only, token-guarded)")
+    );
+}
+
+#[test]
+fn startup_collects_an_ended_meeting_with_a_saved_team() {
+    strict(NOW);
+    let h = used("start-team-calendar", &[PLAIN, TEAM, TASKS]);
+    late(&h, ("mail.yaml", "accounts: 3\n"));
+    late(
+        &h,
+        (
+            "work/feed-rules.yaml",
+            "rules:\n- {name: mates, when: {team: true}, personal: true}\n",
+        ),
+    );
+    std::fs::write(h.home.join("sample.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:sample-mate sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    late(
+        &h,
+        (
+            "day/calendars.yaml",
+            "calendars:\n- kind: ics\n  path: ~/sample.ics\n",
+        ),
+    );
+    let result = run(&h, START, &Side::Native, false);
+    assert_eq!(result.code, Some(0));
+    let cursors: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["mail"]["ok"], false);
+    assert!(cursors["mail"].get("last_good").is_none());
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.lines().any(|line| {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        row["kind"] == "meeting" && row["title"] == "sample-mate sync" && row["personal"] == true
+    }));
+}
+
 /// Native gives the answer Python gave for this home.
 fn compare(h: &Home, args: &[&str], label: &str) {
     let start = oracle::start_with(h, args, |name, text| {
@@ -120,8 +466,6 @@ fn compare(h: &Home, args: &[&str], label: &str) {
         },
     );
     assert_eq!(want["args"], serde_json::json!(args));
-    // A machine record or team file that Python cannot read stays with it,
-    // before the first write.
     let cut = [
         "day-records-machine-",
         "day-records-team-",
@@ -130,9 +474,28 @@ fn compare(h: &Home, args: &[&str], label: &str) {
     ]
     .iter()
     .any(|start| label.starts_with(start));
-    let corporate = label.starts_with("day-records-corporate-");
-    if corporate || (cut && !label.starts_with("day-records-machine-empty-")) {
-        assert_refused_unwritten(h, args, label);
+    if cut && !label.starts_with("day-records-machine-empty-") {
+        if label.contains("machine") {
+            damaged(
+                h,
+                args,
+                MACHINE.0,
+                1,
+                "invalid YAML in the role record",
+                MACHINE.1,
+            );
+        } else if label.contains("team-number") {
+            damaged(h, args, TEAM.0, 1, "team must be a list", TEAM.1);
+        } else {
+            damaged(
+                h,
+                args,
+                TEAM.0,
+                2,
+                "invalid YAML in the team record",
+                TEAM.1,
+            );
+        }
         return;
     }
     let direct = run(h, args, &Side::Native, false);
@@ -180,7 +543,7 @@ fn late(h: &Home, file: (&str, &str)) {
 }
 
 #[test]
-fn a_team_number_and_a_corporate_machine_hand_over() {
+fn team_and_machine_inputs_are_checked_before_start() {
     strict(NOW);
     for (id, file) in [
         ("day-records-team-number", NUMBER_TEAM),
@@ -300,5 +663,12 @@ fn a_start_with_daily_settings_matches_python() {
     }
     let h = used("day-records-settings-odd", &[PLAIN, TASKS]);
     late(&h, ODD_SETTINGS);
-    assert_refused_unwritten(&h, START, "an odd setting");
+    damaged(
+        &h,
+        START,
+        ODD_SETTINGS.0,
+        1,
+        "work_days must be a list of weekday numbers",
+        "{}\n",
+    );
 }
