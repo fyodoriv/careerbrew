@@ -69,7 +69,7 @@ fn collector_and_connector_posts_refuse_a_redirect_outside_allowed_hosts() {
     let hosts = ["example.com".to_owned()];
     assert!(http::check_host(&destination, Some(&hosts)).is_err());
     let net = Transport::Network { deadline: None };
-    for method in ["collector", "post", "get"] {
+    for method in ["collector", "post", "get", "calendar", "urllib"] {
         let first = Fixture::start(vec![Reply::Raw(
             format!("HTTP/1.1 302 Found\r\nLocation: {destination}\r\nContent-Length: 0\r\n\r\n")
                 .into_bytes(),
@@ -84,8 +84,12 @@ fn collector_and_connector_posts_refuse_a_redirect_outside_allowed_hosts() {
             "post" => net
                 .post_json(&url, &[], &serde_json::json!({}), allowed)
                 .unwrap_err(),
+            "calendar" => net.get_calendar(&url, allowed).unwrap_err(),
+            "urllib" => net.get_as_urllib(&url, &[], allowed).unwrap_err(),
             _ => net.get_json(&url, &[], allowed).unwrap_err(),
         };
+        assert_eq!(error.status, Some(302), "{method}: {error:?}");
+        assert_eq!(error.class, "ConnectorError");
         assert_eq!(first.seen().len(), 1);
         assert!(target.seen().is_empty());
         assert!(
@@ -121,6 +125,7 @@ fn only_an_unsigned_get_can_follow_an_allowed_change_of_origin() {
                 net.get_json(&first.url(), &headers, Some(&hosts))
             };
             let error = result.unwrap_err();
+            assert_eq!(error.status, Some(302));
             assert!(error.message.contains("carries a token"), "{error:?}");
             assert_eq!(first.seen().len(), 1);
             assert!(target.seen().is_empty());
