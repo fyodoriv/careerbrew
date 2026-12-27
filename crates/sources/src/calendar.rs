@@ -317,21 +317,115 @@ fn line_zone(line: &str) -> Option<(&str, String)> {
     Some((name?, format!("{kept}:{value}")))
 }
 
-/// A clock time of a block's zone, written as the same clock time in UTC.
-fn as_utc_clock(value: &str) -> String {
-    value
+/// The clock changes of each zone block whose name is not an IANA one.
+fn block_onsets(calendar: &Calendar) -> BTreeMap<String, Vec<Onset>> {
+    calendar
+        .components
+        .iter()
+        .filter(|component| component.name.as_str() == "VTIMEZONE")
+        .filter_map(|block| {
+            let text = property_text(block, "TZID")?;
+            let name = block_name(&text);
+            if zone(name).is_ok() {
+                return None;
+            }
+            Some((name.to_owned(), onsets(block)?))
+        })
+        .collect()
+}
+
+/// The UTC instant of a wall-clock time of a zone: by its block, else by the
+/// IANA zone of that name.
+fn utc_of(
+    at: NaiveDateTime,
+    name: &str,
+    blocks: &BTreeMap<String, Vec<Onset>>,
+) -> Option<NaiveDateTime> {
+    if let Some(onsets) = blocks.get(name) {
+        return Some(at - Duration::seconds(offset_at(onsets, at)?));
+    }
+    let tz = zone(name).ok().or_else(|| zone(windows_zone(name)?).ok())?;
+    Some(tz.from_local_datetime(&at).earliest()?.naive_utc())
+}
+
+/// The wall-clock time that a block's zone shows at a UTC instant.
+fn on_clock(utc: NaiveDateTime, onsets: &[Onset]) -> Option<NaiveDateTime> {
+    let near = utc + Duration::seconds(offset_at(onsets, utc)?);
+    Some(utc + Duration::seconds(offset_at(onsets, near)?))
+}
+
+/// A time line with each of its times converted by its own zone. With a
+/// `frame` block the result is the clock of that block, written as UTC.
+/// Without one only the times of the zone `from` change, to real UTC.
+fn reframe(
+    line: &str,
+    blocks: &BTreeMap<String, Vec<Onset>>,
+    frame: Option<&str>,
+    from: &str,
+) -> String {
+    let property = line.split([';', ':']).next().unwrap_or_default();
+    if !matches!(
+        property,
+        "DTSTART" | "DTEND" | "RECURRENCE-ID" | "EXDATE" | "RDATE"
+    ) {
+        return line.to_owned();
+    }
+    let (name, plain) = match line_zone(line) {
+        Some((name, plain)) => (Some(name), plain),
+        None => (None, line.to_owned()),
+    };
+    if frame.is_none() && name != Some(from) {
+        return line.to_owned();
+    }
+    let Some((head, value)) = plain.split_once(':') else {
+        return line.to_owned();
+    };
+    let convert = |item: &str| {
+        let parse = |text: &str| NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%S").ok();
+        let (at, utc) = match item.strip_suffix('Z') {
+            Some(text) => (parse(text)?, true),
+            None => (parse(item)?, false),
+        };
+        // A floating time has no zone to convert from.
+        if !utc && name.is_none() {
+            return None;
+        }
+        let moved = match frame {
+            Some(frame) if !utc && name == Some(frame) => at,
+            _ => {
+                let instant = match utc {
+                    true => at,
+                    false => utc_of(at, name?, blocks)?,
+                };
+                match frame {
+                    Some(frame) => on_clock(instant, blocks.get(frame)?)?,
+                    None => instant,
+                }
+            }
+        };
+        Some(format!("{}Z", moved.format("%Y%m%dT%H%M%S")))
+    };
+    let mut changed = false;
+    let value = value
         .split(',')
         .map(|item| {
             item.split('/')
-                .map(|at| match at.len() == 15 && at.contains('T') {
-                    true => format!("{at}Z"),
-                    false => at.to_owned(),
+                .map(|one| match convert(one) {
+                    Some(moved) => {
+                        changed = true;
+                        moved
+                    }
+                    None => one.to_owned(),
                 })
                 .collect::<Vec<_>>()
                 .join("/")
         })
         .collect::<Vec<_>>()
-        .join(",")
+        .join(",");
+    match changed {
+        true => format!("{head}:{value}"),
+        false => line.to_owned(),
+    }
 }
 
 /// The end of a series is a UTC instant: the same, on the block's clock.
@@ -351,14 +445,90 @@ fn until_on_clock(line: &str, onsets: &[Onset]) -> String {
     }
 }
 
-/// The calendar without the events of one block's zone and without the block,
-/// and a calendar of only those events on the block's clock, read as UTC.
-fn split_zone(unfolded: &str, zone_name: &str, onsets: &[Onset]) -> (String, String) {
+/// Whether the lines of one `VEVENT` start in this zone.
+fn starts_in(event: &[&str], zone_name: &str) -> bool {
+    event.iter().any(|line| {
+        line.starts_with("DTSTART") && line_zone(line).is_some_and(|(name, _)| name == zone_name)
+    })
+}
+
+/// Whether one `VEVENT` ends in UTC or in another zone than this one.
+fn ends_elsewhere(event: &[&str], zone_name: &str) -> bool {
+    event
+        .iter()
+        .filter(|line| line.starts_with("DTEND"))
+        .any(|line| match line_zone(line) {
+            Some((name, _)) => name != zone_name,
+            None => line.ends_with('Z'),
+        })
+}
+
+/// The end line of an event that ends in another zone, as Python reads it: the
+/// start on the block's clock plus the real length. In a repeated hour that is
+/// not the instant the file names.
+fn lasting_end(
+    event: &[&str],
+    zone_name: &str,
+    blocks: &BTreeMap<String, Vec<Onset>>,
+    onsets: &[Onset],
+) -> Option<String> {
+    let parse = |text: &str| NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%S").ok();
+    let line = |name: &str| event.iter().find(|line| line.starts_with(name));
+    let start = reframe(line("DTSTART")?, blocks, Some(zone_name), zone_name);
+    let start = parse(start.split_once(':')?.1.strip_suffix('Z')?)?;
+    let end = line("DTEND")?;
+    let (name, plain) = match line_zone(end) {
+        Some((name, plain)) => (Some(name), plain),
+        None => (None, (*end).to_owned()),
+    };
+    let value = plain.split_once(':')?.1;
+    let end = match value.strip_suffix('Z') {
+        Some(utc) => parse(utc)?,
+        None => utc_of(parse(value)?, name?, blocks)?,
+    };
+    let began = start - Duration::seconds(offset_at(onsets, start)?);
+    let end = start + (end - began);
+    Some(format!("DTEND:{}Z", end.format("%Y%m%dT%H%M%S")))
+}
+
+/// The calendar without the block of one zone and without the series that
+/// start in it, then those series on the block's clock, read as UTC.
+fn split_zone(
+    unfolded: &str,
+    zone_name: &str,
+    blocks: &BTreeMap<String, Vec<Onset>>,
+    onsets: &[Onset],
+) -> (String, String) {
+    let lines = unfolded
+        .split(['\r', '\n'])
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>();
+    let uid = |event: &[&str]| {
+        event
+            .iter()
+            .find(|line| line.starts_with("UID:") || line.starts_with("UID;"))
+            .map(|line| line.to_string())
+    };
+    let mut series = BTreeMap::<String, bool>::new();
+    let mut held: Vec<&str> = Vec::new();
+    for line in &lines {
+        if *line == "BEGIN:VEVENT" || !held.is_empty() {
+            held.push(line);
+        }
+        if *line == "END:VEVENT" {
+            if !held.iter().any(|line| line.starts_with("RECURRENCE-ID")) {
+                if let Some(uid) = uid(&held) {
+                    series.insert(uid, starts_in(&held, zone_name));
+                }
+            }
+            held.clear();
+        }
+    }
     let mut rest = String::new();
     let mut theirs = String::from("BEGIN:VCALENDAR\r\n");
-    let mut held: Vec<&str> = Vec::new();
     let mut open = "";
-    for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
+    held.clear();
+    for line in lines {
         if open.is_empty() && matches!(line, "BEGIN:VEVENT" | "BEGIN:VTIMEZONE") {
             open = &line["BEGIN:".len()..];
         }
@@ -377,27 +547,24 @@ fn split_zone(unfolded: &str, zone_name: &str, onsets: &[Onset]) -> (String, Str
                     .is_some_and(|(key, value)| key == "TZID" && block_name(value) == zone_name)
             });
         let used = open == "VEVENT"
-            && held.iter().any(|line| {
-                line.starts_with("DTSTART")
-                    && line_zone(line).is_some_and(|(name, _)| name == zone_name)
-            });
+            && uid(&held)
+                .and_then(|uid| series.get(&uid).copied())
+                .unwrap_or_else(|| starts_in(&held, zone_name));
         if used {
+            let end = ends_elsewhere(&held, zone_name)
+                .then(|| lasting_end(&held, zone_name, blocks, onsets))
+                .flatten();
             for line in &held {
-                match line_zone(line) {
-                    Some((name, plain)) if name == zone_name => {
-                        let (head, value) = plain.split_once(':').unwrap_or((&plain, ""));
-                        theirs.push_str(&format!("{head}:{}", as_utc_clock(value)));
-                    }
-                    _ if line.starts_with("RRULE") => {
-                        theirs.push_str(&until_on_clock(line, onsets));
-                    }
-                    _ => theirs.push_str(line),
+                match (&end, line.starts_with("RRULE")) {
+                    (Some(end), _) if line.starts_with("DTEND") => theirs.push_str(end),
+                    (_, true) => theirs.push_str(&until_on_clock(line, onsets)),
+                    _ => theirs.push_str(&reframe(line, blocks, Some(zone_name), zone_name)),
                 }
                 theirs.push_str("\r\n");
             }
         } else if !block {
             for line in &held {
-                rest.push_str(line);
+                rest.push_str(&reframe(line, blocks, None, zone_name));
                 rest.push_str("\r\n");
             }
         }
@@ -868,7 +1035,7 @@ fn window(
         return Err(SourceError::value("a zone block that Python alone reads"));
     }
     if let Some((name, onsets)) = own_block(&calendar, day) {
-        let (rest, theirs) = split_zone(unfolded, &name, &onsets);
+        let (rest, theirs) = split_zone(unfolded, &name, &block_onsets(&calendar), &onsets);
         let shift = |at: NaiveDateTime, sign: i64| {
             let seconds = offset_at(&onsets, at)
                 .ok_or_else(|| SourceError::value("no offset in the zone block"))?;
@@ -879,11 +1046,13 @@ fn window(
             Ok::<_, SourceError>(Tz::UTC.from_utc_datetime(&at))
         };
         let mut out = window(&rest, day, from, to, tz, me)?;
+        let instant = |at: DateTime<Tz>| {
+            let at = shift(at.naive_utc(), -1)?;
+            Ok::<_, SourceError>(tz.from_utc_datetime(&at))
+        };
         for mut event in window(&theirs, day, clock(from)?, clock(to)?, Tz::UTC, me)? {
-            for at in [&mut event.start, &mut event.end] {
-                let utc = shift(at.naive_utc(), -1)?;
-                *at = tz.from_utc_datetime(&utc);
-            }
+            event.start = instant(event.start)?;
+            event.end = instant(event.end)?;
             out.push(event);
         }
         out.sort_by_key(|event| event.start);
