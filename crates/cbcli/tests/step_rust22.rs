@@ -170,15 +170,12 @@ fn exercises_check_matches_python() {
         !assert_same(&home, &["exercises", "check", &scalar], false, "scalar"),
         "exercises.check scalar served"
     );
-    // A path pathlib would print another way.
-    assert!(
-        !assert_same(
-            &home,
-            &["exercises", "check", "./no-such-exercise-file.yaml"],
-            false,
-            "dot path"
-        ),
-        "exercises.check dot path served"
+    // A path pathlib prints another way: Python's form of it is served.
+    assert_same(
+        &home,
+        &["exercises", "check", "./no-such-exercise-file.yaml"],
+        true,
+        "exercises.check dot path",
     );
 }
 
