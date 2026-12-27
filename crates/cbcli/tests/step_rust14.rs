@@ -3265,7 +3265,7 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
         });
         assert_same(&home, &["work", "live", "status"], true, checked);
     }
-    // A number with a point stays with Python.
+    // Like an integer, a decimal supplies no usable check time.
     let home = prepare_setup(&Setup {
         id: "status-float-checked",
         cli: &[],
@@ -3277,7 +3277,16 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
         ],
     });
     let direct = observe(&home, &["work", "live", "status"], &Side::Native);
-    assert_eq!(direct.code, Some(64), "{direct:?}");
+    assert_eq!(direct.code, Some(0), "{direct:?}");
+    assert_eq!(
+        direct.stdout,
+        concat!(
+            "live feed: stopped; 0 cycle(s)\n",
+            "source health: stopped; 0 of 1 required source(s); adapter coverage\n",
+            "  fix: careerbrew work live start\n",
+            "  chat       chat     required  file; since -; last cycle stored nothing  (user)\n",
+        )
+    );
     // Spaces around a saved value are part of it for both readers.
     let yaml: &'static str =
         Box::leak(format!("{NULL_INBOX}  connector: ' slack '\n").into_boxed_str());

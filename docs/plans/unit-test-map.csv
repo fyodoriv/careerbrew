@@ -1,6 +1,1 @@
 file,verdict,rust_test,missing
-tests/unit/__init__.py,gone,,Retired the Python-only unit fixtures with the suite.
-tests/unit/conftest.py,gone,,Retired the Python-only unit fixtures with the suite.
-tests/unit/test_issue_72.py,gone,,Retired after the native audit. See unit-test-proofs.csv.
-tests/unit/test_watch_mail_plan.py,gone,,Retired after the native audit. See unit-test-proofs.csv.
-tests/unit/test_exercise_complexity.py,gone,,Retired after the native audit. See unit-test-proofs.csv.

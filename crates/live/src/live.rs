@@ -1369,14 +1369,14 @@ pub fn status(root: &Path) -> Result<Value> {
         .unwrap_or_else(|| json!({}));
     Ok(json!({
         "running": state["running"].clone(),
-        "started_at": text(field(&state, "started_at")),
+        "started_at": field(&state, "started_at").cloned().unwrap_or_else(|| json!("")),
         "cycles": state["cycles"].clone(),
-        "last": field(&state, "last").cloned().unwrap_or_else(|| json!({})),
+        "last": field(&state, "last").filter(|last| truthy(Some(last))).cloned().unwrap_or_else(|| json!({})),
         "actions": field(&last, "actions").cloned().unwrap_or_else(|| json!([])),
         "health": health::snapshot(root)?,
         "sources": sources.into_iter().map(|source| {
             let name = text(field(&source, "name"));
-            json!({"name": name.clone(), "kind": field(&source, "kind").cloned().unwrap_or(Value::Null), "required": field(&source, "required").cloned().unwrap_or(Value::Null), "adapter": field(&source, "adapter").cloned().unwrap_or(Value::Null), "origin": field(&source, "origin").cloned().unwrap_or(Value::Null), "since": text(cursors.get(&name)), "last_stored": truthy(per.get(&name).and_then(|row| field(row, "stored")))})
+            json!({"name": name.clone(), "kind": field(&source, "kind").cloned().unwrap_or(Value::Null), "required": field(&source, "required").cloned().unwrap_or(Value::Null), "adapter": field(&source, "adapter").cloned().unwrap_or(Value::Null), "origin": field(&source, "origin").cloned().unwrap_or(Value::Null), "since": cursors.get(&name).cloned().unwrap_or_else(|| json!("")), "last_stored": truthy(per.get(&name).and_then(|row| field(row, "stored")))})
         }).collect::<Vec<_>>(),
     }))
 }
