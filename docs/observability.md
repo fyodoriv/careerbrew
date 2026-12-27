@@ -434,3 +434,11 @@ The doctor fails on a missing program during normal setup. When setup explicitly
 - **Success**: 0 interpreter starts and 0 failures across the five suites.
 - **Pivot**: Investigate any 1 unexpected start, changed setup status or missing build hint.
 - **Anchor**: Python removal plan, step 5 (#2767) (2026).
+
+### Run-page test retirement (#2276)
+
+- **Hypothesis**: Native checks can catch a wrong newest page, an unreadable date or a private detail in a summary after the Python suite retires.
+- **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-cli --test map_2531_run_pages --test open_report --test step_report_html --test step_day_plan_tasks --test step_unowned`. Compare all 29 Python test functions with their proof rows and count `git ls-files -- '*.py' | wc -l`.
+- **Success**: 29 of 29 functions have native coverage, 0 failed tests, and 279 tracked Python files become 278.
+- **Pivot**: Retain the suite for 1 missing proof or 1 unaddressed regression.
+- **Anchor**: Retire proven tests (#2276), Feathers (2004).

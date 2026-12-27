@@ -1,4 +1,4 @@
-//! The cases of `test_run_pages.py` that had no native proof (#2531): the run
+//! Run page coverage (#2531, #2276): the run
 //! page behaviours, the web report routes, the command text and
 //! `scripts/checkup.sh` with the native program. No Python runs.
 mod port_home;
@@ -101,14 +101,19 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
 #[test]
 fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
     let home = initialised();
-    home.run(NOW, &["review"]);
-    home.run(NOW, &["review"]);
+    let (_, first, _) = home.run(NOW, &["review"]);
+    let (_, second, _) = home.run(NOW, &["review"]);
+    assert_ne!(printed_page(&first), printed_page(&second));
     home.ok(NOW, &["day", "plan"]);
     let latest = home.json(NOW, &["report", "latest", "--json"]);
     // The clock is the same, so the order of the writes decides.
     assert_eq!(latest["run"], "day-plan");
     let review = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
     let id = review["id"].as_str().unwrap();
+    assert!(
+        printed_page(&second).ends_with(&format!("/{id}.html")),
+        "{second}"
+    );
     let ids: Vec<String> = pages(&home)
         .into_iter()
         .filter(|name| name.starts_with("review-"))
@@ -126,6 +131,35 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
         let (code, out, err) = home.run(NOW, &["open", "--report", wanted]);
         assert_eq!(code, 1, "{wanted}: {out}{err}");
     }
+}
+
+#[test]
+fn review_text_prints_evidence_fixes_and_commands_without_page_details() {
+    let home = initialised();
+    let summary = serde_json::json!({
+        "run": "review", "status": "blocked", "at": NOW, "seq": 1,
+        "done": [{"label": "Measured 3 metrics", "evidence": "2 KEEP, 1 PIVOT"}],
+        "blockers": [{"label": "estimate_ratio is PIVOT", "why": "value 4.0, pivot > 2.0", "command": "careerbrew review"}],
+        "next": [{"label": "Split the big task <script>alert(1)</script>", "command": "careerbrew open --view week"}]
+    });
+    home.write(
+        "out/reports/review-20261019-080000.json",
+        &summary.to_string(),
+    );
+    home.write(
+        "out/reports/review-20261019-080000.html",
+        "<p>private-detail-canary</p>",
+    );
+    let out = home.ok(NOW, &["report", "latest"]);
+    assert!(!out.contains("private-detail-canary"), "{out}");
+    assert_eq!(
+        out.lines().skip(2).collect::<Vec<_>>(),
+        [
+            "done     Measured 3 metrics: 2 KEEP, 1 PIVOT",
+            "blocker  estimate_ratio is PIVOT: value 4.0, pivot > 2.0 -> fix: careerbrew review",
+            "next 1. Split the big task <script>alert(1)</script> -> careerbrew open --view week",
+        ]
+    );
 }
 
 #[test]
@@ -1029,7 +1063,11 @@ fn a_day_plan_from_a_calendar_shows_titles_on_the_page_only() {
     assert!(!evidence.starts_with("0 meeting"), "{evidence}");
     assert!(done.iter().any(|row| row["id"] == "t001"), "{summary}");
     assert_eq!(summary["next"][0]["command"], "careerbrew day next");
+    assert_eq!(summary["title"], "Plan for 2026-10-19");
     let page = std::fs::read_to_string(printed_page(&planned)).unwrap();
+    assert!(page.contains("<h1>Plan for Mon Oct 19</h1>"), "{page}");
+    assert!(page.contains("plan for Mon Oct 19: "), "{page}");
+    assert!(page.contains(">Mon Oct 19, 08:00"), "{page}");
     assert!(page.contains(CANARY), "{page}");
 }
 
