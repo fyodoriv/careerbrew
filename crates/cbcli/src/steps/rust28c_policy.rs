@@ -1081,7 +1081,9 @@ fn verify(
         let transport = Transport::Network { deadline: None }.within(Duration::from_secs(30));
         Some(match transport.get_json(url, headers, allowed) {
             Ok(value) => Got::Json(value),
-            Err(error) if error.status.is_some() => Got::Http(i64::from(error.status?)),
+            Err(error) if error.http_error_status().is_some() => {
+                Got::Http(i64::from(error.status?))
+            }
             Err(error) if error.class == "ConnectorError" => Got::Connector(error.message),
             Err(error) if error.class == "TimeoutError" => Got::Os("TimeoutError"),
             Err(error) if matches!(error.class, "OSError" | "URLError") => Got::Os("URLError"),
