@@ -15350,6 +15350,8 @@ A false value such as `[]` holds no projects.
 
 ### `metrics weekly` over an output link (#2592)
 
+The link-swap check compares the entire protected tree with its contents before collection, including existing task and evidence files.
+
 Rust refused every output file that was a link, and the message did not name the link.
 Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
 The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
