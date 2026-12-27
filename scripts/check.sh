@@ -89,6 +89,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
 export -n CHECK_STEPS RUST_TEST_GROUP NATIVE_SUITES NATIVE_SHARD
+probe_failed=""
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -108,7 +109,7 @@ step() {
   secs=$(( $(date +%s) - start ))
   printf '{"ts":"%s","event":"check.step","name":"%s","seconds":%s,"ok":%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" "$secs" "$okv" >> .metrics/events.jsonl
-  [ "$okv" = true ] || { echo "check.sh: step '$name' failed" >&2; exit 1; }
+  if [ "$okv" != true ]; then echo "PROBE FAILED $name" >&2; probe_failed="$probe_failed $name"; return 0; fi
   [ -z "$k" ] || echo "$k" > ".metrics/cache/$name"
 }
 
@@ -372,6 +373,7 @@ if [ -n "${CHECK_STEPS:-}" ]; then
   missing=""
   for s in $only; do case "$seen" in *" $s "*) ;; *) missing="$missing $s" ;; esac; done
   [ -z "$missing" ] || { echo "check.sh: CHECK_STEPS names step(s) that did not run:$missing (a typo, or the step's tool is missing)" >&2; exit 1; }
+  [ -z "$probe_failed" ] || { echo "PROBE FAILURES:$probe_failed"; exit 1; }
   echo "check.sh: steps$(printf ' %s' $only) passed"
   exit 0
 fi
