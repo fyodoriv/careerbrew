@@ -98,15 +98,15 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             ),
         ],
     });
-    for home in [&odd, &linked] {
+    for (home, serve) in [(&odd, false), (&linked, true)] {
         for (words, label) in [
             (
                 vec!["work", "task-set", "t001", "--impact", "2"],
-                "work.task-set: refused",
+                "work.task-set: task input",
             ),
-            (vec!["work", "done", "t001", "1"], "work.done: refused"),
+            (vec!["work", "done", "t001", "1"], "work.done: task input"),
         ] {
-            assert!(!check(home, &words, false, label), "{label}: served");
+            assert_eq!(check(home, &words, serve, label), serve, "{label}");
         }
     }
 }

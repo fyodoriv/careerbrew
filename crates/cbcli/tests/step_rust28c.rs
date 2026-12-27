@@ -1171,14 +1171,21 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         assert_same(&edited, args, true, "saved PM draft");
     }
 
-    // A pin with an offset is refused: the work hours use the local zone.
+    // Different offsets on the same day still refer to the same instant.
     strict("2026-11-30T10:00:00+05:00");
     let home = prepare_setup(&Setup {
         id: "rust28c-offset",
         cli: &[],
         files: &[],
     });
-    assert_refused(&home, &["work", "focus"], "rust28c-offset");
+    assert_same(&home, &["work", "focus"], true, "rust28c-offset");
+    strict("2026-11-30T00:01:00+14:00");
+    let different_day = prepare_setup(&Setup {
+        id: "rust28c-other-day",
+        cli: &[],
+        files: &[],
+    });
+    assert_refused(&different_day, &["work", "focus"], "rust28c-other-day");
 
     a_line_separator_splits_graded_lines();
     a_home_with_tasks_is_served_for_work_focus();

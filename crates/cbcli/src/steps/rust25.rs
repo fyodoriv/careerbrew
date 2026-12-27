@@ -2807,7 +2807,7 @@ fn ladder_ok(data: &Canon) -> Option<()> {
 
 /// The `LadderError` of `promo.validate_ladder(data)`; None when it raises
 /// none, or for a form not checked here.
-fn ladder_error(data: &Canon) -> Option<String> {
+pub(super) fn ladder_error(data: &Canon) -> Option<String> {
     let whole = || Some("a ladder needs id, levels, and competencies".to_owned());
     if !matches!(data, Canon::Map(_)) {
         return whole();

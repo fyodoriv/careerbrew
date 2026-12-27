@@ -21,6 +21,10 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 Use the hosted `e2e` part with `no_python=true` to check the commands in `tests/e2e/handovers.tsv`.
 Read the blocked run's story report as well as the job result.
 An ignored exit status can hide a handover even when the story finishes.
+The planner compares the pinned instant with local work hours when both clocks name the same day.
+The inbox accepts notification settings, and saving a task migrates its old link.
+Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
+The standup message gives the repair and the specific reason.
 
 ## CLI reference and session checks (#2767)
 

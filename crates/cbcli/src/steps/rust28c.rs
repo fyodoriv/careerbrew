@@ -1231,8 +1231,17 @@ fn send_marks_file(rel: &str) -> bool {
 
 /// `calendar.now()` for this process: its pin and the home's zone.
 fn local_now(root: &Path) -> Option<i64> {
+    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
-    careerbrew_day::loader::local_now(pin.as_deref(), careerbrew_tutor::local_zone(root))
+    let zone = careerbrew_tutor::local_zone(root);
+    careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
+        // Python picks the day from the pin, but compares instants against
+        // local meetings and work hours. Keep both on the same day.
+        let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        let local = at.with_timezone(&zone);
+        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+            .then(|| local.naive_local().and_utc().timestamp_micros())
+    })
 }
 
 /// `loader::planner` over this home; `plain` first checks the task list for
@@ -2212,7 +2221,7 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let local = at
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
-    (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+    (local.date() == at.date_naive()).then(|| local.and_utc().timestamp_micros())
 }
 
 /// The planner's day of a `wall_now` instant.

@@ -335,6 +335,38 @@ fn ladder_import_reads_an_inline_merge_key() {
 }
 
 #[test]
+fn work_gaps_stops_when_profile_redaction_cannot_read_its_key() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "locked-gaps",
+        cli: &[&["data", "encrypt"]],
+        files: &[("profile.yaml", "name: synthetic\n")],
+    });
+    let key = home._dir.path().join("other.key");
+    with_env(&mut home, "CAREERBREW_KEY_FILE", key.to_str().unwrap());
+    same(&home, &["work", "gaps"], "US-43 missing key");
+    assert!(!key.exists());
+    std::fs::write(&key, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n").unwrap();
+    same(&home, &["work", "gaps"], "US-43 wrong key");
+}
+
+#[test]
+fn incomplete_expectations_name_the_missing_levels_before_import() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "missing-expectation",
+        cli: &[],
+        files: &[PLAIN, ("import/incomplete.yaml", "id: broken\nname: B\nlevels: [a, b]\ncompetencies:\n  - {id: x, name: X, weight: 1, signals: {}, expect: {a: 1}}\n")],
+    });
+    same_owned(
+        &home,
+        &import_args(&home, "incomplete.yaml"),
+        "US-28 missing level",
+    );
+    assert!(!home.data.join("ladders/broken.yaml").exists());
+}
+
+#[test]
 fn ladder_import_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {

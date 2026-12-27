@@ -865,6 +865,17 @@ const INBOX_KEPT: &str = r#"{"items": [
 #[test]
 fn day_inbox_matches_python() {
     strict(NOW);
+    let notices = prepare_setup(&Setup {
+        id: "inbox-notifications",
+        cli: &[],
+        files: &[("settings.yaml", "notify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: 19:00-08:00\nnotify_batch_minutes: 10\n")],
+    });
+    assert_same(
+        &notices,
+        &["day", "inbox"],
+        true,
+        "US-62 notification settings",
+    );
     let sealed = prepare_setup(&Setup {
         id: "inbox-sealed",
         cli: &[],
