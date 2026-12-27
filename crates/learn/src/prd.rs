@@ -20,6 +20,11 @@ fn weeks_pattern() -> Regex {
     Regex::new(r"(?i)^(\d+(?:\.\d+)?)\s+dev weeks?$").expect("weeks")
 }
 
+/// `float()` of a `\d` match: any decimal digit, as Python reads it.
+fn number(text: &str) -> Option<f64> {
+    careerbrew_policy::text::ascii_digits(text).parse().ok()
+}
+
 pub fn weeks(value: f64) -> String {
     format!(
         "{} dev week{}",
@@ -52,7 +57,7 @@ pub fn check(text: &str) -> Vec<String> {
     if let Some(found) = slot_pattern.captures(intro) {
         let value = found[1].trim();
         if let Some(weeks) = weeks_pattern().captures(value) {
-            slot = weeks[1].parse::<f64>().ok();
+            slot = number(&weeks[1]);
         } else {
             problems.push(format!(
                 "Plan slot: give it in dev weeks, as 'N dev weeks' (got: {})",
@@ -98,19 +103,22 @@ pub fn check(text: &str) -> Vec<String> {
                     "{name}: no citation on: {}",
                     claim.chars().take(60).collect::<String>()
                 ));
-            } else if citations.iter().any(|id| !sources.contains_key(id)) {
+            } else if citations
+                .iter()
+                .any(|id| explain::source(&sources, id).is_none())
+            {
                 problems.push(format!(
                     "{name}: cites {}, which is not in Sources",
                     citations
                         .iter()
-                        .filter(|id| !sources.contains_key(*id))
+                        .filter(|id| explain::source(&sources, id).is_none())
                         .cloned()
                         .collect::<Vec<_>>()
                         .join(", ")
                 ));
             } else if citations.iter().all(|id| {
-                sources[id]
-                    .get("kind")
+                explain::source(&sources, id)
+                    .and_then(|row| row.get("kind"))
                     .is_some_and(|kind| kind.to_lowercase() == "lead")
             }) {
                 problems.push(format!(
@@ -136,7 +144,7 @@ pub fn check(text: &str) -> Vec<String> {
                 for row in &rows {
                     let estimate = row.get(estimate_index).map_or("", String::as_str);
                     if let Some(found) = weeks_pattern().captures(estimate) {
-                        total += found[1].parse::<f64>().unwrap_or(0.0);
+                        total += number(&found[1]).unwrap_or(0.0);
                     } else {
                         problems.push(format!(
                             "Requirements {}: estimate in dev weeks, as 'N dev weeks' (got: {})",
@@ -209,7 +217,7 @@ pub fn check(text: &str) -> Vec<String> {
             }
         }
     }
-    for id in sources.keys() {
+    for (id, _) in &sources {
         if !used.contains(id) {
             problems.push(format!("Sources {id}: unused (cite it or remove it)"));
         }

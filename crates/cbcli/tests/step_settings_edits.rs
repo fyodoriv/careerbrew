@@ -163,6 +163,8 @@ fn settings_edits_preserve_a_finite_decimal_as_python_does() {
     );
 }
 
+/// A byte-order mark is not here: the native program reads it, and
+/// `step_handover_2767_learning` compares that with Python.
 #[test]
 fn ambiguous_inputs_refuse_before_the_lock() {
     strict(NOW);
@@ -171,7 +173,6 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         "x: &a hand\ny: *a\n",
         "x: !!str 1\n",
         "x: {<<: {key: a}}\n",
-        "\u{feff}ladder: x\n",
         "a: 1 # n\u{85}b: 2\n",
         "a: 1 # n\u{2028}b: 2\n",
         "a: 1 # n\u{2029}b: 2\n",

@@ -1100,7 +1100,7 @@ impl State {
 
     fn profession_get(&self, started: Instant) -> Outcome {
         let path = crate::profession::PATH;
-        let (status, data) = match crate::profession_views::read(&self.ctx) {
+        let (status, data) = match once(|| crate::profession_views::read(&self.ctx)) {
             Some(Ok(data)) => {
                 self.api_read(started, path, false);
                 (200, data)
@@ -1253,7 +1253,7 @@ impl State {
                                 &[],
                             ));
                         }
-                        match self.native_read(&path) {
+                        match once(|| self.native_read(&path)) {
                             Some(Ok(data)) => Some(data),
                             Some(Err((status, message))) => {
                                 return Outcome::Answer(send_json(

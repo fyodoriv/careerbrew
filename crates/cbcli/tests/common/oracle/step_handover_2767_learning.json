@@ -1,0 +1,565 @@
+{
+  "cases": {
+    "a_job_hunt_goal_on_a_work_machine_matches_python#0": {
+      "args": [
+        "goals",
+        "set",
+        "Screen",
+        "--kind",
+        "interview",
+        "--date",
+        "20261220"
+      ],
+      "label": "2767 corporate goal",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "interview and job-search goals are personal-only and this machine's role is corporate. Set them on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": true,
+      "start": "0cdfd478a02783f798c9bdf5387229c7e8bab6049d94ec103a59e2fbb77dbcc2"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#0": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "neuf é"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: serve_port: invalid literal for int() with base 10: 'neuf é'\n"
+      },
+      "served": true,
+      "start": "e5c92dff1cd34b52f7909ccf717b33d71fbea6aa5737105ac0347de73ae43fa3"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#1": {
+      "args": [
+        "config",
+        "set",
+        "work_days",
+        "lundi, mardi é"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: work_days: invalid literal for int() with base 10: 'lundi'\n"
+      },
+      "served": true,
+      "start": "e0517999f76cba39087fd9e3ee530814b7b012aae317309b33f65a6b123d7692"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#2": {
+      "args": [
+        "config",
+        "set",
+        "telemetry_consent",
+        "peut-être"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: telemetry_consent: use one of unset, yes, no\n"
+      },
+      "served": true,
+      "start": "e14aee2402674e4462254862b6a674d163ade761bcba7fd0d01b41ff5588f6e9"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#3": {
+      "args": [
+        "config",
+        "set",
+        "no.such",
+        "1"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'unknown setting no.such; known: jobs_weakest_first, jobs_last_funnel, ladder, target_level, work_start, work_end, work_wrap_minutes, work_days, timezone, backup_targets, backup_icloud, serve_port, web_cache_seconds, web_token_max_days, web_tab_cache, web_server, start_watch, start_web, questions_per_day, inbox_group_min, inbox_expire_done, first_run_checklist, run_pages, pm_report_title, metrics_share, telemetry_consent, checkup_artifact_url, pro_data_url, pm_send_via, pm_slack, pm_email, project_priority, feed_keep_days, feed_tool_sources, live_source_max_age_minutes, live_open_links, feed_ask_overdue_hours, project_memory_sync, stt_command, stt_model, notify_events, notify_min_priority, notify_quiet_hours, notify_daily_cap, notify_batch_minutes, notify_snooze_minutes, notify_backend, standup_days, standup_time, standup_tz, standup_window, standup_minutes, standup_proof_minutes, agent_quiet_minutes, work_session_cap, indie_roots, indie_repos, indie_red_first, indie_agent_time_command, indie_session_model, indie_session_effort, growth_share_max, work_claim_minutes, agent_keep_days, outlook_client_id, outlook_tenant, work_steps, work_step_timeout, work_slow_percent, work_checkouts, work_signin_probe, standup_me, jobs_scan_daily, time_baseline_pm_update, time_baseline_standup, time_baseline_day_log, time_baseline_day_plan, time_baseline_evidence, time_baseline_promo_doc, time_baseline_job_scan, time_baseline_inbox'\n"
+      },
+      "served": true,
+      "start": "1ee3d9ed5a2996ada82224dd31565cf406f3c5a57f7d951000e0a46a1fe85a2a"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#4": {
+      "args": [
+        "config",
+        "set",
+        "two words",
+        "1"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'unknown setting two words; known: jobs_weakest_first, jobs_last_funnel, ladder, target_level, work_start, work_end, work_wrap_minutes, work_days, timezone, backup_targets, backup_icloud, serve_port, web_cache_seconds, web_token_max_days, web_tab_cache, web_server, start_watch, start_web, questions_per_day, inbox_group_min, inbox_expire_done, first_run_checklist, run_pages, pm_report_title, metrics_share, telemetry_consent, checkup_artifact_url, pro_data_url, pm_send_via, pm_slack, pm_email, project_priority, feed_keep_days, feed_tool_sources, live_source_max_age_minutes, live_open_links, feed_ask_overdue_hours, project_memory_sync, stt_command, stt_model, notify_events, notify_min_priority, notify_quiet_hours, notify_daily_cap, notify_batch_minutes, notify_snooze_minutes, notify_backend, standup_days, standup_time, standup_tz, standup_window, standup_minutes, standup_proof_minutes, agent_quiet_minutes, work_session_cap, indie_roots, indie_repos, indie_red_first, indie_agent_time_command, indie_session_model, indie_session_effort, growth_share_max, work_claim_minutes, agent_keep_days, outlook_client_id, outlook_tenant, work_steps, work_step_timeout, work_slow_percent, work_checkouts, work_signin_probe, standup_me, jobs_scan_daily, time_baseline_pm_update, time_baseline_standup, time_baseline_day_log, time_baseline_day_plan, time_baseline_evidence, time_baseline_promo_doc, time_baseline_job_scan, time_baseline_inbox'\n"
+      },
+      "served": true,
+      "start": "32ceced3ea1f02ebcbbb5be0537c606cc923a34dd70a46a46a36cdfface342b3"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#5": {
+      "args": [
+        "config",
+        "set",
+        "clé",
+        "1"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'unknown setting clé; known: jobs_weakest_first, jobs_last_funnel, ladder, target_level, work_start, work_end, work_wrap_minutes, work_days, timezone, backup_targets, backup_icloud, serve_port, web_cache_seconds, web_token_max_days, web_tab_cache, web_server, start_watch, start_web, questions_per_day, inbox_group_min, inbox_expire_done, first_run_checklist, run_pages, pm_report_title, metrics_share, telemetry_consent, checkup_artifact_url, pro_data_url, pm_send_via, pm_slack, pm_email, project_priority, feed_keep_days, feed_tool_sources, live_source_max_age_minutes, live_open_links, feed_ask_overdue_hours, project_memory_sync, stt_command, stt_model, notify_events, notify_min_priority, notify_quiet_hours, notify_daily_cap, notify_batch_minutes, notify_snooze_minutes, notify_backend, standup_days, standup_time, standup_tz, standup_window, standup_minutes, standup_proof_minutes, agent_quiet_minutes, work_session_cap, indie_roots, indie_repos, indie_red_first, indie_agent_time_command, indie_session_model, indie_session_effort, growth_share_max, work_claim_minutes, agent_keep_days, outlook_client_id, outlook_tenant, work_steps, work_step_timeout, work_slow_percent, work_checkouts, work_signin_probe, standup_me, jobs_scan_daily, time_baseline_pm_update, time_baseline_standup, time_baseline_day_log, time_baseline_day_plan, time_baseline_evidence, time_baseline_promo_doc, time_baseline_job_scan, time_baseline_inbox'\n"
+      },
+      "served": true,
+      "start": "c4e199028bb736147c40617b5247c6e611a86f463f3a6c8dfbf61f32ab957c52"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#6": {
+      "args": [
+        "config",
+        "set",
+        "it's",
+        "1"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: \"unknown setting it's; known: jobs_weakest_first, jobs_last_funnel, ladder, target_level, work_start, work_end, work_wrap_minutes, work_days, timezone, backup_targets, backup_icloud, serve_port, web_cache_seconds, web_token_max_days, web_tab_cache, web_server, start_watch, start_web, questions_per_day, inbox_group_min, inbox_expire_done, first_run_checklist, run_pages, pm_report_title, metrics_share, telemetry_consent, checkup_artifact_url, pro_data_url, pm_send_via, pm_slack, pm_email, project_priority, feed_keep_days, feed_tool_sources, live_source_max_age_minutes, live_open_links, feed_ask_overdue_hours, project_memory_sync, stt_command, stt_model, notify_events, notify_min_priority, notify_quiet_hours, notify_daily_cap, notify_batch_minutes, notify_snooze_minutes, notify_backend, standup_days, standup_time, standup_tz, standup_window, standup_minutes, standup_proof_minutes, agent_quiet_minutes, work_session_cap, indie_roots, indie_repos, indie_red_first, indie_agent_time_command, indie_session_model, indie_session_effort, growth_share_max, work_claim_minutes, agent_keep_days, outlook_client_id, outlook_tenant, work_steps, work_step_timeout, work_slow_percent, work_checkouts, work_signin_probe, standup_me, jobs_scan_daily, time_baseline_pm_update, time_baseline_standup, time_baseline_day_log, time_baseline_day_plan, time_baseline_evidence, time_baseline_promo_doc, time_baseline_job_scan, time_baseline_inbox\"\n"
+      },
+      "served": true,
+      "start": "79fc488479b8a9d591aaec39f3879107955e93c4c259d309f7b17278245e328b"
+    },
+    "a_refused_setting_with_other_letters_or_an_unknown_key_matches_python#7": {
+      "args": [
+        "config",
+        "set",
+        "",
+        "1"
+      ],
+      "label": "2767 config.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'unknown setting ; known: jobs_weakest_first, jobs_last_funnel, ladder, target_level, work_start, work_end, work_wrap_minutes, work_days, timezone, backup_targets, backup_icloud, serve_port, web_cache_seconds, web_token_max_days, web_tab_cache, web_server, start_watch, start_web, questions_per_day, inbox_group_min, inbox_expire_done, first_run_checklist, run_pages, pm_report_title, metrics_share, telemetry_consent, checkup_artifact_url, pro_data_url, pm_send_via, pm_slack, pm_email, project_priority, feed_keep_days, feed_tool_sources, live_source_max_age_minutes, live_open_links, feed_ask_overdue_hours, project_memory_sync, stt_command, stt_model, notify_events, notify_min_priority, notify_quiet_hours, notify_daily_cap, notify_batch_minutes, notify_snooze_minutes, notify_backend, standup_days, standup_time, standup_tz, standup_window, standup_minutes, standup_proof_minutes, agent_quiet_minutes, work_session_cap, indie_roots, indie_repos, indie_red_first, indie_agent_time_command, indie_session_model, indie_session_effort, growth_share_max, work_claim_minutes, agent_keep_days, outlook_client_id, outlook_tenant, work_steps, work_step_timeout, work_slow_percent, work_checkouts, work_signin_probe, standup_me, jobs_scan_daily, time_baseline_pm_update, time_baseline_standup, time_baseline_day_log, time_baseline_day_plan, time_baseline_evidence, time_baseline_promo_doc, time_baseline_job_scan, time_baseline_inbox'\n"
+      },
+      "served": true,
+      "start": "5ace45c1a0f858d16c9661a46741eda60f5429ca7ae8831241410fdfb1217870"
+    },
+    "a_settings_file_with_a_byte_order_mark_matches_python#0": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "9100"
+      ],
+      "label": "2767 byte order mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 35 f22b909ee5432252"
+        ],
+        "stdout": "serve_port = 9100 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "80f0716f76827b50071015411c1f0931babea28be7a1c3fcfde04f3ccd1f6e3b"
+    },
+    "a_settings_file_with_a_byte_order_mark_matches_python#1": {
+      "args": [
+        "config",
+        "unset",
+        "serve_port"
+      ],
+      "label": "2767 byte order mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "serve_port back to its default\n"
+      },
+      "served": true,
+      "start": "c5424284afd81b1af6ec3e7de87fd27ca494318fce7711812b09e3e390f44176"
+    },
+    "a_settings_file_with_a_byte_order_mark_matches_python#2": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "2767 byte order mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 59 62f1c5a19b18e8bc"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true,
+      "start": "9c4ab4f79408abb88b9955396718277b1560ae93ed607ff7b9ba457435d9ee32"
+    },
+    "an_owner_goal_date_or_field_matches_python#0": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead",
+        "--by",
+        "20261220"
+      ],
+      "label": "h2767-long-basic",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"long_term\";v\": \"0.1.0\";",
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 76 740d1bd96a8cacc6"
+        ],
+        "stdout": "long-term goals: 1\n"
+      },
+      "served": true,
+      "start": "a0db3adffd0cc8f8de349a13075a6fdbfc0a500dfb15857445b201398f715164"
+    },
+    "an_owner_goal_date_or_field_matches_python#1": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead",
+        "--by",
+        "soon"
+      ],
+      "label": "h2767-long-bad",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.add-long-term\";error\": \"goalerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: by must be a date like 2026-11-05\n"
+      },
+      "served": true,
+      "start": "875c59c13c5e6b2b55b11cd85767e30e22c46c8ac530b1c5db1d4b7bc85f2417"
+    },
+    "an_owner_goal_date_or_field_matches_python#2": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead",
+        "--by",
+        ""
+      ],
+      "label": "h2767-long-none",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"long_term\";v\": \"0.1.0\";",
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 68 8bf7c70f730a077c"
+        ],
+        "stdout": "long-term goals: 1\n"
+      },
+      "served": true,
+      "start": "e4fe25e0d386c011d68a2905524c851afaef6b6d5f49369792fbd248681a29a9"
+    },
+    "an_owner_goal_date_or_field_matches_python#3": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "  ",
+        "--by",
+        "soon"
+      ],
+      "label": "h2767-long-blank",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 0;status\": \"long_term\";v\": \"0.1.0\";",
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 36 5d9f641e7b53b027"
+        ],
+        "stdout": "long-term goals: 1\n"
+      },
+      "served": true,
+      "start": "1c2f76dea84cc7e4cf8eab6ad473b57c8d6dc6af535eafeab1fabc9569c809a9"
+    },
+    "an_owner_goal_date_or_field_matches_python#4": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop",
+        "--minutes",
+        "5"
+      ],
+      "label": "h2767-set-short",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "minutes_per_day must be between 10 and 600\n"
+      },
+      "served": true,
+      "start": "ecb65d2a0c86d79b9bf0a65b7d94dc3123a9b6ca3d0041c49b4facdd23a39a99"
+    },
+    "an_owner_goal_date_or_field_matches_python#5": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop",
+        "--minutes",
+        "601"
+      ],
+      "label": "h2767-set-long",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "minutes_per_day must be between 10 and 600\n"
+      },
+      "served": true,
+      "start": "ec3787d3969a0ccc8db67ac15ab30a27972358ea5ec6ebc4946c5f4f592ff7fc"
+    },
+    "an_owner_goal_date_or_field_matches_python#6": {
+      "args": [
+        "goals",
+        "set",
+        "  ",
+        "--date",
+        "soon"
+      ],
+      "label": "h2767-set-blank",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "give the goal a title\n"
+      },
+      "served": true,
+      "start": "5c0e6b4a69f4a76363cd907ec762a3db1b98d0772290a8e8360952086d78add5"
+    },
+    "an_owner_goal_date_or_field_matches_python#7": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop",
+        "--date",
+        "20261220"
+      ],
+      "label": "h2767-set-basic",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 972 dc87f8760f56c2b2",
+          "goals.yaml 193 36791fee34601d38"
+        ],
+        "stdout": "upcoming goal set: Mock loop. Today re-planned: 3 study block(s) first.\n"
+      },
+      "served": true,
+      "start": "03c9e616797e26f69801f28cf72e0e0debbb0f50533e8c164ed210c4337b4d6c"
+    },
+    "an_owner_goal_date_or_field_matches_python#8": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop",
+        "--date",
+        "2026-W52-1"
+      ],
+      "label": "h2767-set-week",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 972 dc87f8760f56c2b2",
+          "goals.yaml 193 90d21017cdcfb445"
+        ],
+        "stdout": "upcoming goal set: Mock loop. Today re-planned: 3 study block(s) first.\n"
+      },
+      "served": true,
+      "start": "3e7cf36150040395bc7da6bc813295d3082d0b8641f52ceb151fafc219a06067"
+    },
+    "teach_and_stale_research_on_a_corporate_machine_match_python#0": {
+      "args": [
+        "teach",
+        "feedback",
+        "slower lessons please"
+      ],
+      "label": "2767 corporate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 97 138a261d32791b9d"
+        ],
+        "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
+      },
+      "served": true,
+      "start": "7c69b58f7fa029d0857c34229442d36af457da1859d43bb88b895ea4b46d12ca"
+    },
+    "teach_and_stale_research_on_a_corporate_machine_match_python#1": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "2767 corporate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": true,
+      "start": "15be8583269322ac7c4b8ec592157626a82ff255be82b4035351e6de7391fe69"
+    },
+    "teach_and_stale_research_on_a_corporate_machine_match_python#2": {
+      "args": [
+        "research",
+        "stale"
+      ],
+      "label": "2767 research.stale",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"research.stale\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "0 source(s) older than 180 days\n"
+      },
+      "served": true,
+      "start": "128f1d5edd4e9992088ad3646704f517a09e26b96dbc3f30e97b0cf08a44e940"
+    },
+    "telemetry_off_with_a_list_in_the_state_file_matches_python#0": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "2767 telemetry list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 24 9a2d6bc0d5e907d6",
+          "telemetry.json 4 7f54fc65ea8ef72a"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true,
+      "start": "9bfc5cf391063bb6b045fcb4217fbbd2cd1efbf53e012971c0d54b3afb8891b3"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
