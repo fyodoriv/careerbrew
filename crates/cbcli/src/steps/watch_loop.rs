@@ -327,10 +327,12 @@ fn holds_work(root: &Path, today: &str) -> bool {
             .any(|rel| root.join(rel).exists())
 }
 
+type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
+
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
-fn native_turn(ctx: &Ctx) -> Option<u64> {
+fn native_turn(ctx: &Ctx, notify: SuggestionNotifier<'_>) -> Option<u64> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
@@ -338,7 +340,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
     if work_home(ctx, &store)? {
-        return work_turn(ctx, &vault, &examples);
+        return work_turn(ctx, &vault, &examples, notify);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
@@ -601,6 +603,7 @@ fn work_turn(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
+    notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -647,7 +650,7 @@ fn work_turn(
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned).is_none() {
+    if suggest(ctx, &store, &learned, notify).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -683,7 +686,12 @@ fn plan_work(
 }
 
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
-fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option<()> {
+fn suggest(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    extra: &dyn Fn(&str) -> bool,
+    notify: SuggestionNotifier<'_>,
+) -> Option<()> {
     let root = ctx.root.as_path();
     let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
     let Some(nudge) = nudge else {
@@ -708,7 +716,7 @@ fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option
     }
     // `pop_up` redacts once, as `watch.notify` does: a second pass would
     // match a term inside `[REDACTED]`.
-    pop_up(
+    notify(
         root,
         &suggestion_message(nudge.kind, &nudge.title, &nudge.text),
     )
@@ -970,7 +978,13 @@ fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &Fil
 }
 
 /// `watch.turn(interval)`: the new rows when a cycle ran, else None.
-fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Option<u64> {
+fn turn(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    interval: Option<u64>,
+    lock: &File,
+    notify: SuggestionNotifier<'_>,
+) -> Option<u64> {
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
@@ -1006,7 +1020,7 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
         log(&error);
         return Some(0);
     }
-    native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval, lock))
+    native_turn(ctx, notify).or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
@@ -1181,6 +1195,19 @@ fn emit_status(root: &Path, event: &str, status: &str) {
 /// `careerbrew-native __day-watch [--interval=N] [--turns=N]`; `--turns` is
 /// `loop(max_cycles=N)`. Returns the exit code.
 pub fn run_watcher(args: &[String]) -> i32 {
+    run_loop(args, &pop_up)
+}
+
+/// Run one background turn with the redacted suggestion sent to a callback
+/// instead of the platform presenter.
+pub fn watch_turn_with_notifier(send: &dyn Fn(&[String]) -> Option<()>) -> i32 {
+    run_loop(
+        &["--interval=1".into(), "--turns=1".into()],
+        &|root, message| refresh::pop_up_through(root, message, send),
+    )
+}
+
+fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
     if args.iter().any(|a| a == "--probe") {
         return PROBE_CODE;
     }
@@ -1223,13 +1250,18 @@ pub fn run_watcher(args: &[String]) -> i32 {
             None => crate::UNSUPPORTED,
         };
     }
-    watch(&ctx, interval, turns).unwrap_or_else(|message| {
+    watch(&ctx, interval, turns, notify).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
     })
 }
 
-fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'static str> {
+fn watch(
+    ctx: &Ctx,
+    interval: Option<u64>,
+    turns: Option<u64>,
+    notify: SuggestionNotifier<'_>,
+) -> Result<i32, &'static str> {
     const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
     let root = ctx.root.as_path();
     let reloaded = std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
@@ -1285,7 +1317,7 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &store, interval, &lock) {
+        if let Some(added) = turn(ctx, &store, interval, &lock, notify) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {

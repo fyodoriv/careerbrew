@@ -58,7 +58,7 @@ test("Command center: a target plans its milestones back from the start day, and
 });
 
 // The job-switch file (careerbrew.jobs.center.switch) replaces Target companies with the ranked shortlist, and fills
-// Study plan and Measures. Synthetic companies; the ranking itself is computed and tested in test_job_search_center.py.
+// Study plan and Measures. Synthetic companies; the ranking itself is computed and tested in port_jobs_center.rs.
 const company = (name: string, rank: number, score: number, canada: "yes" | "region" | "ask" | "no", extra: Record<string, unknown> = {}) => ({
   company: name, rank, score, canada, fit: { pay: 2, ai: 2, dev: 2, world: 1, remote: score - 7 }, pay_known: true,
   role: "Staff Engineer", fit_note: "", where_remote: "North America", canada_label: "Job post", canada_note: "", evidence: "Remote in Canada",

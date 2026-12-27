@@ -11011,7 +11011,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_147.py`
+- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_issue_147.py`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11041,7 +11041,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (14): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
+  - `tests/unit/` (12): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
