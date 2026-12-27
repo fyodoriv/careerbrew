@@ -2910,7 +2910,8 @@ fn a_bad_source_field_does_not_block_the_next_command() {
             "gh",
             r#"
 printf '%s %s\n' "$4" "$6" >> "$HOME/calls"
-if [ "$4" = next ]; then echo '[]'; else exit 1; fi"#,
+[ "$4" = next ] || exit 1
+echo '[{"number":7,"title":"Healthy change","url":"https://example.org/p/7","createdAt":"2026-12-03T07:00:00Z","repository":{"nameWithOwner":"sample/repo"}}]'"#,
         );
         let out = home
             .command(&["__day-watch", "--interval=1", "--turns=1"])
@@ -2926,6 +2927,8 @@ if [ "$4" = next ]; then echo '[]'; else exit 1; fi"#,
             "next 200\n"
         };
         assert_eq!(calls, expected, "{field}");
+        let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+        assert!(evidence.contains("Healthy change"), "{field}: {evidence}");
         let events = home.events();
         assert!(
             events

@@ -314,6 +314,7 @@ fn user_home(name: &str) -> Option<Option<String>> {
 /// A source this port runs, in file order.
 enum Want {
     Invalid(&'static str),
+    FieldError(&'static str),
     Gh(Source),
     Git(GitSource),
     Command(CommandSource),
@@ -466,11 +467,12 @@ fn source(item: &Canon, origin: &str) -> Option<Source> {
         Some(Canon::Str(text)) => text.clone(),
         Some(_) => return None,
     };
+    // collect_gh passes str(limit) as a single argv element, even for a list.
     let limit = match get(item, "limit") {
-        None => "200".to_owned(),
-        Some(Canon::Int(n)) => n.to_string(),
-        Some(Canon::Str(text)) => text.clone(),
-        Some(_) => return None,
+        None => "200".into(),
+        Some(Canon::Date(date)) => date.clone(),
+        Some(Canon::DateTime(stamp)) => stamp.replacen('T', " ", 1),
+        Some(value) => super::rust05::py_str(value)?,
     };
     let host = match get(item, "host") {
         None | Some(Canon::Null) | Some(Canon::Bool(false)) => None,
@@ -1439,40 +1441,27 @@ pub(super) fn git_sources(
     if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
         return None;
     }
-    // Every source is checked before git runs for the first one.
-    let (connectors, items): (Vec<_>, Vec<_>) = items
-        .iter()
-        .filter(|(_, item)| match get(item, "kind") {
-            // As evidence.collect, ignore sources without a registered reader.
-            Some(Canon::Str(kind)) => {
-                matches!(kind.as_str(), "git" | "gh") || RUN_KINDS.contains(&kind.as_str())
+    // Validate the whole mixed list in the collector. Only a Git-only
+    // turn can plan its evidence without running plugins or connectors.
+    let mut sources = Vec::new();
+    for (origin, item) in &items {
+        match get(item, "kind") {
+            Some(Canon::Str(kind)) if kind == "git" => match git_source(item, origin) {
+                Some(source) => sources.push(source),
+                None => read.failed += 1,
+            },
+            Some(Canon::Str(kind)) if kind == "gh" || RUN_KINDS.contains(&kind.as_str()) => {
+                read.collects = true;
             }
-            _ => false,
-        })
-        .partition(|(_, item)| matches!(get(item, "kind"), Some(Canon::Str(kind)) if super::rust29b_connectors::KINDS.contains(&kind.as_str())));
-    let sources = items
-        .into_iter()
-        .map(|(origin, item)| match get(item, "kind") {
-            Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
-            Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
-            Some(Canon::Str(kind)) if kind == "command" => {
-                command_source(item, origin, &plugins).map(Want::Command)
-            }
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()?;
-    // A `gh` request cannot be taken back, so no plan sends one.
-    read.collects = !connectors.is_empty()
-        || sources
-            .iter()
-            .any(|wanted| matches!(wanted, Want::Gh(_) | Want::Command(_)));
+            _ => {}
+        }
+    }
     // Mixed turns read each cache at its place in the full collector.
     if read.collects {
         ready()?;
         return Some(read);
     }
-    for wanted in &sources {
-        let Want::Git(source) = wanted else { continue };
+    for source in &sources {
         let entry = match turn_entry(source, root, store) {
             Ok(entry) => entry,
             Err(error) => {
@@ -1679,9 +1668,21 @@ fn collect(
             return None;
         };
         match kind.as_str() {
-            "gh" => wanted.push(Want::Gh(source(item, origin)?)),
-            "git" => wanted.push(Want::Git(git_source(item, origin)?)),
-            "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
+            "gh" | "git" | "command" => {
+                let (name, source) = match kind.as_str() {
+                    "gh" => ("gh", source(item, origin).map(Want::Gh)),
+                    "git" => ("git", git_source(item, origin).map(Want::Git)),
+                    _ => (
+                        "command",
+                        command_source(item, origin, &plugins).map(Want::Command),
+                    ),
+                };
+                wanted.push(match source {
+                    Some(source) => source,
+                    None if matches!(run, Run::TurnChecks | Run::Turn(_)) => Want::FieldError(name),
+                    None => return None,
+                });
+            }
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 origins.insert(wanted.len(), origin.clone());
                 let checkup = step.is_some() && !matches!(run, Run::Turn(_));
@@ -1834,6 +1835,7 @@ fn collect(
     for n in order {
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
+            Want::FieldError(kind) => (*kind, Err("invalid source field".to_owned())),
             Want::Invalid(class) => {
                 failure.get_or_insert(*class);
                 continue;

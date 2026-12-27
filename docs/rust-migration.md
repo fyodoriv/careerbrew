@@ -14622,7 +14622,10 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
 A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
 A `~user` that the machine does not know fails that source.
-`authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
+An invalid Git author field, including a map with a non-text key, fails only that repository.
+The watcher sends a GitHub search limit as one text argument. For example, `limit: []` sends `[]`.
+If the tool rejects the limit, the watcher logs a source error and still saves evidence from later sources.
+A damaged source list stops startup before any command or request.
 A start or a watcher turn also runs your own GitHub connector natively.
 A configured source counts as work, so a watcher turn in a home with a source and no task, goal or project takes the work turn.
 The watcher checks the configuration before it starts a source. It runs permitted commands and Git repositories in the order listed.
