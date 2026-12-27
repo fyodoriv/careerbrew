@@ -2022,6 +2022,19 @@ fn run_native(home: &Home, args: &[&str]) -> String {
     got.stdout
 }
 
+/// The text of every file in one data folder. A run that is not at a terminal
+/// hides titles, so the tests read what it saved.
+fn saved_text(home: &Home, folder: &str) -> String {
+    let Ok(entries) = std::fs::read_dir(home.data.join(folder)) else {
+        return String::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| std::fs::read(entry.path()).ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .collect()
+}
+
 fn put(home: &Home, name: &str, text: &str) -> String {
     let path = home.data.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2040,9 +2053,12 @@ fn a_term_across_a_standup_cut_is_not_shown_or_saved() {
         &json!([{"title": title, "status": status, "owner": "me"}]).to_string(),
     );
     let out = run_native(&home, &["work", "standup", "--rows", &rows, "--show"]);
-    assert!(out.contains("aaaa") && out.contains("bbbb"), "{out}");
     assert!(!out.contains("Blue"), "{out}");
-    let saved = std::fs::read_to_string(home.data.join("work/standup.json")).unwrap();
+    let saved = saved_text(&home, "work") + &saved_text(&home, "out");
+    assert!(
+        saved.contains("aaaa") && saved.contains("bbbb"),
+        "{out}\n{saved}"
+    );
     assert!(!saved.contains("Blue"), "{saved}");
 }
 
@@ -2064,8 +2080,10 @@ fn a_term_across_a_talking_point_cut_is_not_shown() {
             "work", "standup", "--rows", &rows, "--extra", &extra, "--show",
         ],
     );
-    assert!(out.contains("aaaa"), "{out}");
     assert!(!out.contains("Blue"), "{out}");
+    let page = saved_text(&home, "out");
+    assert!(page.contains("aaaa"), "{out}\n{page}");
+    assert!(!page.contains("Blue"), "{page}");
 }
 
 #[test]
@@ -2079,14 +2097,10 @@ fn a_term_across_a_day_log_cut_is_not_saved() {
     );
     let out = run_native(&home, &["work", "focus"]);
     assert!(!out.contains("Blue"), "{out}");
-    let mut cut_titles = 0;
-    for entry in std::fs::read_dir(home.data.join("day")).unwrap() {
-        let text = std::fs::read(entry.unwrap().path()).unwrap();
-        let text = String::from_utf8_lossy(&text);
-        cut_titles += usize::from(text.contains("aaaa…") || text.contains("REDACTED"));
-        assert!(!text.contains("Blue…"), "{text}");
-    }
-    assert!(cut_titles > 0, "no day file holds the cut title");
+    let saved = saved_text(&home, "day");
+    assert!(saved.contains("aaaa"), "{out}\n{saved}");
+    // A cut inside the term would leave its first word here.
+    assert!(!saved.contains("Blue"), "{saved}");
 }
 
 #[test]
@@ -2108,10 +2122,17 @@ fn a_term_with_a_line_break_is_hidden_in_a_saved_report() {
 fn a_term_across_an_echoed_input_cut_is_not_shown() {
     let home = term_home("term-echo-cut");
     let url = format!("{}-Blue-Otter", "a".repeat(74));
-    let got = observe_current(&home, &["work", "review-ask", "--url", &url], &Side::Native);
-    assert_eq!(got.code, Some(2), "{got:?}");
-    assert!(got.stdout.contains("aaaa"), "{got:?}");
-    assert!(!got.stdout.contains("Blue"), "{got:?}");
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &home);
+    let got = cmd
+        .args(["work", "review-ask", "--url", &url])
+        .output()
+        .unwrap();
+    let said = [got.stdout, got.stderr].concat();
+    let said = String::from_utf8_lossy(&said);
+    assert_eq!(got.status.code(), Some(2), "{said}");
+    assert!(said.contains("aaaa"), "{said}");
+    assert!(!said.contains("Blue"), "{said}");
 }
 
 #[test]

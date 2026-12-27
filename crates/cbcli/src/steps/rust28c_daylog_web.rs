@@ -226,7 +226,7 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         reg: &reg,
     };
     // The PM draft hides these terms before it cuts: stop without the list.
-    crate::say_terms(&ctx.root)?;
+    crate::all_terms(&ctx.root)?;
     let vault = Context::from_env().ok()?;
     // The plan makes the work folder, so PM edits that cannot be read stop here.
     let edits = careerbrew_feed::read_jsonl(&ctx.root, pm_learn::HISTORY).ok()?;
