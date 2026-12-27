@@ -2919,7 +2919,9 @@ fn reference_targets(sources: &[Canon], wanted: &str) -> Option<Result<Vec<usize
 /// `work project reference <name> <ref> [--off]`: `projects.set_reference`.
 fn project_reference(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let wanted = nonempty_text(args, "ref")?;
+    let wanted = args
+        .text("ref")
+        .filter(|text| !text.is_empty() && typed_line(text))?;
     let off = args.flag("off");
     project_write(ctx, |store| {
         let mut every = load_projects(store, &ctx.root)?;
@@ -4778,7 +4780,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         )?;
         if overlap {
-            said.stdout = OVERLAP_WARNING.to_owned();
+            said.stdout.insert_str(0, OVERLAP_WARNING);
         }
         return Some(said);
     }
