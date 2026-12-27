@@ -59,13 +59,11 @@ fn local_zone_blocks_match_python() {
             "missing-start",
             fixed.replace("DTSTART:20000101T000000\n", ""),
         ),
-        (
-            "month-day",
-            format!("{fixed}RRULE:FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1\n"),
-        ),
     ] {
         replay(label, &[calendar("local", zone, &part, 12)]);
     }
+    mixed_clocks();
+    transitions();
     for (label, name) in [
         ("shared-windows", zone),
         ("shared-custom", "Synthetic/Review"),
@@ -79,4 +77,63 @@ fn local_zone_blocks_match_python() {
             ],
         );
     }
+}
+
+fn mixed_clocks() {
+    let fixed = "DTSTART:20000101T000000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0200\n";
+    let file = calendar("mixed", "Synthetic/Local", fixed, 10);
+    replay(
+        "utc-end",
+        &[file.replace(
+            "DTEND;TZID=Synthetic/Local:20261130T110000",
+            "DTEND:20261130T090000Z",
+        )],
+    );
+    let floating = "BEGIN:VEVENT\r\nUID:floating\r\nDTSTART:20261130T120000\r\nDTEND:20261130T130000\r\nSUMMARY:Floating\r\nEND:VEVENT\r\n";
+    replay(
+        "floating",
+        &[file.replace("END:VCALENDAR", &format!("{floating}END:VCALENDAR"))],
+    );
+    let series = file.replace("20261130", "20261129").replace(
+        "SUMMARY:",
+        "RRULE:FREQ=DAILY\r\nEXDATE:20261130T080000Z\r\nSUMMARY:",
+    );
+    replay("utc-exclusion", &[series]);
+}
+
+fn transitions() {
+    let standard = "DTSTART:20240201T020000\nTZOFFSETFROM:-0400\nTZOFFSETTO:-0500\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=1\n";
+    let daylight =
+        "BEGIN:DAYLIGHT\r\nDTSTART:20241130T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\n";
+    let file = |changes: &str| {
+        calendar("change", "Synthetic/Shift", standard, 11).replace(
+            "END:VTIMEZONE",
+            &format!("{daylight}{changes}END:DAYLIGHT\r\nEND:VTIMEZONE"),
+        )
+    };
+    let yearly = "RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=30\r\n";
+    replay("month-day", &[file(yearly)]);
+    replay(
+        "exrule",
+        &[file(&format!(
+            "{yearly}EXRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=11;BYMONTHDAY=30\r\n"
+        ))],
+    );
+    let dates = "RDATE:20251130T020000,20261130T020000\r\n";
+    replay("transition-rdate", &[file(dates)]);
+    replay(
+        "transition-exdate",
+        &[file(&format!("{dates}EXDATE:20261130T020000\r\n"))],
+    );
+
+    // 04:00 UTC is still 23:00 on the previous day. The 23:30
+    // occurrence is past UNTIL even though the clocks change later.
+    let late = file(yearly)
+        .replace("20261130T110000", "20261128T233000")
+        .replace("20261130T120000", "20261129T003000")
+        .replace(
+            "SUMMARY:",
+            "RRULE:FREQ=DAILY;UNTIL=20261130T040000Z\r\nSUMMARY:",
+        );
+    replay("before-transition-until", &[late]);
 }
