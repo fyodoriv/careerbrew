@@ -27,7 +27,11 @@ fn settings_have_command_specific_effects() {
     let run = &["day", "run"][..];
     let plan = &["day", "plan"][..];
     for (id, text, commands) in [
-        ("unknown", "synthetic_unknown: 1\n", &[send, email, run][..]),
+        (
+            "unknown",
+            "synthetic_unknown: 1\n",
+            &[send, email, run, plan][..],
+        ),
         ("unused-hour", "work_start: 480\n", &[run]),
         (
             "missing-ladder",
@@ -72,6 +76,12 @@ fn work_records_keep_unknown_fields() {
         "connector-key",
         "work/connectors.yaml",
         "synthetic_unknown: 1\n",
+        &[&["connectors", "list"]],
+    );
+    check(
+        "connector-field",
+        "work/connectors.yaml",
+        "connectors:\n- {kind: slack, synthetic_unknown: 1}\n",
         &[&["connectors", "list"]],
     );
     check(

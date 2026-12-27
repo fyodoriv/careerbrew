@@ -16254,5 +16254,5 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 The hosted `python_need` test `census_settings` runs the native registry commands in isolated homes.
 It checks an extra key in each work file and in settings, then changes one setting at a time for readers.
 A failure lists the command and synthetic input. The recorded comparisons in `step_settings_census` check output, status, events and files.
-The planner ignores unrelated keys. Quote work hours such as `'08:00'` so YAML keeps the time as text, and use a list of weekday numbers for `work_days`.
+An empty plan reads the work hours and page preference. It ignores unrelated keys. Quote work hours such as `'08:00'` so YAML keeps the time as text, and use a list of weekday numbers for `work_days`.
 A missing ladder leaves the plan without promotion bonuses. PM grading reports the missing ladder after saving the draft.
