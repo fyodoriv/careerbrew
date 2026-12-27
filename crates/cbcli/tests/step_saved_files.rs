@@ -65,6 +65,28 @@ fn ambiguous_tasks_leave_no_lock() {
 }
 
 #[test]
+fn damaged_tasks_stop_before_locking() {
+    const BROKEN: &str = "\u{feff}tasks: [\r\n";
+    let home = saved(&[(".plaintext", ""), ("work/tasks.yaml", BROKEN)]);
+    for args in [
+        &["work", "task-set", "t001", "--impact", "2"][..],
+        &["work", "done", "t001", "1"],
+        &["work", "impact", "t001", "--who", "ops"],
+    ] {
+        let mut cmd = std::process::Command::new(common::BIN);
+        common::base(&mut cmd, &home);
+        let out = cmd.args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("work/tasks.yaml"));
+        assert!(!home.data.join("work/.tasks.yaml.lock").exists());
+        assert_eq!(
+            std::fs::read(home.data.join("work/tasks.yaml")).unwrap(),
+            BROKEN.as_bytes()
+        );
+    }
+}
+
+#[test]
 fn saved_priorities() {
     let home = saved(&[
         (".plaintext", ""),
@@ -106,10 +128,12 @@ fn profile_fields() {
 
 #[test]
 fn missing_files() {
-    let home = saved(&[(".plaintext", "")]);
+    let home = saved(&[(".plaintext", ""), ("sensitive-terms.txt", "concealed\n")]);
     for args in [
         ["work", "live", "start", "--sources", "missing.yaml"],
         ["work", "feed", "research", "sample", "missing.json"],
+        ["work", "live", "start", "--sources", "concealed.yaml"],
+        ["work", "feed", "research", "sample", "concealed.json"],
         [
             "work",
             "live",
@@ -153,7 +177,8 @@ fn init_paths() {
             _ => {
                 let up = "../".repeat(repo().ancestors().count() - 1);
                 let relative = format!("{up}{}", root.trim_start_matches('/'));
-                home.aliases.push((relative.clone(), "<relative>"));
+                // Match before the temporary directory inside the relative path.
+                home.aliases.insert(0, (relative.clone(), "<relative>"));
                 relative
             }
         };
