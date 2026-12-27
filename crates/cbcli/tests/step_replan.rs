@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, base, observe,
-    observe_current, restore, strict, with_env, Home, Setup, Side, BIN,
+    assert_refused_unwritten, assert_stopped_unwritten, observe, observe_current, restore, strict,
+    with_env, Home, Setup, Side,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -528,10 +528,10 @@ fn changes_replan_with_a_dangling_output_link_matches_python() {
 }
 
 /// Python makes the `logs` folder before its first event and stops on a link
-/// to a folder that is not there, so the run is handed over before any write.
+/// to a missing folder. Native names the link before writing.
 #[cfg(unix)]
 #[test]
-fn changes_replan_with_a_broken_logs_link_goes_to_python() {
+fn changes_replan_stops_on_a_broken_logs_link() {
     strict(NOW);
     let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
     offline(&mut home);
@@ -550,7 +550,8 @@ fn changes_replan_with_a_broken_logs_link_goes_to_python() {
         serde_json::json!({"seen": seen, "made": made(&home, "kept/logs")})
     });
     assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
-    assert_refused_unwritten(&home, args, "a broken logs link");
+    common::restore(&home);
+    common::assert_damage(&home,args,"error: logs, item 1, key output: output link is broken or has the wrong file type (fix: remove the invalid link). Nothing was changed.");
     assert!(!made(&home, "kept/logs"), "native made the link target");
     let link = home.data.join("logs");
     assert!(link.symlink_metadata().unwrap().is_symlink());
@@ -587,26 +588,16 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
     std::fs::create_dir_all(home.data.join("out")).unwrap();
     let document = home.data.join("out/promo-synthetic-ladder-two.md");
     std::fs::hard_link(&tasks, document).unwrap();
-    let (code, said) = refusal(&home);
-    assert_eq!(code, Some(1), "{said}");
-    let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
-    assert!(said.contains(named), "{said}");
+    common::assert_damage(
+        &home,
+        &["changes"],
+        "error: out/promo-*.md, item 1, key output: output shares a file with work/tasks.yaml (fix: remove the output link). Nothing was changed.",
+    );
     assert_eq!(
         std::fs::read(&tasks).unwrap(),
         before,
         "the task list changed"
     );
-}
-
-/// A refusal is printed to stderr: the exit code and that text of `changes`.
-#[cfg(unix)]
-fn refusal(home: &Home) -> (Option<i32>, String) {
-    let mut cmd = std::process::Command::new(BIN);
-    cmd.arg("changes");
-    base(&mut cmd, home);
-    let got = cmd.output().unwrap();
-    let said = String::from_utf8_lossy(&got.stderr).into_owned();
-    (got.status.code(), said)
 }
 
 /// The plan of today is replaced by a new file, so a hard link of it to the
@@ -632,7 +623,7 @@ fn changes_replan_with_today_hard_linked_to_yesterday_keeps_yesterday() {
 /// Python writes the document, adds a metrics row and then stops.
 #[cfg(unix)]
 #[test]
-fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
+fn changes_replan_stops_on_one_target_for_two_outputs() {
     strict(NOW);
     let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
     offline(&mut home);
@@ -655,7 +646,8 @@ fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
         },
     );
     assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
-    assert_refused_unwritten(&home, args, "one target for two outputs");
+    common::restore(&home);
+    common::assert_damage(&home,args,"error: out/promo-*.md, item 1, key output: two outputs share a file (fix: give each output a separate file). Nothing was changed.");
     assert!(!made(&home, "kept/one"), "native wrote the shared target");
 }
 
@@ -674,11 +666,141 @@ fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
         }
         let link = snap.join("data/out/promo-synthetic-ladder-two.md");
         std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
-        assert_ended_unwritten(&home, &["changes"], 1, input);
         restore(&home);
-        let said = refusal(&home).1;
-        let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
-        assert!(said.contains(&named), "{input}: {said}");
+        common::assert_damage(
+            &home,
+            &["changes"],
+            &format!("error: out/promo-*.md, item 1, key output: output shares a file with {input} (fix: remove the output link). Nothing was changed."),
+        );
         assert!(!made(&home, input), "native wrote {input}");
+    }
+}
+
+#[test]
+fn damaged_replan_inputs_stop_and_recover() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    for (rel, bad, good, key, place) in [
+        (
+            "goals.yaml",
+            "long_term: false",
+            GOALS.1,
+            "long_term",
+            "line 1",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: []",
+            "projects: {}",
+            "projects",
+            "line 1",
+        ),
+        (
+            "work/evidence.jsonl",
+            r#"{"tags":5}"#,
+            EVIDENCE.1,
+            "tags",
+            "line 1",
+        ),
+        (
+            "day/plan-2026-11-20.json",
+            r#"{"schedule":5}"#,
+            r#"{"schedule":[]}"#,
+            "schedule",
+            "item 1, key schedule",
+        ),
+    ] {
+        restore(&home);
+        let path = home.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bad).unwrap();
+        common::assert_damage(&home,&["changes"],&format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+        std::fs::write(path, good).unwrap();
+        assert_eq!(
+            observe_current(&home, &["changes"], &Side::Native).code,
+            Some(0),
+            "{rel}"
+        );
+    }
+    for rel in [
+        "out/promo-synthetic-ladder-two.md",
+        "goals.yaml",
+        ".metrics.jsonl.lock",
+        "metrics.jsonl",
+        "logs/events.jsonl",
+        "work/evidence.jsonl",
+    ] {
+        restore(&home);
+        let path = home.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if path.exists() {
+            std::fs::remove_file(&path).unwrap();
+        }
+        let name = if rel.starts_with("out/") {
+            "out/promo-*.md"
+        } else {
+            rel
+        };
+        let outside = home.data.parent().unwrap().join("targets");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink("missing", outside.join("broken")).unwrap();
+        for target in [
+            outside.join("missing/target"),
+            outside.join("broken"),
+            outside.clone(),
+        ] {
+            std::os::unix::fs::symlink(target, &path).unwrap();
+            let before = common::data_tree(&outside);
+            common::assert_damage(
+                &home,
+                &["changes"],
+                &format!("error: {name}, item 1, key output: output link is broken or has the wrong file type (fix: remove the invalid link). Nothing was changed."),
+            );
+            assert_eq!(common::data_tree(&outside), before);
+            std::fs::remove_file(&path).unwrap();
+        }
+        assert_eq!(
+            observe_current(&home, &["changes"], &Side::Native).code,
+            Some(0),
+            "{rel}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn replan_rejects_every_pair_of_outputs_sharing_an_inode() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    let outputs = [
+        "out/promo-synthetic-ladder-two.md",
+        "metrics.jsonl",
+        "work/evidence.jsonl",
+        "goals.yaml",
+    ];
+    for (index, first) in outputs.iter().enumerate() {
+        for second in &outputs[index + 1..] {
+            restore(&home);
+            let path = home.data.join(first);
+            let alias = home.data.join(second);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+            std::fs::hard_link(&path, &alias).unwrap();
+            let name = if index == 0 { "out/promo-*.md" } else { first };
+            common::assert_damage(
+                &home,
+                &["changes"],
+                &format!("error: {name}, item 1, key output: two outputs share a file (fix: give each output a separate file). Nothing was changed."),
+            );
+            std::fs::remove_file(&alias).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(
+                observe_current(&home, &["changes"], &Side::Native).code,
+                Some(0),
+                "{first} and {second}"
+            );
+        }
     }
 }

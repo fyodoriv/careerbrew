@@ -2402,37 +2402,152 @@ fn one_competency(ladder: &'static str) -> common::Home {
     home
 }
 
-/// Python computes with `.nan` and `.inf` (src/careerbrew/work/promo.py:107)
-/// and writes the document, so the run is not refused.
 #[test]
-fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
+fn changes_rejects_nonfinite_weight_before_writing() {
     strict(NOW);
     for weight in [".nan", ".inf"] {
         let ladder = format!(
             "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: {weight}\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n"
         );
         let home = one_competency(Box::leak(ladder.into_boxed_str()));
-        common::assert_refused_unwritten(&home, &["changes"], weight);
+        common::restore(&home);
+        common::assert_damage(&home, &["changes"], "error: ladders/one.yaml, line 7: invalid ladder field weight (fix: restore it from a backup). Nothing was changed.");
+        let path = home.data.join("ladders/one.yaml");
+        std::fs::write(
+            &path,
+            std::fs::read_to_string(&path).unwrap().replace(weight, "1"),
+        )
+        .unwrap();
+        assert_eq!(
+            observe_current(&home, &["changes"], &Side::Native).code,
+            Some(0)
+        );
     }
 }
 
-/// Python prints a mapping of two or more keys or a date with its own `str`
-/// (src/careerbrew/work/promo.py:188, :198), so it keeps these.
 #[test]
-fn changes_ladder_replan_keeps_text_only_python_prints() {
+fn changes_rejects_invalid_text_fields() {
     strict(NOW);
-    for field in [
-        "how_to_close: {2027: x, 9: y}",
-        "how_to_close: 2026-01-01 10:00:00",
-        "descriptions: {one: 2026-01-01 10:00:00}",
-        "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
-        "examples: {one: {looks_like: 2026-01-01}}",
+    let home = one_competency("id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close: {2027: x, 9: y}\n");
+    for (from, to, key, line) in [
+        ("one", "x/../one", "id", 1),
+        ("[one]", "[x/../one]", "levels", 3),
     ] {
-        let ladder = format!(
-            "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n"
+        common::restore(&home);
+        let path = home.data.join("ladders/one.yaml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("how_to_close: {2027: x, 9: y}", "how_to_close: restore");
+        let text = if key == "levels" {
+            text.replace("one]", "x/../one]")
+                .replace("{one:", "{x/../one:")
+        } else {
+            text.replacen(from, to, 1)
+        };
+        std::fs::write(path, text).unwrap();
+        let settings = if key == "levels" {
+            "ladder: one\ntarget_level: x/../one"
+        } else {
+            "ladder: x/../one\ntarget_level: one"
+        };
+        std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        common::assert_damage(
+            &home,
+            &["changes"],
+            &format!("error: ladders/one.yaml, line {line}: invalid ladder field {key} (fix: restore it from a backup). Nothing was changed."),
         );
-        let home = one_competency(Box::leak(ladder.into_boxed_str()));
-        common::assert_refused_unwritten(&home, &["changes"], field);
+    }
+
+    common::restore(&home);
+    let path = home.data.join("ladders/one.yaml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, original.replace("9: y", "label: y")).unwrap();
+    common::assert_damage(&home, &["changes"], "error: ladders/one.yaml, line 10: invalid ladder field how_to_close (fix: restore it from a backup). Nothing was changed.");
+    std::fs::write(path, original).unwrap();
+    assert_eq!(
+        observe_current(&home, &["changes"], &Side::Native).code,
+        Some(0)
+    );
+}
+
+#[test]
+fn changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot() {
+    strict(NOW);
+    for guidance in [
+        "{2027: x, 9: y}",
+        "{2.5: a, true: b, -3: c, false: d}",
+        "{true: first, 1.0: second, 1: last, 5: next}",
+        "[{9007199254740993: x, 9007199254740992.0: y}]",
+    ] {
+        let ladder = format!("{ONE_HEAD}  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    how_to_close: {guidance}\n");
+        let home = one_competency(ladder.leak());
+        assert_same(&home, &["changes"], true, guidance);
+        assert!(home.data.join("out/promo-one-one.md").is_file());
+    }
+}
+
+#[test]
+fn changes_compares_decimal_ids_and_dated_guidance_with_python() {
+    strict(NOW);
+    let home = one_competency(concat!(
+        "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n",
+        "  - {id: 10, name: Craft, weight: 1, signals: {}, expect: {one: 1}, how_to_close: 2026-01-01}\n",
+        "  - id: 2.5\n    name: Mentoring\n    weight: 1\n    signals: {}\n    expect: {one: 1}\n",
+        "    descriptions: {one: 2026-01-01 10:00:00}\n    examples: {one: {looks_like: [2026-01-02]}}\n",
+    ));
+    assert_same(&home, &["changes"], true, "decimal ids and dated guidance");
+}
+
+#[test]
+fn changes_preserves_imported_competency_ids_and_guidance() {
+    strict(NOW);
+    let mut home = common::prepare_setup(&Setup {
+        id: "imported-guidance",
+        cli: &[],
+        files: &[
+            PLAIN,
+            STALE,
+            ("settings.yaml", "ladder: one\ntarget_level: one\n"),
+        ],
+    });
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let src = home._dir.path().join("source.yaml");
+    for (id, field) in [
+        ("1.5", "how_to_close: practice"),
+        ("craft", "how_to_close: 2026-01-01"),
+        ("craft", "how_to_close: 2026-01-01 10:00:00"),
+        ("craft", "descriptions: {one: 2026-01-01 10:00:00}"),
+        (
+            "craft",
+            "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
+        ),
+        ("craft", "examples: {one: {looks_like: 2026-01-01}}"),
+    ] {
+        common::restore(&home);
+        std::fs::write(&src, format!("id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: {id}\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n")).unwrap();
+        let imported = observe_current(
+            &home,
+            &["ladder", "import", src.to_str().unwrap()],
+            &Side::Native,
+        );
+        assert_eq!(imported.code, Some(0), "{field}");
+        assert!(home.data.join("ladders/one.yaml").is_file());
+        let before = common::data_tree(&home.data);
+        let changes = observe_current(&home, &["changes"], &Side::Native);
+        if field == "examples: {one: {looks_like: 2026-01-01}}" {
+            // Python iterates examples. A date alone is not iterable.
+            assert_eq!(changes.code, Some(2));
+            assert!(changes.stdout.is_empty());
+            assert_eq!(common::data_tree(&home.data), before);
+        } else {
+            assert_eq!(changes.code, Some(0), "{field}");
+            let doc = std::fs::read_to_string(home.data.join("out/promo-one-one.md")).unwrap();
+            if id == "craft" {
+                assert!(doc.contains("2026-01-01"), "{field}");
+            } else {
+                assert!(changes.stdout.contains("top gap now 1.5"));
+            }
+        }
     }
 }
 
@@ -3379,7 +3494,10 @@ fn changes_ladder_replan_refuses_before_writing() {
         common::walk(&data, &data, &mut before);
         before.sort();
         let native = observe(&home, &["changes"], &Side::Native);
-        assert_eq!(native.code, Some(64));
+        assert_eq!(
+            native.code,
+            Some(if files[2].0 == "metrics.jsonl" { 64 } else { 1 })
+        );
         assert!(native.stdout.is_empty() && native.events.is_empty());
         assert_eq!(native.files, before);
     }
@@ -4206,12 +4324,26 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
         }
         check(format!("control, tasks {tasks}"), base.clone(), None);
         for (name, odd) in ODD {
-            // With tasks, an odd saved plan row stays with Python.
-            if tasks && *name == "plan-row" {
-                continue;
-            }
             let mut files = base.clone();
             files.extend_from_slice(odd);
+            if *name == "plan-row" {
+                // A numeric title on a row with no task id is not a saved
+                // planner output, even when an empty plan would overwrite it.
+                let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+                common::with_env(&mut home, "CAREERBREW_LLM", "off");
+                common::restore(&home);
+                common::assert_damage(
+                    &home,
+                    &["changes"],
+                    "error: day/plan-2026-11-20.json, item 1, key title: invalid title (fix: restore it from a backup). Nothing was changed.",
+                );
+                std::fs::write(home.data.join(odd[0].0), r#"{"schedule":[]}"#).unwrap();
+                assert_eq!(
+                    observe_current(&home, &["changes"], &Side::Native).code,
+                    Some(0)
+                );
+                continue;
+            }
             check(format!("{name}, tasks {tasks}"), files, None);
         }
         for rel in LINKED {

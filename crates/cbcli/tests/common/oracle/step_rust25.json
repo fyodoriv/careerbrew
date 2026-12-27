@@ -1,5 +1,37 @@
 {
   "cases": {
+    "changes_compares_decimal_ids_and_dated_guidance_with_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "decimal ids and dated guidance",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 352 d61c686a501b6f8e",
+          "changes/snapshot.json 315 4553f067d6d2f1b1",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 329 b48ea5f0125f7c76",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 557 1cf3306b603a80c1",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now 2.5; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now 2.5; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "57e5f82dc1631daf399ae4b81222854b1304a4d1872aba2f61e5371812bf2916"
+    },
     "changes_fetch_in_a_sealed_home_matches_python#0": {
       "answer": [
         {
@@ -1113,6 +1145,134 @@
       "served": true,
       "start": "5aaff44c1a49151ef720bff6556a55db567d0abc292d8833c6e95b59edae3b0f"
     },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "{2027: x, 9: y}",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 ac6974f7c5c46b5f",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 189 8de4d60a3994feb5",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 379 3922e7ffa3da9718",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "37d4d436b16c543a74715b5ac3e9a74f4ebe09b811ca4b27cc9b3c9d96c8c850"
+    },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "{2.5: a, true: b, -3: c, false: d}",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 308f8609dcec65b5",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 208 636dc4e4d1da35ee",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 402 49d8b7ad9b5affcb",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "0a9e095f52861eab034cd796248097fa78804917738d51f7177f0ee77330993b"
+    },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#2": {
+      "args": [
+        "changes"
+      ],
+      "label": "{true: first, 1.0: second, 1: last, 5: next}",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 8209d96b99f8dc78",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 218 ca10aad52520572e",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 385 1d86887a3574a53b",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "7ee4b149669e5069cac101663b827c4afe81df2161abde870d6b6229482b3bab"
+    },
+    "changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot#3": {
+      "args": [
+        "changes"
+      ],
+      "label": "[{9007199254740993: x, 9007199254740992.0: y}]",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 356 e049ebe81e235a6c",
+          "changes/snapshot.json 315 3b0f05e1d5f2a9be",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/one.yaml 220 67e11e8a1845f38e",
+          "metrics.jsonl 222 eba53fd9b4251d45",
+          "out/promo-one-one.md 410 a1008b02c99cc969",
+          "settings.yaml 30 171c12e2c8653cf1"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "65ac38e106cd77f82c29595ffd8cc8d812af24addd1a11a3ceee03b212017ac7"
+    },
     "changes_rebuilds_the_strategy_in_a_plugin_home_like_python#0": {
       "args": [
         "changes",
@@ -1340,39 +1500,6 @@
       "start": "5c574206d1961a33371825a21b14b8b541fcbfb94dd64bfac1fdddb0bf79e0cc"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#10": {
-      "args": [
-        "changes"
-      ],
-      "label": "linked changes/.events.jsonl.lock, tasks false",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-      },
-      "served": true,
-      "start": "8304db97ce94fdc5cc14b9316530f4ebefff66c379874b52ac07caaa01b1f0a6"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#11": {
       "answer": [
         {
           "code": 0,
@@ -1406,7 +1533,7 @@
       ],
       "start": "15abea38acf5377aa7189c6f50ddb08c5d031ac590a4fe521faa0343dbc2290f"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#12": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#11": {
       "args": [
         "changes"
       ],
@@ -1440,7 +1567,7 @@
       "served": true,
       "start": "033466bfb7f027c6de44bbcb2d86089927b30290047fbb8ed550d12c1cc6aef8"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#13": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#12": {
       "answer": [
         {
           "code": 0,
@@ -1475,7 +1602,7 @@
       ],
       "start": "3aae6baee33c6859fd2a1c0d1cf377625559f126416ce5ac2f3416e46fb508d0"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#14": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#13": {
       "args": [
         "changes"
       ],
@@ -1509,7 +1636,7 @@
       "served": true,
       "start": "d7e9213d19661d121fe60cd59f93dafa4adac0ccfe72ac9f45e777d2a9f4f1de"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#15": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#14": {
       "answer": [
         {
           "code": 0,
@@ -1544,7 +1671,7 @@
       ],
       "start": "be267d1cdc9d0bd2e6ba1174cb44833ecfb19be1384cae9f460ceb8cb1a2f589"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#16": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#15": {
       "args": [
         "changes"
       ],
@@ -1578,7 +1705,7 @@
       "served": true,
       "start": "a4cf7da15cd4a8d77c47cac2edbc3fad32cbc643d162cebc111ab95c97eb4a41"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#17": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#16": {
       "answer": [
         {
           "code": 0,
@@ -1613,7 +1740,7 @@
       ],
       "start": "c39a38d8d64887d2fa4748ddb84093898ef7ead19a6cebe1920e2decc6b520a2"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#18": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#17": {
       "args": [
         "changes"
       ],
@@ -1646,7 +1773,7 @@
       "served": true,
       "start": "cdc9e84f3b688f868b71976b1f8a74c1b655bac194e19948bb6af61dab2148ef"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#19": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#18": {
       "answer": [
         {
           "code": 0,
@@ -1679,6 +1806,39 @@
         ]
       ],
       "start": "c36d206e5215399329404542cc1d18eb7ea0fc0c6c3c4292f7d19ee8f472ffdd"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#19": {
+      "args": [
+        "changes"
+      ],
+      "label": "linked logs/events.jsonl, tasks false",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 96ca668d2a146626",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "b70d52379b752a2e64be9553b9fb481aa8b64b10a7b8ce64759697bad0b44617"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#2": {
       "args": [
@@ -1715,39 +1875,6 @@
       "start": "0d3d7bc0a09ba2d93de1cd885ba3056f4392e17b584b865579f568914761f5ea"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#20": {
-      "args": [
-        "changes"
-      ],
-      "label": "linked logs/events.jsonl, tasks false",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-      },
-      "served": true,
-      "start": "b70d52379b752a2e64be9553b9fb481aa8b64b10a7b8ce64759697bad0b44617"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#21": {
       "answer": [
         {
           "code": 0,
@@ -1781,7 +1908,7 @@
       ],
       "start": "f8d066dbedfdeb43178ab61f88da161dd085512936abd631bdc2c9e8f62028b4"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#22": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#21": {
       "args": [
         "changes"
       ],
@@ -1815,7 +1942,7 @@
       "served": true,
       "start": "14b49f6cc684d3159f556c6b0be434aa4e0f1f6e10456ff9e0047c35b7a897a8"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#23": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#22": {
       "args": [
         "changes"
       ],
@@ -1850,7 +1977,7 @@
       "served": true,
       "start": "816074112148db71c0302d39ffa61999984dcedf7fcd1defb751790df56401ba"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#24": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#23": {
       "args": [
         "changes"
       ],
@@ -1885,7 +2012,7 @@
       "served": true,
       "start": "4e13a46d70017f2aac285e869c63e98d75892f8cda21e7dc927743530008e41a"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#25": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#24": {
       "args": [
         "changes"
       ],
@@ -1920,7 +2047,7 @@
       "served": true,
       "start": "cc0eff6d8407c4b4bcc62c45e96f66e029c0d72d4f8cad7841c16c742da21b60"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#26": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#25": {
       "args": [
         "changes"
       ],
@@ -1955,7 +2082,7 @@
       "served": true,
       "start": "bd1439de2ee40b0f180d4d5a404d470596c1527eb1c09f12d27b2b0211d3dcb8"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#27": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#26": {
       "args": [
         "changes"
       ],
@@ -1989,7 +2116,7 @@
       "served": true,
       "start": "a567adacd526455f82d70c5607bf2c49550aa7896e5a9ff72253932dead3e721"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#28": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#27": {
       "answer": [
         {
           "code": 0,
@@ -2024,7 +2151,7 @@
       ],
       "start": "3e864f7843fbdd2e18380c341eba65d28a4bcb3cbedebe17ddabbc08ee60c010"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#29": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#28": {
       "args": [
         "changes"
       ],
@@ -2057,6 +2184,41 @@
       },
       "served": true,
       "start": "19da790c2e41890342665fe75bac05191667e8aa52e24912446c1686fe493b60"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#29": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 545 983f6cc07ad849d0",
+            "changes/snapshot.json 328 96ca668d2a146626",
+            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
+            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+            "metrics.jsonl 366 7b414b9d9bdf325a",
+            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+            "work/tasks.yaml 53 1ec0ef613b47bdc8"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+        },
+        [
+          true,
+          "{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"synthetic-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n"
+        ]
+      ],
+      "start": "88a4b94bdd6b85606f5408b9081e8ff4e0421243eefaf98882240fe29115839f"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#3": {
       "args": [
@@ -2093,41 +2255,6 @@
       "start": "111955721edb8c9d7dbdf5f51013de1c94512a59a5d85fe42b51aa90fe67570b"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#30": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 545 983f6cc07ad849d0",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
-            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-            "metrics.jsonl 366 7b414b9d9bdf325a",
-            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-            "work/tasks.yaml 53 1ec0ef613b47bdc8"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-        },
-        [
-          true,
-          "{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"changed\", \"id\": \"generic-swe\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"added\", \"id\": \"synthetic-ladder\", \"kind\": \"ladder\"}\n{\"action\": \"promotion case re-assessed; top gap now delivery; today's plan rebuilt\", \"at\": \"2026-11-20T09:00:00+00:00\", \"change\": \"removed\", \"id\": \"former-ladder\", \"kind\": \"ladder\"}\n"
-        ]
-      ],
-      "start": "88a4b94bdd6b85606f5408b9081e8ff4e0421243eefaf98882240fe29115839f"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#31": {
       "args": [
         "changes"
       ],
@@ -2161,7 +2288,7 @@
       "served": true,
       "start": "f7298fbf09328d672d5811040a2e9da65839d4a0420970f681be1d4ae3162140"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#32": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#31": {
       "answer": [
         {
           "code": 0,
@@ -2196,7 +2323,7 @@
       ],
       "start": "40cad44e782a78b067756dd99fb9cb947f5e75d7e0378636a753ab2fc53eaa24"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#33": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#32": {
       "args": [
         "changes"
       ],
@@ -2231,7 +2358,7 @@
       "served": true,
       "start": "28a0d0e03ca53694d59ed8e03d8a6f86fc98bcfef56a2b3771b1d75747b3780a"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#34": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#33": {
       "answer": [
         {
           "code": 0,
@@ -2267,7 +2394,7 @@
       ],
       "start": "f89ad224890551031f21763966bac7f7fdafd0c24dac94716d0d0817531171bc"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#35": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#34": {
       "args": [
         "changes"
       ],
@@ -2302,7 +2429,7 @@
       "served": true,
       "start": "2d1d62b66fdf30d9c3ad2ad9ce8312b00518793bfc0477ccddfcb9baf148e04a"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#36": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#35": {
       "answer": [
         {
           "code": 0,
@@ -2338,7 +2465,7 @@
       ],
       "start": "5f5eb9b8e6754ff6d9c20d3a9156c6cf59ad195ecf4be4b102978dcde603d15b"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#37": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#36": {
       "args": [
         "changes"
       ],
@@ -2373,7 +2500,7 @@
       "served": true,
       "start": "69210c1dde2856d6d41d5dd8a247242fcbaa25c6d284dad395e3bdf4e60d1ae6"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#38": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#37": {
       "answer": [
         {
           "code": 0,
@@ -2409,7 +2536,7 @@
       ],
       "start": "079f263c5958e695d4909e7ac9beb0cebe61da7e140b28c6000963e7cf5bff4b"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#39": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#38": {
       "args": [
         "changes"
       ],
@@ -2442,6 +2569,41 @@
       },
       "served": true,
       "start": "2da77e22bb8a8002f46588120fa8755891b4ea64848f037d890ecc53e5c5e516"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#39": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 545 983f6cc07ad849d0",
+            "changes/snapshot.json 328 96ca668d2a146626",
+            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
+            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+            "metrics.jsonl 366 7b414b9d9bdf325a",
+            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+            "work/tasks.yaml 53 1ec0ef613b47bdc8"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+        },
+        [
+          false,
+          "{}"
+        ]
+      ],
+      "start": "1ccbc9d6d47ab47711a17a9fa1bd9d67358ec3fb05aa3ebd7556556461dcfa61"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#4": {
       "args": [
@@ -2478,41 +2640,6 @@
       "start": "8d504812a7bfd3948ef446fbab08c5aedd5e77d70afb453f392598e96e2ff703"
     },
     "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#40": {
-      "answer": [
-        {
-          "code": 0,
-          "events": [
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".metrics.jsonl.lock 0 cbf29ce484222325",
-            ".plaintext 0 cbf29ce484222325",
-            "changes/.events.jsonl.lock 0 cbf29ce484222325",
-            "changes/events.jsonl 545 983f6cc07ad849d0",
-            "changes/snapshot.json 328 96ca668d2a146626",
-            "day/plan-2026-11-20.json 442 ef8c04b8036402a4",
-            "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-            "metrics.jsonl 366 7b414b9d9bdf325a",
-            "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
-            "work/tasks.yaml 53 1ec0ef613b47bdc8"
-          ],
-          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-        },
-        [
-          false,
-          "{}"
-        ]
-      ],
-      "start": "1ccbc9d6d47ab47711a17a9fa1bd9d67358ec3fb05aa3ebd7556556461dcfa61"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#41": {
       "args": [
         "changes"
       ],
@@ -2546,7 +2673,7 @@
       "served": true,
       "start": "e0ace2c29cfaaa81d8907dcfdf40675f25c80388753ef0de414871e2af0e5919"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#42": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#41": {
       "answer": [
         {
           "code": 0,
@@ -2585,39 +2712,6 @@
       "args": [
         "changes"
       ],
-      "label": "plan-row, tasks false",
-      "python": {
-        "code": 0,
-        "events": [
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
-          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
-          "changes/snapshot.json 328 96ca668d2a146626",
-          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
-          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
-        ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
-      },
-      "served": true,
-      "start": "47b2fe3933214e2169b998c2a7148a286153eef5fdf861b860cb5a46e622f2b1"
-    },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#6": {
-      "args": [
-        "changes"
-      ],
       "label": "linked changes/snapshot.json, tasks false",
       "python": {
         "code": 0,
@@ -2647,7 +2741,7 @@
       "served": true,
       "start": "94b6164e9bdbac6a2a0b1594d4b59f138ec565c304ebcec5b18037a1ae107f37"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#7": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#6": {
       "answer": [
         {
           "code": 0,
@@ -2681,7 +2775,7 @@
       ],
       "start": "f8d1648945d2a36a44232f2999cff70a93d2d5c900f17a264162fd320dd85b44"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#8": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#7": {
       "args": [
         "changes"
       ],
@@ -2714,7 +2808,7 @@
       "served": true,
       "start": "41a4c561af14d1f2ecf6cff95e1deb3a3b83dd3d6707e38aec7b93dc8acde47f"
     },
-    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#9": {
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#8": {
       "answer": [
         {
           "code": 0,
@@ -2747,6 +2841,39 @@
         ]
       ],
       "start": "b1e0bf3f07a0d307326a9d218d20eca9f4949b5aa24286c8f962823c4ce5fce5"
+    },
+    "changes_replan_reads_linked_outputs_and_odd_day_files_like_python#9": {
+      "args": [
+        "changes"
+      ],
+      "label": "linked changes/.events.jsonl.lock, tasks false",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 96ca668d2a146626",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 297 00b0cb07782cf93e",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "8304db97ce94fdc5cc14b9316530f4ebefff66c379874b52ac07caaa01b1f0a6"
     },
     "changes_replan_stops_on_a_broken_output_link#0": {
       "answer": [

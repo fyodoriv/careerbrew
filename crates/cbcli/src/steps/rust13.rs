@@ -2186,8 +2186,18 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
 /// that is not finite or a key that is not text.
 fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
     let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
-    let value = careerbrew_vault::pyyaml_read::read_json_like(&text)?;
-    Some(careerbrew_setup::value::from_canon(&value))
+    // Only rules are read. Extra metadata may contain dates or large integers.
+    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
+    let Canon::Map(pairs) = &value else {
+        return Some(careerbrew_setup::value::from_canon(&value));
+    };
+    let rules = pairs
+        .iter()
+        .find(|(k, _)| matches!(k,Canon::Str(name) if name=="rules"));
+    Some(match rules {
+        Some((_, v)) => serde_json::json!({"rules":careerbrew_setup::value::from_canon(v)}),
+        None => serde_json::json!({}),
+    })
 }
 
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
@@ -3535,6 +3545,32 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let today = day.to_string();
     let context = vault_context()?;
     let store = context.store();
+    let Some(owner_rules) = inbox_feed_rules(&store, root) else {
+        let file = "work/feed-rules.yaml";
+        let text = store
+            .read_text(&root.join(file), None, false)
+            .ok()
+            .flatten();
+        let line = text.as_deref().and_then(|text| {
+            text.lines()
+                .position(|l| l.starts_with('\t'))
+                .map(|i| i + 1)
+                .or_else(|| careerbrew_vault::damaged::line_of(text, "yaml", &["rules"]))
+        });
+        let place = match (line, text) {
+            (Some(n), _) => format!("line {n}"),
+            (_, Some(_)) => "line 1".to_owned(),
+            _ => "item 1, key rules".to_owned(),
+        };
+        return Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                file,
+                &place,
+                "invalid rules YAML",
+                "restore it from a backup",
+            ),
+        ));
+    };
     if let Some(message) = careerbrew_day::saved_inputs::tasks(
         &store,
         root,
@@ -3542,7 +3578,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     ) {
         return Some(super::rust28c::damaged_stop(message));
     }
-    let owner_rules = inbox_feed_rules(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
