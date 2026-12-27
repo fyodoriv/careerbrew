@@ -994,15 +994,18 @@ fn command_of(pid: i64) -> String {
 }
 
 /// True when the process runs `serve` of the front `CAREERBREW_WEB_BIN`
-/// names, under any file name: Python replaces that server too.
+/// names, under any file name: Python replaces that server too. Python starts
+/// the path as written and this program the resolved one, so both count.
 fn runs_named_front(pid: i64) -> bool {
-    std::env::var_os("CAREERBREW_WEB_BIN")
-        .filter(|bin| !bin.is_empty())
-        .and_then(|bin| PathBuf::from(bin).canonicalize().ok())
-        .is_some_and(|front| {
-            format!(" {} ", command_of(pid).trim())
-                .contains(&format!(" {} serve ", front.display()))
-        })
+    let Some(named) = std::env::var_os("CAREERBREW_WEB_BIN").filter(|bin| !bin.is_empty()) else {
+        return false;
+    };
+    let named = PathBuf::from(named);
+    let resolved = named.canonicalize().ok();
+    let command = format!(" {} ", command_of(pid).trim());
+    std::iter::once(named)
+        .chain(resolved)
+        .any(|front| command.contains(&format!(" {} serve ", front.display())))
 }
 
 /// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
