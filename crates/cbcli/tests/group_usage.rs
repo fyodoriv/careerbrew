@@ -9,7 +9,12 @@ use serde_json::{json, Value};
 use std::process::Command;
 
 fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
-    let out = common::parser_output(home, command, invalid, &["other"]);
+    let out = common::parser_output(
+        home,
+        command,
+        invalid,
+        &["other", "data.set", "day.history", "telemetry.users"],
+    );
     let text = |bytes| common::portable(String::from_utf8(bytes).unwrap(), &home.aliases);
     json!({"code": out.status.code(), "stdout": text(out.stdout), "stderr": text(out.stderr)})
 }
@@ -62,6 +67,23 @@ fn group_usage() {
             }
         }
     }
+    // Use real argv for decimals. The batch probe splits paths on dots.
+    for global in std::iter::once(None).chain(globals.iter().copied().map(Some)) {
+        for number in ["-1", "-1.5"] {
+            cases.push(global.into_iter().chain(["day", number]).collect());
+        }
+    }
+    // cli.main masks unknown data.set arguments. The two custom --days
+    // validators also name the required form without repeating the value.
+    let marker = "--name=syntheticprobe";
+    cases.extend([
+        vec![marker, "data", "set", "profile.yaml"],
+        vec!["data", marker, "set", "profile.yaml"],
+        vec!["data", marker, "set", "profile.yaml", "--unknown"],
+        vec!["data", "set", "profile.yaml", "--unknown=syntheticprobe"],
+        vec!["day", "history", "--days=syntheticprobe"],
+        vec!["telemetry", "users", "--days=syntheticprobe"],
+    ]);
     assert!(cases.iter().any(|args| args.len() >= 3));
     let expected = oracle::answer("groups", json!(cases), || {
         cases
@@ -82,6 +104,13 @@ fn group_usage() {
         let mut cmd = Command::new(common::BIN);
         common::base(&mut cmd, &home);
         let got = output(&home, cmd.args(args), want["code"] == 2);
+        if args.iter().any(|word| word.ends_with("=syntheticprobe")) {
+            assert_eq!(got["code"], 2);
+            assert!(
+                !got.to_string().contains("syntheticprobe"),
+                "argument value appeared in a parser diagnostic"
+            );
+        }
         if &got != want
             || got["code"] == 64
             || got["stderr"]
