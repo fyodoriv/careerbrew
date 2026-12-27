@@ -148,7 +148,7 @@ with placeholders for values that each run makes new.
 ### Record day start, work day and plugin init suites (#2247)
 
 `step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
-The cases that cannot be recorded stay live in `day_start_live`; `work_day_live` and `plugin_init_live` check saved facts (below).
+`day_start_live` replays the agent report and sealed update cases with checkout paths normalized. `work_day_live` and `plugin_init_live` check saved facts (below).
 `plugin_init_native` holds the Linux cases that need no Python.
 `step_rust16` and `step_rust24` still start Python.
 
@@ -615,7 +615,7 @@ Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
 
 - The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
-- `crates/cbcli/tests/focus_saved_shapes.rs` compares each shape with Python.
+- `crates/cbcli/tests/focus_saved_shapes.rs` replays pinned answers for each shape. Grade and send stop before writing when a closed task has damaged links.
 - A refusal prints its own line, not Python's error text.
 - Python may save some files before it stops; native stops before its first write.
 
@@ -15591,7 +15591,7 @@ including when the last item is `NaN`.
 
 `step_rust16` compared 149 cases with live Python on each run.
 141 cases now replay recorded Python answers and start no Python.
-7 watch loop and day end cases stay live in `rust16_live`: they start a Python child or the Python watch module, or print the write time of a new file.
+`rust16_live` checks native loop state, uses a shell stand-in for interpreter arguments, and replays end-of-day answers. It checks the saved update minute against the log mtime before masking that minute. An end by clock accepts the configured cycle that the watch pass already validated.
 1 promise lock case runs the native binary only, on Linux, in `rust16_native`.
 The replay seals a recorded plugin lock again, with a stand-in path of the same length, because the lock size follows the checkout path.
 The `day question recheck` setup records its day files, because native refuses that setup.
