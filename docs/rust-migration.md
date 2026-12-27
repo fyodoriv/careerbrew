@@ -15432,8 +15432,11 @@ unregistered scalar source kinds. Feed polling leaves malformed kinds to
 the evidence step in both user and plugin sources. A missing kind, a list or map used as a
 kind, or a non-text gh author fails the evidence step. Startup saves its
 first error class in the cursor and continues planning. Other configured
-sources still run and keep their cache writes. A Git source with invalid JSON in its own cache
-records a collection error and the other repositories still run.
+sources still run and keep their cache writes.
+Unlike Python, a native turn records a missing source kind or a non-iterable
+cache value as an evidence error and continues with the later sources.
+A repository whose cache cannot be read or saved contributes no evidence
+rows and records a collection error.
 An unrelated cache file has no effect. A cache value that cannot be
 iterated fails the evidence step and leaves the day plan available.
 Remote mail and calendar collection have a separate ledger row.

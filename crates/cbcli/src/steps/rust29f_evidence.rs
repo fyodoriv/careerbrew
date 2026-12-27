@@ -41,7 +41,7 @@ fn rows(store: &Store<'_>, root: &Path, rel: &str) -> Option<Vec<Canon>> {
 }
 
 /// `feed.evidence_items`, each row with its `collected_at`.
-fn found(ctx: &Ctx, store: &Store<'_>, git: &[Canon]) -> Option<Vec<Canon>> {
+fn found(ctx: &Ctx, store: &Store<'_>, git: Vec<Canon>) -> Option<Vec<Canon>> {
     let events = rows(store, &ctx.root, "work/feed/events.jsonl")?
         .into_iter()
         .map(|row| match crate::steps::rust14::get(&row, "id") {
@@ -49,7 +49,7 @@ fn found(ctx: &Ctx, store: &Store<'_>, git: &[Canon]) -> Option<Vec<Canon>> {
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    let mut found = git.to_vec();
+    let mut found = git;
     found.extend(crate::steps::rust28b2_collect::feed_evidence(&events)?);
     // `now_utc().isoformat(timespec="seconds")`.
     let at = crate::steps::rust18::py_now(ctx)?
@@ -85,7 +85,7 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
         }
     }
     // The saved events and results are read before `git` starts.
-    found(ctx, store, &[])?;
+    found(ctx, store, Vec::new())?;
     let held = results::load(&ctx.root, day).ok()?;
     // Every check of `work collect` comes before its first `git` call.
     let ready = || crate::steps::rust28b2_collect::turn_ready(ctx);
@@ -96,7 +96,7 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
             ..Evidence::default()
         });
     }
-    for item in found(ctx, store, &git.rows)? {
+    for item in found(ctx, store, git.rows_except(&[]))? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
             None => saved.push(item),
@@ -138,9 +138,9 @@ impl Evidence {
         if !self.runs {
             return Some((0, 0));
         }
-        let errors = crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
+        let (rows, errors) = crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
         // Python writes with no new row too: an id stored twice collapses.
-        let found = found(ctx, store, &self.git.rows)?;
+        let found = found(ctx, store, rows)?;
         let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
         Some((new, errors))
     }

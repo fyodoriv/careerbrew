@@ -3107,6 +3107,78 @@ fn a_turn_keeps_source_order_and_plans_after_git_cache_errors() {
     }
 }
 
+#[test]
+fn a_failed_git_cache_write_discards_only_the_failed_repository_commits() {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("work/evidence.jsonl", "");
+    let root = home.dir.path();
+    let blocked = root.join("blocked");
+    let healthy = root.join("healthy");
+    home.write(
+        "work/sources.yaml",
+        &format!(
+            "sources:\n- kind: git\n  path: {}\n- kind: git\n  path: {}\n",
+            blocked.display(),
+            healthy.display()
+        ),
+    );
+    let cache = |repo: &Path| {
+        let key = careerbrew_vault::helpers::digest(&[
+            Canon::Str("git-evidence".into()),
+            Canon::Str(repo.to_str().unwrap().into()),
+            Canon::Str(HEAD.into()),
+            Canon::List(Vec::new()),
+        ])
+        .unwrap();
+        home.data().join(format!("cache/{key}.json"))
+    };
+    // Block the first rename only after the cache lookup missed. Both logs
+    // return a commit so an error counter alone cannot pass this test.
+    let path = home.fake_tool(
+        "git",
+        &format!(
+            r#"case "$3" in
+rev-parse) echo {HEAD} ;;
+log)
+    name=$(basename "$2")
+    echo "$name" >> "$HOME/logs-read"
+    if [ "$name" = blocked ]; then mkdir -p "$BLOCKED_CACHE"; fi
+    printf '{HEAD}\037%s\037sample@example.com\037%s\n' "$CAREERBREW_NOW" "$name"
+    ;;
+esac"#
+        ),
+    );
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("PATH", path)
+        .env("BLOCKED_CACHE", cache(&blocked))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    assert_eq!(
+        fs::read_to_string(root.join("logs-read")).unwrap(),
+        "blocked\nhealthy\n"
+    );
+    assert!(cache(&blocked).is_dir());
+    assert!(cache(&healthy).is_file());
+    let rows = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(&rows).unwrap();
+    assert_eq!(row["repo"], "healthy");
+    let events = home.events();
+    assert!(
+        events
+            .iter()
+            .any(|row| row["event"] == "work.collect" && row["errors"] == 1 && row["new"] == 1),
+        "{events:?}"
+    );
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    assert!(home.data().join(format!("day/plan-{today}.json")).is_file());
+}
+
 /// Only the configured head's cache affects collection. A failed evidence
 /// source leaves the cache intact and the other steps still run.
 #[test]

@@ -1394,7 +1394,7 @@ fn turn_error(row: &Canon) -> Option<&'static str> {
 /// of failed sources, and the cache entries the run saves.
 #[derive(Default)]
 pub(super) struct GitRead {
-    pub(super) rows: Vec<Canon>,
+    rows: Vec<(PathBuf, Vec<Canon>)>,
     pub(super) interrupted: Option<&'static str>,
     failed: usize,
     /// A connector the turn runs or a `gh` source is configured: the whole
@@ -1402,6 +1402,17 @@ pub(super) struct GitRead {
     pub(super) collects: bool,
     writes: Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: bool,
+}
+
+impl GitRead {
+    /// Keep source order, including cache hits and repeated repositories.
+    pub(super) fn rows_except(&self, failed: &[&Path]) -> Vec<Canon> {
+        self.rows
+            .iter()
+            .filter(|(path, _)| !failed.contains(&path.as_path()))
+            .flat_map(|(_, rows)| rows.iter().cloned())
+            .collect()
+    }
 }
 
 /// `evidence.collect`'s sources where each one is a local git repository, a
@@ -1462,18 +1473,20 @@ pub(super) fn git_sources(
     }
     for wanted in &sources {
         let Want::Git(source) = wanted else { continue };
-        let got = match turn_entry(source, root, store) {
-            Ok(entry) => collect_git(source, entry, &mut read.writes, &mut read.cache_dir)
-                .unwrap_or_else(|| Err("unreadable git log".into())),
-            Err(GitFailure::Source(text)) => Err(text),
-            Err(GitFailure::Step(class)) => {
-                read.interrupted.get_or_insert(class);
-                Err(class.to_owned())
+        let entry = match turn_entry(source, root, store) {
+            Ok(entry) => entry,
+            Err(error) => {
+                if let GitFailure::Step(class) = error {
+                    read.interrupted.get_or_insert(class);
+                }
+                read.failed += 1;
+                continue;
             }
         };
-        match got {
-            Ok(rows) => read.rows.extend(rows),
-            Err(_) => read.failed += 1,
+        let cache = entry.0.clone();
+        match collect_git(source, entry, &mut read.writes, &mut read.cache_dir) {
+            Some(Ok(rows)) => read.rows.push((cache, rows)),
+            _ => read.failed += 1,
         }
     }
     Some(read)
@@ -1516,15 +1529,16 @@ pub(super) fn save_git(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store<'_>,
     read: &GitRead,
-) -> usize {
+) -> (Vec<Canon>, usize) {
     // A read-only cache must not block writes to other repositories or
     // the day plan. The git-only path defers these writes until commit.
-    let mut failures = read.failed;
+    let mut failed = Vec::new();
     for write in &read.writes {
         if save_cache(&ctx.root, store, std::slice::from_ref(write), true).is_err() {
-            failures += 1;
+            failed.push(write.0.as_path());
         }
     }
+    let failures = read.failed + failed.len();
     if read.cache_dir && read.writes.is_empty() {
         // Cache hits already have a directory. A failed log is counted once.
         let _ = std::fs::create_dir_all(ctx.root.join("cache"));
@@ -1536,7 +1550,7 @@ pub(super) fn save_git(
             &[("source_kind", F::S("git")), ("story", F::S("us-08"))],
         );
     }
-    failures
+    (read.rows_except(&failed), failures)
 }
 
 /// The usual `work collect`; None refuses.
@@ -1815,6 +1829,8 @@ fn collect(
     let mut ran = Vec::new();
     // These runs have written or sent: a failed source never hands over.
     let records = matches!(run, Run::Turn(_) | Run::Sent);
+    // Unlike Python, a turn records a missing kind or non-iterable cache
+    // value on the evidence cursor and still runs the later sources.
     for n in order {
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
