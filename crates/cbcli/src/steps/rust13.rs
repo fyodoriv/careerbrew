@@ -4051,6 +4051,12 @@ fn competency_questions(
     if tasks.is_empty() {
         return Some(Vec::new());
     }
+    // A list that cannot be read stops here. Overlapping plugin terms keep the
+    // question as Python writes it.
+    let terms = match ctx.scan_terms()? {
+        (terms, false) => terms,
+        (_, true) => Vec::new(),
+    };
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let ladder = match settings.get("ladder") {
         None => "generic-swe",
@@ -4070,11 +4076,8 @@ fn competency_questions(
         let digest = careerbrew_vault::helpers::digest(&[ctext("competency"), ctext(tid)]).ok()?;
         let id = format!("competency-{}", digest.get(..8)?);
         // `_full`: whitespace collapsed, at most 500 characters.
-        let title = careerbrew_policy::outputs::cut(
-            &careerbrew_day::words(title).join(" "),
-            500,
-            &ctx.say_terms()?,
-        );
+        let title =
+            careerbrew_policy::outputs::cut(&careerbrew_day::words(title).join(" "), 500, &terms);
         let text = format!(
             "Which promotion competency does {tid} ({title}) show? Answer one or more of: {known} (comma-separated)"
         );

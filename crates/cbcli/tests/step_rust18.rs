@@ -2081,9 +2081,12 @@ fn a_term_across_a_talking_point_cut_is_not_shown() {
         ],
     );
     assert!(!out.contains("Blue"), "{out}");
+    // The page lists the whole title below the point. Only the point is cut.
     let page = saved_text(&home, "out");
-    assert!(page.contains("aaaa"), "{out}\n{page}");
-    assert!(!page.contains("Blue"), "{page}");
+    let (_, rest) = page.split_once("class=\"talk\">").expect(&page);
+    let (point, _) = rest.split_once("</p>").expect(&page);
+    assert!(point.contains("aaaa"), "{point}");
+    assert!(!point.contains("Blue"), "{point}");
 }
 
 #[test]
@@ -2095,10 +2098,11 @@ fn a_term_across_a_day_log_cut_is_not_saved() {
         "work/tasks.yaml",
         &format!("tasks:\n- id: t001\n  title: {title}\n  due: '2026-11-02'\n  estimate_h: 1\n"),
     );
-    let out = run_native(&home, &["work", "focus"]);
-    assert!(!out.contains("Blue"), "{out}");
-    let saved = saved_text(&home, "day");
-    assert!(saved.contains("aaaa"), "{out}\n{saved}");
+    let got = observe_current(&home, &["day", "pm-grade"], &Side::Native);
+    // The log's own file. The day plan beside it keeps the whole title.
+    let saved = std::fs::read_to_string(home.data.join("day/pm-shown-2026-11-20.json"))
+        .unwrap_or_else(|_| panic!("{got:?}"));
+    assert!(saved.contains("aaaa"), "{saved}");
     // A cut inside the term would leave its first word here.
     assert!(!saved.contains("Blue"), "{saved}");
 }
@@ -2121,13 +2125,10 @@ fn a_term_with_a_line_break_is_hidden_in_a_saved_report() {
 #[test]
 fn a_term_across_an_echoed_input_cut_is_not_shown() {
     let home = term_home("term-echo-cut");
-    let url = format!("{}-Blue-Otter", "a".repeat(74));
+    let url = format!("{} Blue Otter", "a".repeat(74));
     let mut cmd = std::process::Command::new(BIN);
     base(&mut cmd, &home);
-    let got = cmd
-        .args(["work", "review-ask", "--url", &url])
-        .output()
-        .unwrap();
+    let got = cmd.args(["work", "review-ask", &url]).output().unwrap();
     let said = [got.stdout, got.stderr].concat();
     let said = String::from_utf8_lossy(&said);
     assert_eq!(got.status.code(), Some(2), "{said}");
@@ -2137,16 +2138,20 @@ fn a_term_across_an_echoed_input_cut_is_not_shown() {
 
 #[test]
 fn a_term_across_a_replay_git_error_cut_is_not_shown() {
+    // A long term, so that the cut lands inside it whatever git says first.
+    let term = "Blue Otter Harbor Lantern Meadow Falcon Granite Willow Copper Summit Ridge Valley Orchard Beacon Cedar Prairie";
     let home = term_home("term-replay-cut");
+    put(&home, "profile.yaml", &format!("sensitive:\n- {term}\n"));
     let repo = home.data.join("shop");
     std::fs::create_dir_all(&repo).unwrap();
-    // git names this path in its error; the term lies across character 200.
-    let gitdir = format!("gitdir: /nope/{} Blue Otter\n", "a".repeat(158));
+    // git names this path in its error, which is cut at character 200.
+    let gitdir = format!("gitdir: /nope/{} {term}\n", "a".repeat(100));
     std::fs::write(repo.join(".git"), gitdir).unwrap();
     let repo = repo.to_str().unwrap();
     let args = ["learn", "replay", "measure", "--repo", repo];
     let got = observe_current(&home, &args, &Side::Native);
     let shown = &got.stdout;
     assert!(shown.contains("git log --first-parent failed"), "{got:?}");
+    assert!(shown.contains("aaaa"), "{got:?}");
     assert!(!shown.contains("Blue"), "{got:?}");
 }
