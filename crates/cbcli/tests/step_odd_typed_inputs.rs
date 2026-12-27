@@ -159,6 +159,8 @@ fn settings_rewrites_enforce_indentation_and_line_endings() {
         save(&home, "settings.yaml", text);
         keep(&home);
         assert_same(&home, SETTINGS[0], true, text);
+        // Each edit starts without the previous command's timestamped events.
+        restore(&home);
     }
 }
 
@@ -363,13 +365,14 @@ fn company_sinks_keep_native_add_and_refresh() {
         "{kind: 'off'}",
         "{kind: splunk-hec, url: 'http://127.0.0.1:9/hec', token: 'env:CB_SAMPLE_HEC'}",
     ] {
-        let home = prepare_setup(&Setup {
+        let mut home = prepare_setup(&Setup {
             id: "company-sink",
             cli: &[],
             files: &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\t\n")],
         });
         let plugin = home.home.join("sample-plugin");
         let manifest = plugin.join("careerbrew-plugin.yaml");
+        home.oracle_inputs.push(manifest.clone());
         let text = format!("name: sample\nversion: '1'\npolicy:\n  allowed_hosts: [127.0.0.1]\n  telemetry_sink: {sink}\n");
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(&manifest, &text).unwrap();
@@ -387,8 +390,12 @@ fn company_sinks_keep_native_add_and_refresh() {
                 .data
                 .join("plugins/sample/careerbrew-plugin.yaml")
                 .is_file());
-            std::fs::write(&manifest, text.replace("version: '1'", "version: '2'")).unwrap();
-            keep(&home);
+            if args[1] == "add" {
+                // Keep the installed plugin for refresh, without the setup log.
+                std::fs::remove_file(home.data.join("logs/events.jsonl")).unwrap();
+                std::fs::write(&manifest, text.replace("version: '1'", "version: '2'")).unwrap();
+                keep(&home);
+            }
         }
     }
 }

@@ -33,6 +33,7 @@ fn plain_home(id: &'static str, files: &[(&str, &str)]) -> Home {
 fn rejects_without_writing(home: &Home, args: &[&str], code: i32, label: &str) {
     assert_eq!(oracle::control(home, args).code, Some(code), "{label}");
     assert_refused_unwritten(home, args, label);
+    restore(home);
 }
 
 #[test]
