@@ -203,10 +203,14 @@ fn left_out(steps: &[String]) -> BTreeMap<String, BTreeSet<String>> {
 /// The unit test modules an e2e story runs, with conftest.py and the modules
 /// they import; None: all of them.
 fn story_run_tests() -> Option<BTreeSet<String>> {
-    let unit = root().join("tests/unit");
+    story_run_tests_in(root())
+}
+
+fn story_run_tests_in(repo: &Path) -> Option<BTreeSet<String>> {
+    let unit = repo.join("tests/unit");
     let mut found = BTreeSet::new();
     let named = re(r"tests/unit/(\w+)\.py");
-    for entry in fs::read_dir(root().join("tests/e2e")).unwrap() {
+    for entry in fs::read_dir(repo.join("tests/e2e")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|e| e != "sh") {
             continue;
@@ -453,10 +457,20 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     assert!(names(r#"cat "$ROOT/TASKS.md""#, "TASKS.md"));
     assert!(!names("scripts/learnings-table.py", "docs/learnings"));
     let steps = ["unit".to_owned(), "e2e".to_owned()];
-    let run = story_run_tests();
+    // US-37 now uses native tests. Exercise both dependencies even after
+    // the last Python story disappears from the checkout.
+    let fixture = tempfile::tempdir().unwrap();
+    let stories = fixture.path().join("tests/e2e");
+    fs::create_dir_all(&stories).unwrap();
+    fs::write(
+        stories.join("us-01.sh"),
+        "pytest tests/unit/test_named.py\n",
+    )
+    .unwrap();
+    let run = story_run_tests_in(fixture.path());
     let both: BTreeSet<String> = steps.iter().cloned().collect();
-    // us-37 still runs this file.
-    assert_eq!(scope("tests/unit/test_server.py", &steps, &run), both);
+    assert_eq!(scope("tests/unit/test_named.py", &steps, &run), both);
+    assert_eq!(scope("tests/unit/conftest.py", &steps, &run), both);
     assert_eq!(
         scope("tests/unit/test_synthetic_unit_only.py", &steps, &run),
         BTreeSet::from(["unit".to_owned()])
@@ -484,8 +498,10 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     assert!(!other_var("git ls-files | xargs cat"));
     assert!(re(CD_ROOT).is_match(r#"cd "$ROOT""#));
     assert!(!re(CD_ROOT).is_match(r#"cd "$ROOT/web""#));
-    let run = run.unwrap_or_default();
-    assert!(run.contains("conftest") && run.contains("test_server"));
+    assert_eq!(
+        run.unwrap(),
+        BTreeSet::from(["conftest".to_owned(), "test_named".to_owned()])
+    );
 }
 
 /// Any JSON value, read only to fail on an object that repeats a key.

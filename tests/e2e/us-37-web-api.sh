@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# e2e: serial: US-71 also runs step_rust28a, whose missing-front test binds port 8799 (#2767).
 # e2e: weight: 120  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# e2e: serial: US-71 also runs step_rust28a, whose missing-front test binds port 8799 (#2767).
 # US-37: the web app's API is local-only: token required, foreign Host refused, job views blocked on corporate machines (and their sidebar group hidden), responses never cached or framed;
 # `careerbrew open` stops a careerbrew server on its port that nothing tracks and opens a working link (issue #118).
 source "$(dirname "$0")/lib.sh"
@@ -48,5 +48,11 @@ out="$(cb open --view week)"
 expect "$out" "opened the web app in your browser" "open hands the link to the browser"
 refute "$out" "token" "the token never prints"
 expect "$(cat "$FAKE_BROWSER_LOG")" "#/week&token=" "the browser gets the view and the token"
+port="$(data_cat day/web.json | story_data field port)"
+status=0
+out="$(cb serve --port "$port")" || status=$?
+[ "$status" = 1 ] || fail "serve must refuse the running web app's port"
+expect "$out" "port $port is taken" "serve names the busy port"
+refute "$out" "token" "serve keeps the running app's token private"
 web_stop
 echo "ok US-37 web API"
