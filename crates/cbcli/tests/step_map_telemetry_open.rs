@@ -785,7 +785,18 @@ fn check_emissions(
 ) -> Result<(), String> {
     use proc_macro2::{Delimiter, TokenTree};
     let tokens: Vec<_> = stream.into_iter().collect();
+    // Change::Save can carry event: Some(event). Its two possible vectors
+    // live in sibling brace groups of the same let statement.
+    let mut event_choice = false;
     for (i, token) in tokens.iter().enumerate() {
+        if matches!(token, TokenTree::Punct(p) if p.as_char() == ';') {
+            event_choice = false;
+        } else if matches!(&tokens[i..],
+            [TokenTree::Ident(binding), TokenTree::Ident(name), TokenTree::Punct(eq), TokenTree::Ident(choice), ..]
+            if binding == "let" && name == "event" && eq.as_char() == '=' && choice == "if"
+        ) {
+            event_choice = true;
+        }
         let TokenTree::Group(group) = token else {
             continue;
         };
@@ -854,7 +865,8 @@ fn check_emissions(
                 }
             }
         }
-        check_emissions(group.stream(), inside || call || staged, found)?;
+        let branch = event_choice && group.delimiter() == Delimiter::Brace;
+        check_emissions(group.stream(), inside || call || staged || branch, found)?;
     }
     Ok(())
 }
@@ -910,6 +922,26 @@ fn allowed_text(key: &str) -> bool {
 }
 
 #[test]
+fn staged_project_actions_must_be_fixed_in_both_branches() {
+    let source = r#"
+        let event = if command == "work.project.gate" {
+            vec![("action", quoted("gate")), ("status", quoted("ok"))]
+        } else {
+            vec![("action", quoted("quiz")), ("status", quoted("ok"))]
+        };
+        Some(Change::Save { yaml, out, event: Some(event) })
+    "#;
+    let mut found = std::collections::BTreeSet::new();
+    check_emissions(source.parse().unwrap(), false, &mut found).unwrap();
+    assert_eq!(found, ["gate", "quiz"].map(String::from).into());
+    for action in [r#"quoted("gate")"#, r#"quoted("quiz")"#] {
+        let bad = source.replace(action, "quoted(name)");
+        let error = check_emissions(bad.parse().unwrap(), false, &mut found).unwrap_err();
+        assert!(error.contains("dynamic or unknown action"), "{error}");
+    }
+}
+
+#[test]
 fn command_and_action_ids_survive_the_log_and_the_sender() {
     use careerbrew_reports::{allowlists, telemetry};
     let names = telemetry::command_names();
@@ -952,7 +984,7 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
         .collect();
     assert!(errors.is_empty(), "{errors:?}");
     for id in [
-        "add", "set", "remove", "import", "update", "handoff", "close",
+        "add", "set", "remove", "import", "update", "handoff", "close", "gate", "quiz",
     ] {
         assert!(actions.contains(id), "{id}");
     }
