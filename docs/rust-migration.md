@@ -14284,6 +14284,12 @@ without `events::emit_command` calls `events::ran()` beside it. Tests:
 
 An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A native company pivot rebuilds the job strategy when evaluation reports exist.
+A changed or added company marks its interview prep stale on the check date (#2430).
+The watcher and explicit check share a lock for the snapshot and prep marks.
+The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
+They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.
+On a first run, the watcher creates the snapshot folder only after it completes its input checks.
 A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
 It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
 A changed plugin set is served only when every installed plugin is terms-only; a removed plugin is the tested case.
@@ -14303,6 +14309,7 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
+A native check without `--fetch` keeps the last fetched page hashes and reports only local changes (#2072).
 The pages go through the proxy that Python's `urllib` picks (#2274).
 `urllib` sends `CONNECT` to the proxy's host whatever its scheme says, so `socks5://host:port` is used as that address, and a real SOCKS server answers no page, as in Python.
 A proxy port that is not a number ends the run with exit 2 and names the setting, before the first request, as Python fails there.

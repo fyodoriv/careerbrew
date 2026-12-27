@@ -52,10 +52,17 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// A company data change is noted by the refresh itself: the pivot rows,
-/// their events, and a rebuild although today's log exists.
+/// Read plaintext or sealed stale marks from the last native refresh.
+fn prep_marks(h: &Home) -> serde_json::Value {
+    let key = std::fs::read_to_string(&h.key).ok();
+    let bytes = std::fs::read(h.data.join("prep/stale.json")).unwrap();
+    let text = careerbrew_vault::open(key.as_deref().map(str::trim), &bytes).unwrap();
+    serde_json::from_slice(&text).unwrap()
+}
+
+/// The refresh marks prep stale even when today's log already exists.
 #[test]
-fn a_company_change_is_noted_like_python() {
+fn a_company_change_marks_prep_stale_on_start() {
     strict(NOW);
     for (id, files) in [
         ("rust29f-company-plain", &[PLAIN][..]),
@@ -75,13 +82,21 @@ fn a_company_change_is_noted_like_python() {
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
-        same(&h, ARGS, false, id);
+        let marks = prep_marks(&h);
+        assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
+        for change in ["company changed", "company added"] {
+            assert!(marks
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|mark| mark["reason"] == change));
+        }
     }
 }
 
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
-fn a_start_after_a_noted_change_stays_native_like_python() {
+fn a_start_after_a_company_change_keeps_stale_marks() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-company-again",
@@ -92,14 +107,138 @@ fn a_start_after_a_noted_change_stays_native_like_python() {
     age_cursors(&h);
     let first = run(&h, ARGS, &Side::Native, false);
     assert_eq!(first.code, Some(0), "{first:?}");
+    let marks = prep_marks(&h);
     age_cursors(&h);
-    same(&h, ARGS, false, "after a noted change");
+    let again = run(&h, ARGS, &Side::Native, false);
+    assert_eq!(again.code, Some(0), "{again:?}");
+    assert!(!again.events.iter().any(|e| e.contains("changes.pivot")));
+    assert_eq!(prep_marks(&h), marks);
+}
+
+#[test]
+fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
+    use std::os::unix::fs::PermissionsExt;
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "changes-retry-prep",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let args = &["changes"];
+    let check = || observe_current(&h, args, &Side::Native);
+    assert_eq!(check().code, Some(0));
+    edit_snapshot(&h, move_companies);
+    let snapshot = h.data.join("changes/snapshot.json");
+    let before = std::fs::read(&snapshot).unwrap();
+    let dir = h.data.join("prep");
+    std::fs::create_dir_all(&dir).unwrap();
+    let permissions = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode));
+    permissions(0o500).unwrap();
+    let failed = check();
+    permissions(0o700).unwrap();
+    assert_eq!(failed.code, Some(2), "{failed:?}");
+    assert!(failed
+        .stdout
+        .contains("could not save changes and prep marks"));
+    assert_eq!(std::fs::read(&snapshot).unwrap(), before);
+
+    let retry = check();
+    assert_eq!(retry.code, Some(0), "{retry:?}");
+    assert!(retry.stdout.contains("prep marked stale"));
+    assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
+    assert_ne!(std::fs::read(snapshot).unwrap(), before);
+}
+
+#[test]
+fn overlapping_watch_and_fetch_keep_the_snapshot_and_both_marks() {
+    use serde_json::{json, Value};
+    use std::{
+        fs,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "changes-overlap",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let init = run(&h, ARGS, &Side::Native, false);
+    assert_eq!(init.code, Some(0), "{init:?}");
+    age_cursors(&h);
+    let source = fs::read_dir(repo().join("knowledge/companies"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .filter_map(|text| careerbrew_setup::value::yaml_read(&text).ok())
+        .find_map(|record| {
+            let company = record["id"].as_str()?;
+            let source = record["remote_policy"]["sources"][0].as_str()?;
+            Some((company.to_owned(), source.to_owned()))
+        })
+        .unwrap();
+    edit_snapshot(&h, |snapshot| {
+        let companies = snapshot["companies"].as_object_mut().unwrap();
+        let (_, hash) = companies
+            .iter_mut()
+            .find(|(id, _)| **id != source.0)
+            .unwrap();
+        *hash = "old".into();
+        snapshot["pages"] = json!({source.1: "old"});
+    });
+
+    let lock = fs::File::open(h.data.join("changes")).unwrap();
+    lock.lock().unwrap();
+    let launch = |args: &[&str]| {
+        let mut command = Command::new(BIN);
+        base(&mut command, &h);
+        command
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let mut watch = launch(&["day", "watch", "once"]);
+    let mut fetch = launch(&["changes", "--fetch"]);
+    std::thread::sleep(Duration::from_millis(500));
+    let watch_waited = watch.try_wait().unwrap().is_none();
+    let fetch_waited = fetch.try_wait().unwrap().is_none();
+    drop(lock);
+    for child in [watch, fetch] {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert!(
+        watch_waited && fetch_waited,
+        "both commands must wait for the same lock"
+    );
+
+    let after: Value =
+        serde_json::from_str(&fs::read_to_string(h.data.join("changes/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(after["pages"], json!({}), "{after}");
+    let marks = prep_marks(&h);
+    for reason in ["company changed", "page removed"] {
+        assert!(
+            marks
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|mark| mark["reason"] == reason),
+            "{marks}"
+        );
+    }
+    let events = fs::read_to_string(h.data.join("changes/events.jsonl")).unwrap();
+    assert_eq!(events.lines().count(), 2, "{events}");
 }
 
 /// The row id holds no time, so a second change of one company on the same
 /// day adds no result: `day watch once` counts 0 and keeps the log.
 #[test]
-fn a_second_change_on_one_day_counts_no_new_result_like_python() {
+fn a_second_company_change_on_one_day_counts_no_new_result() {
     strict(NOW);
     let once: &[&str] = &["day", "watch", "once"];
     let h = started(Setup {
@@ -109,7 +248,9 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
     });
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    same(&h, once, false, "watch once notes the changes");
+    let first = run(&h, once, &Side::Native, false);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    assert!(first.events.iter().any(|e| e.contains("changes.pivot")));
     edit_snapshot(&h, |snapshot| {
         let companies = snapshot["companies"].as_object_mut().unwrap();
         let id = companies.keys().next().unwrap().clone();
@@ -122,7 +263,8 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
         "{}",
         again.stdout
     );
-    same(&h, once, false, "watch once notes the same change again");
+    assert_eq!(again.code, Some(0), "{again:?}");
+    assert!(again.events.iter().any(|e| e.contains("changes.pivot")));
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
@@ -316,11 +458,11 @@ fn edit_state(h: &Home, edit: impl FnOnce(&mut serde_json::Map<String, serde_jso
 const TASKS: &str = "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 4\n  est: 2\n  source: user\n";
 const SHIPPED: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"Ship the parser cleanup\", \"source\": \"evidence\", \"origin\": \"user\"}\n";
 
-/// A company change on a work day: the watcher's turn notes it, rebuilds
+/// A company change on a work day: the watcher marks prep stale, rebuilds
 /// the inbox and the saved log, and keeps the day's plan; the next turn
 /// works beside the pivot rows.
 #[test]
-fn a_work_turn_notes_a_company_change_like_python() {
+fn a_work_turn_marks_company_prep_stale() {
     strict(NOW);
     for (id, files, results) in [
         ("rust29f-work-plain", &[PLAIN][..], Some(SHIPPED)),
@@ -346,13 +488,15 @@ fn a_work_turn_notes_a_company_change_like_python() {
         });
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
-        same_turn(&h, id);
         let first = one_turn(&h, &Side::Native);
+        assert_eq!(first.code, Some(0), "{first:?}");
         assert!(
             first.events.iter().any(|e| e.contains("changes.pivot")),
             "{id}: {:?}",
             first.events
         );
+        let marks = prep_marks(&h);
+        assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
         // The loop's pid, start time and lock differ on every run.
         edit_state(&h, |state| {
             for name in ["code_stamp", "pid", "started_at"] {
@@ -361,7 +505,10 @@ fn a_work_turn_notes_a_company_change_like_python() {
         });
         std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
         age_cursors(&h);
-        same_turn(&h, &format!("{id}-again"));
+        let again = one_turn(&h, &Side::Native);
+        assert_eq!(again.code, Some(0), "{again:?}");
+        assert!(!again.events.iter().any(|e| e.contains("changes.pivot")));
+        assert_eq!(prep_marks(&h), marks);
     }
 }
 

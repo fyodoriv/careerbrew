@@ -38,7 +38,7 @@
 //! crash on. A corporate role gets the role refusal of `indie` from `run`
 //! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
-//! company changes, which are only noted.
+//! company changes, which mark their prep stale.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -4119,8 +4119,8 @@ struct Pivot<'a> {
     names: Vec<&'a str>,
 }
 
-/// `changes.check` uses kind[:-1], and "companie" falls through to "noted".
-const COMPANY: &str = "companie";
+/// The row kind of a changed, added or removed company (#2430).
+const COMPANY: &str = "company";
 
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
@@ -4133,20 +4133,22 @@ fn pivots<'a>(
     ladders: &'a Ladders,
     companies: &'a Companies,
     trees: &'a [(String, String)],
-    pages: &'a [(String, String)],
+    pages: Option<&'a [(String, String)]>,
 ) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
     let sections: [Section<'a>; 4] = [
         ("ladders", "ladder", &ladders.hashes),
         ("plugins", "plugin", trees),
         ("companies", COMPANY, &companies.hashes),
-        // Without `--fetch` no page is read now.
-        ("pages", "page", pages),
+        ("pages", "page", pages.unwrap_or_default()),
     ];
     for (key, kind, now) in sections {
         let section = get(prev, key);
         if section.is_some_and(|old| !plain_map(old)) {
             return None;
+        }
+        if kind == "page" && pages.is_none() {
+            continue;
         }
         for (id, hash) in now {
             let change = match section.and_then(|old| get(old, id)) {
@@ -4156,10 +4158,10 @@ fn pivots<'a>(
                 None if kind == "page" => continue,
                 None => "added",
             };
-            let names = if kind == "page" {
-                citing(companies, id)?
-            } else {
-                Vec::new()
+            let names = match kind {
+                "page" => citing(companies, id)?,
+                COMPANY => vec![company_name(id, companies.records.get(id)?)?],
+                _ => Vec::new(),
             };
             out.push(Pivot {
                 kind,
@@ -4322,6 +4324,11 @@ impl From<careerbrew_vault::atomic::StoreError> for Stop {
     }
 }
 
+/// `changes.pivot` rebuilds the job strategy for these two kinds.
+fn rebuilds(kind: &str) -> bool {
+    matches!(kind, "company" | "page")
+}
+
 /// `changes.pivot` re-assesses the promotion case for these two kinds.
 fn replans(kind: &str) -> bool {
     matches!(kind, "ladder" | "plugin")
@@ -4343,7 +4350,6 @@ pub(crate) struct Prepared {
     found: Vec<Found>,
     at: String,
     stdout: String,
-    marks: Canon,
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
     /// The answer in place of every write.
@@ -4351,6 +4357,14 @@ pub(crate) struct Prepared {
 }
 
 type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
+
+fn prep_marks(store: &careerbrew_vault::store::Store<'_>, stale: &Path) -> Option<Canon> {
+    let marks = store.read_json(stale, Canon::Null, false).ok()?;
+    if falsy(&marks) {
+        return Some(Canon::Map(Vec::new()));
+    }
+    plain_map(&marks).then_some(marks)
+}
 
 /// `also`: the files the caller serves besides the re-plan's own.
 fn prepare_pivots(
@@ -4362,7 +4376,7 @@ fn prepare_pivots(
     terms: &[String],
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Prepared> {
-    let strategy = if changes.iter().any(|c| c.kind == "page") {
+    let strategy = if changes.iter().any(|c| rebuilds(c.kind)) {
         super::rust19::prepare_page_strategy(ctx, files.vault)?.map(|plan| {
             Box::new(
                 move |ctx: &Ctx, vault: &careerbrew_vault::transfer::Context| {
@@ -4400,15 +4414,8 @@ fn prepare_pivots(
             .ok()?;
         store.read_text(&log, None, false).ok()?;
     }
-    let mut marks = Canon::Map(Vec::new());
     if changes.iter().any(|c| !c.names.is_empty()) {
-        let old = store.read_json(&stale, Canon::Null, false).ok()?;
-        if !falsy(&old) {
-            if !plain_map(&old) {
-                return None;
-            }
-            marks = old;
-        }
+        prep_marks(&store, &stale)?;
     }
     let ladder = if changes.iter().any(|c| replans(c.kind)) {
         // A sealed replan reads settings with the key: a lost key refuses
@@ -4439,7 +4446,7 @@ fn prepare_pivots(
     } in changes
     {
         let action = match kind {
-            "page" => {
+            kind if rebuilds(kind) => {
                 let affected = if names.is_empty() {
                     "no company".to_owned()
                 } else {
@@ -4466,7 +4473,6 @@ fn prepare_pivots(
         found,
         at,
         stdout,
-        marks,
         ladder,
         strategy,
         stop: None,
@@ -4479,15 +4485,14 @@ impl Prepared {
             found: Vec::new(),
             at: String::new(),
             stdout: String::new(),
-            marks: Canon::Map(Vec::new()),
             ladder: None,
             strategy: None,
             stop: Some(message),
         }
     }
 
-    /// Python's writes: the snapshot, each pivot's mark, then one batch of
-    /// event rows.
+    /// Save strategy and prep marks before advancing their snapshot, so a
+    /// failed write leaves the company or page change available to retry.
     fn write(
         &self,
         ctx: &Ctx,
@@ -4499,17 +4504,30 @@ impl Prepared {
 
         let store = vault.store();
         let stale = ctx.root.join("prep/stale.json");
+        let snapshot_path = ctx.root.join("changes/snapshot.json");
         let at = &self.at;
-        let mut marks = self.marks.clone();
+        // The watcher previews these records before it takes the lock.
+        // Keep any marks saved by a check that did not advance the snapshot.
+        let mut marks = if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
+            prep_marks(&store, &stale).ok_or(Stop::Save)?
+        } else {
+            Canon::Map(Vec::new())
+        };
         let mut rows = Vec::new();
-        store
-            .write_text(&ctx.root.join("changes/snapshot.json"), snapshot)
-            .map_err(|error| match error {
-                careerbrew_vault::atomic::StoreError::Io(error) => {
-                    Stop::Snapshot(super::unowned::os_error_name(&error))
-                }
-                _ => Stop::Save,
-            })?;
+        let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
+        let save_snapshot = || {
+            store
+                .write_text(&snapshot_path, snapshot)
+                .map_err(|error| match error {
+                    careerbrew_vault::atomic::StoreError::Io(error) => {
+                        Stop::Snapshot(super::unowned::os_error_name(&error))
+                    }
+                    _ => Stop::Save,
+                })
+        };
+        if !marks_first {
+            save_snapshot()?;
+        }
         for Found {
             kind,
             id,
@@ -4523,8 +4541,8 @@ impl Prepared {
                     replan_once(ctx, &store, replan).map_err(Stop::Model)?;
                 }
             }
-            // Python saves once per page, even when no company cites it.
-            if let (&"page", Some(save)) = (kind, &self.strategy) {
+            // Rebuild even if this change has no company name to mark.
+            if let Some(save) = self.strategy.as_ref().filter(|_| rebuilds(kind)) {
                 save(ctx, vault)?;
             }
             for name in names {
@@ -4543,6 +4561,9 @@ impl Prepared {
             rows.push(to_canon(
                 &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
             ));
+        }
+        if marks_first {
+            save_snapshot()?;
         }
         store.append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)?;
         emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
@@ -4832,9 +4853,9 @@ fn ready_to_fetch(
             .iter()
             .map(|(id, _)| (id.clone(), String::new()))
             .collect();
-        let mut may = pivots(prev, ladders, companies, trees, &other)?;
-        may.extend(pivots(prev, ladders, companies, trees, &[])?);
-        if may.iter().any(|c| c.kind == "page") {
+        let mut may = pivots(prev, ladders, companies, trees, Some(&other))?;
+        may.extend(pivots(prev, ladders, companies, trees, Some(&[]))?);
+        if may.iter().any(|c| rebuilds(c.kind)) {
             super::rust19::prepare_page_strategy(ctx, files.vault)?;
         }
         if !may.is_empty() {
@@ -4942,6 +4963,32 @@ fn stopped(stop: &str, terms: &[String]) -> Outcome {
     }
 }
 
+/// An offline check carries forward the most recent fetched page hashes.
+fn change_snapshot(
+    ladders: &Ladders,
+    companies: &Companies,
+    trees: &[(String, String)],
+    prev: &Canon,
+    pages: Option<&[(String, String)]>,
+) -> Canon {
+    let pages = pages
+        .map(section)
+        .or_else(|| get(prev, "pages").cloned())
+        .unwrap_or_else(|| section(&[]));
+    Canon::Map(vec![
+        (Canon::Str("ladders".into()), section(&ladders.hashes)),
+        (Canon::Str("plugins".into()), section(trees)),
+        (Canon::Str("companies".into()), section(&companies.hashes)),
+        (Canon::Str("pages".into()), pages),
+    ])
+}
+
+/// The changes directory inode keeps the same lock across snapshot replacement.
+/// Both writers hold it while they read back and save the snapshot and marks.
+pub(super) fn lock_changes(root: &Path) -> std::io::Result<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&root.join("changes/snapshot.json"))
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
@@ -4951,6 +4998,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     };
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
+    let _lock = lock_changes(&files.root).ok()?;
     let targets = if args.flag("fetch") {
         pages_to_fetch(files, &companies)?
     } else {
@@ -4959,14 +5007,6 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let folder = files.root.join("changes");
     let path = folder.join("snapshot.json");
     let store = files.vault.store();
-    let old_text = store.read_text(&path, None, false).ok()?;
-    let prev = match &old_text {
-        None => Canon::Null,
-        Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
-    };
-    if prev != Canon::Null && !plain_map(&prev) {
-        return None;
-    }
     let say_stop = |message: &str| {
         Some(Outcome {
             stdout: String::new(),
@@ -4977,6 +5017,14 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     };
     if let Some(problem) = proxy_problem(&targets) {
         return super::page_proxy_refusal(problem, "changes --fetch", terms);
+    }
+    let old_text = store.read_text(&path, None, false).ok()?;
+    let prev = match &old_text {
+        None => Canon::Null,
+        Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
+    };
+    if prev != Canon::Null && !plain_map(&prev) {
+        return None;
     }
     // Last, so every check of the saved files comes before the fetches.
     let prepared = if targets.is_empty() {
@@ -4992,22 +5040,13 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         });
     }
     let pages = fetch_pages(ctx, &targets)?;
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &pages),
-    ];
+    let pages = args.flag("fetch").then_some(pages.as_slice());
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        pivots(&prev, &ladders, &companies, &trees, &pages)?
+        pivots(&prev, &ladders, &companies, &trees, pages)?
     };
-    let snapshot = Canon::Map(
-        now.iter()
-            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
-            .collect(),
-    );
+    let snapshot = change_snapshot(&ladders, &companies, &trees, &prev, pages);
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
@@ -5063,13 +5102,6 @@ pub(crate) fn snapshot_check(
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
-    let none: Vec<(String, String)> = Vec::new();
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &none),
-    ];
     let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
     let old_text = store.read_text(&path, None, false).ok()?;
@@ -5083,13 +5115,9 @@ pub(crate) fn snapshot_check(
         if !plain_map(&prev) {
             return None;
         }
-        pivots(&prev, &ladders, &companies, &trees, &[])?
+        pivots(&prev, &ladders, &companies, &trees, None)?
     };
-    let snapshot = Canon::Map(
-        now.iter()
-            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
-            .collect(),
-    );
+    let snapshot = change_snapshot(&ladders, &companies, &trees, &prev, None);
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     let pivots = if changes.is_empty() {
         None
