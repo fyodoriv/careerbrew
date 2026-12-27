@@ -432,12 +432,25 @@ fn goal_saves_match_the_python_handler() {
         );
         assert_eq!(std::fs::read(corporate.data.join("goals.yaml")).ok(), goals);
     }
-    // Python must answer these, so the front writes nothing first.
+    restore(&filled);
+    let before = files(&filled);
+    assert_eq!(
+        native_post(&filled, "UTC", GOALS, "[]"),
+        Some((
+            400,
+            r#"{"error": "the request body must be a JSON object"}"#.into()
+        ))
+    );
+    assert_eq!(files(&filled), before);
+    assert_eq!(
+        events(&filled),
+        [r#"event": "web.act";route": "goals";status": "refused";"#]
+    );
+
     forwards(
         &filled,
         &[
             "{}",
-            "[]",
             r#"{"upcoming": null, "long_term": []}"#,
             r#"{"upcoming": {"title": ""}}"#,
             r#"{"upcoming": {"title": "x", "kind": "bad"}}"#,

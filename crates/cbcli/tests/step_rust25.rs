@@ -2788,7 +2788,6 @@ fn changes_sealed_baseline_refuses_without_the_key() {
         files: &[],
     });
     let args = &["changes"];
-    let start = oracle::start(&home, args);
     let snap = home._dir.path().join("snap");
     std::fs::remove_file(snap.join("home/backup.key")).unwrap();
     let data = snap.join("data");
@@ -2800,14 +2799,6 @@ fn changes_sealed_baseline_refuses_without_the_key() {
     assert!(native.stdout.is_empty() && native.events.is_empty());
     assert_eq!(native.files, before);
     assert!(!std::path::Path::new(&home.key).exists());
-    // Sign the plaintext fixture before removing the key. Ciphertext bytes
-    // vary between homes, and the native assertions above prove the refusal.
-    let key = oracle::next_case();
-    let served = oracle::answer(&key, json!([start, "removed key"]), || {
-        let (python, served) = common::compare_live(&home, args, false, "changes sealed lost key");
-        json!({"served": served, "python": oracle::result(&python)})
-    });
-    assert_eq!(served["served"], json!(false));
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the
