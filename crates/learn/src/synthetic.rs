@@ -708,8 +708,8 @@ fn explainers(base: &Path) -> Result<Value> {
         }
     }
     let bad_source = example.replace(
-        "| S5 | primary | src/careerbrew/work/ | 2026-10-21 |",
-        "| S5 | lead | src/careerbrew/work/ | 2026-10-21 |\n| S6 | maybe | ??? | |",
+        "| S5 | primary | crates/projects/src/projects.rs | 2026-12-26 |",
+        "| S5 | lead | crates/projects/src/projects.rs | 2026-12-26 |\n| S9 | maybe | ??? | |",
     );
     projects::add(
         &ws.root,
