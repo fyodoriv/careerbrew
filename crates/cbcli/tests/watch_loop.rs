@@ -2477,38 +2477,32 @@ fn day_watch_on_hands_over_before_it_writes() {
 }
 
 #[test]
-fn day_watch_on_without_a_clock_hands_over_before_it_writes() {
-    let home = Home::new();
-    let state = "{\"state\": \"off\"}";
-    home.write("day/watch.json", state);
-    // No saved zone, and a zone name that no table holds.
-    let mut cmd = home.command(&["day", "watch", "on"]);
-    let out = cmd.env("TZ", "Not/AZone").output().unwrap();
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
-    assert_eq!(after, state);
-}
-
-#[test]
-fn start_without_a_clock_leaves_the_watcher_to_python() {
-    let home = Home::new();
-    let state = "{\"state\": \"off\"}";
-    home.write("day/watch.json", state);
-    // No saved zone, no pinned time, and a zone name that no table holds.
-    let run = |args: &[&str]| {
-        let mut cmd = home.command(args);
-        cmd.env_remove("CAREERBREW_NOW").env("TZ", "Not/AZone");
-        cmd.output().unwrap()
-    };
-    // `start` runs Python itself, so the exit code is the fake Python's.
-    let out = run(&["start", "--no-web", "--no-refresh"]);
-    let handed = ["-m careerbrew start --no-web --no-refresh"];
-    assert_eq!(home.python_starts(), handed, "{out:?}");
-    assert!(!home.data().join("out/reports").exists(), "{out:?}");
-    // Only the watcher needs the clock.
-    let served = run(&["start", "--no-watch", "--no-web", "--no-refresh"]);
-    assert_eq!(served.status.code(), Some(0), "{served:?}");
-    assert_eq!(home.python_starts(), handed, "{served:?}");
+fn unknown_machine_zone_starts_in_utc() {
+    for args in [
+        ["day", "watch", "on"],
+        ["start", "--no-web", "--no-refresh"],
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", r#"{"state":"off","pid":123}"#);
+        // Hold the live watcher lock so startup never leaves a detached process.
+        let lock = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        lock.lock().unwrap();
+        let out = home
+            .command(&args)
+            .env_remove("CAREERBREW_NOW")
+            .env("TZ", "Not/AZone")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr)
+                .matches("times use UTC")
+                .count(),
+            1,
+            "{out:?}"
+        );
+        assert!(home.python_starts().is_empty());
+    }
 }
 
 #[test]

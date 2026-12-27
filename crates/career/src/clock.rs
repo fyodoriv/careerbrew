@@ -35,7 +35,7 @@ fn localtime_zone(path: &Path) -> Option<String> {
 
 /// The zone name `calendar.local_tz()` uses: the `timezone` setting, else
 /// `TZ`, else the `/etc/localtime` link. A copied zone file gives no
-/// IANA name, so `system_tz()` uses UTC. Reject unknown explicit names.
+/// IANA name, so `system_tz()` uses UTC. Reject unknown saved names.
 pub fn zone_name(root: &Path) -> Option<String> {
     let settings = read_map_yaml(&root.join("settings.yaml"))?;
     let setting = settings.get("timezone");
@@ -51,7 +51,7 @@ pub fn zone_name(root: &Path) -> Option<String> {
                 .unwrap_or_else(|| "/etc/localtime".into());
             localtime_zone(Path::new(&path))?
         } else {
-            env
+            return Some(careerbrew_projects::zone::system_zone().name().to_owned());
         }
     };
     if name.is_empty() || when::zone(&name).is_err() {

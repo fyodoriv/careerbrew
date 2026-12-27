@@ -244,6 +244,10 @@ then the hosted `native-cli-replay` job.
 
 ### Saved inputs and checkup replay (#2767)
 
+Checkup uses the team ladder and level under saved settings even with goals or projects.
+A privacy finding adds the count and `careerbrew privacy scan` to the report. Coverage still runs.
+Data folder names may contain Unicode. With no saved zone, an unknown machine zone warns once and startup uses UTC.
+
 `step_odd_typed_inputs` and `step_odd_saved_inputs` use pinned CLI answers and HTTP statuses.
 They still check the native response and the data folder after a refusal.
 `step_settings_rewrite_writers` installs its team plugin with the native CLI and compares the setup result with the recording.
