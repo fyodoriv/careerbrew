@@ -15303,21 +15303,23 @@ A `me` value that is a non-zero number, true or a date, or a list or map that ho
 
 ## A feed import next to an odd project file (#2496)
 
-On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
-Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
-Native now does the same, with one sentence in the place of the traceback.
-Both first forget the notes of events that became personal, and log `work.memory.forget`.
-With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
-A file with no read permission is different: on a terminal with the sync on, native refuses it before the first write, names the file and the repair, and changes nothing (owner decision of 26 December 2026).
-With the sync off, native saves the events and ends with success, as Python does.
-A file that fails to read for another reason, such as a broken encryption, still uses Python on a terminal.
+When project memory sync is on and the caller can read business data, `work feed add` checks `work/projects.yaml` before saving events.
+If the file cannot be read, the command exits with code 1, prints one repair on stderr and changes nothing.
+This includes a folder in place of the file, a disk error, missing read permission and a sealed file with a missing or wrong key.
+Restore the file from a backup with its matching key, or restore read permission if that is the problem.
+Then retry the import.
 
-- **Hypothesis**: native gives Python's screen and exit code in these cases.
+With sync off or without business access, the import still saves the events.
+The preflight creates no key. It leaves an unreadable sealed file intact.
+A readable list or bare value follows the recorded Python behavior.
+A nonempty value of that kind stops memory publication after the added line and the removal of personal notes.
+A false value such as `[]` holds no projects.
+
+- **Hypothesis**: checking read errors before import prevents partial writes without blocking imports that skip publication.
 - **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
-- **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
-- **Pivot**: more than 40 net lines of product code; then keep the hand-over.
-- **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
-- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+- **Success**: 0 changed files on a read failure that blocks publication, 2 saved events in each successful two-event fixture, and 0 Python calls.
+- **Pivot**: revisit the preflight on 1 wrong exit, unexpected write or error on stdout.
+- **Anchor**: Owner decision on damaged files, 26 December 2026, and #2496.
 
 ### `metrics weekly` over an output link (#2592)
 
