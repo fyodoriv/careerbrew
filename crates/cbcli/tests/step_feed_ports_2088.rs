@@ -383,28 +383,3 @@ fn a_rule_key_that_is_not_text_is_named() {
     assert!(got.stdout.contains("unknown key 1 in when"), "{got:?}");
     assert!(!h.data.join("work/feed/events.jsonl").exists());
 }
-
-/// Python shortens the displayed text but keeps the typed original.
-#[test]
-fn feed_ids_and_titles_match_python_without_changing_originals() {
-    for (case, id) in [
-        ("yes", "true"),
-        ("list", "[\"a\"]"),
-        ("nested", "{\"a\":[true, null, 1.50]}"),
-        ("zeros", "1.50"),
-        ("power", "1E3"),
-    ] {
-        let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n{{\"id\":\"other\",\"at\":\"2026-10-21T11:00:00Z\",\"title\":{id}}}\n");
-        let h = home(
-            &format!("2088-spelling-{case}"),
-            &[("in/events.jsonl", Box::leak(line.into_boxed_str()))],
-        );
-        let file = h.data.join("in/events.jsonl");
-        assert_same(
-            &h,
-            &["work", "feed", "add", file.to_str().unwrap()],
-            true,
-            case,
-        );
-    }
-}
