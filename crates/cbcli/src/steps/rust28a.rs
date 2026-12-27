@@ -993,6 +993,7 @@ fn command_of(pid: i64) -> String {
 /// names, under any file name: Python replaces that server too. Python starts
 /// `str(Path(value))`, which drops `.` parts, and this program the resolved
 /// path, so the written, the Python and the resolved spelling all count.
+/// Whole arguments are compared: another path can end in the same words.
 fn runs_named_front(pid: i64) -> bool {
     let Some(named) = std::env::var_os("CAREERBREW_WEB_BIN").filter(|bin| !bin.is_empty()) else {
         return false;
@@ -1003,11 +1004,32 @@ fn runs_named_front(pid: i64) -> bool {
         .filter(|part| *part != std::path::Component::CurDir)
         .collect();
     let resolved = named.canonicalize().ok();
-    let command = format!(" {} ", command_of(pid).trim());
-    [named, python]
-        .into_iter()
-        .chain(resolved)
-        .any(|front| command.contains(&format!(" {} serve ", front.display())))
+    let fronts: Vec<PathBuf> = [named, python].into_iter().chain(resolved).collect();
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => {
+            let words: Vec<&[u8]> = raw.split(|byte| *byte == 0).collect();
+            // Argument 0, or argument 1 of a script that an interpreter runs.
+            words.windows(2).take(2).any(|pair| {
+                pair[1] == b"serve"
+                    && fronts
+                        .iter()
+                        .any(|front| front.as_os_str().as_encoded_bytes() == pair[0])
+            })
+        }
+        // macOS has no `/proc`, and `ps` gives one text.
+        Err(_) => {
+            let text = format!("{} ", command_of(pid).trim());
+            let after_interpreter = text
+                .split_once(' ')
+                .filter(|(first, _)| first.starts_with('/'))
+                .map(|(_, rest)| rest);
+            fronts.iter().any(|front| {
+                let run = format!("{} serve ", front.display());
+                text.starts_with(&run)
+                    || after_interpreter.is_some_and(|rest| rest.starts_with(&run))
+            })
+        }
+    }
 }
 
 /// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
