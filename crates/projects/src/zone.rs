@@ -60,13 +60,27 @@ fn zone_fallback() -> chrono_tz::Tz {
     chrono_tz::UTC
 }
 
+/// A setting in the wrong case, where the disk ignores case: `ZoneInfo`
+/// opens the zone file there, so this resolves it too.
+fn zone_on_disk(zones: &Path, name: &str) -> Option<chrono_tz::Tz> {
+    let found = zones.join(name).is_file();
+    chrono_tz::TZ_VARIANTS
+        .iter()
+        .copied()
+        .find(|zone| found && zone.name().eq_ignore_ascii_case(name))
+}
+
 pub fn local_zone(root: &Path) -> chrono_tz::Tz {
     let settings = crate::read_yaml(root, "settings.yaml", json!({})).unwrap_or_else(|_| json!({}));
     let configured = crate::text(crate::field(&settings, "timezone"));
     if configured.is_empty() {
         system_zone()
     } else {
-        configured.parse().unwrap_or_else(|_| zone_fallback())
+        configured
+            .parse()
+            .ok()
+            .or_else(|| zone_on_disk(Path::new("/usr/share/zoneinfo"), &configured))
+            .unwrap_or_else(zone_fallback)
     }
 }
 
@@ -103,6 +117,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_wrong_case_zone_resolves_only_where_the_disk_has_that_file() {
+        // The file stands for a disk that ignores case, on any host.
+        let zones = std::env::temp_dir().join(format!("careerbrew-zones-{}", std::process::id()));
+        std::fs::create_dir_all(zones.join("europe")).unwrap();
+        std::fs::write(zones.join("europe/berlin"), "").unwrap();
+        std::fs::write(zones.join("europe/nowhere"), "").unwrap();
+        let found = zone_on_disk(&zones, "europe/berlin");
+        let no_file = zone_on_disk(&zones, "asia/tokyo");
+        let no_zone = zone_on_disk(&zones, "europe/nowhere");
+        std::fs::remove_dir_all(&zones).unwrap();
+        assert_eq!(found, Some(chrono_tz::Europe::Berlin));
+        assert_eq!(no_file, None);
+        assert_eq!(no_zone, None);
     }
 
     #[test]
