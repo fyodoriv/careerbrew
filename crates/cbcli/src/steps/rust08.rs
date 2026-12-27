@@ -66,6 +66,34 @@ fn plain_path(path: &str) -> bool {
         || path == ".")
 }
 
+/// Reads a line with the echo off from before the prompt, as `getpass` does.
+/// `rpassword` alone prompts first, so a fast paste would show on the screen.
+fn hidden_line(prompt: &str) -> std::io::Result<String> {
+    use std::os::fd::AsRawFd;
+
+    let terminal = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")?;
+    let fd = terminal.as_raw_fd();
+    // SAFETY: zero is a valid start value for the plain C struct.
+    let mut saved = unsafe { std::mem::zeroed::<libc::termios>() };
+    // SAFETY: `fd` is open and `saved` is writable.
+    if unsafe { libc::tcgetattr(fd, &mut saved) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut quiet = saved;
+    quiet.c_lflag &= !libc::ECHO;
+    // SAFETY: `fd` is open and `quiet` holds its own attributes.
+    if unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &quiet) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let typed = rpassword::prompt_password(prompt);
+    // SAFETY: puts back the attributes read above.
+    unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &saved) };
+    typed
+}
+
 /// The pairing key path Python's `sync.key_path()` returns, as it prints
 /// it, or None for a form this port does not resolve (a relative or
 /// `~user` path, a path `pathlib` would print otherwise, an unset `HOME`).
@@ -372,7 +400,7 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
             Ok(key) => key,
             Err(message) => return failed("unicodedecodeerror", &message),
         },
-        None if hidden => match rpassword::prompt_password("pairing key (hidden): ") {
+        None if hidden => match hidden_line("pairing key (hidden): ") {
             Ok(key) => key,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
                 return Some(Outcome {
