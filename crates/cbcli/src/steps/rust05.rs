@@ -833,15 +833,6 @@ fn approvals_guidance(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     ok(out, 0)
 }
 
-/// An id whose Python `repr` is just the id in single quotes.
-fn simple_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 64
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
 fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let id = args.text("id")?;
     if !receipt_paths_ok(&ctx.root, false) {
