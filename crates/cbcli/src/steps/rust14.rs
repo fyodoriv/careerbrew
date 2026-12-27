@@ -1598,10 +1598,6 @@ fn flag(value: &Canon) -> Check {
     kind(matches!(value, Canon::Bool(_)))
 }
 
-fn number(value: &Canon) -> Check {
-    kind(int(Some(value)).is_some())
-}
-
 fn text_value(value: &Canon) -> Check {
     kind(matches!(value, Canon::Str(_)))
 }
@@ -1640,47 +1636,43 @@ fn direct_record(direct: &Canon) -> Check {
     optional(direct, "checked_at", stamp)
 }
 
-/// The last cycle as the status prints it.
+/// Only the text view indexes the last cycle. Empty values mean no cycle.
 fn last_cycle(last: &Canon) -> Check {
-    if matches!(last, Canon::Map(pairs) if pairs.is_empty()) {
+    if !super::rust13::truthy(last) {
         return Ok(());
     }
     kind(
-        plain(last)
-            && ["n", "status", "at"]
-                .iter()
-                .all(|key| get(last, key).is_some()),
+        ["n", "status", "at"]
+            .iter()
+            .all(|key| get(last, key).is_some()),
     )?;
-    optional(last, "n", number)?;
-    optional(last, "status", text_value)?;
-    // Python prints a null time as `None`.
-    optional(last, "at", |at| {
-        text_value(at)?;
-        stamp(at)
-    })?;
-    optional(last, "not_stored", texts)
+    optional(last, "not_stored", |names| {
+        if !super::rust13::truthy(names) || matches!(names, Canon::Str(_)) {
+            return Ok(());
+        }
+        texts(names)
+    })
 }
 
-fn state_record(state: &Canon, has_direct_cycle: bool) -> Check {
-    optional(state, "running", flag)?;
-    optional(state, "cycles", number)?;
-    optional(state, "started_at", text_value)?;
-    optional(state, "last", last_cycle)?;
-    // Without a direct cycle, health treats an unreadable check time as absent.
-    if has_direct_cycle {
-        optional(state, "checked_at", stamp)?;
+fn state_record(state: &Canon, sources: &[serde_json::Value], json: bool) -> Check {
+    if !json {
+        optional(state, "last", last_cycle)?;
     }
-    optional(state, "cursors", |rows| map_of(rows, text_value))?;
+    // Tool bindings do not read adapter cursors or validation receipts.
+    if sources.is_empty() {
+        return Ok(());
+    }
+    optional(state, "cursors", |rows| kind(matches!(rows, Canon::Map(_))))?;
     optional(state, "validated", |rows| {
-        map_of(rows, |receipt| {
-            kind(matches!(receipt, Canon::Map(_)))?;
-            optional(receipt, "identity", text_value)?;
-            // The app copies an inbox file's own time, so any year is good.
-            optional(receipt, "acquired_at", |at| match stamp(at) {
-                Err(YEAR) => Ok(()),
-                checked => checked,
-            })
-        })
+        if !super::rust13::truthy(rows) {
+            return Ok(());
+        }
+        kind(matches!(rows, Canon::Map(_)))?;
+        for source in sources {
+            let name = source["name"].as_str().ok_or(KIND)?;
+            optional(rows, name, |receipt| kind(matches!(receipt, Canon::Map(_))))?;
+        }
+        Ok(())
     })
 }
 
@@ -1798,7 +1790,7 @@ fn damaged(rel: &str, fault: &str) -> String {
 /// Every file that the status of a home with a saved direct cycle reads, in
 /// the shapes that both readers judge alike. None hands over; an error is the
 /// sentence for a value that only damage or a hand edit puts there.
-fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
+fn direct_status_inputs(root: &Path, json: bool) -> Option<Result<(), String>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     for rel in ["settings.yaml", "work/live-sources.yaml"] {
         let text = context
@@ -1833,27 +1825,21 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
         if let Err(sentence) = status_sources(&config)? {
             return Some(Err(sentence));
         }
-        if !inboxes_resolve(root)? {
-            return Some(Err(
-                "an inbox in work/live-sources.yaml cannot be resolved (fix: write its full path)"
-                    .into(),
-            ));
-        }
+    }
+    let sources = careerbrew_live::live::sources(root).ok()?;
+    if !inboxes_resolve(&sources)? {
+        return Some(Err(
+            "an inbox in work/live-sources.yaml cannot be resolved (fix: write its full path)"
+                .into(),
+        ));
     }
     let direct = record(root, "work/feed/direct-cycle.json")?;
     let standup = record(root, "work/standup.json")?;
     let state = record(root, "work/live/state.json")?;
-    let has_direct_cycle = !absent(root, "work/feed/direct-cycle.json");
-    if !has_direct_cycle && get(&state, "checked_at").is_some_and(|at| !plain(at)) {
-        return None;
-    }
     let checks = [
         ("work/feed/direct-cycle.json", direct_record(&direct)),
         ("work/standup.json", optional(&standup, "saved_at", stamp)),
-        (
-            "work/live/state.json",
-            state_record(&state, has_direct_cycle),
-        ),
+        ("work/live/state.json", state_record(&state, &sources, json)),
         ("work/live/cycles.jsonl", cycle_rows(root)),
     ];
     Some(
@@ -1865,8 +1851,8 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
 
 /// The source identity is a digest that holds the resolved inbox. False is a
 /// loop of links or an unknown `~name`, where Python stops.
-fn inboxes_resolve(root: &Path) -> Option<bool> {
-    for source in careerbrew_live::live::sources(root).ok()? {
+fn inboxes_resolve(sources: &[serde_json::Value]) -> Option<bool> {
+    for source in sources {
         if source["adapter"] != "file" {
             continue;
         }
@@ -1887,7 +1873,7 @@ fn inboxes_resolve(root: &Path) -> Option<bool> {
 /// The status over a saved direct cycle (#1995).
 fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    if let Err(sentence) = direct_status_inputs(root)? {
+    if let Err(sentence) = direct_status_inputs(root, args.flag("json"))? {
         return Some(cli_error(ctx, "work.live", "liveerror", &sentence));
     }
     domain_status(args, root)

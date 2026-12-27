@@ -385,6 +385,79 @@ fn any_usable_age_limit_is_shown_like_python() {
     }
 }
 
+#[test]
+fn status_reads_only_the_state_fields_it_uses() {
+    strict(NOW);
+    let samples: serde_json::Value =
+        serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    let saved = samples[STATE].as_str().unwrap();
+    for (old, new) in [
+        (r#""cursors": {}"#, r#""cursors": 0"#),
+        (r#""cycles": 1"#, r#""cycles": 100000000000000000000"#),
+        (r#""cycles": 1"#, r#""cycles": 7"#),
+        ("{", r#"{"running": null, "#),
+        ("null", "[]"),
+        ("false", r#""sample""#),
+        (r#""seen": {}"#, r#""seen": []"#),
+        (r#""seen": {}, "#, ""),
+        ("10:00:00", "08:54:60"),
+        ("2026-12-01T10:00:00+00:00", "sample"),
+        (r#""validated": {}"#, r#""validated": 0"#),
+        ("false", r#""no""#),
+        (r#""cycles": 1"#, r#""cycles": "2""#),
+        ("{", r#"{"checked_at": [1], "#),
+        (r#""cursors": {}"#, r#""cursors": "chat""#),
+        (r#""validated": {}"#, r#""validated": {"chat": 1}"#),
+    ] {
+        let raw = leak(saved.replacen(old, new, 1));
+        assert_ne!(raw, saved);
+        let input: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let h = prepare_setup(&Setup {
+            id: "status-state",
+            cli: &[],
+            files: vec![(".plaintext", ""), (SETTINGS, TOOLS), (STATE, raw)].leak(),
+        });
+        let got = observe(&h, &["work", "live", "status"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{raw}: {got:?}");
+        let running = if input["running"] == false {
+            "stopped"
+        } else {
+            "running"
+        };
+        let cycles = input["cycles"].to_string();
+        assert_eq!(
+            got.stdout.lines().next().unwrap(),
+            format!(
+                "live feed: {running}; {} cycle(s)",
+                cycles.trim_matches('"')
+            )
+        );
+        let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{raw}: {got:?}");
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        for key in ["running", "cycles", "started_at"] {
+            assert_eq!(output[key], input[key], "{raw}");
+        }
+        assert_eq!(output["last"], json!({}));
+    }
+    let h = home(&[(STATE, r#"{"last":{"n":4,"status":"failed","at":null}}"#)]);
+    let got = observe(&h, &["work", "live", "status"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert!(got.stdout.contains("; last 4 failed at None\n"));
+    let h = home(&[(STATE, r#"{"last":{"n":1}}"#)]);
+    let got = observe(&h, &["work", "live", "status"], &Side::Native);
+    assert_eq!(got.code, Some(2));
+    assert!(got
+        .stdout
+        .contains("work/live/state.json holds a field of the wrong type"));
+    let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&got.stdout).unwrap()["last"],
+        json!({"n":1})
+    );
+}
+
 /// Exit 2, one sentence that names the file and the fault, nothing written.
 #[test]
 fn a_damaged_value_is_refused_with_a_sentence() {
@@ -421,17 +494,7 @@ fn a_damaged_value_is_refused_with_a_sentence() {
             r#"{"acquired": {"chat": "2100-01-01T00:00:00Z"}}"#,
             YEAR,
         ),
-        (STATE, r#"{"running": "no"}"#, KIND),
-        (STATE, r#"{"cycles": "2"}"#, KIND),
-        (STATE, r#"{"last": null}"#, KIND),
-        (STATE, r#"{"last": {"n": 1}}"#, KIND),
-        (
-            STATE,
-            r#"{"last": {"n": 4, "status": "failed", "at": null}}"#,
-            KIND,
-        ),
         (STATE, r#"{"cursors": "chat"}"#, KIND),
-        (STATE, r#"{"checked_at": [1]}"#, KIND),
         (STATE, r#"{"validated": {"chat": 1}}"#, KIND),
         (STANDUP, r#"{"saved_at": 1}"#, KIND),
         (STANDUP, r#"{"saved_at": "yesterday"}"#, FORM),
@@ -457,7 +520,11 @@ fn a_damaged_value_is_refused_with_a_sentence() {
         ),
     ];
     for &(file, text, fault) in cases {
-        let home = home(&[(file, text)]);
+        let home = if file == STATE {
+            home(&[(SOURCES, NULL_INBOX), (file, text)])
+        } else {
+            home(&[(file, text)])
+        };
         for argv in [
             &["work", "live", "status"][..],
             &["work", "live", "status", "--json"][..],
