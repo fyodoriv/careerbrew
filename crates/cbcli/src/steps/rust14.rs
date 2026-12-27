@@ -81,8 +81,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notify.status" => (notify_status(ctx)?, Said::Unknown),
         "notify.act" => (notify_act(args, ctx, started)?, Said::One),
         // The JSON forms are plain `print` calls: not redacted.
-        "work.session.list" if json => return session_list(args, ctx),
-        "work.session.list" => (session_list(args, ctx)?, Said::Lines),
+        // Hides the terms itself: one complete text per session.
+        "work.session.list" => return session_list(args, ctx, &terms),
         "work.session.end" => {
             let out = session_end(args, ctx)?;
             if json && out.code <= 1 {
@@ -621,9 +621,9 @@ fn clock_is_fixed() -> bool {
 }
 
 /// The notifier lookup reads `PATH` the same way in Python (`shutil.which`)
-/// and the crate: every entry absolute, and every notifier found there an
-/// executable file (the crate does not check the mode). The crate's test
-/// platform hook must be unset.
+/// and the crate, an empty or relative entry too, when every notifier found
+/// there is an executable file (the crate does not check the mode). The
+/// crate's test platform hook must be unset.
 fn notifier_path_ok() -> bool {
     use std::os::unix::fs::PermissionsExt;
     if std::env::var_os("CAREERBREW_RUST14_PLATFORM").is_some() {
@@ -633,9 +633,6 @@ fn notifier_path_ok() -> bool {
         return false;
     };
     for dir in path.split(':') {
-        if !dir.starts_with('/') {
-            return false;
-        }
         for name in ["alerter", "terminal-notifier", "osascript"] {
             let file = Path::new(dir).join(name);
             if let Ok(meta) = std::fs::metadata(&file) {
@@ -2020,8 +2017,26 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
             }
             return Some(populated_notify_check(ctx, wait));
         }
-        if !careerbrew_live::notify::check_idle(root).ok()? {
-            return None;
+        match careerbrew_live::notify::check_idle(root) {
+            Ok(true) => {}
+            Ok(false) => return None,
+            // The lock can exist now, so no hand-over.
+            Err(error) => {
+                let class = error.class.to_ascii_lowercase();
+                // The message can name a path, so it hides the terms as `say`
+                // does. Terms that cannot be applied leave the message out.
+                return Some(
+                    ctx.python_error("notify.check", &class, &error.message)
+                        .unwrap_or_else(|| {
+                            cli_error(
+                                ctx,
+                                "notify.check",
+                                &class,
+                                "the notification queue could not be saved",
+                            )
+                        }),
+                );
+            }
         }
     }
     let zero = || Canon::Int(0.into());
@@ -2205,15 +2220,21 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     Some(written > wrap)
 }
 
-/// A setting Python reads with `int(config.get(key))`: absent or an int.
+/// A setting Python reads with `int(config.get(key))`: absent, an int, or a
+/// quoted number.
 fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
     match get(settings, key) {
         None => Some(default),
+        Some(Canon::Str(text))
+            if !text.trim().is_empty() && text.trim().bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            text.trim().parse().ok()
+        }
         value => int(value),
     }
 }
 
-fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
     let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
@@ -2308,7 +2329,10 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Some(value) if !rows.is_empty() => careerbrew_day::py_str_ordered(value)?,
             _ => "3".to_owned(),
         };
-        careerbrew_workday::work_session::listing_text(&rows, cap, show)
+        careerbrew_workday::work_session::listing_says(&rows, &cap, show)
+            .iter()
+            .map(|say| super::say_text(say, terms))
+            .collect()
     };
     Some(Outcome {
         stdout,

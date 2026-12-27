@@ -148,8 +148,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.links" => feed_links(args, ctx, &terms),
         "work.feed.open" => open(args, ctx, &terms),
         // The JSON text is one `say` text over several lines.
-        "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
-        "work.team.list" => lines(team_list(args, ctx)?),
+        "work.team.list" if args.flag("json") => one(team_list(args, ctx, &terms)?),
+        // It hides the terms in each row itself: a saved name can break a line.
+        "work.team.list" => team_list(args, ctx, &terms),
         "work.team.add" => one(team_add(args, ctx, show_name)?),
         "work.team.remove" => one(team_remove(args, ctx)?),
         "work.team.feed" => team_feed(args, ctx, &terms),
@@ -169,7 +170,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // An item id comes from the stored inbox, and the inbox is written
         // after the lines are built: this one redacts each text inside.
         "day.inbox" => day_inbox(args, ctx, &terms),
-        "work.task" => lines(work_task(args, ctx)?),
+        "work.task" => lines(work_task(args, ctx, &terms)?),
         "work.promo" => {
             super::rust25::serve_promo(args, ctx, &terms).or_else(|| one(work_promo(args, ctx)?))
         }
@@ -717,11 +718,13 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 
 /// `work team list`: the roster where business data shows, else names hidden
 /// and each field as true or false (`--json` is `json.dumps(..., indent=2)`).
-fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn team_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     let root = &ctx.root;
     let rows = roster(root)?;
-    if show && !rows.iter().flatten().all(|text| printable(text)) {
+    // A stream Python would not write as UTF-8 words the failure there.
+    if show && !rows.iter().flatten().all(|text| printable(text)) && !super::unowned::utf8_stdout()
+    {
         return None;
     }
     make_dirs(root, &["work"])?;
@@ -753,9 +756,10 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return done(format!("[\n{items}\n]\n"));
     }
     if rows.is_empty() {
-        return done("no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n".to_owned());
+        return done(super::say_text("no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com", terms));
     }
-    let mut out = format!("{} teammate(s)\n", rows.len());
+    let say = |text: String| super::say_text(&text, terms);
+    let mut out = say(format!("{} teammate(s)", rows.len()));
     for row in &rows {
         let ids = KEYS[1..]
             .iter()
@@ -776,10 +780,10 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ids
         };
         let name = if show { &row[0] } else { "(name hidden)" };
-        out.push_str(&format!("- {name}: {ids}\n"));
+        out.push_str(&say(format!("- {name}: {ids}")));
     }
     if !show {
-        out.push_str(&format!("names hidden: {HIDDEN}\n"));
+        out.push_str(&say(format!("names hidden: {HIDDEN}")));
     }
     done(out)
 }
@@ -866,10 +870,10 @@ fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
 }
 
-/// `" ".join(value.split())` for printable ASCII.
+/// `" ".join(value.split())`.
 fn one_line(value: &str) -> String {
     value
-        .split(' ')
+        .split(py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -959,9 +963,6 @@ fn team_rows(store: &Store, root: &Path) -> Option<Vec<[String; 4]>> {
         if row[0].is_empty() {
             continue;
         }
-        if !row[0].is_ascii() {
-            return None;
-        }
         out.push(row);
     }
     Some(out)
@@ -1050,10 +1051,10 @@ fn add_teammate(
     name: &str,
     given: &[String; 3],
 ) -> (usize, bool, bool) {
-    let lower = name.to_ascii_lowercase();
+    let lower = careerbrew_career::py::lower(name);
     let found = rows
         .iter()
-        .position(|row| row[0].to_ascii_lowercase() == lower);
+        .position(|row| careerbrew_career::py::lower(&row[0]) == lower);
     let added = found.is_none();
     let at = found.unwrap_or_else(|| {
         rows.push([name.to_owned(), String::new(), String::new(), String::new()]);
@@ -1094,12 +1095,9 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         args.text("email").unwrap_or(""),
         args.text("login").unwrap_or(""),
     ];
-    if !raw.iter().all(|text| printable(text)) {
-        return None;
-    }
     let error = |message: &str| cli_error(ctx, "work.team", "teamerror", message);
     let name = one_line(raw[0]);
-    if name.len() > 80 {
+    if name.chars().count() > 80 {
         return error("a name is at most 80 characters");
     }
     if name.is_empty() {
@@ -1110,12 +1108,12 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
     let mut given: [String; 3] = Default::default();
     for (i, what) in ["--chat", "--email", "--login"].iter().enumerate() {
         let value = one_line(raw[i + 1]);
-        if value.len() > 120 {
+        if value.chars().count() > 120 {
             return error(&format!("{what} is at most 120 characters"));
         }
         given[i] = value;
     }
-    given[1] = given[1].to_ascii_lowercase();
+    given[1] = careerbrew_career::py::lower(&given[1]);
     given[2] = given[2].trim_start_matches('@').to_owned();
     let chat = given[0].as_bytes();
     if !chat.is_empty()
@@ -1130,12 +1128,13 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         );
     }
     if !given[1].is_empty() && !given[1].contains('@') {
-        // `{email!r}`: plain single quotes unless it holds a quote or a
-        // backslash.
-        if given[1].contains(['\'', '"', '\\']) {
-            return None;
-        }
-        return error(&format!("--email '{}' is not an email address", given[1]));
+        return error(&format!(
+            "--email {} is not an email address",
+            careerbrew_career::py::repr(&given[1])
+        ));
+    }
+    if show_name && !name.is_ascii() && !super::unowned::utf8_stdout() {
+        return None;
     }
     let (vault, rows_before) = team_setup(ctx)?;
     let store = vault.store();
@@ -1193,13 +1192,10 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
 /// removal only when the feed has nothing to retriage.
 fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let given = args.text("name")?;
-    if !printable(given) {
-        return None;
-    }
-    let name = one_line(given).to_ascii_lowercase();
+    let name = careerbrew_career::py::lower(&one_line(given));
     let (vault, before) = team_setup(ctx)?;
     let store = vault.store();
-    let matches = |row: &[String; 4]| row[0].to_ascii_lowercase() == name;
+    let matches = |row: &[String; 4]| careerbrew_career::py::lower(&row[0]) == name;
     if before.iter().any(matches) {
         retriage_ready(ctx)?;
     }
@@ -4394,7 +4390,7 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
 
 /// Add an owner's task or save an agent proposal with its inbox item.
 /// The owner check runs before either file can be written.
-fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use super::record_state;
     use super::rust10::work;
     let owner = ctx.owner_input();
@@ -4416,9 +4412,6 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let competencies = args.text("competencies").unwrap_or("");
     let due = args.text("due");
     let why = args.text("why").unwrap_or("");
-    if ![title, competencies, why].iter().all(|t| printable(t)) {
-        return None;
-    }
     let (Some(impact), Some(urgency)) = (args.int("impact"), args.int("urgency")) else {
         return None;
     };
@@ -4480,7 +4473,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(root, &tasks_path) {
         return task_error();
     }
-    let why = why.trim_matches(' ');
+    let why = careerbrew_career::py::strip(why);
     if agent && why.is_empty() {
         make_dirs(root, &["work"])?;
         let mut out = cli_error(
@@ -4506,12 +4499,21 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
-    let inbox_error = || {
-        Some(record_state::refused(
-            "the task inbox",
-            "check or restore day/inbox.json, then retry",
-        ))
+    // Python reads an old `link` field as `links`, and saves the new shape.
+    let read_tasks = || {
+        let mut tasks = task_list(&store, &tasks_path, true)?;
+        for task in &mut tasks {
+            careerbrew_day::inbox::migrate_task_link(task).ok()?;
+        }
+        Some(tasks)
     };
+    // Look before the first lock: a form this reader does not take goes to
+    // Python while nothing is written.
+    if read_tasks().is_none() {
+        return super::rust09::damaged_task_records(ctx);
+    }
+    // `None`: the inbox is damaged. Python saves the task before it opens the
+    // inbox, so the task is still saved then.
     let inbox_state = if agent {
         if !record_state::usable(root, &lock) {
             return lock_error("the task inbox lock");
@@ -4520,11 +4522,12 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Ok(inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
             return lock_error("the task inbox lock");
         };
-        if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
-            return inbox_error();
-        }
-        let Some((_, stored)) = inbox_items(&store, &inbox) else {
-            return inbox_error();
+        let readable =
+            record_state::usable(root, &inbox) && store.read_text(&inbox, None, false).is_ok();
+        let stored = if readable {
+            inbox_items(&store, &inbox).map(|(_, stored)| stored)
+        } else {
+            None
         };
         Some((inbox_lock, stored))
     } else {
@@ -4533,16 +4536,18 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
     };
-    let Some(mut tasks) = task_list(&store, &tasks_path, false) else {
-        return super::rust09::damaged_task_records(ctx);
+    let Some(mut tasks) = read_tasks() else {
+        return task_error();
     };
-    let tid =
-        careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| match work::get(
-            task, "id",
-        ) {
+    // The locks exist from here: each failure ends here and never hands over.
+    let Some(tid) = careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| {
+        match work::get(task, "id") {
             Some(Canon::Str(id)) => Some(id.as_str()),
             _ => None,
-        }))?;
+        }
+    })) else {
+        return task_error();
+    };
     let why = careerbrew_policy::outputs::cut(why, 300, &ctx.say_terms().unwrap_or_default());
     let link_list: Vec<Canon> = links
         .iter()
@@ -4575,41 +4580,62 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         (ctext("why"), Canon::Str(why.clone())),
         (ctext("links"), Canon::List(link_list)),
     ]);
-    let tasks_text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+    let Some(tasks_text) = crate::pyyaml::safe_dump(&Canon::Map(vec![(
         ctext("tasks"),
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
-    )]))?;
+    )])) else {
+        return task_error();
+    };
     let web_links = links.iter().filter(|l| l.2).count();
-    let Some((_inbox_lock, stored)) = inbox_state else {
-        if store.write_text(&tasks_path, &tasks_text).is_err() {
-            return task_error();
-        }
+    let saved_event = || {
         emit(
             ctx,
             "work.task",
             &[
                 ("links", Field::Int(links.len())),
-                ("source_kind", Field::Id("user")),
-                ("status", Field::Id("open")),
+                ("source_kind", Field::Id(source)),
+                ("status", Field::Id(if agent { "proposed" } else { "open" })),
                 ("story", Field::Id("us-70")),
                 ("web_links", Field::Int(web_links)),
             ],
         );
+    };
+    let Some((_inbox_lock, stored)) = inbox_state else {
+        if store.write_text(&tasks_path, &tasks_text).is_err() {
+            return task_error();
+        }
+        saved_event();
         stdout.push_str(&format!("added {tid}\n"));
         return done_code(stdout, 0);
     };
-    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
-    let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
-        return inbox_error();
-    };
-    let saved = if status == "decided" {
-        store.write_text(&tasks_path, &tasks_text)
-    } else {
+    let offered = stored.and_then(|stored| {
+        let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
+        let (items, status) = inbox::offer(&stored, &item, &iid, added_at).ok()?;
         let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
             ctext("items"),
             Canon::List(items),
         )]))
         .ok()?;
+        Some((iid, status, body))
+    });
+    let Some((iid, status, body)) = offered else {
+        if store.write_text(&tasks_path, &tasks_text).is_err() {
+            return task_error();
+        }
+        saved_event();
+        let mut out = record_state::refused(
+            "the task inbox",
+            &format!(
+                "task {tid} is saved in work/tasks.yaml, so do not add it again; check or restore day/inbox.json"
+            ),
+        );
+        // `lines` hides the terms on stdout only.
+        out.stderr = super::say_text(out.stderr.trim_end_matches('\n'), terms);
+        return Some(out);
+    };
+    let saved = if status == "decided" {
+        store.write_text(&tasks_path, &tasks_text)
+    } else {
         store.write_text_pair((&tasks_path, &tasks_text), (&inbox, &body))
     };
     if saved.is_err() {
@@ -4618,17 +4644,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "check access to the task and inbox files, then retry (breaks US-70)",
         ));
     }
-    emit(
-        ctx,
-        "work.task",
-        &[
-            ("links", Field::Int(links.len())),
-            ("source_kind", Field::Id("agent")),
-            ("status", Field::Id("proposed")),
-            ("story", Field::Id("us-70")),
-            ("web_links", Field::Int(web_links)),
-        ],
-    );
+    saved_event();
     emit(
         ctx,
         "day.inbox.suggest",

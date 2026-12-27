@@ -128,7 +128,7 @@ pub fn move_cursor(
 /// Start the time of a saved yes and move the cursor to the end of the log.
 pub fn start(store: &Store, root: &Path) -> Option<()> {
     let path = root.join("telemetry.json");
-    let mut pairs = read(store, &path)?;
+    let mut pairs = state(store, &path)?;
     put(&mut pairs, STAMP, Canon::Str(stamp()));
     put(&mut pairs, "offset", end_of_log(root)?);
     store
@@ -138,7 +138,7 @@ pub fn start(store: &Store, root: &Path) -> Option<()> {
 }
 
 fn stamped(store: &Store, root: &Path) -> bool {
-    read(store, &root.join("telemetry.json")).is_some_and(|pairs| {
+    state(store, &root.join("telemetry.json")).is_some_and(|pairs| {
         pairs
             .iter()
             .any(|(key, value)| is(key, STAMP) && matches!(value, Canon::Str(v) if !v.is_empty()))
@@ -147,7 +147,7 @@ fn stamped(store: &Store, root: &Path) -> bool {
 
 fn forget(store: &Store, root: &Path) -> Option<()> {
     let path = root.join("telemetry.json");
-    let mut pairs = read(store, &path)?;
+    let mut pairs = state(store, &path)?;
     let before = pairs.len();
     pairs.retain(|(key, value)| !is(key, STAMP) || *value == Canon::Null);
     if pairs.len() != before {
@@ -197,6 +197,18 @@ fn read(store: &Store, path: &Path) -> Option<Vec<(Canon, Canon)>> {
         Canon::Map(pairs) => Some(pairs),
         Canon::Null => Some(Vec::new()),
         _ => None,
+    }
+}
+
+/// `telemetry._state()`: Python takes `telemetry.json` as empty when it holds
+/// something other than a map.
+fn state(store: &Store, path: &Path) -> Option<Vec<(Canon, Canon)>> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    match store.read_json(path, Canon::Map(Vec::new()), false).ok()? {
+        Canon::Map(pairs) => Some(pairs),
+        _ => Some(Vec::new()),
     }
 }
 

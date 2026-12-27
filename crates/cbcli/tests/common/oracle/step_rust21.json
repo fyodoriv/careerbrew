@@ -1600,7 +1600,7 @@
         ],
         "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": false,
+      "served": true,
       "start": "dbe32b590cfabe0b409b70e77b9b339e24a60c44fb28363124682950b5bec167"
     },
     "teach_next_and_improvements_read_every_home#0": {

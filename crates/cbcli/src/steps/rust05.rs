@@ -166,8 +166,10 @@ pub(super) fn editable_settings(
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = root.join("settings.yaml");
     let raw = store.read_text(&path, Some(""), false).ok()??;
+    // PyYAML skips the mark that some editors put first.
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     let value =
-        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&raw.replace("\r\n", "\n"))
+        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&text.replace("\r\n", "\n"))
             .ok()?;
     let items = match value {
         Canon::Map(items) => items,
@@ -192,7 +194,7 @@ pub(super) fn edit_setting(
     edit_setting_checked(root, store, Some(before), key, change)?.ok()
 }
 
-fn edit_setting_checked(
+pub(super) fn edit_setting_checked(
     root: &Path,
     store: &Store,
     expected: Option<&[(Canon, Canon)]>,
@@ -423,14 +425,6 @@ fn map_text<'a>(map: &'a Canon, key: &str) -> Option<&'a str> {
     }
 }
 
-/// Python's `repr()` of a string, for the plain ASCII strings it quotes
-/// with `'` and no escapes; anything else returns None.
-fn simple_repr(text: &str) -> Option<String> {
-    text.chars()
-        .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
-        .then(|| format!("'{text}'"))
-}
-
 /// Python's `str()` of a saved setting, including nested collections.
 pub(super) fn py_str(value: &Canon) -> Option<String> {
     Some(match value {
@@ -625,7 +619,8 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     let raw = args.text("value")?;
-    if !simple_id(key) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
+    // Any other key is not a known setting: `set_plan` answers Python's error.
+    if !(key.is_ascii() && raw.is_ascii() || super::unowned::utf8_stdout()) {
         return None;
     }
     // Python validates before it takes the lock or reads the file, so the
@@ -700,16 +695,11 @@ fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
 fn config_set_error(ctx: &Ctx, class: &str, message: &str) -> Option<Outcome> {
     let (shown, id) = match class {
         // `str(KeyError(m))` is `repr(m)`.
-        "KeyError" => (simple_repr(message)?, "keyerror"),
+        "KeyError" => (careerbrew_policy::approvals::py_repr(message), "keyerror"),
         _ => (message.to_owned(), "valueerror"),
     };
     let stdout = format!("error: {shown}\n");
-    if !stdout
-        .chars()
-        .all(|c| c == '\n' || (' '..='~').contains(&c))
-    {
-        return None;
-    }
+    super::unowned::printable(stdout.clone())?;
     append_row(
         ctx,
         &row(
@@ -841,15 +831,6 @@ fn approvals_guidance(ctx: &Ctx, store: &Store) -> Option<Outcome> {
         out.push_str(&format!("- {status}: {title} · {note}\n"));
     }
     ok(out, 0)
-}
-
-/// An id whose Python `repr` is just the id in single quotes.
-fn simple_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 64
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
