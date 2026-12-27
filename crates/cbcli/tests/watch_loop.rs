@@ -683,6 +683,9 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         ) {
             assert!(home.python_starts().is_empty(), "{name}");
             let log = String::from_utf8(out.stdout).unwrap();
+            if name == "an evidence time with no zone" {
+                assert_eq!(log, "error: work/evidence.jsonl, line 1: at is missing its time zone offset (fix: restore it from a backup). Nothing was changed.\n");
+            }
             assert_eq!(
                 log.matches("Nothing was changed.").count(),
                 1,
@@ -693,6 +696,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         }
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
+            "work/evidence.jsonl",
             "day/cursors.json",
             "day/inbox.json",
             "day/log-2026-12-03.md",

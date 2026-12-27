@@ -143,6 +143,11 @@ fn row_error(file: &str, row: &Canon) -> Option<(&'static str, &'static str)> {
             if get(row, "at").is_some_and(|v| !matches!(v, Canon::Str(_))) {
                 return Some(("at", "at must be a nonempty timestamp"));
             }
+            if let Some(Canon::Str(at)) = get(row, "at") {
+                if matches!(careerbrew_vault::clock::parse(at), Ok((_, None))) {
+                    return Some(("at", "at is missing its time zone offset"));
+                }
+            }
             if get(row, "tags").is_some_and(
                 |v| !matches!(v,Canon::List(tags) if tags.iter().all(|t|text(Some(t)))),
             ) {

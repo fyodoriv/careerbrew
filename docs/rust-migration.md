@@ -23,6 +23,7 @@ The hosted recorder flags that wording in an existing answer as platform-specifi
 The synthetic sessions run the built native CLI, watcher and web server against isolated encrypted records.
 Build the workspace binaries before running the hosted xtask suite.
 After a clean shutdown, the unbounded watcher prints `{"exit": "ok"}` as the original module did.
+A watcher turn that finds an evidence timestamp without its offset reports the affected line and leaves the evidence untouched.
 
 ## Pinned component drivers (#2767)
 
