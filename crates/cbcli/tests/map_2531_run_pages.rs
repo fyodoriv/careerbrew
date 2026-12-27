@@ -3,6 +3,7 @@
 //! `scripts/checkup.sh` with the native program. No Python runs.
 mod port_home;
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -288,6 +289,8 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
                 .to_owned()
         })
         .collect();
+    let names: BTreeSet<&String> = written.iter().collect();
+    assert_eq!(names.len(), 22, "{written:?}");
     home.ok(NOW, &["day", "plan"]);
     let latest = home.json(NOW, &["report", "latest", "--json"]);
     // The clock is the same, so the order of the writes decides.

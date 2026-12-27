@@ -10510,6 +10510,8 @@ The mail scan pagination and cutoff tests are native now
 
 **Count: 955 files mapped of 955 files in scope (100%).** Generated on
 2026-11-15 from `git ls-files` at `ecbbb7fc`.
+The totals in the headings keep this count. The lists under them name only the
+files that are still in the repository.
 
 How the owner is chosen (first match wins):
 
