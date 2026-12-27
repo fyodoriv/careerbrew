@@ -64,12 +64,33 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "jobs.profession" {
         return super::jobs_profession::run(args, ctx, &terms);
     }
+    if name == "ops.coverage" {
+        if let Some(message) = missing_package(args) {
+            return ctx.python_error(name, "filenotfounderror", &message);
+        }
+    }
     // What an install's `git` and `npm` printed, already redacted.
     let mut shown = String::new();
     let result = dispatch(name, args, ctx, &terms, &mut shown)?;
     let mut answer = redacted(name, args, result, &terms)?;
     answer.stdout.insert_str(0, &shown);
     Some(answer)
+}
+
+/// Python's error for a `--checkout` folder with no `package.json`: the
+/// first file `upstream_features` reads.
+fn missing_package(args: &Parsed) -> Option<String> {
+    let dir = args.text("checkout").filter(|dir| !dir.is_empty())?;
+    let file = checkout_dir(dir, std::env::var_os("HOME"))?.join("package.json");
+    match fs::metadata(&file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    let shown = super::pathlib_str(file.to_str()?);
+    Some(format!(
+        "[Errno 2] No such file or directory: {}",
+        careerbrew_policy::approvals::py_repr(&shown)
+    ))
 }
 
 fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Option<Outcome> {

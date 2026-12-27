@@ -1401,10 +1401,8 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
-    if absent(&path) {
-        if !absent(&root.join("work/projects.yaml")) {
-            return None;
-        }
+    let none_yet = absent(&path);
+    if none_yet && absent(&root.join("work/projects.yaml")) {
         make_dirs(root, &["work", "feed"])?;
         return done(say_text(&empty, terms));
     }
@@ -1421,6 +1419,11 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 }
             }
         }
+    }
+    // With projects but no events, Python still reads the projects first.
+    if none_yet {
+        make_dirs(root, &["work", "feed"])?;
+        return done(say_text(&empty, terms));
     }
     for row in vault_context()?.store().read_jsonl(&path, false).ok()? {
         super::rust14::string(&row, "id")?;

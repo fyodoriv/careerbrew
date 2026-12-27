@@ -634,6 +634,7 @@ fn save<T>(
             },
             SavedPlan::Rebuilt,
             false,
+            web,
         )
     };
     let log_home = load_home(report_clock.day)?;

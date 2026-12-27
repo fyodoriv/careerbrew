@@ -106,6 +106,10 @@ impl Invocation {
                 .filter(|_| line.rest.is_empty() || line.group() == Some("backup"));
             line.domain = domain.is_some();
             line.route = domain.or_else(|| steps::commands().find(|key| *key == name));
+            // A routed command takes no words: Python prints its usage error.
+            if line.route.is_none() && routed::COMMANDS.contains(&name.as_str()) {
+                line.reply = extra_words(&name, &line.rest, env);
+            }
         }
         line
     }
@@ -320,6 +324,17 @@ fn choices<'a>(reg: &'a registry::Registry, path: &str) -> Option<&'a str> {
     let usage = reg.help(path)?.split_once("\n\n")?.0;
     let (names, suffix) = usage.split_once('{')?.1.split_once('}')?;
     (suffix.trim() == "...").then_some(names)
+}
+
+/// The usage error for words after a command that takes none.
+fn extra_words(name: &str, rest: &[String], env: &Env) -> Option<Outcome> {
+    let reg = CATALOG.as_ref()?;
+    match args::read(reg, name, rest)? {
+        args::Read::Error(message) if message.starts_with(args::UNRECOGNIZED) => {
+            group_error("", &message, reg, env)
+        }
+        _ => None,
+    }
 }
 
 fn group_error(path: &str, message: &str, reg: &registry::Registry, env: &Env) -> Option<Outcome> {

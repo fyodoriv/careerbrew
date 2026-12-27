@@ -8,14 +8,14 @@ pub(super) use careerbrew_workexec::gate::run_verify as probe;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
-/// A probe command this module runs as Python does: ASCII with no control
-/// character but a tab, splitting into at least one word. None refuses
+/// A probe command this module runs as Python does: no control character
+/// but a tab, splitting into at least one word. None refuses
 /// (Python's `shlex` and `subprocess.run([])` differ from this reader there).
 pub(crate) fn probe_ok(command: &str) -> Option<()> {
-    if !command.is_ascii()
-        || command
-            .chars()
-            .any(|c| (c < ' ' && c != '\t') || c == '\u{7f}')
+    // `editor_argv` splits as `shlex` does, letters outside ASCII included.
+    if command
+        .chars()
+        .any(|c| (c < ' ' && c != '\t') || c == '\u{7f}')
     {
         return None;
     }
