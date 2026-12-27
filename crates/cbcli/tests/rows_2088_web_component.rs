@@ -694,21 +694,28 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
         if path == "/api/drill/voice" {
             let attempts = records(&home, "tutor/attempts.jsonl");
             assert_eq!(attempts.len(), 1);
-            assert_eq!(attempts[0], answer["row"]);
-            assert_eq!(attempts[0]["item"], drill["item"]);
-            assert_eq!(attempts[0]["graded_by"], "voice-typed");
-            assert_eq!(attempts[0]["score"], 0.8, "{answer}");
-            assert_eq!(
-                attempts[0]["met"],
-                json!(["approach", "clarify", "complexity", "correct"])
-            );
-            assert_eq!(attempts[0]["missed"], json!(["test"]));
-            assert_eq!(attempts[0]["seconds"], 90);
-            let readiness = records(&home, "tutor/readiness.jsonl");
-            assert_eq!(readiness.len(), 1);
-            assert_eq!(readiness[0]["at"], attempts[0]["at"]);
+            for row in [&attempts[0], &answer["row"]] {
+                assert_eq!(row["item"], "arrays-two-pointers-1");
+                assert_eq!(row["topic"], "data structures");
+                assert_eq!(row["round"], "coding");
+                assert_eq!(row["graded_by"], "voice-typed");
+                assert_eq!(row["score"], 0.8);
+                assert_eq!(row["rating"], "good");
+                assert_eq!(
+                    row["met"],
+                    json!(["approach", "clarify", "complexity", "correct"])
+                );
+                assert_eq!(row["missed"], json!(["test"]));
+                assert_eq!(row["seconds"], 90);
+                assert_eq!(row["at"], "2026-11-20T10:00:00+00:00");
+            }
             // One of three items in one of six staff topics.
-            assert_eq!(readiness[0]["readiness"], 0.045, "{readiness:?}");
+            assert_eq!(
+                records(&home, "tutor/readiness.jsonl"),
+                [json!({
+                    "at":"2026-11-20T10:00:00+00:00","readiness":0.045
+                })]
+            );
         }
     }
     let goals = careerbrew_setup::value::yaml_read(&home.read("goals.yaml")).unwrap();
@@ -1090,7 +1097,24 @@ fn teach_completion_records_one_outcome_and_returns_the_next_step() {
         let (status, answer) = response.expect("native");
         assert_eq!(status, 200, "{body}: {answer}");
         assert!(answer["message"].is_string());
-        check_next(&home, &answer);
+        let (_, current) = view(&home, "/api/teach");
+        for next in [&answer["next"], &current["step"]] {
+            if matches!(outcome, "fix" | "keep") {
+                assert_eq!(next["kind"], "card", "{outcome}: {next}");
+                assert_eq!(next["card"]["id"], "c1");
+                assert_eq!(next["title"], "Why add jitter?");
+                assert_eq!(
+                    next["card"]["answer"],
+                    if outcome == "fix" {
+                        "Spread the load."
+                    } else {
+                        "Spread out."
+                    }
+                );
+            } else {
+                check_lesson(next);
+            }
+        }
         let steps = records(&home, "teach/steps.jsonl");
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0]["kind"], kind);
@@ -1133,17 +1157,10 @@ fn teach_completion_records_one_outcome_and_returns_the_next_step() {
     }
 }
 
-fn check_next(home: &Home, answer: &Value) {
-    let (_, current) = view(home, "/api/teach");
-    let stable = |mut step: Value| {
-        step.as_object_mut().unwrap().remove("started");
-        step
-    };
-    assert!(current["step"]["title"].is_string());
-    assert_eq!(
-        stable(answer["next"].clone()),
-        stable(current["step"].clone())
-    );
+fn check_lesson(next: &Value) {
+    assert_eq!(next["kind"], "lesson", "{next}");
+    assert_eq!(next["pattern"], "arrays and hashing");
+    assert_eq!(next["title"], "Lesson: arrays and hashing");
 }
 
 #[test]
@@ -1162,107 +1179,128 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
         solution.lines().last().unwrap()
     );
     let broken = solution.replacen("nums", "unused", 1);
-    for (code, prior, problem) in [
-        (solution, 0, None),
-        (&wrong, 0, Some("wrong-answer")),
-        (&broken, 0, Some("exception")),
-        (&wrong, 2, Some("wrong-answer")),
+    for (code, prior, problem, passed, score) in [
+        (solution, 0, None, 5, 1.0),
+        (&wrong, 0, Some("wrong-answer"), 3, 0.42),
+        (&broken, 0, Some("exception"), 0, 0.0),
+        (&wrong, 2, Some("wrong-answer"), 3, 0.42),
     ] {
-        let home = study_home("exercise");
-        let id = "contains-duplicate";
-        if prior == 2 {
-            let failed: String = [7, 8]
-                .iter()
-                .map(|hour| {
-                    let at = format!("2026-11-19T0{hour}:00:00+00:00");
-                    let row =
-                        json!({"exercise":id,"at":at,"correct":false,"score":0.0,"seconds":60});
-                    row.to_string() + "\n"
-                })
-                .collect();
-            home.write("tutor/exercise-attempts.jsonl", &failed);
+        for confirmed in [false, true] {
+            let home = study_home("exercise");
+            if !confirmed {
+                // The retired completion cases submitted directly, before a lesson.
+                std::fs::remove_file(home.data.join("teach/state.json")).unwrap();
+            }
+            let id = "contains-duplicate";
+            if prior == 2 {
+                let failed: String = [7, 8]
+                    .iter()
+                    .map(|hour| {
+                        let at = format!("2026-11-19T0{hour}:00:00+00:00");
+                        let row =
+                            json!({"exercise":id,"at":at,"correct":false,"score":0.0,"seconds":60});
+                        row.to_string() + "\n"
+                    })
+                    .collect();
+                home.write("tutor/exercise-attempts.jsonl", &failed);
+            }
+            let body = json!({"step":{"kind":"exercise","exercise":{"id":id,"hints":[]}},"result":{"code":code}});
+            std::env::set_var("CAREERBREW_EVENTS", "on");
+            let response = post(&home, "/api/teach/complete", &body.to_string());
+            std::env::remove_var("CAREERBREW_EVENTS");
+            let (status, answer) = response.expect("native");
+            assert_eq!(status, 200, "{answer}");
+            let attempts = records(&home, "tutor/exercise-attempts.jsonl");
+            assert_eq!(attempts.len(), prior + 1);
+            let row = &attempts[prior];
+            assert_eq!(row["exercise"], id);
+            assert_eq!(row["code"], code);
+            assert_eq!(row["total"], 5);
+            assert_eq!(row["first"], prior == 0);
+            assert_eq!(row["hints"], 0);
+            for grade in [row, &answer["result"]["grade"]] {
+                assert_eq!(grade["correct"], problem.is_none(), "{answer}");
+                assert_eq!(grade["passed"], passed, "{answer}");
+                assert_eq!(grade["score"], score, "{answer}");
+            }
+            let mistakes = records(&home, "tutor/mistakes.jsonl");
+            assert_eq!(mistakes.len(), usize::from(problem.is_some()), "{answer}");
+            if let Some(kind) = problem {
+                assert_eq!(mistakes[0]["kind"], kind, "{answer}");
+                assert_eq!(mistakes[0]["source"], id);
+                assert_eq!(mistakes[0]["repeat"], false);
+                assert_eq!(mistakes[0]["tip"], spec["pitfalls"][kind]);
+                let deck =
+                    careerbrew_setup::value::yaml_read(&home.read("tutor/decks/mistakes.yaml"))
+                        .unwrap();
+                assert_eq!(deck["cards"].as_array().unwrap().len(), 1);
+                assert_eq!(deck["cards"][0]["answer"], spec["pitfalls"][kind]);
+            }
+            let steps = records(&home, "teach/steps.jsonl");
+            assert_eq!(steps.len(), 1);
+            assert_eq!(steps[0]["kind"], "exercise");
+            let outcome = if problem.is_none() { "pass" } else { "fail" };
+            assert_eq!(steps[0]["outcome"], outcome);
+            let events = records(&home, "logs/events.jsonl");
+            for (event, expected) in [
+                ("exercise.submit", outcome),
+                ("teach.step", outcome),
+                ("web.act", "ok"),
+            ] {
+                let statuses: Vec<_> = events
+                    .iter()
+                    .filter(|row| row["event"] == event)
+                    .map(|row| &row["status"])
+                    .collect();
+                assert_eq!(statuses, [expected]);
+            }
+            let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+            if confirmed {
+                assert_eq!(state["confirmed_patterns"], json!(["arrays and hashing"]));
+            } else {
+                assert!(state.get("confirmed_patterns").is_none());
+            }
+            let retry = problem.is_some() && prior == 0;
+            let (_, current) = view(&home, "/api/teach");
+            for next in [&answer["next"], &current["step"]] {
+                if !confirmed {
+                    check_lesson(next);
+                    continue;
+                }
+                assert_eq!(next["kind"], "exercise", "{next}");
+                assert_eq!(
+                    next["exercise"]["id"],
+                    if retry {
+                        "contains-duplicate"
+                    } else {
+                        "valid-anagram"
+                    }
+                );
+                assert_eq!(
+                    next["title"],
+                    if retry {
+                        "Any value twice?"
+                    } else {
+                        "Same letters, new order"
+                    }
+                );
+                assert_eq!(next["attempts"], usize::from(retry));
+                assert_eq!(
+                    next["exercise"]["hints"].as_array().unwrap().len(),
+                    usize::from(retry)
+                );
+            }
+            if prior == 2 {
+                assert_eq!(state["retry_later"], json!([id]));
+            } else {
+                assert!(state["retry_later"].as_array().is_none_or(Vec::is_empty));
+            }
+            if retry {
+                assert!(answer["result"]["solution"].is_null());
+            } else {
+                assert_eq!(answer["result"]["solution"], solution);
+            }
         }
-        let body = json!({"step":{"kind":"exercise","exercise":{"id":id,"hints":[]}},"result":{"code":code}});
-        std::env::set_var("CAREERBREW_EVENTS", "on");
-        let response = post(&home, "/api/teach/complete", &body.to_string());
-        std::env::remove_var("CAREERBREW_EVENTS");
-        let (status, answer) = response.expect("native");
-        assert_eq!(status, 200, "{answer}");
-        let attempts = records(&home, "tutor/exercise-attempts.jsonl");
-        assert_eq!(attempts.len(), prior + 1);
-        let row = &attempts[prior];
-        assert_eq!(row["exercise"], id);
-        assert_eq!(row["code"], code);
-        assert_eq!(row["total"], 5);
-        assert_eq!(row["first"], prior == 0);
-        assert_eq!(row["hints"], 0);
-        assert_eq!(row["correct"], problem.is_none(), "{answer}");
-        assert_eq!(
-            row["passed"],
-            match problem {
-                None => 5,
-                Some("exception") => 0,
-                _ => 3,
-            },
-            "{answer}"
-        );
-        assert_eq!(answer["result"]["grade"]["correct"], row["correct"]);
-        let mistakes = records(&home, "tutor/mistakes.jsonl");
-        assert_eq!(mistakes.len(), usize::from(problem.is_some()), "{answer}");
-        if let Some(kind) = problem {
-            assert_eq!(mistakes[0]["kind"], kind, "{answer}");
-            assert_eq!(mistakes[0]["source"], id);
-            assert_eq!(mistakes[0]["repeat"], false);
-            assert_eq!(mistakes[0]["tip"], spec["pitfalls"][kind]);
-            let deck = careerbrew_setup::value::yaml_read(&home.read("tutor/decks/mistakes.yaml"))
-                .unwrap();
-            assert_eq!(deck["cards"].as_array().unwrap().len(), 1);
-            assert_eq!(deck["cards"][0]["answer"], spec["pitfalls"][kind]);
-        }
-        let steps = records(&home, "teach/steps.jsonl");
-        assert_eq!(steps.len(), 1);
-        assert_eq!(steps[0]["kind"], "exercise");
-        let outcome = if problem.is_none() { "pass" } else { "fail" };
-        assert_eq!(steps[0]["outcome"], outcome);
-        let events = records(&home, "logs/events.jsonl");
-        for (event, expected) in [
-            ("exercise.submit", outcome),
-            ("teach.step", outcome),
-            ("web.act", "ok"),
-        ] {
-            let statuses: Vec<_> = events
-                .iter()
-                .filter(|row| row["event"] == event)
-                .map(|row| &row["status"])
-                .collect();
-            assert_eq!(statuses, [expected]);
-        }
-        let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
-        assert_eq!(state["confirmed_patterns"], json!(["arrays and hashing"]));
-        let retry = problem.is_some() && prior == 0;
-        let next = &answer["next"];
-        assert_eq!(next["kind"], "exercise", "{next}");
-        assert_eq!(
-            next["exercise"]["id"],
-            if retry { id } else { "valid-anagram" },
-            "{next}"
-        );
-        assert_eq!(next["attempts"], usize::from(retry));
-        assert_eq!(
-            next["exercise"]["hints"].as_array().unwrap().len(),
-            usize::from(retry)
-        );
-        if prior == 2 {
-            assert_eq!(state["retry_later"], json!([id]));
-        } else {
-            assert!(state["retry_later"].as_array().is_none_or(Vec::is_empty));
-        }
-        if retry {
-            assert!(answer["result"]["solution"].is_null());
-        } else {
-            assert_eq!(answer["result"]["solution"], solution);
-        }
-        check_next(&home, &answer);
     }
 }
 
