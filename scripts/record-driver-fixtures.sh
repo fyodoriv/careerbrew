@@ -1,9 +1,35 @@
 #!/usr/bin/env bash
 # Sourced by step-oracle.sh for the hosted recording job.
 
+driver_fixture_matches() {
+    local expected=$1 recorded=$2 scratch=$3 filter
+    if cmp -s "$expected" "$recorded"; then
+        echo "$expected: unchanged"
+        return
+    fi
+    case "$expected" in
+        */day_log.json)
+            # The report carries the file clock. The Rust HTTP replay
+            # already compares every response byte except this value.
+            filter='.cases[].view |= sub("\"updated_at\": \"[0-9-]+T[0-9:]+[+-][0-9:]+\""; "\"updated_at\": \"<file clock>\"")'
+            ;;
+        */web_inbox.json|*/web_inbox_group_after_dismiss.json)
+            # Keep the existing JSON layout. Embedded HTTP bodies and
+            # saved file strings still have to match byte for byte.
+            filter=.
+            ;;
+        *) return 1 ;;
+    esac
+    [[ -f $recorded ]] || return 1
+    jq -ceS "$filter" "$expected" > "$scratch/fixture-expected" &&
+        jq -ceS "$filter" "$recorded" > "$scratch/fixture-recorded" &&
+        cmp -s "$scratch/fixture-expected" "$scratch/fixture-recorded" || return 1
+    echo "$expected: unchanged answers; kept committed fixture layout and clock"
+}
+
 record_driver_fixtures() (
     local pin=$1 scratch=$2 reference="$2/reference" driver file changed=false
-    local out="${RUNNER_TEMP:?}/step-answers"
+    local out="${RUNNER_TEMP:?}/step-answers" watch_zone
     local cli=crates/cbcli/tests/fixtures day=crates/day/tests/fixtures
     local web=crates/web/tests/fixtures
     mkdir "$reference"
@@ -16,6 +42,7 @@ record_driver_fixtures() (
     git -C "$reference" update-ref HEAD "$pin"
     git -C "$reference" apply --unidiff-zero "$PWD/scripts/oracle-jobs-search.patch"
     uv sync --locked --no-dev --quiet --directory "$reference"
+    watch_zone=$(jq -er .zone "$cli/watch_loop.json")
 
     local -a drivers=(
         "day_end $cli/day_end.json"
@@ -37,12 +64,12 @@ record_driver_fixtures() (
         done
         (
             cd "$reference"
+            # datetime.astimezone() reads the process zone at startup.
+            if [[ ${files[0]} == day_watch_loop ]]; then export TZ="$watch_zone"; fi
             "$reference/.venv/bin/python" -B -s "tests/oracles/${files[0]}.py"
         ) || { echo "${files[0]}: recorder failed" >&2; changed=true; continue; }
         for file in "${files[@]:1}"; do
-            if cmp -s "$reference/$file" "$file"; then
-                echo "$file: unchanged"
-            else
+            if ! driver_fixture_matches "$file" "$reference/$file" "$scratch"; then
                 echo "$file: missing or changed" >&2
                 changed=true
                 if [[ -f $reference/$file ]]; then
@@ -76,6 +103,7 @@ replay_driver_fixtures() {
         'careerbrew-cli day_log day_log_is_native_and_matches_python'
         'careerbrew-cli step_day_send the_recorded_runs_print_write_and_log_as_python_does'
         'careerbrew-cli watch_loop work_hours_and_waits_are_pythons'
+        'careerbrew-cli watch_loop twenty_turns_with_work_need_no_python'
         'careerbrew-cli web_inbox every_recorded_case_answers_writes_and_logs_as_python'
         'careerbrew-cli web_pm_send the_recorded_cases_answer_send_write_and_log_as_python_does'
         'careerbrew-day log_detail'

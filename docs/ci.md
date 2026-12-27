@@ -917,7 +917,9 @@ the number of affected strings.
 
 Use `-f suites=oracle-drivers` to verify the standalone fixture recorders.
 The job runs the drivers from the step pin and compares the generated files
-with the committed fixtures byte for byte. It applies the jobs-search patch
+with the committed fixtures. It preserves the two inbox files' JSON layout
+and ignores the day-log response's file clock, as the Rust replay does.
+Other fixture bytes must match. It applies the jobs-search patch
 only in the scratch checkout. The web, YAML and policy recorders keep the
 separate historical pins that own their fixture formats. The driver job
 also checks the frozen web fixture, replays the Rust fixture tests with
