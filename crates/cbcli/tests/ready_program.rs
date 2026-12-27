@@ -248,14 +248,6 @@ fn an_update_from_a_python_install_switches_to_the_program() {
     }
     let machine = machine();
     std::fs::create_dir_all(machine.launcher().parent().unwrap()).unwrap();
-    let refreshed = ok(machine.command("bash").arg("scripts/install-launcher.sh"));
-    assert!(refreshed.contains("careerbrew --version."), "{refreshed}");
-    machine.works_without_python();
-    std::fs::rename(
-        machine.checkout.join(".venv"),
-        machine.checkout.join("saved-env"),
-    )
-    .unwrap();
     script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
     machine.install();
     machine.works_without_python();
@@ -923,6 +915,14 @@ fn a_stale_environment_does_not_block_the_installed_program() {
     let said = text(&done);
     assert!(!machine.home.join("interpreter-ran").exists());
     assert!(!said.contains("venv is synthetic-cpu"), "{said}");
+    let refreshed = ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    assert!(refreshed.contains("careerbrew --version."), "{refreshed}");
+    machine.works_without_python();
+    std::fs::rename(
+        machine.checkout.join(".venv"),
+        machine.checkout.join("saved-env"),
+    )
+    .unwrap();
     script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
     let out = ok(machine.command("bash").arg("scripts/install-launcher.sh"));
     assert_eq!(

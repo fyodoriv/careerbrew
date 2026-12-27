@@ -451,6 +451,10 @@ echo "total=$total""#,
 fn fixture(dir: &Path, name: &str) -> Command {
     let story = dir.join("story-source");
     let scripts = story.join("tests/e2e");
+    stub(
+        &story.join("target/release/careerbrew-native"),
+        "echo synthetic",
+    );
     for path in [".venv/bin", "scripts", "evals", "tests/e2e"] {
         fs::create_dir_all(story.join(path)).unwrap();
     }
