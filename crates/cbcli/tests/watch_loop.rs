@@ -379,20 +379,35 @@ fn a_broken_subscription_does_not_hide_a_healthy_calendar_at_startup() {
 const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
-/// Evidence uses the configured search window and JQL. Assignments use
-/// a separate query for open tickets and must survive either source error.
 #[test]
 fn one_bad_slack_feed_leaves_the_other_reader_running() {
-    for field in [
-        "token: 3",
-        "token: env:CB_SYNTH_ITEM, feed_queries: [3]",
-        "token: env:CB_SYNTH_ITEM, feed_days: bad",
-        "token: env:CB_SYNTH_ITEM, api: 3",
+    for (field, days, after) in [
+        ("token: 3", "'7'", "2026-11-25"),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_queries: 3",
+            "3.75",
+            "2026-11-29",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: bad",
+            "true",
+            "2026-12-01",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: '99999999999999999999'",
+            "false",
+            "2026-12-02",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: null",
+            "-1.9",
+            "2026-12-03",
+        ),
     ] {
         let home = Home::new();
         home.write("work/tasks.yaml", ONE_TASK);
         home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
-        home.write("work/connectors.yaml",&format!("connectors:\n- {{kind: slack, {field}}}\n- {{kind: slack, token: env:CB_SYNTH_ITEM}}\n"));
+        home.write("work/connectors.yaml",&format!("connectors:\n- {{kind: slack, {field}}}\n- {{kind: slack, token: env:CB_SYNTH_ITEM, api: 3, feed_queries: [3], feed_days: {days}}}\n"));
         let fixtures = home.dir.path().join("replies");
         let slack = fixtures.join("slack.com");
         fs::create_dir_all(&slack).unwrap();
@@ -406,6 +421,11 @@ fn one_bad_slack_feed_leaves_the_other_reader_running() {
             r#"{"ok":true,"messages":{"matches":[]}}"#,
         )
         .unwrap();
+        // Only the second feed searches this exact window. Evidence and default queries see no messages.
+        fs::write(
+            slack.join(format!("api_search.messages@query=3%20after%3A{after}&count=100.json")),
+            r#"{"ok":true,"messages":{"matches":[{"ts":"1796288400.000001","user":"U1","text":"Synthetic second reader","channel":{"id":"D2","is_im":true}}]}}"#,
+        ).unwrap();
         let output = home
             .command(&["__day-watch", "--interval=1", "--turns=1"])
             .env("CAREERBREW_HTTP_FIXTURES", fixtures)
@@ -427,10 +447,19 @@ fn one_bad_slack_feed_leaves_the_other_reader_running() {
                 .any(|e| e["event"] == "work.feed.pull" && e["sources"] == 2 && e["errors"] == 1),
             "{field}: {events:?}"
         );
+        let feed = fs::read_to_string(home.data().join("work/feed/events.jsonl")).unwrap();
+        assert!(
+            feed.lines()
+                .any(|line| serde_json::from_str::<Value>(line).unwrap()["id"]
+                    == "slack:D2:1796288400.000001"),
+            "{days}: {feed}"
+        );
         assert!(home.data().join("day/plan-2026-12-03.json").is_file());
     }
 }
 
+/// Evidence uses the configured search window and JQL. Assignments use
+/// a separate query for open tickets and must survive either source error.
 #[test]
 fn a_bad_jira_evidence_query_still_proposes_assigned_tickets() {
     for setting in ["days: 'bad'", "jql: 3"] {

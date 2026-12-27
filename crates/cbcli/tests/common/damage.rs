@@ -893,6 +893,24 @@ fn differs(
         .env("CAREERBREW_NATIVE_BIN", common::BIN);
     let output = cmd.output().unwrap();
     let message = String::from_utf8_lossy(&output.stderr);
+    // These startup failures must never pass through the general handover exemption.
+    if home.fixture == "start" && path == home.data.join("day/calendars.yaml") {
+        let expected = match label {
+            "a list" => Some((1, "expected a mapping for calendars")),
+            "calendars: zero" => Some((1, "calendars must be a list")),
+            "calendars[0]: huge number" | "calendars[0]: list in place of a map" => {
+                Some((2, "each entry in calendars must be a mapping"))
+            }
+            "raw not UTF-8" => Some((1, "invalid text in the calendars record")),
+            _ => None,
+        };
+        if let Some((line, wrong)) = expected {
+            assert_eq!(output.status.code(), Some(1), "{label}");
+            assert!(output.stdout.is_empty(), "{label}");
+            assert_eq!(message,format!("error: day/calendars.yaml, line {line}: {wrong} (fix: restore the file from a backup). Nothing was changed.\n"),"{label}");
+            assert!(before == tree(home), "{label}");
+        }
+    }
     let named = output.status.code() == Some(1)
         && output.stdout.is_empty()
         && message.lines().count() == 1

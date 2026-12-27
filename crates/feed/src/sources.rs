@@ -5,7 +5,7 @@ use crate::{emit, field, now_utc, read_yaml, text, truthy, ComponentProvider, Fe
 use careerbrew_sources::connectors as source_connectors;
 use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, TimeDelta, Utc};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -29,10 +29,22 @@ fn api(cfg: &Value, default: &str) -> String {
     api.trim_end_matches('/').to_owned()
 }
 
-fn window(cfg: &Value) -> (DateTime<Utc>, DateTime<Utc>) {
+fn feed_days(cfg: &Value) -> Result<i64> {
+    cfg.get("feed_days")
+        .map_or(Some(2), crate::feed::day_count)
+        .ok_or_else(|| FeedError::value("feed_days must be a number"))
+}
+
+fn earlier(end: DateTime<Utc>, days: i64) -> Result<DateTime<Utc>> {
+    TimeDelta::try_days(days)
+        .and_then(|delta| end.checked_sub_signed(delta))
+        .filter(|start| (1..=9999).contains(&start.year()))
+        .ok_or_else(|| FeedError::new("OverflowError", "feed_days exceeds the date range"))
+}
+
+fn window(days: i64) -> Result<(DateTime<Utc>, DateTime<Utc>)> {
     let end = now_utc();
-    let days = field(cfg, "feed_days").and_then(Value::as_i64).unwrap_or(2);
-    (end - TimeDelta::days(days), end)
+    Ok((earlier(end, days)?, end))
 }
 
 fn iso(value: DateTime<Utc>) -> String {
@@ -334,6 +346,28 @@ fn slack_search_error(response: &Value) -> FeedError {
     )
 }
 
+fn slack_queries(cfg: &Value) -> Result<Vec<String>> {
+    let queries = &cfg["feed_queries"];
+    if !truthy(Some(queries)) {
+        return Ok(vec!["to:me".into(), "from:me".into()]);
+    }
+    match queries {
+        Value::Array(items) => Ok(items
+            .iter()
+            .map(|item| match item {
+                Value::String(query) => query.clone(),
+                Value::Number(n) if n.is_f64() => {
+                    careerbrew_projects::python_float(n.as_f64().unwrap())
+                }
+                _ => careerbrew_setup::cli::python_repr(item),
+            })
+            .collect()),
+        Value::String(s) => Ok(s.chars().map(|c| c.to_string()).collect()),
+        Value::Object(map) => Ok(map.keys().cloned().collect()),
+        _ => Err(FeedError::value("feed_queries must be iterable")),
+    }
+}
+
 pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     let auth = [bearer(&transport::secret(&text(field(cfg, "token")))?)];
     let who = get(transport, "https://slack.com/api/auth.test", &auth)?;
@@ -341,21 +375,11 @@ pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
         return Err(slack_search_error(&who));
     }
     let me = text(field(&who, "user_id"));
-    let (start, _) = window(cfg);
-    let after = (start - TimeDelta::days(1)).date_naive().format("%Y-%m-%d");
+    let (start, _) = window(feed_days(cfg)?)?;
+    let after = earlier(start, 1)?.date_naive().format("%Y-%m-%d");
     let mut found = Vec::new();
     let mut roots = BTreeMap::new();
-    let queries = field(cfg, "feed_queries")
-        .and_then(Value::as_array)
-        .filter(|items| !items.is_empty())
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| text(Some(item)))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_else(|| vec!["to:me".into(), "from:me".into()]);
-    for query in queries {
+    for query in slack_queries(cfg)? {
         let data = get(
             transport,
             &format!(
@@ -512,7 +536,7 @@ pub fn pagerduty(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
             "pagerduty: /users/me has no user",
         ));
     }
-    let (start, end) = window(cfg);
+    let (start, end) = window(feed_days(cfg)?)?;
     let data = get(
         transport,
         &format!(
@@ -566,7 +590,7 @@ pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
         .map(|key| text(field(&me, key)).to_lowercase())
         .filter(|value| !value.is_empty())
         .collect::<Vec<_>>();
-    let (start, end) = window(cfg);
+    let (start, end) = window(feed_days(cfg)?)?;
     let calendar = get(transport, &format!("{api}/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity,organizer,webLink&$top=200", iso(start), iso(end)), &auth)?;
     let mut out = Vec::new();
     for event in rows(&calendar, "value") {
@@ -870,23 +894,10 @@ pub fn validate_fields(cfg: &Value) -> Result<()> {
         .as_str()
         .ok_or_else(|| FeedError::value("token must be a reference"))?;
     careerbrew_sources::secret_backend(token)?;
-    if cfg.get("feed_queries").is_some_and(|queries| {
-        !queries.is_null()
-            && queries
-                .as_array()
-                .is_none_or(|items| items.iter().any(|item| !item.is_string()))
-    }) {
-        return Err(FeedError::value(
-            "feed_queries must be a list of text queries",
-        ));
-    }
-    if cfg
-        .get("feed_days")
-        .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
-    {
-        return Err(FeedError::value("feed_days must be a valid day count"));
-    }
-    if let Some(value) = cfg.get("api") {
+    feed_days(cfg)?;
+    if cfg["kind"] == "slack" {
+        slack_queries(cfg)?;
+    } else if let Some(value) = cfg.get("api") {
         let address = value
             .as_str()
             .ok_or_else(|| FeedError::value("api must be a URL"))?;
