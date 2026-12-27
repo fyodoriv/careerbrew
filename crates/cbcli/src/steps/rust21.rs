@@ -91,6 +91,9 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // `goals` is not a personal-only group: Python reads no machine role.
     if name == "goals.show" {
+        if let Some(out) = unknown_zone(name, ctx, &vault) {
+            return Some(out);
+        }
         // One `say` per goal; a title may hold a line break.
         return super::said(goals_show(&vault)?, &terms, Said::Unknown);
     }
@@ -112,7 +115,13 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "goals.set" | "goals.remove" | "goals.add-long-term") {
         let out = match not_owner(ctx) {
             Some(refusal) => refusal,
-            None => owner_goal(name, args, ctx, &vault)?,
+            None => match (name == "goals.set")
+                .then(|| unknown_zone(name, ctx, &vault))
+                .flatten()
+            {
+                Some(out) => return Some(out),
+                None => owner_goal(name, args, ctx, &vault)?,
+            },
         };
         return super::said(out, &terms, Said::One);
     }
@@ -557,10 +566,9 @@ fn pin_shape(pin: &str) -> Option<bool> {
     }
 }
 
-/// A zone name that Python's `ZoneInfo` (the system zone files) and the
-/// domain crate both resolve to the same zone.
-fn zone_ok(name: &str, resolved: &str) -> bool {
-    let plain = !name.is_empty()
+/// A relative zone path with plain parts: `ZoneInfo` looks it up as it is.
+fn plain_zone(name: &str) -> bool {
+    !name.is_empty()
         && !name.starts_with('/')
         && name.split('/').all(|part| {
             !part.is_empty()
@@ -569,8 +577,67 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
                 && part
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch))
-        });
-    plain && resolved == name && Path::new("/usr/share/zoneinfo").join(name).is_file()
+        })
+}
+
+/// A zone name that Python's `ZoneInfo` (the system zone files) and the
+/// domain crate both resolve to the same zone.
+fn zone_ok(name: &str, resolved: &str) -> bool {
+    // A disk that ignores case finds the file under any case, as `ZoneInfo`
+    // does; the clock then resolves the same zone.
+    plain_zone(name)
+        && resolved.eq_ignore_ascii_case(name)
+        && Path::new("/usr/share/zoneinfo").join(name).is_file()
+}
+
+/// Python's answer for an unknown zone, or a known one in the wrong case,
+/// where no zone file has that name (`ZoneInfo` then raises
+/// `ZoneInfoNotFoundError`).
+fn unknown_zone(
+    command: &str,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    match careerbrew_vault::clock::read() {
+        Err(std::env::VarError::NotPresent) => {}
+        Ok(pin) if !pin_shape(&pin)? => {}
+        _ => return None,
+    }
+    let read = |file: &str| {
+        vault
+            .store()
+            .read_yaml(&vault.root.join(file), Canon::Null, false)
+            .ok()
+    };
+    // Python reads the goals before the clock.
+    let goals = read("goals.yaml")?;
+    if !falsy(&goals) && !matches!(goals, Canon::Map(_)) {
+        return None;
+    }
+    let settings = read("settings.yaml")?;
+    let Canon::Str(name) = get(&settings, "timezone")? else {
+        return None;
+    };
+    let known = chrono_tz::TZ_VARIANTS
+        .iter()
+        .any(|zone| zone.name() == name);
+    // `zoneinfo.TZPATH`.
+    let found = [
+        "/usr/share/zoneinfo",
+        "/usr/lib/zoneinfo",
+        "/usr/share/lib/zoneinfo",
+        "/etc/zoneinfo",
+    ]
+    .iter()
+    .any(|dir| Path::new(dir).join(name).exists());
+    if known || !plain_zone(name) || found {
+        return None;
+    }
+    ctx.python_error(
+        command,
+        "zoneinfonotfounderror",
+        &format!("'No time zone found with key {name}'"),
+    )
 }
 
 /// `calendar.now().date()` as `YYYY-MM-DD`, or None for any clock or zone
@@ -704,6 +771,31 @@ fn focus_why(goal: &Goal) -> Option<&'static str> {
     })
 }
 
+/// `str()` of a long-term goal's `by`, typed by hand: YAML reads an unquoted
+/// day, time or number as such. None inside for a value Python calls false.
+fn long_term_by(item: &Canon) -> Option<Option<String>> {
+    let by = match get(item, "by") {
+        Some(Canon::Date(day)) => day.clone(),
+        Some(Canon::DateTime(at)) => at.replacen('T', " ", 1),
+        Some(Canon::Int(n)) if n.to_string() != "0" => n.to_string(),
+        // Python and Rust write a float in this range the same way.
+        Some(Canon::Float(n)) if (1e-4..1e16).contains(&n.abs()) => format!("{n:?}"),
+        Some(Canon::Int(_)) => return Some(None),
+        Some(Canon::Float(n)) if *n == 0.0 => return Some(None),
+        _ => return optional_text(item, "by"),
+    };
+    Some(Some(by))
+}
+
+/// `goals show` prints `minutes_per_day` as the file holds it.
+fn shown_minutes(goal: &Canon) -> Option<String> {
+    match get(goal, "minutes_per_day")? {
+        Canon::Int(minutes) => Some(minutes.to_string()),
+        Canon::Str(minutes) => Some(minutes.clone()),
+        _ => None,
+    }
+}
+
 /// `careerbrew goals show`.
 fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let today = today(vault)?;
@@ -738,7 +830,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
         }
         let words = text(item, "text")?;
         out.push_str(&format!("long-term: {words}"));
-        if let Some(by) = optional_text(item, "by")? {
+        if let Some(by) = long_term_by(item)? {
             out.push_str(&format!(" (by {by})"));
         }
         out.push('\n');
@@ -772,10 +864,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     }
     match upcoming {
         Some(up) => {
-            let minutes = match get(&up.raw, "minutes_per_day")? {
-                Canon::Int(minutes) => minutes.to_string(),
-                _ => return None,
-            };
+            let minutes = shown_minutes(&up.raw)?;
             let why = shown_why(vault, up)?;
             out.push_str(&format!("upcoming: {} [{}]", up.title, up.kind));
             if let Some(date) = &up.date {
@@ -793,9 +882,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let weak = upcoming.is_none_or(|g| ["promotion", "custom"].contains(&g.kind.as_str()));
     if weak && matches!(vault.role().ok()?, careerbrew_vault::sync::Role::Corporate) {
         if let Some(study) = queue.iter().find(|goal| goal.kind == "grow") {
-            let Canon::Int(minutes) = get(&study.raw, "minutes_per_day")? else {
-                return None;
-            };
+            let minutes = shown_minutes(&study.raw)?;
             out.push_str(&format!(
                 "lessons follow: {} [grow] \u{b7} {minutes} min/day \u{b7} {}\n",
                 study.title,

@@ -481,6 +481,8 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
         match get(&saved, field) {
             None if matches!(saved, Canon::Null | Canon::Map(_)) => continue,
             Some(Canon::List(_)) => continue,
+            // Python iterates an empty mapping as no rows (#2892).
+            Some(Canon::Map(pairs)) if pairs.is_empty() => continue,
             _ => {
                 return Some(file.invalid(
                     &[field],

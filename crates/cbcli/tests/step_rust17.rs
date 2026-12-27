@@ -2380,3 +2380,126 @@ fn project_writers_keep_the_order_of_the_file() {
         assert_eq!(probe(&Side::Native), expected, "{args:?}");
     }
 }
+
+/// #2904, audit rows 14 to 16: a `--doc` path that Python rewrites before it
+/// reads it, a missing file, and one source given twice. A relative path is
+/// read in the folder of the checkout.
+#[test]
+fn learn_start_reads_sources_as_python_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "start-paths",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    learn_extend(
+        &home,
+        &[
+            ("n.md", "Synthetic home note.\n"),
+            ("in/n.md", "Synthetic note.\n"),
+            ("x/n.md", "Another synthetic note.\n"),
+        ],
+        &[],
+    );
+    let at = |name: &str| format!("a:{}", home_path(&home, name));
+    let (dot, up, one, two) = (
+        at("in/./n.md"),
+        at("in/../x/n.md"),
+        at("in/n.md"),
+        at("x/n.md"),
+    );
+    let other = format!("b:{}", home_path(&home, "x/n.md"));
+    let start = |rest: &[&'static str], docs: &[&str]| {
+        let mut args: Vec<String> = owned(&["learn", "start", "alpha"]);
+        for doc in docs {
+            args.push("--doc".to_owned());
+            args.push((*doc).to_owned());
+        }
+        args.extend(owned(rest));
+        args
+    };
+    let cases: [(&str, Vec<String>); 9] = [
+        ("learn.start dot", start(&["--consume"], &[&dot])),
+        ("learn.start up", start(&[], &[&up])),
+        ("learn.start home", start(&[], &["a:~/n.md"])),
+        ("learn.start relative", start(&[], &["a:./LICENSE"])),
+        ("learn.start missing", start(&[], &["a:missing.md"])),
+        (
+            "learn.start missing later",
+            start(&["--consume"], &[&other, "a:./missing.md"]),
+        ),
+        ("learn.start twice", start(&[], &[&one, &one])),
+        ("learn.start one key", start(&[], &[&one, &two])),
+        (
+            "learn.start consumed twice",
+            start(&["--consume"], &[&one, &dot]),
+        ),
+    ];
+    for (label, args) in cases {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        assert_same(&home, &args, true, label);
+    }
+}
+
+/// #2904, audit rows 17 and 18: a tour file with CRLF line ends, a missing
+/// file and a byte order mark.
+#[test]
+fn learn_tour_add_reads_the_file_as_python_does() {
+    strict(NOW);
+    let home = learn_studied("tour-read", PLAIN);
+    let src = home_path(&home, "src");
+    let crlf = TOUR_OK.replace(", \"", ",\r\n\"");
+    let bom = format!("\u{feff}{TOUR_OK}");
+    learn_extend(
+        &home,
+        &[
+            ("src/main.txt", "first\nsecond\n"),
+            ("in/crlf.json", &crlf),
+            ("in/bom.json", &bom),
+        ],
+        &[owned(&["learn", "start", "alpha", "--repo", &src])],
+    );
+    let crlf = home_path(&home, "in/crlf.json");
+    let bom = home_path(&home, "in/bom.json");
+    for (label, file) in [
+        ("learn.tour.add crlf", crlf.as_str()),
+        ("learn.tour.add missing", "./no-such-tour.json"),
+        ("learn.tour.add bom", bom.as_str()),
+    ] {
+        assert_same(
+            &home,
+            &["learn", "tour", "add", "alpha", "intro", file, "--consume"],
+            true,
+            label,
+        );
+    }
+}
+
+/// #2904, audit row 19: Python prints the `repr` of a `KeyError` message,
+/// which keeps letters outside ASCII.
+#[test]
+fn learn_answer_names_outside_ascii_match_python() {
+    strict(NOW);
+    let home = learn_studied("answer-names", PLAIN);
+    for (label, project, concept) in [
+        ("learn.answer concept", "alpha", "na\u{ef}ve-queue"),
+        ("learn.answer project", "Proj\u{e9}t", "queue"),
+        ("learn.answer quote", "alpha", "it's\u{200b}"),
+    ] {
+        let args = [
+            "learn",
+            "answer",
+            project,
+            concept,
+            "--result",
+            "wrong",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "quiz",
+        ];
+        assert_same(&home, &args, true, label);
+    }
+}

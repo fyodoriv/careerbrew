@@ -272,6 +272,32 @@
       },
       "start": "8eee16617eb97ccf4fa5ec66da08e03ba6b8895a1e01ff4b60eb7809296be527"
     },
+    "configured_rules_and_plugin_roster_stay_native#0": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "local roster in a plaintext plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 88 97f4c1092254ad82",
+          "plugins/demo-feed/careerbrew-plugin.yaml 118 336351477535ed8b",
+          "plugins/demo-feed/sources.yaml 110 b4f7b688690edfa9",
+          "plugins/demo-feed/team.yaml 92 511d87afb972955c",
+          "work/feed-rules.yaml 77 5cc286bd9f0ad464",
+          "work/team.yaml 60 af6cfd95f5ecf688"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): email\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "757e9dc9e4b8d6468d7dc666e389bba31551d097d3d16486d90155adc595227a"
+    },
     "day_decisions_hide_terms_as_python_does#1": {
       "args": [
         "day",
@@ -2542,7 +2568,7 @@
         ],
         "stdout": "nothing to decide or answer\n"
       },
-      "served": false,
+      "served": true,
       "start": "e25819710af98f3df287cb1d15f42f3f33bb13ab9b9f3ccfc37827fd5aea7996"
     },
     "day_inbox_refuses_what_it_cannot_repeat#3": {
@@ -7421,7 +7447,7 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": false,
+      "served": true,
       "start": "9c165fa13f056d27b18bac541079db16b3da5b6c2ccfa08f864b7ae8ea5f39ec"
     },
     "team_feed_and_feed_retriage_match_python#7": {
@@ -8599,7 +8625,7 @@
         ],
         "stdout": "error: unknown ladder 5; have ['generic-swe']\n"
       },
-      "served": false,
+      "served": true,
       "start": "767976b839ea5163e8c3d1ab7b3e7ba88c95a8d31b09bfc4a8e9771072a6e687"
     },
     "work_task_keeps_sparse_ids_unique#0": {

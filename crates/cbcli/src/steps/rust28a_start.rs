@@ -379,7 +379,12 @@ fn supported_sources(text: &str) -> bool {
     match careerbrew_vault::json_yaml::yaml_read(text) {
         Ok(Canon::Null) => true,
         Ok(saved @ Canon::Map(_)) => {
-            matches!(super::field(&saved, "sources"), None | Some(Canon::List(_)))
+            match super::field(&saved, "sources") {
+                None | Some(Canon::List(_)) => true,
+                // `for s in {}` gives Python no source.
+                Some(Canon::Map(pairs)) => pairs.is_empty(),
+                _ => false,
+            }
         }
         _ => false,
     }

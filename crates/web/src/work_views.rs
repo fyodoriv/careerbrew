@@ -676,7 +676,11 @@ fn connected(ctx: &Context) -> Option<bool> {
         ("work/connectors.yaml", "connectors"),
     ] {
         let data = read_stored(ctx, rel, true)?;
-        any |= has_source(map_or_empty(&data)?, key)?;
+        let data = map_or_empty(&data)?;
+        // Python adds no source for the owner's empty mapping.
+        if !matches!(mget(data, key), Some(Canon::Map(pairs)) if pairs.is_empty()) {
+            any |= has_source(data, key)?;
+        }
     }
     let plugins = careerbrew_setup::plugins::installed_in(ctx, true).ok()?;
     for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
