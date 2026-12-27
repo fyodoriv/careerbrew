@@ -439,7 +439,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let refs = has_projects.then_some(&saved_refs);
     fresh.extend(proposals);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
-        if let Some(gap) = top_gap(ctx, &at, None, None)? {
+        if let Some(gap) = top_gap(ctx, &at, None)? {
             let mut when = day;
             for _ in 0..90 {
                 when = when.succ_opt()?;

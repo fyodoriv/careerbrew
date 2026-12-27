@@ -758,6 +758,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             stamped: true,
             pages_off: true,
             empty_days: true,
+            report_timeout: true,
             ..Opts::default()
         },
     )? {
@@ -890,7 +891,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             pairs.push(((*key).to_owned(), from_value(map.get(*key)?)?));
         }
         let long = step.get("long_running").and_then(Value::as_bool)?;
-        let overdue = if long {
+        let overdue = if long || text_of(row.get("status")) != "running" {
             false
         } else {
             let minutes = step.get("timeout").and_then(Value::as_i64)?;
