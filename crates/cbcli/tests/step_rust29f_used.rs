@@ -1818,6 +1818,33 @@ fn startup_polls_plugin_outlook_without_a_calendar_file() {
 }
 
 #[test]
+fn startup_checks_the_configured_graph_host_and_uses_its_path() {
+    strict(NOW);
+    let (mut h, default_reply) = graph_home(
+        "custom-graph-host",
+        "policy: {allowed_hosts: [calendar.example.invalid]}",
+    );
+    let host = h.home.join("http/calendar.example.invalid");
+    std::fs::create_dir_all(&host).unwrap();
+    let reply = host.join("beta_me_calendarView.json");
+    std::fs::copy(&default_reply, &reply).unwrap();
+    std::fs::write(
+        h.data.join("day/calendars.yaml"),
+        "calendars:\n- {kind: graph, api: 'https://calendar.example.invalid/beta///', token: 'env:CB_GRAPH'}\n",
+    ).unwrap();
+    with_env(&mut h, "CB_GRAPH", "canary-graph-bearer");
+    #[cfg(target_os = "linux")]
+    let reads = (count_reads(&reply), count_reads(&default_reply));
+    let got = observe_current(&h, ARGS, &Side::Native);
+    assert_eq!(got.code, Some(0), "{:?}", got.events);
+    #[cfg(target_os = "linux")]
+    assert_eq!((reads.0(), reads.1()), (1, 0));
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert_eq!(rows.matches("outlook:sample").count(), 1);
+    private_logs(&h, &["canary-graph-bearer"]);
+}
+
+#[test]
 fn denied_graph_never_reads_a_token_or_hides_a_healthy_subscription() {
     strict(NOW);
     let graph = "{kind: graph, token: 'op://sample/graph/token'}";

@@ -14562,6 +14562,7 @@ Python also reads it for a job-search goal with a switch plan, for a pace warnin
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
 Startup checks plugin Outlook sources even when `day/calendars.yaml` is empty or missing.
+The host policy and proxy check use the configured Graph API address. Only a missing API setting selects the default.
 A denied Graph host produces a `calendar.error` before any Graph token lookup or request.
 Other calendars still supply meetings in either source order.
 Each start or watcher turn fetches each subscription once and shares its events or error with the log, plan and suggestion.

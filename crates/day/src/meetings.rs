@@ -581,7 +581,7 @@ enum Source {
     Link(String, bool, Vec<String>),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
-    Graph(Fields),
+    Graph(Fields, String),
 }
 
 /// The note `events_for` adds when the sign-in gives no token. `msauth` turns a
@@ -636,21 +636,24 @@ pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
-fn graph_config(row: &Fields, network: &Transport) -> Option<()> {
-    match field(row, "api") {
-        None => {}
-        Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
+fn graph_api(row: &Fields) -> Option<(&str, String)> {
+    let api = match field(row, "api") {
+        None => GRAPH_API,
+        Some(Canon::Str(api)) => api.trim_end_matches('/'),
         _ => return None,
-    }
-    let Some(Canon::Str(_)) = field(row, "token") else {
-        return None;
     };
-    if network.proxied("graph.microsoft.com")
-        || (device(row) && network.proxied("login.microsoftonline.com"))
+    let parsed = careerbrew_sources::http::parse_url(api).ok()?;
+    if api.contains(['?', '#'])
+        || careerbrew_sources::http::rewritten(api)
+        || (parsed.scheme != "https"
+            && !matches!(
+                careerbrew_sources::http::policy_host(&parsed.host),
+                "127.0.0.1" | "localhost" | "::1"
+            ))
     {
         return None;
     }
-    Some(())
+    Some((api, parsed.host))
 }
 
 fn device(row: &Fields) -> bool {
@@ -885,14 +888,15 @@ pub fn load(
                 }
             }
             "graph" if remote => {
+                let (api, host) = graph_api(&row)?;
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 out.linked = true;
                 // Cache the policy, but check each source before resolving its token.
                 let allowed = allowed_hosts.as_ref()?.as_deref();
-                let mut hosts = std::iter::once(GRAPH_API)
-                    .chain(device(&row).then_some("login.microsoftonline.com"));
+                let mut hosts =
+                    std::iter::once(api).chain(device(&row).then_some("login.microsoftonline.com"));
                 if let Err(error) =
                     hosts.try_for_each(|host| careerbrew_sources::http::check_host(host, allowed))
                 {
@@ -901,9 +905,15 @@ pub fn load(
                     sources.push(Source::Note(note));
                     continue;
                 }
-                graph_config(&row, &network)?;
+                if !matches!(field(&row, "token"), Some(Canon::Str(_)))
+                    || network.proxied(&host)
+                    || (device(&row) && network.proxied("login.microsoftonline.com"))
+                {
+                    return None;
+                }
                 if mode != CalendarRead::Check {
-                    sources.push(Source::Graph(row));
+                    let api = api.to_owned();
+                    sources.push(Source::Graph(row, api));
                 }
             }
             _ => return None,
@@ -917,7 +927,7 @@ pub fn load(
         return Some(out);
     }
     if fetch == Fetch::Skip {
-        sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(_)));
+        sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(..)));
     }
     let mut linked = Vec::new();
     for index in 0..sources.len() {
@@ -967,7 +977,11 @@ pub fn load(
     enum CalendarFeed {
         Ics(String, Vec<String>),
         Note(String),
-        Graph { token: String, device: bool },
+        Graph {
+            token: String,
+            device: bool,
+            api: String,
+        },
         Window(calendar::GraphWindow),
     }
     let mut calendars = Vec::new();
@@ -976,7 +990,7 @@ pub fn load(
             Source::Ics(text, me) => calendars.push(CalendarFeed::Ics(text, me)),
             Source::Link(..) => return None,
             Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
-            Source::Graph(row) => {
+            Source::Graph(row, api) => {
                 let device = device(&row);
                 if device {
                     // A refresh can rotate the credential before the calendar
@@ -996,7 +1010,7 @@ pub fn load(
                             date_of(days.start)?,
                             date_of(days.end)?,
                             zone,
-                            GRAPH_API,
+                            &api,
                             &mut request,
                         ) {
                             Ok(events) => calendars.push(CalendarFeed::Window(events)),
@@ -1009,7 +1023,7 @@ pub fn load(
                             }
                         }
                     }
-                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
+                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device, api }),
                     Err(error) => {
                         let note = token_failure(&cfg, &error);
                         out.errors.push(note.clone());
@@ -1062,11 +1076,11 @@ pub fn load(
                         .cloned()
                         .collect()
                 }
-                CalendarFeed::Graph { token, device } => {
+                CalendarFeed::Graph { token, device, api } => {
                     let headers = graph_headers(token);
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
-                    match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
+                    match calendar::graph_calendar(date, zone, api, &mut fetch) {
                         Ok(events) => events,
                         Err(error) => {
                             let error = graph_error(error);
