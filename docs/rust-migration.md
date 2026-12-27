@@ -400,6 +400,13 @@ measurement. The plugin fixture uses a temporary SSH key, a verified local
 Git tag and an encrypted release lock. The terminal case uses a PTY for
 standard output. No home output goes into the table.
 
+The census runs `exercises check` without a practice interpreter.
+The bare command validates the catalog's reference solutions, including scale checks.
+These are not learner submissions. The census requires the native missing-runtime message.
+Its `exercises submit` case names an absent answer, so no learner code runs there either.
+The interpreter trap reports even isolated snippets and readability checks.
+An explicit practice session outside the census can still run the learner's own program.
+
 The CLI integration test reads argument arrays from tracked `step_*.rs`
 tests. It prefers literal, short, parser-accepted cases and substitutes a
 synthetic value for test variables. The bare routes use the parity harness.
@@ -575,7 +582,7 @@ Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a
 For a sealed record or one-line JSON use an item number and key instead. Never show saved values.
 The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
 The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
-`crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
+`crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI against Python answers recorded at `58dc01c8`.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
@@ -604,7 +611,13 @@ How the two sides are compared:
 - Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
 - A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
 - The tree compare reads names and bytes, not file modes.
-- Python gets the built binary (`CAREERBREW_NATIVE_BIN`): its due-check lines come from there.
+- Hosted run [52040063417](https://github.com/fyodoriv/careerbrew/actions/runs/52040063417) used the one-time recorder at `129d2e153` with `part=record-steps` and `suites=broken_inputs`. Python got the built binary for due-check lines.
+- [Run 52043153761](https://github.com/fyodoriv/careerbrew/actions/runs/52043153761) at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
+- [Run 52048978636](https://github.com/fyodoriv/careerbrew/actions/runs/52048978636) at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
+- Replay checks the native company action, sealed event and prep marks from #2430 before comparing the older spelling and action. A damaged direct-cycle receipt may return its named repair only with the expected error event and no write.
+- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The exact outcomes stay in `known.csv` under #2217, #1995 and #2073. A changed or resolved difference fails the matching shard.
+- `broken_inputs/answers.json` holds the read lists and answers from the recording shards. The lookup includes the case, relative path and a digest of the arguments, damage kind, seal flag and payload. A missing answer fails before the comparison.
+- Replay compares exit status and SHA-256 digests of normalized stdout, events and each changed file. It checks deletions too. The read lists include native probes. Replay still probes other files for new dependencies.
 - When Rust answers, its events must be those of Python.
 - A damage reaches values below the top level. It also covers files that the good home does not hold, and raw empty or garbage bytes for a sealed record.
 - First the good home runs undamaged. A difference there fails the command as one row with file `-`.
