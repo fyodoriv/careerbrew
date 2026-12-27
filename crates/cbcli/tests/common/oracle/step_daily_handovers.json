@@ -1,0 +1,761 @@
+{
+  "cases": {
+    "notify_with_an_odd_path#0": {
+      "args": [
+        "notify",
+        "status"
+      ],
+      "label": "notify-path-trailing status",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "notifications: off (opt in: careerbrew config set notify_events true)\npop-ups: none: no notifier on this system; every notification is in the web app's Notifications view\nrules: priority >= 4 (5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion), quiet hours 19:00-08:00, cap 6 a day (0 today), batch 10 min, snooze 60 min\nopen: 0 (0 unread): careerbrew notify list, or the web app's Notifications view\n"
+      },
+      "served": true,
+      "start": "512749626ed706cffb930b62666f6a1b4f2ede4532538e71e160321f4d378a33"
+    },
+    "notify_with_an_odd_path#1": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "notify-path-trailing check",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
+      },
+      "served": true,
+      "start": "ba8ac26270fb5d153154eab921b1c906cf98e61318610b5980dc3ddd89680a36"
+    },
+    "notify_with_an_odd_path#2": {
+      "args": [
+        "notify",
+        "status"
+      ],
+      "label": "notify-path-relative status",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "notifications: off (opt in: careerbrew config set notify_events true)\npop-ups: none: no notifier on this system; every notification is in the web app's Notifications view\nrules: priority >= 4 (5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion), quiet hours 19:00-08:00, cap 6 a day (0 today), batch 10 min, snooze 60 min\nopen: 0 (0 unread): careerbrew notify list, or the web app's Notifications view\n"
+      },
+      "served": true,
+      "start": "b884591d31957393393dd13b1722055d6b7602e72e6fdd3f3c40053f2bac0fb7"
+    },
+    "notify_with_an_odd_path#3": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "notify-path-relative check",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
+      },
+      "served": true,
+      "start": "fca46b525276597d5df27db64b0c09caf4914cec9931a5c5e4ddf307605829ba"
+    },
+    "work_focus_beside_saved_state#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-agent-events",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "work/agents/events.jsonl 52 5298cc0e612fa1a1"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "6cea3f8200da2e02aa29105a2f471d83e3b409a4cd6c68dac913c94fbb788a79"
+    },
+    "work_focus_beside_saved_state#1": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-live-sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "work/live-sources.yaml 12 fd2d907f303b13ff"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "6b7ff9bde841e24d1d353d56465d82d4142a852c74e6ee53075143e9ac991862"
+    },
+    "work_focus_beside_saved_state#2": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-live-state",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "work/live/state.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "680b135666aec95602bef3d710135444389f46ab23917545b744601071827a0b"
+    },
+    "work_focus_beside_saved_state#3": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-update-stamp",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "work/update-success.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "b1c92fa4047f8223f4af8efb77cfba186634ff2178eb2f6915ff6fa528ee2f10"
+    },
+    "work_focus_on_a_corporate_machine#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus corporate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 1032 161a7fb84d7d39f4",
+          "goals.yaml 121 e3bd76cea07c05d6",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "934c6675019452ea9e6668e48e24495ed5c517c6c281acfeec60c25ff173a196"
+    },
+    "work_task_with_text_outside_ascii#0": {
+      "args": [
+        "work",
+        "task",
+        "Café résumé",
+        "--why",
+        "Zoë asked",
+        "--source",
+        "agent"
+      ],
+      "label": "Café résumé",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 486 55fca59bf0eaf0c4",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 221 ab65b234f4e2c7a1"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "d11e6edfd403bc786a58bdf3c8bcf1591dd415a05f52fac8ebe50fdcd2e8072b"
+    },
+    "work_task_with_text_outside_ascii#1": {
+      "args": [
+        "work",
+        "task",
+        "Café résumé",
+        "--why",
+        "Zoë asked"
+      ],
+      "label": "owner Café résumé",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 486 55fca59bf0eaf0c4",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 221 ab65b234f4e2c7a1"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "c52c4ee404578f5819b5d913aab47ac482f049b75e54dbe274a044ccfc2a059e"
+    },
+    "work_task_with_text_outside_ascii#2": {
+      "args": [
+        "work",
+        "task",
+        "Ship it 🚀",
+        "--why",
+        "launch — today",
+        "--source",
+        "agent"
+      ],
+      "label": "Ship it 🚀",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 489 28ec6d9cb6fe80df",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 225 0f3127482dd2c85b"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "f7544e2603f94095b0eda47c72b54193fd8023755f882a861f9b03a73c23f27f"
+    },
+    "work_task_with_text_outside_ascii#3": {
+      "args": [
+        "work",
+        "task",
+        "Ship it 🚀",
+        "--why",
+        "launch — today"
+      ],
+      "label": "owner Ship it 🚀",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 489 28ec6d9cb6fe80df",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 225 0f3127482dd2c85b"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "231d6b7403329d95c3cb66619d7c6f29252cc07b56ee2ce331b4551bb8ac2da2"
+    },
+    "work_task_with_text_outside_ascii#4": {
+      "args": [
+        "work",
+        "task",
+        "Two\nlines\there",
+        "--why",
+        "a hard space ",
+        "--source",
+        "agent"
+      ],
+      "label": "Two\nlines\there",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 456 95fa177ac9248759",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 228 a1dce26f9afec89e"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "6a01bb7c760ee8c94ba66413641bf1ed771a57178aa869220968b3c718e4713b"
+    },
+    "work_task_with_text_outside_ascii#5": {
+      "args": [
+        "work",
+        "task",
+        "Two\nlines\there",
+        "--why",
+        "a hard space "
+      ],
+      "label": "owner Two\nlines\there",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 456 95fa177ac9248759",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 228 a1dce26f9afec89e"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "11d0261e25771dad647faec18c9a5c522773f37a36ad31e0a31ee2dc1cf8c914"
+    },
+    "work_task_with_text_outside_ascii#6": {
+      "args": [
+        "work",
+        "task",
+        "日本語",
+        "--why",
+        " split　",
+        "--source",
+        "agent"
+      ],
+      "label": "日本語",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 443 35139b0401490b0f",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 211 341e012d5f8f3de1"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "58bdeae064ca6ed5b638b84a0a8d5fb5d4193c6dd126ee141408efb501bdf301"
+    },
+    "work_task_with_text_outside_ascii#7": {
+      "args": [
+        "work",
+        "task",
+        "日本語",
+        "--why",
+        " split　"
+      ],
+      "label": "owner 日本語",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 443 35139b0401490b0f",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 211 341e012d5f8f3de1"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "18aea74aa7eb25f3778a821068d8361f10934f7207fe0b27642eb84c95cdf6b2"
+    },
+    "work_team_list_shows_accented_names#0": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 88 97f4c1092254ad82",
+          "plugins/demo-feed/careerbrew-plugin.yaml 69 a204ced6f06fa8c0",
+          "work/team.yaml 83 686cf43df82faca2"
+        ],
+        "stdout": "2 teammate(s)\n- Zoë 😀: login zoë\n- Tab\there: email t@example.com\n"
+      },
+      "served": true,
+      "start": "05916372c054297f4b55f90fe5ef41512ecb12440a39a9ffdde0932bdbb98376"
+    },
+    "work_team_list_shows_accented_names#1": {
+      "args": [
+        "work",
+        "team",
+        "list",
+        "--json"
+      ],
+      "label": "list --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 88 97f4c1092254ad82",
+          "plugins/demo-feed/careerbrew-plugin.yaml 69 a204ced6f06fa8c0",
+          "work/team.yaml 83 686cf43df82faca2"
+        ],
+        "stdout": "[\n  {\n    \"name\": \"Zo\\u00eb \\ud83d\\ude00\",\n    \"chat\": \"\",\n    \"email\": \"\",\n    \"login\": \"zo\\u00eb\"\n  },\n  {\n    \"name\": \"Tab\\there\",\n    \"chat\": \"\",\n    \"email\": \"t@example.com\",\n    \"login\": \"\"\n  }\n]\n"
+      },
+      "served": true,
+      "start": "7dc79352b8885c0aa7f5dce6086f3c793342711143f63e4a6f82510975615fe0"
+    },
+    "work_team_with_accented_names#0": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "ZOË ÅNGSTRÖM",
+        "--email",
+        "ZOË@Example.com"
+      ],
+      "label": "add ZOË ÅNGSTRÖM --email ZOË@Example.com",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 70 5667aeb7c6528bc1"
+        ],
+        "stdout": "on your team: a teammate (email, login); feed events retriaged: 0 changed\n"
+      },
+      "served": true,
+      "start": "ef5b4afde1e8ad511c7d54b791176daf40b6544314d0882d2a8d12a020daaee3"
+    },
+    "work_team_with_accented_names#1": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Renée O’Brien"
+      ],
+      "label": "add Renée O’Brien",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 69 9c54c634a68fe24b"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true,
+      "start": "baefe003f15cdc63bc4fa2e94483361bff97d255c97559cec42cf44d58b96585"
+    },
+    "work_team_with_accented_names#2": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "add éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 213 8d7bddefe28707a1"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true,
+      "start": "a9917cc9ddbce02793787a16b924fffe8b016731716c69024f8bd9a98bc5af81"
+    },
+    "work_team_with_accented_names#3": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "add ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 44 8b647107b2d9e23d"
+        ],
+        "stdout": "error: a name is at most 80 characters\n"
+      },
+      "served": true,
+      "start": "a44e03748284cd71105357416a37b39620ae8fcfdc29e02c014bd9d42a3b57d0"
+    },
+    "work_team_with_accented_names#4": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "X",
+        "--email",
+        "ZoË"
+      ],
+      "label": "add X --email ZoË",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 44 8b647107b2d9e23d"
+        ],
+        "stdout": "error: --email 'zoë' is not an email address\n"
+      },
+      "served": true,
+      "start": "0dd74b4699abb78ae0d6f3dc4cb0b209d1a9490687535ba605eef6a7bd6884ca"
+    },
+    "work_team_with_accented_names#5": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "ZOË   ångström"
+      ],
+      "label": "remove ZOË   ångström",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 9 37dedf2b8b27884c"
+        ],
+        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
+      },
+      "served": true,
+      "start": "dc109c25f6e06a8fe6117e00d7470fd53feef34a512beb7e05fc9fc2ce7b4138"
+    },
+    "work_team_with_accented_names#6": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Nobödy"
+      ],
+      "label": "remove Nobödy",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 44 8b647107b2d9e23d"
+        ],
+        "stdout": "error: that name is not on your team (1 teammate(s); see: careerbrew work team list)\n"
+      },
+      "served": true,
+      "start": "6642ec05b28d13bce422fb0aac27acde42f300769d96fe4874c51101e5db00a5"
+    },
+    "work_team_with_accented_names#7": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 44 8b647107b2d9e23d"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): login\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "3ac651573aca7ea09d086ce075787e5b213fc85e1f545e8a2312b3a72ac10326"
+    },
+    "work_team_with_accented_names#8": {
+      "args": [
+        "work",
+        "team",
+        "list",
+        "--json"
+      ],
+      "label": "list --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 44 8b647107b2d9e23d"
+        ],
+        "stdout": "[\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": false,\n    \"login\": true\n  }\n]\n"
+      },
+      "served": true,
+      "start": "253c106d99196f8023f058962adcc9a04c71146f5618be0f518db25df0ab9f48"
+    },
+    "work_with_an_empty_sources_map#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "work/sources.yaml 12 ea1df07e9509383f"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "1b1eb07af84efd28c2c4e15abb0f3c0c97636622c60970cbb856bacd718c8e4a"
+    },
+    "work_with_an_empty_sources_map#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4506 fb3ddcf945c889dd",
+          "out/reports/latest.json 790 35a05b0f6ec00643",
+          "out/reports/work-collect-20261203-100000.html 4506 fb3ddcf945c889dd",
+          "out/reports/work-collect-20261203-100000.json 790 35a05b0f6ec00643",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 12 ea1df07e9509383f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261203-100000.html\nwork-collect: ok: evidence: 0 new, 0 total, 0 source error(s); 1 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "60bb818b54f3e997b0f8bf6944f2874346e19775a2da00690f906a36a7ae7929"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
