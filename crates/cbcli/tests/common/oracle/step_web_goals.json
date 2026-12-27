@@ -1375,6 +1375,32 @@
       ],
       "start": "6d1fbc0361f415eddd682196c653f79663fee91b55bd27ea7c69632d132b25bc"
     },
+    "goal_saves_match_the_python_handler#23": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [{\"id\": \"lead\", \"text\": \"Lead PROJECTZEBRA\", \"by\": null}], \"queue\": [{\"id\": \"x\", \"kind\": \"custom\", \"title\": \"x\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"someday\", \"kind\": \"learn\", \"title\": \"Zorblatt notes\", \"date\": null, \"company\": null, \"topics\": [\"evals\"], \"minutes_per_day\": 30, \"set_at\": \"2026-11-02T10:00:00+00:00\"}], \"upcoming\": {\"id\": \"x\", \"kind\": \"custom\", \"title\": \"x\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"gone\", \"kind\": \"custom\", \"title\": \"Gone\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 525, \"focus_minutes\": 420, \"calibration\": 1.25, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in arrays and hashing\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T10:25+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:30+00:00\", \"end\": \"2026-11-20T10:50+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"t1\", \"title\": \"Ship the Quibblefrost design\", \"start\": \"2026-11-20T10:55+00:00\", \"end\": \"2026-11-20T12:47+00:00\", \"carry_over\": true, \"reason\": \"closes promotion gap ; impact 5\"}, {\"task\": \"t2\", \"title\": \"Review PROJECTZEBRA\", \"start\": \"2026-11-20T12:52+00:00\", \"end\": \"2026-11-20T13:29+00:00\", \"carry_over\": false, \"reason\": \"due 2026-11-20; closes promotion gap ; impact 3\"}], \"unplaced\": [\"t3\"], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": {\"title\": \"x\", \"minutes_per_day\": \"90\"}}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-19.json 67 7a0d4db57ac4e070",
+            "day/plan-2026-11-20.json 1465 b81270dd4d82504f",
+            "goals.yaml 671 f63cdbf80f7d96bd",
+            "machine.yaml 15 792977e1bf551cc3",
+            "metrics.jsonl 75 959c13eaa9f0ab93",
+            "sensitive-terms.txt 22 d5a4c687d32d4951",
+            "settings.yaml 65 929bc84936975793",
+            "work/tasks.yaml 301 d2b4c0f7153a44fe"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "6e63dd9abcf7621e1cc3bbf2d3f7023628d4fd0162882080d1e7e6dd4bd5cf35"
+    },
     "goal_saves_match_the_python_handler#3": {
       "answer": [
         {
