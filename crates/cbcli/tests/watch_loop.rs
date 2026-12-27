@@ -354,6 +354,34 @@ fn handover_files() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// In New York the UTC note is from yesterday. The unzoned note is local.
+#[test]
+fn a_watcher_turn_places_an_unzoned_note_on_its_local_day() {
+    let home = Home::new();
+    home.write("settings.yaml", "timezone: America/New_York\n");
+    home.write(
+        "work/evidence.jsonl",
+        r#"{"id":"local","kind":"note","title":"Local result","at":"2026-12-03T00:15:00"}
+{"id":"utc","kind":"note","title":"Earlier result","at":"2026-12-03T00:15:00Z"}
+"#,
+    );
+    let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 1, "{out:?}");
+    for stream in [&out.stdout, &out.stderr] {
+        assert!(
+            !String::from_utf8_lossy(stream).contains("Nothing was changed."),
+            "{out:?}"
+        );
+    }
+    let results = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
+    let note: Value = serde_json::from_str(&results).unwrap();
+    assert_eq!(note["id"], "local");
+    assert_eq!(note["at"], "2026-12-03T00:15:00");
+    assert_eq!(note["source"], "evidence");
+}
+
 /// Check the boundary between a native turn, a stop and a handover.
 #[test]
 fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
@@ -489,16 +517,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: 2026-01-05\n"
                     .to_owned(),
             )],
-        ),
-        (
-            "an evidence time with no zone",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                (
-                    "work/evidence.jsonl",
-                    "{\"id\": \"a\", \"title\": \"t\", \"at\": \"2026-01-05T08:00:00\"}\n".to_owned(),
-                ),
-            ],
         ),
         (
             "a setting of another type",
@@ -650,12 +668,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         }
         let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
         assert!(out.status.success(), "{name}: {out:?}");
-        if name == "an evidence time with no zone" {
-            assert_eq!(home.cycles(), 1, "{out:?}");
-            assert!(home.python_starts().is_empty());
-            assert!(home.data().join("day/cursors.json").is_file());
-            continue;
-        }
         if name == "a work start that is not a time" {
             assert_eq!(home.cycles(), 1, "{out:?}");
             assert!(home.python_starts().is_empty());

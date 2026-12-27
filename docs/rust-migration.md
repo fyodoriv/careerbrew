@@ -15652,7 +15652,9 @@ server state as a fresh start. If the local web server cannot start, run
 A watcher turn checks the saved work records, results, tasks, goals,
 day plan, mail cursor and user sources before it collects anything.
 An empty evidence time means no time. A null time needs repair.
-A time without a zone counts on its local day.
+A time without a zone counts on its local day and keeps its original text.
+In New York, a note just after midnight belongs to today even when the
+same clock reading in UTC belongs to yesterday.
 Weekly review skips the age calculation because the clock has a zone.
 If that evidence matches a promotion competency, the watcher also skips
 the inbox and log rebuilds and any planning that needs promotion scores.
