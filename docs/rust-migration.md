@@ -187,7 +187,7 @@ with placeholders for values that each run makes new.
 ### Record the project and telemetry suite (#2247)
 
 `step_rust24` replays recorded answers.
-The web version token comes from file inodes and write times, so that case stays live in `step_rust24_live`.
+`step_rust24_live` checks the web version token against the synthetic files' own metadata.
 The signals reset dates its two planted files from today, so the signature leaves their content out.
 
 **Hypothesis.** The recorder keeps the same proof for this suite.
@@ -6517,7 +6517,7 @@ Before replacing the project file, the editor takes the same lock as the Rust wr
 A stale edit exits 1. Closing the editor removes its plaintext copy.
 The lock file stays in place so two writers cannot lock different inodes.
 Both web readers ignore the empty lock and count a nonempty file as a change.
-The [live regression](../crates/cbcli/tests/step_rust24_live.rs) compares the Python and Rust tokens on the same files.
+The [native regression](../crates/cbcli/tests/step_rust24_live.rs) checks the token against the project file's metadata and includes a project lock only when it has content.
 A denied native save reports `permissionerror` and exits 2, even when the old and requested text match.
 
 #### Confirmed project removal (#1576, #303)
