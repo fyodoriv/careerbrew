@@ -1337,6 +1337,15 @@ pub(super) fn day_input(rel: &str) -> bool {
     }
 }
 
+/// A copy a sync tool leaves beside a handoff, such as
+/// `handoff-2026-12-20.sync-conflict-1.json`. Python's commands never open it;
+/// only the morning check reads every handoff name, and it refuses there.
+pub(super) fn handoff_copy(rel: &str) -> bool {
+    rel.strip_prefix("day/handoff-")
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .is_some_and(|stem| stem.len() > 10)
+}
+
 /// The inputs that `plan.build` and the commands on it never open, except the
 /// goals and the job search settings (`mode.job_search_active`), which must
 /// still parse (#1995).
@@ -1616,7 +1625,12 @@ fn plan_home_with(
             }
             continue;
         }
-        if day_input(rel) && !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
+        if day_input(rel)
+            && !handoff_copy(rel)
+            && !plan_file_ok(rel)
+            && !initial_list_ok(root, rel)
+            && !extra(rel)
+        {
             return None;
         }
     }

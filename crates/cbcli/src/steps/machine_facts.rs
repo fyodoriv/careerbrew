@@ -7,7 +7,7 @@
 //! runs the command) when an input could read differently from Python:
 //! - an unsupported evidence pattern or an unsafe linked resource;
 //! - a ladder that fails validation or points outside the data root;
-//! - a profile that is not a map, or a name or employer that is not text;
+//! - a profile that is not a map;
 //! - a plugin lock or manifest the setup crate refuses.
 use super::unowned::repo_root;
 use super::Ctx;
@@ -386,15 +386,12 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
             .ok()?
             .unwrap_or_default();
         let data = profile_map(ctx)?;
-        let field = |key: &str| match data.get(key) {
-            None | Some(Value::Null) => Some(Value::Null),
-            Some(Value::String(text)) => Some(Value::String(text.clone())),
-            Some(_) => None,
-        };
+        // Python takes any value here: only an empty one or the placeholder fails.
+        let field = |key: &str| data.get(key).cloned().unwrap_or(Value::Null);
         (
             careerbrew_setup::machine::has_job_hunt_fields(&text),
-            field("name")?,
-            field("employer")?,
+            field("name"),
+            field("employer"),
         )
     } else {
         (false, Value::Null, Value::Null)
@@ -446,9 +443,6 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     }
     let ladder = setting_text(&settings, "ladder", "generic-swe")?;
     let target = setting_text(&settings, "target_level", "senior")?;
-    if target.chars().any(|c| !(' '..='~').contains(&c)) {
-        return None; // `report._clean` splits on Unicode whitespace
-    }
     let active = all.get(&ladder).cloned().unwrap_or_else(|| json!({}));
     let origin = match active.get("origin") {
         None => String::new(),

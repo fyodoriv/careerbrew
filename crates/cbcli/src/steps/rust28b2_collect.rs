@@ -1632,7 +1632,12 @@ fn collect(
         return None;
     }
     let store = context.store();
-    if store.encryption_enabled() && !context.key_file.is_file() {
+    // A new home has no key yet: the first sealed write makes it. A lost
+    // key beside sealed data still stops before any source runs.
+    if store.encryption_enabled()
+        && !context.key_file.is_file()
+        && (!absent(&context.key_file) || careerbrew_vault::keyfile::has_sealed_data(root))
+    {
         return None;
     }
     // `plugins.resources("evidence_sources")` reads the base folder first.

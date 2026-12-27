@@ -428,6 +428,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             SavedPlan::Read
         },
         false,
+        false,
     );
     // Asked before either draft is built, so a hand-over writes nothing.
     let impact = sender && holds_impact(&store, &ctx.root);
@@ -1881,6 +1882,7 @@ fn usable_plan(saved: &Canon) -> bool {
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
 /// state, or None to refuse.
+#[allow(clippy::too_many_arguments)]
 fn home(
     root: &Path,
     day: Day,
@@ -1889,6 +1891,7 @@ fn home(
     extra: &dyn Fn(&str) -> bool,
     uses: SavedPlan,
     replan: bool,
+    linked_folders: bool,
 ) -> Option<Home> {
     if !root.exists() {
         return Some(Home {
@@ -1906,7 +1909,7 @@ fn home(
     }
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
-    walk(root, root, &mut files, skip_plugins, replan)?;
+    walk(root, root, &mut files, skip_plugins, replan, linked_folders)?;
     python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
@@ -2346,6 +2349,7 @@ fn build_task_plan(
         },
         SavedPlan::Unread,
         matches!(usage, PlanUse::Replan),
+        false,
     )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -2400,6 +2404,8 @@ fn unread_record(rel: &str) -> bool {
         rel,
         "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
+        // Python never opens a sync copy of a handoff file here.
+        || super::rust15::handoff_copy(rel)
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
             .any(|folder| rel.starts_with(folder))
@@ -2424,6 +2430,7 @@ fn session_record(ctx: &Ctx, rel: &str) -> bool {
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
+        || super::rust15::handoff_copy(relative)
         || relative
             .strip_prefix("day/handoff-")
             .and_then(|name| name.strip_suffix(".json"))
@@ -2619,6 +2626,7 @@ pub(super) fn next_step(
                 || also(rel)
         },
         SavedPlan::Read,
+        false,
         false,
     )?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
@@ -3114,13 +3122,15 @@ pub(super) fn folder_as_record(dir: &Path) -> bool {
 }
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
-/// or an unreadable folder.
+/// or an unreadable folder. With `linked_folders`, `work` and `day` may
+/// link to a folder that does not hold the data root.
 fn walk(
     root: &Path,
     dir: &Path,
     out: &mut Vec<String>,
     skip_plugins: bool,
     replan: bool,
+    linked_folders: bool,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -3138,7 +3148,14 @@ fn walk(
             // `changes` and `prep` hold no day input, so a bare start reads a
             // linked one as Python does: a replan writes through it.
             let folder = matches!(rel, "changes" | "prep") && path.is_dir();
-            if folder || (replan && super::rust16::linked_output(rel)) {
+            let kept = linked_folders
+                && matches!(rel, "work" | "day")
+                && path.is_dir()
+                && !root
+                    .canonicalize()
+                    .ok()?
+                    .starts_with(path.canonicalize().ok()?);
+            if folder || kept || (replan && super::rust16::linked_output(rel)) {
                 // Python reads a link to a file not there yet as no file.
                 if super::rust25::links_to_new_file(&path) {
                     continue;
@@ -3152,7 +3169,7 @@ fn walk(
                 return None;
             }
             if !skip_plugins || path != root.join("plugins") {
-                walk(root, &path, out, skip_plugins, replan)?;
+                walk(root, &path, out, skip_plugins, replan, linked_folders)?;
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
@@ -3753,6 +3770,7 @@ pub(crate) fn prepare_save(
         false,
         extra,
         SavedPlan::Read,
+        false,
         false,
     )?;
     home.questions.as_ref()?;

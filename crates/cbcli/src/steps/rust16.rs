@@ -3636,6 +3636,14 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
         "show" => {
+            // `--today` reads one dated file; the list reads every name.
+            if !args.flag("today") {
+                if let Some(stop) =
+                    super::rust28b::day::handoff_copy_stop(&ctx.root, terms, "US-85")
+                {
+                    return Some(stop);
+                }
+            }
             let outcome = printed(
                 handoff_show(args, ctx, show)?,
                 terms,

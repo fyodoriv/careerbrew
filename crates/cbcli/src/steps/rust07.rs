@@ -716,8 +716,9 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let state = super::plugin_install::read_installed(&ctx.root, &store)?;
     let resources = redaction::plugin_resources(&state.plugins, "evidence_sources")?;
     let terms = super::machine_facts::terms_for(ctx, &state.plugins)?;
+    // Python reads and writes through a linked work folder.
     let work = ctx.root.join("work");
-    if !matches!(kind(&work)?, Kind::Dir | Kind::Absent) {
+    if !work.is_dir() && !matches!(kind(&work)?, Kind::Absent) {
         return None;
     }
     let keys = ["sources", "connectors"];
@@ -1128,11 +1129,8 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         no_plugins(ctx)?;
     }
     let work = ctx.root.join("work");
-    match std::fs::symlink_metadata(&work) {
-        Ok(meta) if meta.is_dir() => {}
-        Ok(_) => return None,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    if !work.is_dir() && !matches!(kind(&work)?, Kind::Absent) {
+        return None;
     }
     let Some(sources) = evidence_count(&store, &work.join("sources.yaml"), "sources") else {
         return failed();
