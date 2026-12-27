@@ -318,7 +318,8 @@ fn fill_used(h: &Home) {
 const PLAIN: &[&str] = &["day.check goal date", "changes", "work.live.status receipt"];
 
 fn home_of(case: &Case) -> Home {
-    let h = home_with(case.files, !PLAIN.contains(&case.name));
+    let mut h = home_with(case.files, !PLAIN.contains(&case.name));
+    h.fixture = case.name.into();
     if case.name == "changes" {
         // An empty snapshot makes every ladder new, and that hands over.
         let done = common::observe(&h, &["changes"], &common::Side::Native);

@@ -669,8 +669,7 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
     let signature = serde_json::to_string(&(args, kind, seal, payload)).unwrap();
     format!(
         "{}:{}:{}",
-        argv.join(" ")
-            .replace(live(home).to_str().unwrap(), "<live>"),
+        home.fixture,
         rel.display(),
         careerbrew_day::sha256_hex(&signature)
     )
