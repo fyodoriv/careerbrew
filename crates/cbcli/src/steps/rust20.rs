@@ -320,6 +320,12 @@ fn yaml_files(folder: &Path) -> Option<Vec<PathBuf>> {
         if !name.ends_with(".yaml") {
             continue;
         }
+        // A link to nothing, as an editor's lock: Python reads no card from it.
+        let missing = std::fs::metadata(entry.path())
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        if missing {
+            continue;
+        }
         if name.starts_with('.') || !entry.path().is_file() {
             return None;
         }
@@ -978,7 +984,13 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
 
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
-    let zone = careerbrew_tutor::system_zone();
+    // Python's `astimezone()` reads the file a `TZ` path names.
+    let tz = std::env::var("TZ").unwrap_or_default();
+    let zone = if tz.trim_start_matches(':') == LOCALTIME {
+        careerbrew_projects::zone::machine_zone()
+    } else {
+        careerbrew_tutor::system_zone()
+    };
     let local = now.with_timezone(&zone);
     let today = local.date_naive();
     let offset = (local.naive_local() - now.naive_utc()).num_seconds();
@@ -1689,6 +1701,8 @@ pub(super) fn zone_ok(name: &str, resolved: &str) -> bool {
     plain && resolved == name && Path::new("/usr/share/zoneinfo").join(name).is_file()
 }
 
+const LOCALTIME: &str = "/etc/localtime";
+
 /// `calendar.now()` reads without an error: a pinned clock in a form both
 /// sides read, and a zone setting Python's `ZoneInfo` loads. None refuses.
 fn clock_ok(files: &Files) -> Option<()> {
@@ -1713,7 +1727,9 @@ fn clock_ok(files: &Files) -> Option<()> {
         };
         match configured {
             Some(name) => {
-                if !zone_ok(&name, careerbrew_tutor::local_zone(&files.root).name()) {
+                // A Mac finds the zone file whatever the case of its name.
+                let zone = careerbrew_tutor::local_zone(&files.root).name();
+                if !name.eq_ignore_ascii_case(zone) || !zone_ok(zone, zone) {
                     return None;
                 }
             }
@@ -1721,7 +1737,12 @@ fn clock_ok(files: &Files) -> Option<()> {
                 let tz = std::env::var("TZ").unwrap_or_default();
                 let name = tz.trim_start_matches(':');
                 // An empty `TZ` reads `/etc/localtime` on both sides.
-                if !name.is_empty() && !zone_ok(name, careerbrew_tutor::system_zone().name()) {
+                // `ZoneInfo` takes no path, so both sides warn and use UTC
+                // for the clock; `stats` reads saved times in the file's zone.
+                if !name.is_empty()
+                    && name != LOCALTIME
+                    && !zone_ok(name, careerbrew_tutor::system_zone().name())
+                {
                     return None;
                 }
             }
@@ -1976,7 +1997,7 @@ fn scheduled_drill(
     };
     let level = match saved {
         None => "",
-        Some(Canon::Str(level)) if level.is_ascii() => level.as_str(),
+        Some(Canon::Str(level)) => level.as_str(),
         _ => return None,
     };
     let mut focus = careerbrew_tutor::engine::target_topics(level);
@@ -2008,6 +2029,8 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     let tutor = files.root.join("tutor");
     match tutor.symlink_metadata() {
         Ok(meta) if meta.is_dir() => {}
+        // A linked folder is read and written through, as Python does.
+        Ok(meta) if meta.is_symlink() && tutor.is_dir() => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         _ => return None,
     }

@@ -1311,7 +1311,12 @@ fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
     for path in yaml_files(&decks)? {
         let stem = path.file_stem()?.to_str()?.to_owned();
         for card in rows_of(&read_yaml(ctx, &path)?, "cards")? {
-            let id = text(&card, "id")?.to_owned();
+            // `str(c["id"])` keys a number; the card itself keeps the number.
+            let id = match field(&card, "id")? {
+                Canon::Str(id) => id.clone(),
+                Canon::Int(id) => id.to_string(),
+                _ => return None,
+            };
             text(&card, "question")?;
             text(&card, "topic")?;
             texts_or_absent(&card, "tags")?;
@@ -1432,6 +1437,10 @@ fn new_per_day(ctx: &Context) -> Option<i64> {
     }
     match field(&settings, "cards_new_per_day") {
         None => Some(DEFAULT_NEW_PER_DAY),
+        // `int("20")`: text Python cannot read leaves the default.
+        Some(Canon::Str(text)) if text.is_ascii() && text.len() < 19 => {
+            Some(crate::token::py_int(text).map_or(DEFAULT_NEW_PER_DAY, |n| n.max(0)))
+        }
         Some(value) => Some(int(value)?.max(0)),
     }
 }

@@ -8,8 +8,10 @@
 //! so they do not either.
 
 use crate::json::{self, J};
+use crate::tutor_views::cj;
 use crate::views::Answer;
 use base64::Engine as _;
+use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_voice::voice::{self, Practice as _, TutorPractice};
 use careerbrew_voice::Error;
@@ -61,17 +63,40 @@ fn out(value: &Value) -> J {
     }
 }
 
-/// Whether a value of the item holds a map. Only the order of the item's own
-/// keys is read from its file, so a nested map would come out sorted.
-fn nested_map(item: &Value) -> bool {
-    fn holds(value: &Value) -> bool {
-        match value {
-            Value::Object(_) => true,
-            Value::Array(items) => items.iter().any(holds),
-            _ => false,
-        }
+/// Whether a value holds a map: `Value` sorts its keys, so such a value is
+/// written from the item's file, in its order.
+fn holds_map(value: &Value) -> bool {
+    match value {
+        Value::Object(_) => true,
+        Value::Array(items) => items.iter().any(holds_map),
+        _ => false,
     }
-    item.as_object().is_some_and(|map| map.values().any(holds))
+}
+
+/// The item with the file's keys first, then the two Python adds.
+fn ordered(item: &Value, row: &[(Canon, Canon)]) -> Option<J> {
+    let mut keys: Vec<&str> = row
+        .iter()
+        .filter_map(|(key, _)| match key {
+            Canon::Str(key) => Some(key.as_str()),
+            _ => None,
+        })
+        .collect();
+    keys.extend(["origin", "mode"]);
+    let mut shown = json::keys_first(out(item), &keys);
+    let J::Obj(pairs) = &mut shown else {
+        return Some(shown);
+    };
+    for (key, value) in pairs {
+        if !item.get(&*key).is_some_and(holds_map) {
+            continue;
+        }
+        let (_, written) = row
+            .iter()
+            .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))?;
+        *value = cj(written)?;
+    }
+    Some(shown)
 }
 
 /// The tutor's data root must be the one this server serves.
@@ -106,19 +131,13 @@ fn view(ctx: &Context) -> Option<J> {
         Err(error) if error.class == "VoiceError" => false,
         Err(_) => return None,
     };
-    if nested_map(&item) {
-        return None;
-    }
-    // The file's keys, then the two Python adds.
-    let mut keys = match item.get("id") {
-        Some(Value::String(id)) => practice.item_keys(id).ok()?,
-        Some(id) => practice.item_keys(&id.to_string()).ok()?,
+    let row = match item.get("id") {
+        Some(Value::String(id)) => practice.item_row(id).ok()?,
+        Some(id) => practice.item_row(&id.to_string()).ok()?,
         None => Vec::new(),
     };
-    keys.extend(["origin", "mode"].map(str::to_owned));
-    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
     Some(json::obj(vec![
-        ("item", json::keys_first(out(&item), &keys)),
+        ("item", ordered(&item, &row)?),
         ("criteria", out(&Value::Array(criteria))),
         ("stt", J::Bool(stt)),
     ]))
@@ -279,14 +298,19 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
 
 #[cfg(test)]
 mod tests {
-    use super::nested_map;
+    use super::{holds_map, json, ordered, Canon};
     use serde_json::json;
 
     #[test]
-    fn an_item_with_a_nested_map_goes_to_python() {
-        assert!(!nested_map(&json!(null)));
-        assert!(!nested_map(&json!({"id": "a", "tags": ["b"]})));
-        assert!(nested_map(&json!({"id": "a", "source": {"z": 1, "a": 2}})));
-        assert!(nested_map(&json!({"id": "a", "links": [[{"url": "x"}]]})));
+    fn a_nested_map_keeps_the_order_of_its_file() {
+        assert!(!holds_map(&json!(["b"])));
+        assert!(holds_map(&json!([[{"url": "x"}]])));
+        let text = |value: &str| Canon::Str(value.to_owned());
+        let source = Canon::Map(vec![(text("z"), text("1")), (text("a"), text("2"))]);
+        let row = [(text("id"), text("a")), (text("source"), source)];
+        let item = json!({"id": "a", "source": {"a": "2", "z": "1"}, "mode": "learn"});
+        let shown = ordered(&item, &row).map(|shown| json::dumps(&shown));
+        let want = r#"{"id": "a", "source": {"z": "1", "a": "2"}, "mode": "learn"}"#;
+        assert_eq!(shown.as_deref(), Some(want));
     }
 }

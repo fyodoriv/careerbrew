@@ -15,6 +15,21 @@ pub fn system_zone() -> chrono_tz::Tz {
     })
 }
 
+/// The zone of the machine's own file, without `TZ`.
+pub fn machine_zone() -> chrono_tz::Tz {
+    resolve_system_zone("", || localtime_name(Path::new("/etc/localtime")))
+}
+
+/// A zone by name, in any case, as a Mac finds its file.
+fn named_zone(name: &str) -> Option<chrono_tz::Tz> {
+    name.parse().ok().or_else(|| {
+        chrono_tz::TZ_VARIANTS
+            .iter()
+            .copied()
+            .find(|zone| zone.name().eq_ignore_ascii_case(name))
+    })
+}
+
 fn localtime_name(path: &Path) -> String {
     std::fs::canonicalize(path)
         .ok()
@@ -39,15 +54,7 @@ fn resolve_system_zone(system: &str, machine: impl FnOnce() -> String) -> chrono
     if name.eq_ignore_ascii_case("posixrules") {
         return chrono_tz::America::New_York;
     }
-    name.parse()
-        .ok()
-        .or_else(|| {
-            chrono_tz::TZ_VARIANTS
-                .iter()
-                .copied()
-                .find(|zone| zone.name().eq_ignore_ascii_case(&name))
-        })
-        .unwrap_or_else(zone_fallback)
+    named_zone(&name).unwrap_or_else(zone_fallback)
 }
 
 // Python warns once per process, even when both the clock and the
@@ -66,7 +73,7 @@ pub fn local_zone(root: &Path) -> chrono_tz::Tz {
     if configured.is_empty() {
         system_zone()
     } else {
-        configured.parse().unwrap_or_else(|_| zone_fallback())
+        named_zone(&configured).unwrap_or_else(zone_fallback)
     }
 }
 
