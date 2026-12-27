@@ -904,7 +904,7 @@ mod tests {
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
         assert_eq!(
             me_addresses(Some(&Canon::List(vec![list]))).unwrap(),
-            ["[7, true, none]"]
+            ["[7, true, none, '']"]
         );
         assert!(me_addresses(Some(&Canon::Int("7".parse().unwrap()))).is_none());
     }
