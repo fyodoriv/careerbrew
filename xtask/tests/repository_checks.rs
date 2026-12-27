@@ -284,6 +284,17 @@ fn pinned_web_sources_still_match() {
     if archived.status.success() {
         let digest = format!("{:x}", Sha256::digest(&archived.stdout));
         assert_eq!(record["sources"][driver], digest, "{driver}");
+    } else {
+        // Only a shallow checkout may miss the commit.
+        let shallow = Command::new("git")
+            .current_dir(root)
+            .args(["rev-parse", "--is-shallow-repository"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            shallow.stdout, b"true\n",
+            "{revision} is missing from a full checkout"
+        );
     }
     if careerbrew_xtask::project::python_retired(root) {
         return;

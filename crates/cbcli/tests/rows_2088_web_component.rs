@@ -513,10 +513,6 @@ fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
 
 /// A home with the recorded standup rows, and `extra` written over them.
 fn standup(extra: &[(&str, &str)]) -> Home {
-    fixture_home("standup-rows", extra)
-}
-
-fn fixture_home(id: &str, extra: &[(&str, &str)]) -> Home {
     standup_case("standup-rows", extra)
 }
 
@@ -977,7 +973,7 @@ fn local_drill_and_standup_keep_the_planted_words_in_their_fields() {
     assert_eq!(status, 200);
     assert_eq!(answer["transcript"], text);
     for id in ["standup-notes", "standup-proofs"] {
-        let home = fixture_home(id, &[("sensitive-terms.txt", "search\n")]);
+        let home = standup_case(id, &[("sensitive-terms.txt", "search\n")]);
         let (raw, body) = view(&home, "/api/standup");
         assert!(body["rows"]
             .as_array()
@@ -1010,7 +1006,7 @@ const APPROVAL: &str = r#"[{"id":"ap1","title":"Send the draft","detail":"","by"
 const JOB: &str = r#"{"tiers":{"practice":[{"posting_id":"100","company":"Example Widgets","role":"Engineer","url":"https://jobs.example.com/100","fit":1e-05}]}}"#;
 
 fn study_home(kind: &str) -> Home {
-    let home = fixture_home("teach-exercise", &[]);
+    let home = standup_case("teach-exercise", &[]);
     if kind != "exercise" {
         home.write("teach/state.json", "{}");
     }
@@ -1452,7 +1448,7 @@ fn a_good_learned_review_saves_the_returned_whole_day_interval() {
 #[test]
 fn prep_counts_and_ranked_draft_saves_are_native() {
     let _held = env();
-    let home = fixture_home("work-projects-prep", &[]);
+    let home = standup_case("work-projects-prep", &[]);
     let (_, body) = view(&home, "/api/work/projects");
     assert_eq!(body["projects"][0]["prep"]["total"], 4);
     let cases: Value = serde_json::from_str(include_str!(
@@ -1523,10 +1519,11 @@ fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
             ],
             http09: false,
         };
-        assert!(matches!(
-            state.handle(&request, body.as_bytes()),
-            Outcome::Forward(_)
-        ));
+        // The server answers these itself. The relay below stays for the rest.
+        let Outcome::Answer(direct) = state.handle(&request, body.as_bytes()) else {
+            panic!("{method} {declared} was handed over");
+        };
+        assert_eq!(direct.status, status, "{method} {declared}");
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let answer = format!("HTTP/1.0 {status} Error\r\nContent-Length: 0\r\n\r\n");

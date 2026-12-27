@@ -1061,7 +1061,6 @@ fn plan_as(
                 (Vec::new(), Vec::new())
             }
             WatchSource::Empty => (Vec::new(), Vec::new()),
-            WatchSource::Local if quiet => return None,
             WatchSource::Local => meetings(ctx, store, day)?,
         }
     } else {

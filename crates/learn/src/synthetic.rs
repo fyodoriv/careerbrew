@@ -694,7 +694,9 @@ fn explainers(base: &Path) -> Result<Value> {
         .map(PathBuf::from)
         .unwrap_or(std::env::current_dir()?);
     let skill = root.join("skills/careerbrew-project-explainer/references");
-    let example = std::fs::read_to_string(skill.join("example-careerbrew.md"))?;
+    // The recorded report belongs to this text, so it does not follow the skill.
+    let example = root.join("tests/fixtures/explain/example-careerbrew.md");
+    let example = std::fs::read_to_string(example)?;
     let example_prd = std::fs::read_to_string(skill.join("example-prd.md"))?;
     let deep_text = example.replace("## Invariants and boundaries", "## How it runs\n\n- Start everything with `uv run careerbrew`: it starts the watcher and the web app [S1].\n\n## Invariants and boundaries");
     let mut short_text = String::new();
@@ -708,8 +710,8 @@ fn explainers(base: &Path) -> Result<Value> {
         }
     }
     let bad_source = example.replace(
-        "| S5 | primary | crates/projects/src/projects.rs | 2026-12-26 |",
-        "| S5 | lead | crates/projects/src/projects.rs | 2026-12-26 |\n| S9 | maybe | ??? | |",
+        "| S5 | primary | src/careerbrew/work/ | 2026-10-21 |",
+        "| S5 | lead | src/careerbrew/work/ | 2026-10-21 |\n| S6 | maybe | ??? | |",
     );
     projects::add(
         &ws.root,

@@ -5,6 +5,9 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
+Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
+Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_answers` suites of `crates/cbcli/tests`.
+
 ## Block B retirement (#2276)
 
 - Hypothesis: 17 native checks keep the last user-visible protection in each of 11 audited files.
@@ -13089,8 +13092,8 @@ The `web_server` setting takes `native` alone, and a saved `python` value is ign
 - A home with team settings needs no handler for a ported route (#1979). The
   views read the plugin and team defaults under the saved settings
   (`team_settings::under_saved` for a reader of the raw file), and
-  `tests/unit/test_rust25_component.py` compares each ported GET route with
-  Python in one synthetic team home.
+  the `rows_2088_web_component` suite reads the ported GET routes in one
+  synthetic team home.
 - With no built web app, or with a taken port, `serve` says so and ends.
 
 `day/web.json` keeps `kind` and `build`, the size and change time of the server program.
