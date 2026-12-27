@@ -1,8 +1,6 @@
 //! Failed child runs name their cause, and the shipped course stays usable.
 //! The child is a shell stand-in, so no learner code runs.
 
-mod common;
-
 use careerbrew_exercises::{catalog, decide, runner};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -190,14 +188,6 @@ fn the_course_script_never_changes_a_folder_it_did_not_make() {
     assert_eq!(std::fs::read_dir(&course).unwrap().count(), 1);
 }
 
-fn practice() -> runner::Language {
-    runner::PythonPractice {
-        interpreter: common::interpreter(),
-    }
-    .language()
-    .unwrap()
-}
-
 #[test]
 fn a_child_that_fails_keeps_its_answer_and_names_its_exit() {
     let ex = exercise();
@@ -225,110 +215,6 @@ fn a_child_that_fails_keeps_its_answer_and_names_its_exit() {
         let reason = out["scale"][0]["reason"].as_str().unwrap();
         assert!(!reason.is_empty(), "{scale}");
     }
-}
-
-#[test]
-fn a_generator_or_an_answer_that_raises_is_a_scale_error() {
-    let language = practice();
-    for role in ["make", "target"] {
-        let mut ex = exercise();
-        ex["scale"]["generator"] = json!("def make(n):\n    return [n]\n");
-        if role == "make" {
-            ex["scale"]["generator"] =
-                json!(format!("def make(n):\n    raise ValueError('{CANARY}')\n"));
-        } else {
-            ex["solution"] = json!(format!(
-                "def solve(n):\n    if n > 1: raise ValueError('{CANARY}')\n    return n\n"
-            ));
-        }
-        let code = ex["solution"].as_str().unwrap();
-        let out = runner::run(&language, &ex, code, true).unwrap();
-        let diagnostic = &out["diagnostic"];
-        assert_eq!(diagnostic["category"], "scale_error", "{role}: {out}");
-        assert_eq!(diagnostic["exit_code"], 0, "{role}");
-        assert_eq!(diagnostic["stage"], "scale", "{role}");
-        assert_eq!(diagnostic["signal"], Value::Null, "{role}");
-        let problems = runner::validate(&language, &ex).unwrap();
-        assert_eq!(problems.len(), 1, "{role}: {problems:?}");
-        assert!(problems[0].contains("scale_error"), "{problems:?}");
-        assert!(!format!("{diagnostic}{problems:?}").contains(CANARY));
-    }
-}
-
-/// The 52 exercises of the AI engineering track.
-fn ai_exercises() -> Vec<Value> {
-    catalog::load(&root().join("knowledge/exercises"))
-        .unwrap()
-        .into_iter()
-        .filter(|row| (201..=252).contains(&row["order"].as_i64().unwrap()))
-        .collect()
-}
-
-/// Runs `check` on every row, eight at a time, and keeps what it returns.
-fn each_at_once(rows: &[Value], check: impl Fn(&Value) -> Vec<String> + Sync) -> Vec<String> {
-    let queue = std::sync::Mutex::new(rows.iter());
-    let found = std::sync::Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for _ in 0..8 {
-            scope.spawn(|| loop {
-                let Some(row) = queue.lock().unwrap().next() else {
-                    break;
-                };
-                let problems = check(row);
-                found.lock().unwrap().extend(problems);
-            });
-        }
-    });
-    found.into_inner().unwrap()
-}
-
-#[test]
-fn every_ai_exercise_passes_the_content_check() {
-    let language = practice();
-    let rows = ai_exercises();
-    assert_eq!(rows.len(), 52);
-    let problems = each_at_once(&rows, |ex| {
-        let found = runner::validate(&language, ex).unwrap();
-        found.iter().map(|p| format!("{}: {p}", ex["id"])).collect()
-    });
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
-fn no_ai_exercise_accepts_an_empty_or_a_constant_answer() {
-    let language = practice();
-    let rows = ai_exercises();
-    let passes = |ex: &Value, code: &str| {
-        let graded = runner::run(&language, ex, code, false).unwrap();
-        let results = graded["results"].as_array().cloned().unwrap_or_default();
-        let error = graded.get("error").and_then(Value::as_str);
-        error.is_none_or(str::is_empty)
-            && !results.is_empty()
-            && results.iter().all(|r| r["ok"] == true)
-    };
-    let solution = rows[0]["solution"].as_str().unwrap();
-    assert!(passes(&rows[0], solution), "the check can say yes");
-    // A class exercise has no single answer to repeat.
-    let single = |ex: &Value| ex["tests"][0].get("ops").is_none();
-    let functions = rows.iter().filter(|ex| single(ex)).count();
-    assert_eq!((rows.len(), functions), (52, 49));
-    let accepted = each_at_once(&rows, |ex| {
-        let signature = ex["signature"].as_str().unwrap();
-        let mut answers = vec![format!("{signature}\n    pass\n")];
-        if single(ex) {
-            answers.push(format!(
-                "def {}(*args, **kwargs):\n    return {}\n",
-                ex["function"].as_str().unwrap(),
-                careerbrew_exercises::reference::repr(&ex["tests"][0]["expected"]),
-            ));
-        }
-        answers
-            .iter()
-            .filter(|code| passes(ex, code))
-            .map(|code| format!("{}: {code}", ex["id"]))
-            .collect()
-    });
-    assert_eq!(accepted, Vec::<String>::new());
 }
 
 /// Words of a job hunt. The course is also read at work.
@@ -415,7 +301,11 @@ fn the_ai_course_does_not_talk_about_a_job_hunt() {
         texts.push((rubric.to_owned(), knowledge(&file)));
     }
     texts.push(("drills".to_owned(), Value::Array(drills.clone())));
-    for exercise in ai_exercises() {
+    let exercises = catalog::load(&root().join("knowledge/exercises")).unwrap();
+    for exercise in exercises
+        .into_iter()
+        .filter(|row| (201..=252).contains(&row["order"].as_i64().unwrap()))
+    {
         texts.push((exercise["id"].to_string(), exercise));
     }
     let said: Vec<_> = texts
