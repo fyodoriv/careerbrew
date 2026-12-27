@@ -15523,8 +15523,14 @@ The startup audit below supersedes its prediction about the odd setting.
 
 The terminal and JSON summary redact matching terms. The private HTML page keeps the original text.
 The saved log uses the selected ladder, including a ladder you imported.
-If startup detects a broken configuration, restore the named file from a backup and try again.
+If startup detects a broken machine, roster or work schedule, restore the named file from a backup and try again.
 The same check runs before a watcher turn. A failed turn logs the problem and tries again next time.
+
+Mail and calendar collection are optional.
+`start --no-refresh --no-watch` and `day watch status` skip mail.
+A refresh checks the due sources. A failed source records its error class and `ok: false` in `day/cursors.json`.
+Mail keeps the previous successful check time so the next attempt can cover the missed interval.
+Other sources continue. If the calendar configuration fails, the watcher and startup build the log and plan without that calendar.
 
 Each line names the condition on CE, an example and its writer.
 The numbers identify related work, including drafts that CE does not yet contain.
@@ -15551,11 +15557,11 @@ The numbers identify related work, including drafts that CE does not yet contain
 | start cannot format the next day or stamp | Saved plan date or report sequence written by careerbrew | Check before publishing |
 | start cannot build the output line | Report path configured by the owner | Printable path check |
 | start cannot prepare the server | day/web.json or day/web-token.json written by the server | #2771 |
-| unedited cannot read a saved example | Sealed mail.yaml written by data encrypt | Vault read before collection |
+| unedited cannot read a saved example | Sealed profile.yaml written by data encrypt | Vault read before collection |
 | unedited rejects a schedule | work_days set to a word by hand | Stop with the line and repair |
 | unedited rejects source kinds | work/sources.yaml edited by hand | Git, gh and command in #2770, broken rows in #2771 |
-| unedited sees a configured mailbox | mail.yaml edited by hand | Skip with no refresh and no watcher, polling still open |
-| unedited sees a remote calendar | day/calendars.yaml edited by hand | Local ICS served, subscribed ICS and Graph collection still open |
+| watch_source sees a configured mailbox | mail.yaml edited by hand | Only when due, remote polling still open |
+| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Local ICS served, subscribed ICS and Graph collection still open |
 | save_for_watch cannot use the selected ladder | ladders/sample.yaml written by ladder import | Use the day end settings reader |
 | save_for_watch rejects a nonpersonal machine | machine.yaml written by machine set | #2711 |
 | save_for_watch cannot read the machine | machine.yaml cut during a write | Stop before startup |

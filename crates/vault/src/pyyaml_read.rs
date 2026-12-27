@@ -54,6 +54,33 @@ pub fn read_json_like(text: &str) -> Option<Canon> {
     read(text).ok().filter(holds)
 }
 
+/// The exception class for a failed optional source. Never include parser
+/// details, which may contain saved text. A valid token stream alone does
+/// not prove that the safe loader can construct the value.
+pub fn syntax_error_class(text: &str) -> Option<&'static str> {
+    use libyaml_safer::ErrorKind;
+    quietly(|| {
+        let mut input = text.as_bytes();
+        let mut parser = Parser::new();
+        parser.set_input_string(&mut input);
+        loop {
+            match parser.parse() {
+                Ok(event) if matches!(event.data, EventData::StreamEnd) => return None,
+                Ok(_) => {}
+                Err(error) => {
+                    return match error.kind() {
+                        ErrorKind::Reader => Some("ReaderError"),
+                        ErrorKind::Scanner => Some("ScannerError"),
+                        ErrorKind::Parser => Some("ParserError"),
+                        ErrorKind::Composer => Some("ComposerError"),
+                        _ => None,
+                    }
+                }
+            }
+        }
+    })?
+}
+
 /// The value `yaml.load(text, Loader=SafeLoader)` gives.
 pub fn read(text: &str) -> Result<Canon, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);

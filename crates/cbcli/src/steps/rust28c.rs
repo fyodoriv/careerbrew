@@ -1406,6 +1406,74 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
+/// A source failure belongs to its cursor. None still hands a supported
+/// remote account or subscription to Python before the cycle writes.
+pub(super) enum WatchSource {
+    Empty,
+    Local,
+    Failed(&'static str),
+}
+
+pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<WatchSource> {
+    use careerbrew_vault::{atomic::StoreError, pyyaml_read};
+    use WatchSource::{Empty, Failed, Local};
+    let (file, key) = match source {
+        "calendar" => (meetings::FILE, "calendars"),
+        "mail" => ("mail.yaml", "accounts"),
+        _ => return None,
+    };
+    let text = match store.read_text(&root.join(file), None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Some(Empty),
+        Err(StoreError::Utf8) => return Some(Failed("UnicodeDecodeError")),
+        Err(StoreError::Vault | StoreError::NoKey) => return Some(Failed("VaultError")),
+        Err(error) => return Some(Failed(super::unowned::store_error_name(&error))),
+    };
+    let value = match pyyaml_read::read(&text) {
+        Ok(value) => value,
+        Err(_) => return pyyaml_read::syntax_error_class(&text).map(Failed),
+    };
+    // Python calls list((saved or {}).get(key, [])), then row.get("kind").
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    if !filled(&value) {
+        return Some(Empty);
+    }
+    if !matches!(value, Canon::Map(_)) {
+        return Some(Failed("AttributeError"));
+    }
+    let Some(items) = super::rust14::get(&value, key) else {
+        return Some(Empty);
+    };
+    let rows = match items {
+        Canon::List(rows) => rows,
+        Canon::Str(_) | Canon::Map(_) if !filled(items) => return Some(Empty),
+        Canon::Str(_) | Canon::Map(_) => return Some(Failed("AttributeError")),
+        _ => return Some(Failed("TypeError")),
+    };
+    if rows.is_empty() {
+        return Some(Empty);
+    }
+    if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
+        return Some(Failed("AttributeError"));
+    }
+    (source == "calendar" && rows.iter().all(|row| {
+        matches!(super::rust14::get(row, "kind"), Some(Canon::Str(kind)) if kind == "ics")
+            && matches!(super::rust14::get(row, "path"), Some(Canon::Str(path)) if !path.is_empty())
+    }))
+    .then_some(Local)
+}
+
+/// Keep the optional source failure out of the log and plan readers.
+fn watch_calendar(store: &Store, root: &Path, plan: &mut DayPlan) -> Option<()> {
+    if matches!(
+        watch_source(store, root, "calendar")?,
+        WatchSource::Failed(_)
+    ) {
+        plan.calendar_snapshot = Some(meetings::Calendar::default());
+    }
+    Some(())
+}
+
 /// Read only the configuration needed before startup or a watcher turn.
 /// A failed parse alone is insufficient if the Python-compatible reader succeeds.
 pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
@@ -1415,8 +1483,6 @@ pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
         ("machine.yaml", "role"),
         ("work/team.yaml", "team"),
         ("settings.yaml", "work_days"),
-        ("day/calendars.yaml", "calendars"),
-        ("mail.yaml", "accounts"),
     ] {
         let (bytes, sealed) = match store.read_record(&root.join(file), false) {
             Ok(Some(record)) => record,
@@ -1467,10 +1533,6 @@ pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
             continue;
         };
         let wrong = match key {
-            "accounts" | "calendars" if !matches!(value, Canon::List(_)) => {
-                let line = damaged::line_of(text, "yaml", &[key]).unwrap_or(1);
-                return stop(line, &format!("{key} must be a list"));
-            }
             "team"
                 if filled(value)
                     && !matches!(value, Canon::List(_) | Canon::Str(_) | Canon::Map(_)) =>
@@ -1980,9 +2042,13 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    task_plan_with(ctx, date, &|rel| {
-        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
-    })
+    build_task_plan(
+        ctx,
+        date,
+        &|rel| super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel),
+        false,
+        false,
+    )
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1991,13 +2057,13 @@ pub(super) fn task_plan_with(
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<TaskPlan> {
-    build_task_plan(ctx, date, also, false)
+    build_task_plan(ctx, date, also, false, true)
 }
 
 /// Today's plan for the replan of `changes`: it takes linked outputs and
 /// reads no inbox.
 pub(super) fn replan_task_plan(ctx: &Ctx, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
-    build_task_plan(ctx, None, also, true)
+    build_task_plan(ctx, None, also, true, false)
 }
 
 fn build_task_plan(
@@ -2005,6 +2071,7 @@ fn build_task_plan(
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
     replan: bool,
+    watch: bool,
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
@@ -2054,6 +2121,9 @@ fn build_task_plan(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
+    if watch {
+        watch_calendar(&store, root, &mut clock)?;
+    }
     let home = home(
         root,
         clock.day,
@@ -2277,7 +2347,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true)?;
+    let (outcome, nudge) = next_step(ctx, &used, true, false)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2305,6 +2375,7 @@ pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
     write: bool,
+    watch: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
@@ -2327,6 +2398,9 @@ pub(super) fn next_step(
     today.remote_calendars = true;
     today.refresh_outlook = true;
     today.python_due = true;
+    if watch {
+        watch_calendar(&store, &ctx.root, &mut today)?;
+    }
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,
@@ -3463,7 +3537,8 @@ pub(crate) fn prepare_save(
     } else {
         return None;
     };
-    let day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
+    watch_calendar(&store, &ctx.root, &mut day_plan)?;
     let home = home(
         &ctx.root,
         day_plan.day,

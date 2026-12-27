@@ -27,6 +27,7 @@
 //! open item other than one goal proposal, a sent update, a cursor or a
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
+use crate::steps::rust28c::{watch_source, WatchSource};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
 use careerbrew_vault::atomic::StoreError;
@@ -197,6 +198,7 @@ pub(super) struct Refresh {
     /// The days the cycle learns sent updates of.
     sent: Vec<String>,
     runs: Vec<&'static str>,
+    source_errors: Vec<(&'static str, &'static str)>,
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
     /// The `changes` pivots: a note per company, a re-plan for a changed
@@ -789,7 +791,10 @@ pub(super) fn local_calendar(
     day: chrono::NaiveDate,
 ) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
     // No calendar needs no home folder and no zone.
-    if !careerbrew_day::meetings::any_configured(store, &ctx.root)? {
+    if !matches!(
+        watch_source(store, &ctx.root, "calendar")?,
+        WatchSource::Local
+    ) {
         return Some((Vec::new(), Vec::new()));
     }
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
@@ -929,10 +934,6 @@ fn plan_as(
     if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
         return None;
     }
-    // A home with no work builds its plan without reading a calendar.
-    if quiet && careerbrew_day::meetings::any_configured(store, root)? {
-        return None;
-    }
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
     let sent = sent_days(store, root, day)?;
@@ -951,10 +952,6 @@ fn plan_as(
         other if !truthy(&other) => Vec::new(),
         _ => return None,
     };
-    // A mail check time only Python can judge hands over before any write.
-    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-        mail_time_error(at)?;
-    }
     let now = wall_now();
     let mut runs = Vec::new();
     if !paused {
@@ -985,6 +982,21 @@ fn plan_as(
             runs.push(name);
         }
     }
+    // Only due sources participate. A bad source still gets its checkpoint,
+    // and the rest of this cycle runs normally.
+    let mut source_errors = Vec::new();
+    if runs.contains(&"mail") {
+        let last = Canon::Map(cursors.clone());
+        let time_error = match mail_last_good(&last) {
+            Some(at) => mail_time_error(at)?,
+            None => None,
+        };
+        if let Some(class) = time_error {
+            source_errors.push(("mail", class));
+        } else if let WatchSource::Failed(class) = watch_source(store, root, "mail")? {
+            source_errors.push(("mail", class));
+        }
+    }
     let (snapshot, pivots) = if runs.contains(&"changes") {
         let checked = crate::steps::rust25::snapshot_check(ctx, vault)?;
         // `changes.check` pivots only after it wrote a different snapshot.
@@ -996,7 +1008,15 @@ fn plan_as(
         (None, None)
     };
     let meetings = if runs.contains(&"calendar") {
-        meetings(ctx, store, day)?
+        match watch_source(store, root, "calendar")? {
+            WatchSource::Failed(class) => {
+                source_errors.push(("calendar", class));
+                (Vec::new(), Vec::new())
+            }
+            WatchSource::Empty => (Vec::new(), Vec::new()),
+            WatchSource::Local if quiet => return None,
+            WatchSource::Local => meetings(ctx, store, day)?,
+        }
     } else {
         (Vec::new(), Vec::new())
     };
@@ -1079,6 +1099,7 @@ fn plan_as(
         evidence,
         sent,
         runs,
+        source_errors,
         cursors,
         snapshot,
         pivots,
@@ -1276,7 +1297,11 @@ impl Refresh {
             }
             let mail_started = (*name == "mail").then(wall_now);
             // A source that fails keeps its error in its cursor.
-            let mut failed = None;
+            let mut failed = self
+                .source_errors
+                .iter()
+                .find(|(source, _)| source == name)
+                .map(|(_, class)| (*class).to_owned());
             match *name {
                 "feed" => emit_fields(
                     root,
@@ -1348,17 +1373,6 @@ impl Refresh {
                 }
                 _ => {}
             }
-            // A last good time Python cannot read fails the mail source, and
-            // stays for the next check.
-            let mut kept = None;
-            if *name == "mail" {
-                if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-                    if let Some(class) = mail_time_error(at).ok_or("refresh")? {
-                        failed = Some(class.to_owned());
-                        kept = Some(at.clone());
-                    }
-                }
-            }
             if failed.is_none() {
                 touch(&results_lock).ok_or("refresh")?;
             }
@@ -1378,10 +1392,14 @@ impl Refresh {
                     ],
                 );
                 cursor.push((key("error"), Canon::Str(class)));
-            }
-            if let Some(started) = mail_started {
+                if *name == "mail" {
+                    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+                        cursor.push((key("last_good"), at.clone()));
+                    }
+                }
+            } else if let Some(started) = mail_started {
                 let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
-                cursor.push((key("last_good"), kept.unwrap_or(now)));
+                cursor.push((key("last_good"), now));
             }
             super::set_pair(&mut cursors, name, Canon::Map(cursor));
             store

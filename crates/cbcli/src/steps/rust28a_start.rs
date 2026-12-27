@@ -345,7 +345,10 @@ fn unedited(
             missing.push((rel.clone(), text.clone()));
             continue;
         }
-        if skip_collection && matches!(rel.as_str(), "mail.yaml" | "work/sources.yaml") {
+        // The cycle checks mail only when due. The planner checks its calendar.
+        if matches!(rel.as_str(), "mail.yaml" | "day/calendars.yaml")
+            || (skip_collection && rel == "work/sources.yaml")
+        {
             continue;
         }
         let held = store.read_text(&path, None, false).ok()?;
@@ -357,22 +360,12 @@ fn unedited(
             own_terms = true;
             continue;
         }
-        let equivalent = match rel.as_str() {
+        let supported = match rel.as_str() {
             "settings.yaml" => settings(text)?,
-            "mail.yaml" => {
-                let mail = careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?;
-                matches!(mail, Canon::Null | Canon::Map(_))
-                    && super::field(&mail, "accounts").is_none_or(
-                        |accounts| matches!(accounts, Canon::List(items) if items.is_empty()),
-                    )
-            }
+            "work/sources.yaml" => supported_sources(held.as_deref()?),
             _ => false,
         };
-        // A turn and a start read local git repositories and local calendar
-        // files as Python does.
-        let local = (rel == "work/sources.yaml" && supported_sources(held.as_deref()?))
-            || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
-        if !equivalent && !local {
+        if !supported {
             return None;
         }
     }
@@ -388,23 +381,6 @@ fn supported_sources(text: &str) -> bool {
         matches!(name, Canon::Str(name) if name == "sources")
             && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
                 matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
-            }))
-    })
-}
-
-/// Every calendar is an `.ics` file on this machine.
-fn local_calendars(text: &str) -> bool {
-    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
-        return false;
-    };
-    top.iter().all(|(name, list)| {
-        matches!(name, Canon::Str(name) if name == "calendars")
-            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                let text = |name| match super::field(row, name) {
-                    Some(Canon::Str(value)) => Some(value.as_str()),
-                    _ => None,
-                };
-                text("kind") == Some("ics") && text("path").is_some_and(|path| !path.is_empty())
             }))
     })
 }

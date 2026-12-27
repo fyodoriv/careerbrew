@@ -404,13 +404,6 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         _ => true,
     };
 
-    // The mail source parses the time of its last good check.
-    let cursors = store
-        .read_json(&root.join("day/cursors.json"), Canon::Null, false)
-        .ok()?;
-    let checked_read =
-        refresh::mail_last_good(&cursors).is_none_or(|at| refresh::mail_time_error(at).is_some());
-
     // Python walks the long-term goals; an empty `long_term:` stops it too.
     let goals = store
         .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
@@ -432,13 +425,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
 
     let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
 
-    (results_read
-        && originals_read
-        && tasks_read
-        && goals_read
-        && checked_read
-        && plan_read
-        && scan_read)
+    (results_read && originals_read && tasks_read && goals_read && plan_read && scan_read)
         .then_some(())?;
     records_read(ctx, store)?;
     crate::steps::rust14::watch_notify_readable(&ctx.root).then_some(())?;
@@ -622,7 +609,7 @@ fn work_turn(
         crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
         refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false)?;
+    crate::steps::rust28c::next_step(ctx, &extra, false, true)?;
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {
@@ -675,7 +662,7 @@ fn plan_work(
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
 fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true, true)?;
     let Some(nudge) = nudge else {
         return Some(());
     };
