@@ -85,7 +85,9 @@ fn time_spent_waiting_for_a_cpu_is_not_growth() {
 fn the_scaling_run_may_wait_longer_than_one_test_run_may() {
     // 15 timed runs of 1.1 s each: past the 15 s wall limit of a test run.
     let code = "import time\ndef f(n):\n    time.sleep(1.1)\n";
-    let (rows, _) = scaled(&synthetic(PLAIN_INPUT), code);
+    let (rows, decision) = scaled(&synthetic(PLAIN_INPUT), code);
+    assert_eq!(decision["ok"], true, "{decision} {rows:?}");
+    assert!(decision["slope"].is_number(), "{decision} {rows:?}");
     assert_eq!(rows.len(), 3, "{rows:?}");
     assert!(
         rows.iter().all(|row| row.get("error").is_none()),
@@ -97,7 +99,8 @@ fn the_scaling_run_may_wait_longer_than_one_test_run_may() {
 fn the_scaling_runs_together_may_use_more_cpu_than_one_run() {
     // 15 timed runs of 0.45 s of CPU each: past the 6 s limit of a test run.
     let code = "import time\ndef f(n):\n    end = time.process_time() + 0.45\n    while time.process_time() < end:\n        pass\n";
-    let (rows, _) = scaled(&synthetic(PLAIN_INPUT), code);
+    let (rows, decision) = scaled(&synthetic(PLAIN_INPUT), code);
+    assert!(decision["slope"].is_number(), "{decision} {rows:?}");
     assert_eq!(rows.len(), 3, "{rows:?}");
     assert!(
         rows.iter().all(|row| row.get("error").is_none()),

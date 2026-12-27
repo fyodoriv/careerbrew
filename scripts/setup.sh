@@ -39,8 +39,8 @@ else
   if [ "$legacy_python" = 1 ]; then
     uv sync
     # A moved checkout can keep console scripts with absolute shebangs.
-    if [ -f .venv/bin/pytest ]; then
-      IFS= read -r launcher < .venv/bin/pytest || true
+    if [ -f .venv/bin/careerbrew ]; then
+      IFS= read -r launcher < .venv/bin/careerbrew || true
       shebang_dir="$(cd "$(dirname "${launcher#\#!}")" 2>/dev/null && pwd -P || true)"
       if [ "$shebang_dir" != "$(cd .venv/bin && pwd -P)" ]; then
         echo "venv scripts point at an old folder: reinstalling"
