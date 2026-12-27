@@ -1,5 +1,5 @@
 //! `indie run` with a hand-written session alias, against recorded Python
-//! answers (#2088): the alias cases of `tests/unit/test_indie.py`. Synthetic
+//! answers (#2088). Synthetic
 //! data only.
 mod common;
 #[allow(dead_code)]

@@ -237,6 +237,7 @@ dependencies = [
  "htmlize",
  "libc",
  "proc-macro2",
+ "rand_mt",
  "regex",
  "rpassword",
  "rustls",

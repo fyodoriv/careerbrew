@@ -587,8 +587,7 @@ const LESSON_FIRST: &[(&str, &str)] = &[
     ("goals.yaml", SHORT_GOAL),
 ];
 
-/// The native job has no Python. `tests/unit/test_teach_drills.py` pins the
-/// same codes and lines for Python.
+/// Check the exit codes, output and writes of teach complete.
 #[test]
 fn teach_complete_answers_like_python() {
     strict(NOW);
