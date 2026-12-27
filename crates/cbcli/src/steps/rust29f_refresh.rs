@@ -1372,6 +1372,10 @@ impl Refresh {
                         failed = crate::steps::rust28b2_collect::collect_turn(ctx)
                             .ok_or("refresh")?
                             .map(str::to_owned);
+                    } else if let Some(class) =
+                        self.evidence.interrupted(ctx, store).ok_or("refresh")?
+                    {
+                        failed = Some(class.to_owned());
                     } else {
                         let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
                         emit_fields(

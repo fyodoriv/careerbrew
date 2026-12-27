@@ -849,11 +849,10 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
 }
 
 #[test]
-fn a_missing_python_refuses_the_hand_over() {
+fn start_skips_unregistered_sources_without_python() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // A source outside the collector's supported kinds needs Python.
         files: &[
             ZONE,
             PLAIN,
@@ -864,14 +863,14 @@ fn a_missing_python_refuses_the_hand_over() {
         ],
     });
     let mut cmd = Command::new(BIN);
-    cmd.args(["start", "--no-watch"]);
+    cmd.args(["start", "--no-watch", "--no-web"]);
     base(&mut cmd, &h);
     let out = cmd
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(64), "start");
-    assert!(out.stdout.is_empty(), "start");
+    assert!(out.status.success(), "{out:?}");
+    assert!(h.data.join("day/cursors.json").is_file());
 }
 
 /// `serve` execs the named front in place: it keeps the binary's pid, so the

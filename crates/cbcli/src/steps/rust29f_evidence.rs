@@ -90,6 +90,12 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
     // Every check of `work collect` comes before its first `git` call.
     let ready = || crate::steps::rust28b2_collect::turn_ready(ctx);
     let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store, &ready)?;
+    if git.interrupted.is_some() {
+        return Some(Evidence {
+            git,
+            ..Evidence::default()
+        });
+    }
     for item in found(ctx, store, &git.rows)? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
@@ -110,6 +116,14 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
 }
 
 impl Evidence {
+    /// Preserve earlier cache writes and events, but skip the evidence upsert.
+    pub(super) fn interrupted(&self, ctx: &Ctx, store: &Store<'_>) -> Option<Option<&'static str>> {
+        if self.git.interrupted.is_some() {
+            crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+        }
+        Some(self.git.interrupted)
+    }
+
     /// A connector or `gh` is configured. Its rows are not known yet, so the
     /// log and inbox checks run before the first write.
     pub(super) fn collects(&self) -> bool {

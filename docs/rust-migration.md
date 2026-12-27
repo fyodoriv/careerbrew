@@ -15264,6 +15264,8 @@ kind, or a non-text gh author fails the evidence step. Startup saves its
 error class in the cursor and continues planning. Earlier sources keep
 their cache writes. A Git source with invalid JSON in its own cache
 records a collection error and the other repositories still run.
+An unrelated cache file has no effect. A cache value that cannot be
+iterated fails the evidence step and leaves the day plan available.
 Remote mail and calendar collection have a separate ledger row.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.

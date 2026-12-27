@@ -2968,16 +2968,15 @@ fn on_names_the_permission_for_a_state_it_cannot_open() {
     assert_eq!(fs::read(&path).unwrap(), before);
 }
 
-/// A turn in a home with an empty evidence file and a Git source: a cache file
-/// that does not read hands the turn to Python before `git` starts and before
-/// the turn writes.
+/// Only the configured head's cache affects collection. A failed evidence
+/// source leaves the cache intact and the other steps still run.
 #[test]
-fn a_damaged_evidence_cache_hands_over_before_git_starts() {
+fn a_turn_reads_only_the_configured_git_cache() {
     use careerbrew_vault::canon::Canon;
     const HEAD: &str = "1111111111111111111111111111111111111111";
     let text = |value: &str| Canon::Str(value.to_owned());
     // `entry` is the content of the source's own cache file, under the key the
-    // run computes. `None` puts a file that is no JSON under another name.
+    // run computes. `Some(None)` puts invalid JSON under another name.
     let turn = |entry: Option<Option<&str>>| {
         let home = Home::new();
         let source = home.dir.path().join("repo");
@@ -3025,28 +3024,46 @@ fn a_damaged_evidence_cache_hands_over_before_git_starts() {
             );
         }
         let git = fs::read_to_string(home.dir.path().join("git.log")).unwrap_or_default();
-        let written = home.data().join("day/inbox.json").exists();
-        (git.lines().count(), home.python_starts().len(), written)
+        assert!(home.python_starts().is_empty());
+        assert!(home.data().join("day/inbox.json").exists());
+        let cursors: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(home.data().join("day/cursors.json")).unwrap(),
+        )
+        .unwrap();
+        let cursor = &cursors["evidence"];
+        let error = cursor["error"].as_str().map(str::to_owned);
+        assert_eq!(cursor["ok"], error.is_none());
+        (git.lines().count(), error)
     };
-    // Without the damage the turn is native: `rev-parse` and `log`.
-    let (git, python, _) = turn(None);
-    assert_eq!((git, python), (2, 0));
-    // An empty mapping or text holds no items, as in Python: no `log`.
-    for body in ["{\"at\": 1, \"value\": {}}", "{\"at\": 1, \"value\": \"\"}"] {
-        let (git, python, _) = turn(Some(Some(body)));
-        assert_eq!((git, python), (1, 0), "{body}");
-    }
-    assert_eq!(turn(Some(None)), (0, 1, false));
+    assert_eq!(turn(None), (2, None));
+    assert_eq!(turn(Some(None)), (2, None));
+    // Empty iterables hold no rows. The collector catches JSONDecodeError
+    // and KeyError per repository.
     for body in [
-        "{\"at\": 1}",
-        "[]",
-        "{\"at\": 1, \"value\": 5}",
-        "{\"at\": 1, \"value\": {\"a\": 1}}",
-        "{\"at\": 1, \"value\": [5]}",
-        "{\"at\": 1, \"value\": [{\"title\": 1}]}",
+        r#"{"value":{}}"#,
+        r#"{"value":""}"#,
+        "{",
+        r#"{"at":1}"#,
+        r#"{"value":[{}]}"#,
     ] {
-        assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
+        assert_eq!(turn(Some(Some(body))), (1, None), "{body}");
     }
+    for body in [
+        "[]",
+        r#"{"value":5}"#,
+        r#"{"value":{"a":1}}"#,
+        r#"{"value":[5]}"#,
+    ] {
+        assert_eq!(
+            turn(Some(Some(body))),
+            (1, Some("TypeError".into())),
+            "{body}"
+        );
+    }
+    assert_eq!(
+        turn(Some(Some(r#"{"value":[{"title":1}]}"#))),
+        (1, Some("AttributeError".into()))
+    );
 }
 
 /// #2040: a turn records a failed inbox or day log write with Python's error
