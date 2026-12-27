@@ -78,7 +78,7 @@ pub(super) fn start(
     };
     // Python also counts the promises a project of that kind holds.
     stale(root)?;
-    let terms = ctx.say_terms()?;
+    let terms = super::super::open_terms(ctx).ok()?;
     let cycle = if no_refresh {
         None
     } else {

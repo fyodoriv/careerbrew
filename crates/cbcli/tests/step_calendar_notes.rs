@@ -186,6 +186,10 @@ fn block_cases(path: &str) -> Option<String> {
 /// loopback calendar server.
 fn answer(path: &str) -> (&'static str, Vec<u8>) {
     let ok = "200 OK";
+    // A link with a query and no slash before it asks for this path.
+    if path == "/?feed=work" {
+        return (ok, EVENT.as_bytes().to_vec());
+    }
     let path = path.split('?').next().unwrap_or_default();
     if let Some(text) = block_cases(path) {
         return (ok, text.into_bytes());
@@ -216,6 +220,15 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         "/moved.ics" => ("302 Found\r\nLocation: /good.ics", Vec::new()),
         "/loop.ics" => ("302 Found\r\nLocation: /loop.ics", Vec::new()),
         "/denied.ics" => ("401 Unauthorized", b"denied".to_vec()),
+        // Tomorrow's event, in a calendar inside a calendar.
+        "/nested.ics" => (
+            ok,
+            format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\n{}END:VCALENDAR\r\n",
+                EVENT.replace("20261130", "20261201")
+            )
+            .into_bytes(),
+        ),
         "/card.ics" => (ok, b"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n".to_vec()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
@@ -288,10 +301,25 @@ fn requests(path: &str) -> usize {
     COUNTS.lock().unwrap().iter().filter(|p| *p == path).count()
 }
 
-/// A calendar server on this machine; it lives as long as the test. The port
-/// is fixed: the link is part of each recorded case's inputs.
+/// A calendar server on this machine; it lives as long as the test process.
+/// The port is fixed: the link is part of each recorded case's inputs. So the
+/// tests of one process share one server, and a test in another process waits.
 fn serve() -> String {
-    let listener = TcpListener::bind(("127.0.0.1", 47_371)).unwrap();
+    static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ADDRESS.get_or_init(listen).clone()
+}
+
+fn listen() -> String {
+    let started = std::time::Instant::now();
+    let listener = loop {
+        match TcpListener::bind(("127.0.0.1", 47_371)) {
+            Ok(listener) => break listener,
+            Err(error) if started.elapsed() > std::time::Duration::from_secs(60) => {
+                panic!("the calendar server port stays busy: {error}")
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        }
+    };
     let address = listener.local_addr().unwrap();
     std::thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
@@ -428,6 +456,62 @@ fn a_subscribed_link_is_like_python() {
     let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
     let h = home("calendar-link-literal".to_owned(), calendars, &[]);
     compare_live(&h, &["day", "plan"], true, "link literal");
+    // A link with a query right after its host, with a meeting on this day.
+    let h = linked("query", &format!("{base}?feed=work"));
+    compare_live(&h, &["day", "plan"], true, "link query");
+    assert!(requests("/?feed=work") > 0);
+}
+
+/// A day end claims the day and then reads its calendars, so it stays native
+/// for a nested calendar and for a link that is no link.
+#[test]
+fn a_day_end_with_a_subscribed_calendar_is_like_python() {
+    strict(NOW);
+    let base = serve();
+    for (name, link) in [
+        ("nested", format!("{base}/nested.ics")),
+        ("not-a-link", "synthetic-not-a-link".to_owned()),
+    ] {
+        let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
+        let mut h = home(format!("calendar-end-{name}"), calendars, &[]);
+        with_env(&mut h, "SYNTHETIC_ICS", &link);
+        let start = oracle::start(&h, &["day", "end"]);
+        let want = oracle::answer(&format!("end-{name}"), start, || {
+            end_result(&h, &Side::Python)
+        });
+        assert_eq!(want["code"], 0, "{name}");
+        assert_eq!(end_result(&h, &Side::Native), want, "end {name}");
+    }
+}
+
+/// `day end` saves when the PM update's file last changed, by the real
+/// clock. So the saved day file is compared as text, with that time masked
+/// after its form is checked.
+fn end_result(h: &Home, side: &Side) -> serde_json::Value {
+    const WORK: &str = "day/work-2026-11-30.json";
+    let mut got = oracle::result(&observe(h, &["day", "end"], side));
+    for row in got["files"].as_array_mut().unwrap() {
+        if row.as_str().unwrap().starts_with(WORK) {
+            *row = WORK.into();
+        }
+    }
+    let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
+    let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let shape: String = work["end"]["pm"]["updated_at"]
+        .as_str()
+        .unwrap()
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    assert_eq!(shape, "0000-00-00T00:00+00:00", "{text}");
+    work["end"]["pm"]["updated_at"] = "<file time>".into();
+    let folder = h._dir.path().canonicalize().unwrap();
+    got["work"] = work
+        .to_string()
+        .replace(folder.to_str().unwrap(), "<root>")
+        .replace(h._dir.path().to_str().unwrap(), "<root>")
+        .into();
+    got
 }
 
 /// A case name, the path in `calendars.yaml`, and what to make there: a

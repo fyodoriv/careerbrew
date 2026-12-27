@@ -1439,12 +1439,16 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     }
     // The replay part needs no setup and runs no gate step.
     let setup = position("name", "Setup (scripts/setup.sh)");
-    for step in [setup, gate] {
-        assert_eq!(
-            steps[step]["if"].as_str(),
-            Some("inputs.rust_group != 'cli-replay'")
-        );
-    }
+    assert_eq!(
+        steps[setup]["if"].as_str(),
+        Some("inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'")
+    );
+    assert_eq!(
+        steps[gate]["if"].as_str(),
+        Some("inputs.rust_group != 'cli-replay'")
+    );
+    let cache = position("name", "Expose the restored cache at the default uv path");
+    assert!(text(&steps[cache]["if"]).contains("inputs.rust_group != 'broken-inputs'"));
     assert!(steps[gate]["continue-on-error"].is_badvalue());
     assert!(ends_with_replay_check(steps));
     assert!(!ends_with_replay_check(&steps[..steps.len() - 1]));
@@ -1586,6 +1590,7 @@ fn the_replay_part_saves_no_shared_cache() {
         })
         .unwrap();
     assert!(text(&uv["with"]["enable-cache"]).contains("inputs.rust_group != 'cli-replay'"));
+    assert_eq!(text(&uv["if"]), "inputs.rust_group != 'broken-inputs'");
     let save = named_step(&flow["jobs"]["part"], "name", "Save locked Cargo downloads");
     assert!(text(&save["if"]).starts_with("inputs.rust_group != 'cli-replay' &&"));
 }

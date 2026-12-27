@@ -1097,6 +1097,30 @@
       "served": true,
       "start": "3d8fdefd2cb5462d7e977e726e7146c73a78c257d69d175a4682cfacc8f7a68b"
     },
+    "a_subscribed_link_is_like_python#39": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link query",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 3daefa9df26cba35",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "e612b98534d8dc718be3b25b20478812858c909f98f3b7d25cbe9381d22a27f7"
+    },
     "a_subscribed_link_is_like_python#4": {
       "args": [
         "day",
@@ -1242,6 +1266,88 @@
       },
       "served": true,
       "start": "b20549379a26813d25bec0ff11389004e374ecddc0330d6944f7366970f50079"
+    },
+    "end-nested": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/handoff-2026-11-30.json 40 b595af7da006fd50",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/loops.json 86 207cb84b60f26ea5",
+          "day/plan-2026-11-30.json 203 6cfc3a8d575fbbb2",
+          "day/pm-shown-2026-11-30.json 72 a05f93dc807f8490",
+          "day/work-2026-11-30.json",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "work": "{\"day\":\"2026-11-30\",\"end\":{\"at\":\"2026-11-30T10:00+00:00\",\"by\":\"owner\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"loops\":{\"running\":0,\"stopped\":0},\"page\":\"\",\"pm\":{\"checks\":0,\"edited\":false,\"lines\":1,\"unlinked\":0,\"updated_at\":\"<file time>\"}},\"handled\":{},\"rows\":[],\"wrapup\":{\"at\":\"2026-11-30T10:00+00:00\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"reminded\":\"not needed\"}}"
+      },
+      "start": "07e84ab389dc21922f46778d038ecc27e0f1f8358babe933cf2120da042a619b"
+    },
+    "end-not-a-link": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/handoff-2026-11-30.json 40 b595af7da006fd50",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/loops.json 86 207cb84b60f26ea5",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "day/pm-shown-2026-11-30.json 72 a05f93dc807f8490",
+          "day/work-2026-11-30.json",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "work": "{\"day\":\"2026-11-30\",\"end\":{\"at\":\"2026-11-30T10:00+00:00\",\"by\":\"owner\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"loops\":{\"running\":0,\"stopped\":0},\"page\":\"\",\"pm\":{\"checks\":0,\"edited\":false,\"lines\":1,\"unlinked\":0,\"updated_at\":\"<file time>\"}},\"handled\":{},\"rows\":[],\"wrapup\":{\"at\":\"2026-11-30T10:00+00:00\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"reminded\":\"not needed\"}}"
+      },
+      "start": "6046db61a79466aae5a1fd22caa5cb0593b4ed904d1a6085e8c3d7cabfe3b5b5"
     },
     "refresh/calendar-bytes": {
       "answer": {

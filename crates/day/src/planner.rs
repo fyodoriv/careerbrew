@@ -55,6 +55,7 @@ pub struct Task {
 
 /// What the planner reads besides the task list: the work hours and days
 /// (`settings.yaml`), yesterday's planned task ids and the estimate ratios.
+#[derive(Clone)]
 pub struct Inputs {
     /// `work_start` and `work_end`, minutes after local midnight.
     pub start_min: i64,
@@ -81,6 +82,7 @@ pub struct Inputs {
 
 /// A block placed before the tasks: an open prep gate of an event
 /// (`planner._gate_blocks`), or a study block (`goals.study_blocks`).
+#[derive(Clone)]
 pub struct Gate {
     pub id: String,
     pub title: String,
@@ -173,6 +175,7 @@ pub fn load_gates_in(
 }
 
 /// One row `planner._ratio_rows()` keeps.
+#[derive(Clone)]
 pub struct Ratio {
     pub value: f64,
     /// The file holds a whole number, which Python keeps as an `int`.
