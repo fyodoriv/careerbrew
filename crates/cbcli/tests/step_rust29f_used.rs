@@ -571,17 +571,26 @@ fn a_start_with_a_text_watch_version_is_like_python() {
     }
 }
 
-/// Python starts with these, and this port does not read them.
+/// A start prints no pid, so any saved one is served, and `int()` takes a bool
+/// or a float version (#1835).
 #[test]
-fn a_start_with_an_odd_watch_state_goes_to_python() {
+fn a_start_with_an_odd_watch_state_is_like_python() {
     strict(NOW);
     for (id, value) in [
         ("rust29f-watch-pid-text", r#"{"state":"off","pid":"123"}"#),
         ("rust29f-watch-pid-zero", r#"{"state":"off","pid":0}"#),
+        (
+            "rust29f-watch-version-float",
+            r#"{"state":"off","version":2.0}"#,
+        ),
+        (
+            "rust29f-watch-version-bool",
+            r#"{"state":"off","version":true}"#,
+        ),
     ] {
         let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
         let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
-        assert_refused_unwritten(&h, &["start", "--no-web"], id);
+        same(&h, &["start", "--no-web"], true, id);
     }
 }
 
@@ -672,8 +681,7 @@ fn a_later_source_hands_over_before_git_runs() {
     }
 }
 
-/// A bad cache entry of a later source hands over before the log of an
-/// earlier one.
+/// A bad cache entry hands over before git starts.
 #[test]
 fn a_bad_cache_entry_hands_over_before_any_git_log() {
     strict(NOW);
@@ -699,9 +707,7 @@ fn a_bad_cache_entry_hands_over_before_any_git_log() {
     std::fs::remove_file(h.home.join("git-calls")).unwrap();
     age_cursors(&h);
     assert_refused_unwritten(&h, ARGS, "rust29f-used-git-cache");
-    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap();
-    assert!(calls.contains("rev-parse"), "{calls}");
-    assert!(!calls.contains("--no-merges"), "{calls}");
+    assert!(!h.home.join("git-calls").exists());
 }
 
 /// A home with no work still collects its repository at a start.
@@ -913,6 +919,31 @@ fn a_start_reads_a_repository_through_a_users_home_like_python() {
             .any(|line| line.starts_with("work/evidence.jsonl")),
         "{got:?}"
     );
+}
+
+/// A corporate machine plans no job-hunt study, and its start is native.
+#[test]
+fn a_start_on_a_corporate_machine_is_like_python() {
+    strict(NOW);
+    const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
+    const INTERVIEW: (&str, &str) = (
+        "goals.yaml",
+        "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
+    );
+    for (id, files) in [
+        ("rust29f-corporate", &[PLAIN, CORPORATE][..]),
+        (
+            "rust29f-corporate-used",
+            &[PLAIN, CORPORATE, USED_TASKS, USED_GOALS][..],
+        ),
+        (
+            "rust29f-corporate-interview",
+            &[PLAIN, CORPORATE, USED_TASKS, INTERVIEW][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        same(&h, ARGS, false, id);
+    }
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.

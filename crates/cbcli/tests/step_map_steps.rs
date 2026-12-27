@@ -1,10 +1,11 @@
-//! Recorded scenarios for `tests/unit/test_issue_259.py`: verify, timeouts
+//! Recorded scenarios for issue 259: verify, timeouts
 //! and the blocked and failed rows of `day update`, `check`, `run`, `render`.
 mod common;
 #[path = "common/day_home.rs"]
 mod day_home;
 #[path = "common/oracle.rs"]
 mod oracle;
+mod port_home;
 #[path = "common/seed.rs"]
 pub mod seed;
 #[path = "common/terminal.rs"]
@@ -56,6 +57,13 @@ fn verify_proves_done() {
     update(&h, "/noshell", "done", &[]);
     update(&h, "/word", "done", &[]);
     update(&h, "/good", "done", &["--error-class", "env"]);
+    let marker = h.home.join("no-shell");
+    let (passed, detail) = careerbrew_workexec::gate::run_verify(&format!(
+        "/bin/echo ok; /usr/bin/touch {}",
+        marker.display()
+    ));
+    assert!(passed, "{detail}");
+    assert!(!marker.exists());
 }
 
 #[test]
@@ -135,6 +143,23 @@ fn a_check_leaves_a_step_that_restarted_since_it_read_the_rows() {
         careerbrew_workday::status::timed_out(&h.data, "/slow", &names, started, day).unwrap()
     };
     assert_eq!(check("2026-10-28T09:00:00+00:00"), None);
+    use careerbrew_workday::status;
+    let saved = || status::stored(&h.data, day).unwrap()["/slow"].clone();
+    let before = saved();
+    assert_eq!(before["status"], "running");
+    for (state, class, reason) in [
+        ("failed", "cosmic", "unknown error class"),
+        ("done", "env", "only with --status failed"),
+    ] {
+        let change = status::Update {
+            status: Some(state.into()),
+            error_class: Some(class.into()),
+            ..Default::default()
+        };
+        let error = status::update(&h.data, "/slow", &names, &change, day).unwrap_err();
+        assert!(error.message.contains(reason), "{error:?}");
+        assert_eq!(saved(), before);
+    }
     let row = check("2026-10-28T09:03:00+00:00").expect("the row of this start");
     assert_eq!(row["retry"], true);
 }
@@ -212,11 +237,79 @@ fn a_plugin_verify_runs_only_after_allow_exec() {
     }
 }
 
+#[test]
+fn an_agent_sees_the_plugin_verify_flag_without_its_command() {
+    let home = port_home::Home::new(&[ZONE_ONLY]);
+    home.ok(NOW, &["init"]);
+    let source = home.base.join("plug");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: gate-co\nversion: 1.0.0\nwork_steps:\n- step: /feed-check\n  scope: feed\n  verify: check-internal-host\n",
+    )
+    .unwrap();
+    home.ok(
+        NOW,
+        &["plugin", "add", source.to_str().unwrap(), "--allow-exec"],
+    );
+
+    let (code, out, err) = home.run(NOW, &["day", "run", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("check-internal-host") && !err.contains("check-internal-host"));
+    let plan: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let matching: Vec<_> = plan["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|step| step["step"] == "/feed-check")
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0]["from"], "plugin:gate-co");
+    assert_eq!(matching[0]["verify"], true);
+}
+
+#[test]
+fn agents_get_the_unverified_id_without_the_claim() {
+    let h = home("unverified-claim", &[PLAIN, ZONE_ONLY]);
+    strict_here("2026-10-21T17:00:00+00:00");
+    let run = |args: &[&str]| {
+        let result = observe_current(&h, args, &Side::Native);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        result.stdout
+    };
+    let claim = "Synthetic claim about the deploy";
+    run(&[
+        "day",
+        "handoff",
+        "add",
+        "unverified",
+        claim,
+        "--link",
+        "https://example.com/x",
+    ]);
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("day/handoff-2026-10-21.json")).unwrap())
+            .unwrap();
+    let id = saved["items"][0]["id"].as_str().unwrap();
+    assert!(!id.is_empty());
+    strict_here("2026-10-22T09:00:00+00:00");
+    let raw = run(&["day", "handoff", "show", "--json"]);
+    let data: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(data["verify_live_before_acting"], true);
+    let item = &data["items"][0];
+    assert_eq!(item["id"], id);
+    assert_eq!(item["section"], "unverified");
+    assert!(item.get("text").is_none());
+    for shown in [raw, run(&["day", "handoff", "show"])] {
+        assert!(!shown.contains("Synthetic claim"), "{shown}");
+    }
+}
+
 fn handoff_add(h: &Home, section: &str, text: &str) {
     step(h, &["day", "handoff", "add", section, text]);
 }
 
-/// test_issue_210.py: items are kept per day, a repeat is kept once, and the
+/// handoff: items are kept per day, a repeat is kept once, and the
 /// next morning reads the latest earlier day; a pipe shows ids only.
 #[test]
 fn the_next_morning_reads_the_handoff() {

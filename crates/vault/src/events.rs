@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The careerbrew version: this crate's Cargo version. `scripts/release.sh`
-/// moves it together with `pyproject.toml`.
+/// moves it together with `Cargo.lock`.
 pub fn project_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

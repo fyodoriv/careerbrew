@@ -38,7 +38,7 @@
 //! crash on. A corporate role gets the role refusal of `indie` from `run`
 //! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
-//! company changes, which are only noted.
+//! company changes, which mark their prep stale.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -1325,6 +1325,7 @@ pub(super) struct IncomeBet {
 
 #[derive(Clone, Copy)]
 pub(super) enum BrokenBaseline {
+    NonFinite(usize),
     /// No `value` key: a `KeyError`.
     NoValue,
     /// A true value that is no number: a `TypeError`.
@@ -1377,9 +1378,9 @@ pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
                 }
                 other => {
                     let value = number(other)?;
-                    // Infinity and NaN stay with Python.
                     if matches!(value, J::Null) {
-                        return None;
+                        let index = rows.iter().position(|entry| std::ptr::eq(entry, row))?;
+                        broken = Some(BrokenBaseline::NonFinite(index));
                     }
                     value
                 }
@@ -2878,6 +2879,11 @@ fn refused_ladder(files: &Files, plugins: &[Installed]) -> Option<String> {
             return Some(message);
         }
         ladder_ok(&data)?;
+        // A mixed-key map fails during snapshot sorting, before any pivot.
+        if input_hash(&data).is_none() {
+            let file = path.strip_prefix(&files.root).ok()?.to_str()?;
+            return ladder_damage(files, file, &data, None);
+        }
     }
     None
 }
@@ -2986,17 +2992,26 @@ enum DayRecord {
 struct LadderPivot {
     action: String,
     replan: Option<PromotionReplan>,
-    /// A sentence that names the file or setting to fix. With it the run
-    /// stops before its first write.
-    stop: Option<String>,
+    /// The exit code, and a sentence that names the file or setting to fix.
+    /// With it the run stops before its first write.
+    stop: Option<(i32, String)>,
 }
 
 impl LadderPivot {
     fn stop(message: String) -> Self {
+        Self::ended(2, message)
+    }
+
+    /// Python runs here and damages a file it reads, so careerbrew refuses.
+    fn refuse(message: String) -> Self {
+        Self::ended(1, message)
+    }
+
+    fn ended(code: i32, message: String) -> Self {
         Self {
             action: String::new(),
             replan: None,
-            stop: Some(message),
+            stop: Some((code, message)),
         }
     }
 }
@@ -3112,27 +3127,37 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
-/// Python's `str` of a ladder value. None where only Python may print it: a
-/// mapping of two or more keys with one that is no text, which it sorts its own
-/// way, and an empty list or mapping or `0.0`, which its `or` passes over.
+/// The snapshot sorts numeric keys with Python comparisons. The document
+/// prints the same dict in insertion order, keeping the first key and last
+/// value for equal keys such as true, 1 and 1.0.
 fn printed(value: &Canon) -> Option<String> {
-    let empty = match value {
-        Canon::List(items) => items.is_empty(),
-        Canon::Map(pairs) => pairs.is_empty(),
-        Canon::Float(number) => *number == 0.0,
-        _ => false,
-    };
-    (!empty && sorted_alike(value)).then(|| super::rust19levels::py_str(value))
-}
-
-fn sorted_alike(value: &Canon) -> bool {
-    match value {
-        Canon::List(items) => items.iter().all(sorted_alike),
-        Canon::Map(pairs) => {
-            (pairs.len() <= 1 || pairs.iter().all(|(key, _)| matches!(key, Canon::Str(_))))
-                && pairs.iter().all(|(_, value)| sorted_alike(value))
-        }
-        _ => true,
+    use careerbrew_career::py;
+    use careerbrew_purevec::hash::{typed, PyValue};
+    fn repr(value: &PyValue) -> Option<String> {
+        Some(match value {
+            PyValue::None => "None".into(),
+            PyValue::Bool(true) => "True".into(),
+            PyValue::Bool(false) => "False".into(),
+            PyValue::Int(n) => n.clone(),
+            PyValue::Float(n) => py::float_repr(*n),
+            PyValue::Str(s) => py::repr(s),
+            PyValue::Text(_) => return None,
+            PyValue::List(items) => {
+                let values = items.iter().map(repr).collect::<Option<Vec<_>>>()?;
+                format!("[{}]", values.join(", "))
+            }
+            PyValue::Map(pairs) => {
+                let entries = pairs
+                    .iter()
+                    .map(|(k, v)| Some(format!("{}: {}", repr(k)?, repr(v)?)))
+                    .collect::<Option<Vec<_>>>()?;
+                format!("{{{}}}", entries.join(", "))
+            }
+        })
+    }
+    match typed(&value.to_json()).ok()? {
+        PyValue::Str(text) | PyValue::Text(text) => Some(text),
+        other => repr(&other),
     }
 }
 
@@ -3155,13 +3180,6 @@ fn document_ladder(
     // JSON has no `.nan` or `.inf`, which Python computes with.
     if !finite(&record.data) {
         return Err(None);
-    }
-    // And an unquoted date prints in another form, or stops it.
-    if let Canon::Map(pairs) = &record.data {
-        let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
-        if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
-            return Err(None);
-        }
     }
     let mut data = from_canon(&record.data);
     if let Some(months) = data.get_mut("window_months") {
@@ -3187,7 +3205,16 @@ fn document_ladder(
     };
     for (comp, raw) in comps.iter_mut().zip(written) {
         let comp = comp.as_object_mut().ok_or(None)?;
-        // A whole number is an id to Python too.
+        // Keep the original numeric spelling in the document and gap action.
+        if let Some(Canon::Float(id)) = get(raw, "id") {
+            comp.insert("id".into(), json!(careerbrew_career::py::float_repr(*id)));
+        }
+        // Dates in guidance print as text. Other fields use typed operations.
+        for key in ["id", "name", "weight", "signals", "expect", "effort"] {
+            if get(raw, key).is_some_and(dated) {
+                return Err(None);
+            }
+        }
         if !comp
             .get("id")
             .is_some_and(|id| id.is_string() || id.is_i64())
@@ -3272,6 +3299,13 @@ fn document_ladder(
                 let shown = shown.as_object_mut().ok_or(Some("examples"))?;
                 shown.retain(|_, value| !falsy(value));
                 for key in ["looks_like", "doesnt_look_like"] {
+                    if matches!(
+                        raw.and_then(|entry| get(entry, key)),
+                        Some(Canon::Date(_) | Canon::DateTime(_))
+                    ) {
+                        // A bare date cannot be iterated as a list of examples.
+                        return Err(Some("examples"));
+                    }
                     match shown.get_mut(key) {
                         None | Some(Value::String(_)) => {}
                         Some(Value::Array(list)) => {
@@ -3295,6 +3329,85 @@ fn document_ladder(
     Ok(data)
 }
 
+fn ladder_damage(
+    files: &Files,
+    file: &str,
+    data: &Canon,
+    target: Option<(&str, &str)>,
+) -> Option<String> {
+    use careerbrew_vault::damaged::{line_of, message};
+    let bad = |path: &[&str], key: &str| {
+        let text = files
+            .vault
+            .store()
+            .read_record(&files.root.join(file), false)
+            .ok()
+            .flatten()
+            .and_then(|(bytes, sealed)| {
+                if sealed {
+                    None
+                } else {
+                    String::from_utf8(bytes).ok()
+                }
+            });
+        let place = text
+            .and_then(|s| line_of(&s, "yaml", path))
+            .map_or_else(|| format!("item 1, key {key}"), |n| format!("line {n}"));
+        message(
+            file,
+            &place,
+            &format!("invalid ladder field {key}"),
+            "restore it from a backup",
+        )
+    };
+    if let Some((ladder, level)) = target {
+        if ladder.split('/').any(|part| part == "..") {
+            return Some(bad(&["id"], "id"));
+        }
+        if level.split('/').any(|part| part == "..") {
+            return Some(bad(&["levels"], "levels"));
+        }
+    }
+    let Canon::List(comps) = get(data, "competencies")? else {
+        return None;
+    };
+    for (index, comp) in comps.iter().enumerate() {
+        for key in [
+            "id",
+            "name",
+            "weight",
+            "signals",
+            "expect",
+            "effort",
+            "how_to_close",
+            "descriptions",
+            "examples",
+        ] {
+            let Some(value) = get(comp, key) else {
+                continue;
+            };
+            if !finite(value) || (target.is_none() && input_hash(value).is_none()) {
+                return Some(bad(&["competencies", &index.to_string(), key], key));
+            }
+        }
+    }
+    None
+}
+
+fn mixed_gap_error(
+    gaps: &[careerbrew_career::promo::Row],
+    record: &Ladder,
+    command: &str,
+) -> Option<String> {
+    // Python cannot sort a number against a text.
+    gaps
+        .windows(2)
+        .any(|w| w[0].priority == w[1].priority && w[0].number.is_some() != w[1].number.is_some()).then(|| format!(
+            "{} gives a number id and a text id to competencies of equal priority, so write every id the same way and run `careerbrew {command}` again",
+            record.file
+        ))
+}
+
 fn prepare_replan(
     ctx: &Ctx,
     files: &Files,
@@ -3308,8 +3421,8 @@ fn prepare_replan(
     // Both names become part of the document's path. Python makes the folders
     // a `/` names, and stops on a part over 255 bytes after it asked the model.
     let document = format!("out/promo-{ladder}-{level}.md");
-    if document.split('/').any(|part| part == "..") {
-        return None;
+    if let Some(message) = ladder_damage(files, &record.file, &record.data, Some((ladder, level))) {
+        return Some(LadderPivot::refuse(message));
     }
     if document.split('/').any(|part| part.len() > 255) {
         return Some(LadderPivot::stop(format!(
@@ -3359,19 +3472,86 @@ fn prepare_replan(
             "cannot write into out, so remove the file or broken link of that name in the data folder and run `careerbrew changes` again".to_owned(),
         ));
     }
-    if ![
-        ("out", true),
-        (document.as_str(), false),
-        ("metrics.jsonl", false),
-        (".metrics.jsonl.lock", false),
-        ("work/evidence.jsonl", false),
-        ("goals.yaml", false),
-        ("logs/events.jsonl", false),
-    ]
-    .iter()
-    .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
+    let yesterday = today.parse::<chrono::NaiveDate>().ok()?.pred_opt()?;
+    let yesterday = format!("day/plan-{yesterday}.json");
+    let plan_today = format!("day/plan-{today}.json");
+    for (path, directory, allow_new) in [
+        ("logs", true, false),
+        (".metrics.jsonl.lock", false, false),
+        ("logs/events.jsonl", false, false),
+        (&document, false, true),
+        ("metrics.jsonl", false, true),
+        ("work/evidence.jsonl", false, true),
+        ("goals.yaml", false, true),
+        (&plan_today, false, true),
+    ] {
+        let target = files.root.join(path);
+        if !(output_ok(&target, directory) || allow_new && links_to_new_file(&target)) {
+            let name = if path == document {
+                "out/promo-*.md"
+            } else {
+                path
+            };
+            return Some(LadderPivot::refuse(careerbrew_vault::damaged::message(
+                name,
+                "item 1, key output",
+                "output link is broken or has the wrong file type",
+                "remove the invalid link",
+            )));
+        }
+    }
+    let outputs = [
+        document.as_str(),
+        "metrics.jsonl",
+        "work/evidence.jsonl",
+        "goals.yaml",
+        plan_today.as_str(),
+        "logs/events.jsonl",
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "prep/stale.json",
+    ];
+    let inputs = [
+        "work/tasks.yaml",
+        careerbrew_day::loader::PROJECTS,
+        careerbrew_day::loader::GOALS,
+        "settings.yaml",
+        careerbrew_day::meetings::FILE,
+        "day/calendars.yaml",
+        "work/sources.yaml",
+        "work/connectors.yaml",
+        plan_today.as_str(),
+        yesterday.as_str(),
+    ];
+    if let Some((output, _)) = output_on_input(&files.root, &outputs[..4], &outputs[..4]) {
+        let name = if output == document {
+            "out/promo-*.md"
+        } else {
+            output
+        };
+        return Some(LadderPivot::refuse(careerbrew_vault::damaged::message(
+            name,
+            "item 1, key output",
+            "two outputs share a file",
+            "give each output a separate file",
+        )));
+    }
+    if let Some((output, input)) = output_on_input(&files.root, &outputs, &inputs) {
+        let name = if output == document {
+            "out/promo-*.md"
+        } else {
+            output
+        };
+        return Some(LadderPivot::refuse(careerbrew_vault::damaged::message(
+            name,
+            "item 1, key output",
+            &format!("output shares a file with {input}"),
+            "remove the output link",
+        )));
+    }
+    if let Some(message) = super::rust28c::replan_damage(&files.vault.store(), &files.root, &today)
     {
-        return None;
+        return Some(LadderPivot::refuse(message));
     }
     let words = goal_words(files)?;
     let unused = files.jsonl("work/evidence.jsonl")?.is_empty();
@@ -3386,15 +3566,9 @@ fn prepare_replan(
         }
     }
     let assessment = assessed(ctx, files, ladder, level, record, &words)?;
-    // Python cannot sort a number against a text.
-    let mixed = promo::gaps(&assessment)
-        .windows(2)
-        .any(|w| w[0].priority == w[1].priority && w[0].number.is_some() != w[1].number.is_some());
-    if mixed {
-        return Some(LadderPivot::stop(format!(
-            "{} gives a number id and a text id to competencies of equal priority, so write every id the same way and run `careerbrew changes` again",
-            record.file
-        )));
+    let gaps = promo::gaps(&assessment);
+    if let Some(message) = mixed_gap_error(&gaps, record, "changes") {
+        return Some(LadderPivot::stop(message));
     }
     // Everything the model call needs, checked while the run can still hand
     // over. In a plugin home, a business route to another machine without a
@@ -3436,7 +3610,6 @@ fn prepare_replan(
         let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
         (path, DayRecord::Empty(plan))
     };
-    let gaps = promo::gaps(&assessment);
     let top = gaps.first().map_or("none", |gap| &gap.id);
     Some(LadderPivot {
         action: format!("promotion case re-assessed; top gap now {top}; today's plan rebuilt"),
@@ -3468,7 +3641,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
         .filter_map(|note| note.as_str().map(str::to_owned))
         .collect();
     let path = ctx.root.join(format!("day/plan-{}.json", plan.day));
-    output_ok(&path, false).then_some((
+    file_or_new(&path).then_some((
         path,
         DayRecord::Full {
             record,
@@ -3560,7 +3733,29 @@ fn assessed(
     }
     let data = document_ladder(record, level, evidence.is_empty()).ok()?;
     let at = super::rust18::py_now(ctx)?;
-    let assessment = promo::assess_inputs(ladder, level, &at, &data, &evidence, words);
+    let mut assessment = promo::assess_inputs(ladder, level, &at, &data, &evidence, words);
+    // Gaps use an integer sort key. For a ladder with decimal ids, rank
+    // numeric ids together without rounding large integers to f64. This
+    // assessment only feeds the report. Its displayed ids stay unchanged.
+    let Canon::List(comps) = get(&record.data, "competencies")? else {
+        return None;
+    };
+    if comps
+        .iter()
+        .any(|c| matches!(get(c, "id"), Some(Canon::Float(_))))
+    {
+        use careerbrew_purevec::hash::{compare, typed};
+        let mut ids = Vec::new();
+        for (i, comp) in comps.iter().enumerate() {
+            if let Some(id @ (Canon::Int(_) | Canon::Float(_))) = get(comp, "id") {
+                ids.push((i, typed(&id.to_json()).ok()?));
+            }
+        }
+        ids.sort_by(|a, b| compare(&a.1, &b.1).expect("finite numeric ids"));
+        for (rank, (i, _)) in ids.into_iter().enumerate() {
+            assessment.rows.get_mut(i)?.number = Some(rank as i64);
+        }
+    }
     if !assessment.overall.is_finite()
         || assessment.rows.iter().any(|row| {
             !row.priority.is_finite()
@@ -3680,6 +3875,11 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     files.jsonl("metrics.jsonl")?;
     let words = goal_words(&files)?;
     let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
+    let gaps = promo::gaps(&assessment);
+    if let Some(message) = mixed_gap_error(&gaps, record, "work promo") {
+        args.accept(&["show"]);
+        return Some(stopped(&message, terms));
+    }
     if ctx.plugins_present() {
         if let Some(stop) = promo_route_stop()? {
             return Some(stop);
@@ -3709,7 +3909,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     );
     rep.kpis(&[
         ("overall coverage".into(), py::percent(assessment.overall)),
-        ("gaps".into(), promo::gaps(&assessment).len().to_string()),
+        ("gaps".into(), gaps.len().to_string()),
     ]);
     let rows: Vec<(String, f64)> = assessment
         .rows
@@ -4066,8 +4266,8 @@ struct Pivot<'a> {
     names: Vec<&'a str>,
 }
 
-/// `changes.check` uses kind[:-1], and "companie" falls through to "noted".
-const COMPANY: &str = "companie";
+/// The row kind of a changed, added or removed company (#2430).
+const COMPANY: &str = "company";
 
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
@@ -4080,20 +4280,22 @@ fn pivots<'a>(
     ladders: &'a Ladders,
     companies: &'a Companies,
     trees: &'a [(String, String)],
-    pages: &'a [(String, String)],
+    pages: Option<&'a [(String, String)]>,
 ) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
     let sections: [Section<'a>; 4] = [
         ("ladders", "ladder", &ladders.hashes),
         ("plugins", "plugin", trees),
         ("companies", COMPANY, &companies.hashes),
-        // Without `--fetch` no page is read now.
-        ("pages", "page", pages),
+        ("pages", "page", pages.unwrap_or_default()),
     ];
     for (key, kind, now) in sections {
         let section = get(prev, key);
         if section.is_some_and(|old| !plain_map(old)) {
             return None;
+        }
+        if kind == "page" && pages.is_none() {
+            continue;
         }
         for (id, hash) in now {
             let change = match section.and_then(|old| get(old, id)) {
@@ -4103,10 +4305,10 @@ fn pivots<'a>(
                 None if kind == "page" => continue,
                 None => "added",
             };
-            let names = if kind == "page" {
-                citing(companies, id)?
-            } else {
-                Vec::new()
+            let names = match kind {
+                "page" => citing(companies, id)?,
+                COMPANY => vec![company_name(id, companies.records.get(id)?)?],
+                _ => Vec::new(),
             };
             out.push(Pivot {
                 kind,
@@ -4189,10 +4391,68 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     }
 }
 
+/// The first output that is the same file as another file the planner reads.
+fn output_on_input<'a>(
+    root: &Path,
+    outputs: &[&'a str],
+    inputs: &[&'a str],
+) -> Option<(&'a str, &'a str)> {
+    // A hard link has a path of its own, so a file that is changed in place
+    // (the document, an appended log) compares by device and inode. The other
+    // outputs are replaced by a new file, which leaves the old one as it was.
+    let inode = |rel: &str| {
+        use std::os::unix::fs::MetadataExt;
+        let meta = root.join(rel).metadata().ok()?;
+        Some((meta.dev(), meta.ino()))
+    };
+    outputs.iter().find_map(|&output| {
+        let end = landing(root, output)?;
+        let in_place = output.ends_with(".md") || output.ends_with(".jsonl");
+        let file = inode(output).filter(|_| in_place);
+        inputs
+            .iter()
+            .find(|&&input| {
+                input != output
+                    && (file.is_some() && inode(input) == file
+                        || landing(root, input).as_ref() == Some(&end))
+            })
+            .map(|&input| (output, input))
+    })
+}
+
+/// Where a read or write of `rel` lands: through one link, in the real folder.
+fn landing(root: &Path, rel: &str) -> Option<PathBuf> {
+    let path = root.join(rel);
+    let end = match std::fs::read_link(&path) {
+        Ok(target) => path.parent().unwrap_or(root).join(target),
+        Err(_) => path,
+    };
+    // Parts that are not there yet keep their names below the nearest folder
+    // that is.
+    end.ancestors().find_map(|base| {
+        let real = base.canonicalize().ok()?;
+        Some(real.join(end.strip_prefix(base).ok()?))
+    })
+}
+
+fn file_or_new(path: &Path) -> bool {
+    output_ok(path, false) || links_to_new_file(path)
+}
+
+/// A link to a file that is not there, in a folder that is.
+pub(super) fn links_to_new_file(path: &Path) -> bool {
+    std::fs::read_link(path).is_ok_and(|target| {
+        let target = path.parent().unwrap_or(path).join(target);
+        target.symlink_metadata().is_err() && target.parent().is_some_and(Path::is_dir)
+    })
+}
+
 /// Why a pivot's writes stopped.
 enum Stop {
     /// A failed write, or the class of the exception a model reply raises.
     Model(Option<String>),
+    /// The first write failed: Python's class for that `OSError`.
+    Snapshot(&'static str),
     Save,
 }
 
@@ -4200,6 +4460,11 @@ impl From<careerbrew_vault::atomic::StoreError> for Stop {
     fn from(_: careerbrew_vault::atomic::StoreError) -> Self {
         Self::Save
     }
+}
+
+/// `changes.pivot` rebuilds the job strategy for these two kinds.
+fn rebuilds(kind: &str) -> bool {
+    matches!(kind, "company" | "page")
 }
 
 /// `changes.pivot` re-assesses the promotion case for these two kinds.
@@ -4223,14 +4488,21 @@ pub(crate) struct Prepared {
     found: Vec<Found>,
     at: String,
     stdout: String,
-    marks: Canon,
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
     /// The answer in place of every write.
-    stop: Option<String>,
+    stop: Option<(i32, String)>,
 }
 
 type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
+
+fn prep_marks(store: &careerbrew_vault::store::Store<'_>, stale: &Path) -> Option<Canon> {
+    let marks = store.read_json(stale, Canon::Null, false).ok()?;
+    if falsy(&marks) {
+        return Some(Canon::Map(Vec::new()));
+    }
+    plain_map(&marks).then_some(marks)
+}
 
 /// `also`: the files the caller serves besides the re-plan's own.
 fn prepare_pivots(
@@ -4242,7 +4514,7 @@ fn prepare_pivots(
     terms: &[String],
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Prepared> {
-    let strategy = if changes.iter().any(|c| c.kind == "page") {
+    let strategy = if changes.iter().any(|c| rebuilds(c.kind)) {
         super::rust19::prepare_page_strategy(ctx, files.vault)?.map(|plan| {
             Box::new(
                 move |ctx: &Ctx, vault: &careerbrew_vault::transfer::Context| {
@@ -4280,15 +4552,8 @@ fn prepare_pivots(
             .ok()?;
         store.read_text(&log, None, false).ok()?;
     }
-    let mut marks = Canon::Map(Vec::new());
     if changes.iter().any(|c| !c.names.is_empty()) {
-        let old = store.read_json(&stale, Canon::Null, false).ok()?;
-        if !falsy(&old) {
-            if !plain_map(&old) {
-                return None;
-            }
-            marks = old;
-        }
+        prep_marks(&store, &stale)?;
     }
     let ladder = if changes.iter().any(|c| replans(c.kind)) {
         // A sealed replan reads settings with the key: a lost key refuses
@@ -4319,7 +4584,7 @@ fn prepare_pivots(
     } in changes
     {
         let action = match kind {
-            "page" => {
+            kind if rebuilds(kind) => {
                 let affected = if names.is_empty() {
                     "no company".to_owned()
                 } else {
@@ -4346,7 +4611,6 @@ fn prepare_pivots(
         found,
         at,
         stdout,
-        marks,
         ladder,
         strategy,
         stop: None,
@@ -4354,20 +4618,19 @@ fn prepare_pivots(
 }
 
 impl Prepared {
-    fn stopped(message: String) -> Self {
+    fn stopped(message: (i32, String)) -> Self {
         Self {
             found: Vec::new(),
             at: String::new(),
             stdout: String::new(),
-            marks: Canon::Map(Vec::new()),
             ladder: None,
             strategy: None,
             stop: Some(message),
         }
     }
 
-    /// Python's writes: the snapshot, each pivot's mark, then one batch of
-    /// event rows.
+    /// Save strategy and prep marks before advancing their snapshot, so a
+    /// failed write leaves the company or page change available to retry.
     fn write(
         &self,
         ctx: &Ctx,
@@ -4379,10 +4642,30 @@ impl Prepared {
 
         let store = vault.store();
         let stale = ctx.root.join("prep/stale.json");
+        let snapshot_path = ctx.root.join("changes/snapshot.json");
         let at = &self.at;
-        let mut marks = self.marks.clone();
+        // The watcher previews these records before it takes the lock.
+        // Keep any marks saved by a check that did not advance the snapshot.
+        let mut marks = if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
+            prep_marks(&store, &stale).ok_or(Stop::Save)?
+        } else {
+            Canon::Map(Vec::new())
+        };
         let mut rows = Vec::new();
-        store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
+        let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
+        let save_snapshot = || {
+            store
+                .write_text(&snapshot_path, snapshot)
+                .map_err(|error| match error {
+                    careerbrew_vault::atomic::StoreError::Io(error) => {
+                        Stop::Snapshot(super::unowned::os_error_name(&error))
+                    }
+                    _ => Stop::Save,
+                })
+        };
+        if !marks_first {
+            save_snapshot()?;
+        }
         for Found {
             kind,
             id,
@@ -4396,8 +4679,8 @@ impl Prepared {
                     replan_once(ctx, &store, replan).map_err(Stop::Model)?;
                 }
             }
-            // Python saves once per page, even when no company cites it.
-            if let (&"page", Some(save)) = (kind, &self.strategy) {
+            // Rebuild even if this change has no company name to mark.
+            if let Some(save) = self.strategy.as_ref().filter(|_| rebuilds(kind)) {
                 save(ctx, vault)?;
             }
             for name in names {
@@ -4416,6 +4699,9 @@ impl Prepared {
             rows.push(to_canon(
                 &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
             ));
+        }
+        if marks_first {
+            save_snapshot()?;
         }
         store.append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)?;
         emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
@@ -4478,6 +4764,7 @@ impl Prepared {
     ) -> Result<(), Option<String>> {
         self.write(ctx, vault, snapshot).map_err(|stop| match stop {
             Stop::Model(class) => class,
+            Stop::Snapshot(class) => Some(class.to_owned()),
             Stop::Save => None,
         })
     }
@@ -4494,8 +4781,11 @@ fn apply_pivots(
     terms: &[String],
 ) -> Option<Outcome> {
     let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
-    if let Some(stop) = &prepared.stop {
-        return Some(stopped(stop, terms));
+    if let Some((code, stop)) = &prepared.stop {
+        return Some(Outcome {
+            code: *code,
+            ..stopped(stop, terms)
+        });
     }
     match prepared.write(ctx, files.vault, snapshot) {
         Ok(()) => {}
@@ -4701,9 +4991,9 @@ fn ready_to_fetch(
             .iter()
             .map(|(id, _)| (id.clone(), String::new()))
             .collect();
-        let mut may = pivots(prev, ladders, companies, trees, &other)?;
-        may.extend(pivots(prev, ladders, companies, trees, &[])?);
-        if may.iter().any(|c| c.kind == "page") {
+        let mut may = pivots(prev, ladders, companies, trees, Some(&other))?;
+        may.extend(pivots(prev, ladders, companies, trees, Some(&[]))?);
+        if may.iter().any(|c| rebuilds(c.kind)) {
             super::rust19::prepare_page_strategy(ctx, files.vault)?;
         }
         if !may.is_empty() {
@@ -4803,6 +5093,9 @@ fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
 
 /// A run that stops before its first write, with one sentence.
 fn stopped(stop: &str, terms: &[String]) -> Outcome {
+    if stop.starts_with("error: ") {
+        return super::rust28c::damaged_stop(stop.to_owned());
+    }
     Outcome {
         stdout: String::new(),
         stderr: super::say_text(&format!("error: {stop}"), terms),
@@ -4811,15 +5104,45 @@ fn stopped(stop: &str, terms: &[String]) -> Outcome {
     }
 }
 
+/// An offline check carries forward the most recent fetched page hashes.
+fn change_snapshot(
+    ladders: &Ladders,
+    companies: &Companies,
+    trees: &[(String, String)],
+    prev: &Canon,
+    pages: Option<&[(String, String)]>,
+) -> Canon {
+    let pages = pages
+        .map(section)
+        .or_else(|| get(prev, "pages").cloned())
+        .unwrap_or_else(|| section(&[]));
+    Canon::Map(vec![
+        (Canon::Str("ladders".into()), section(&ladders.hashes)),
+        (Canon::Str("plugins".into()), section(trees)),
+        (Canon::Str("companies".into()), section(&companies.hashes)),
+        (Canon::Str("pages".into()), pages),
+    ])
+}
+
+/// The changes directory inode keeps the same lock across snapshot replacement.
+/// Both writers hold it while they read back and save the snapshot and marks.
+pub(super) fn lock_changes(root: &Path) -> std::io::Result<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&root.join("changes/snapshot.json"))
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
         let message = refused_ladder(files, &plugins)?;
+        if message.starts_with("error: ") {
+            return Some(stopped(&message, terms));
+        }
         let error = super::rust13::cli_error(ctx, "changes", "laddererror", &message)?;
         return super::said(error, terms, super::Said::One);
     };
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
+    let _lock = lock_changes(&files.root).ok()?;
     let targets = if args.flag("fetch") {
         pages_to_fetch(files, &companies)?
     } else {
@@ -4828,6 +5151,10 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let folder = files.root.join("changes");
     let path = folder.join("snapshot.json");
     let store = files.vault.store();
+    let say_stop = |message: &str| Some(stopped(message, terms));
+    if let Some(problem) = proxy_problem(&targets) {
+        return super::page_proxy_refusal(problem, "changes --fetch", terms);
+    }
     let old_text = store.read_text(&path, None, false).ok()?;
     let prev = match &old_text {
         None => Canon::Null,
@@ -4836,21 +5163,6 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     if prev != Canon::Null && !plain_map(&prev) {
         return None;
     }
-    let say_stop = |message: &str| {
-        Some(Outcome {
-            stdout: String::new(),
-            stderr: super::say_text(&format!("error: {message}"), terms),
-            code: 2,
-            emit_event: false,
-        })
-    };
-    match proxy_problem(&targets) {
-        None => {}
-        Some(careerbrew_sources::transport::ProxyProblem::Stops(setting)) => {
-            return say_stop(&super::unusable_proxy(&setting, "changes --fetch"));
-        }
-        Some(_) => return None,
-    }
     // Last, so every check of the saved files comes before the fetches.
     let prepared = if targets.is_empty() {
         None
@@ -4858,26 +5170,20 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         let trees: &[(String, String)] = &trees;
         ready_to_fetch(ctx, files, &prev, &ladders, &companies, trees, &targets)?
     };
-    if let Some(stop) = prepared.as_ref().and_then(|pivot| pivot.stop.as_deref()) {
-        return say_stop(stop);
+    if let Some((code, stop)) = prepared.as_ref().and_then(|pivot| pivot.stop.as_ref()) {
+        return say_stop(stop).map(|said| Outcome {
+            code: *code,
+            ..said
+        });
     }
     let pages = fetch_pages(ctx, &targets)?;
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &pages),
-    ];
+    let pages = args.flag("fetch").then_some(pages.as_slice());
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        pivots(&prev, &ladders, &companies, &trees, &pages)?
+        pivots(&prev, &ladders, &companies, &trees, pages)?
     };
-    let snapshot = Canon::Map(
-        now.iter()
-            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
-            .collect(),
-    );
+    let snapshot = change_snapshot(&ladders, &companies, &trees, &prev, pages);
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
@@ -4933,13 +5239,6 @@ pub(crate) fn snapshot_check(
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
-    let none: Vec<(String, String)> = Vec::new();
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &none),
-    ];
     let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
     let old_text = store.read_text(&path, None, false).ok()?;
@@ -4953,13 +5252,9 @@ pub(crate) fn snapshot_check(
         if !plain_map(&prev) {
             return None;
         }
-        pivots(&prev, &ladders, &companies, &trees, &[])?
+        pivots(&prev, &ladders, &companies, &trees, None)?
     };
-    let snapshot = Canon::Map(
-        now.iter()
-            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
-            .collect(),
-    );
+    let snapshot = change_snapshot(&ladders, &companies, &trees, &prev, None);
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     let pivots = if changes.is_empty() {
         None

@@ -473,7 +473,8 @@ fn collect(
                 continue;
             }
             let stamp = field(&r["at"])?;
-            if stamp.trim().is_empty() {
+            // Python drops a time it cannot read; with no digit it cannot.
+            if !stamp.bytes().any(|b| b.is_ascii_digit()) {
                 continue;
             }
             let stamp = w.stamp(stamp)?;
@@ -1178,6 +1179,53 @@ pub fn parse_talk(value: &Value) -> Result<Value, &'static str> {
     }
 }
 
+const PROOF_LIMIT: usize = 20;
+const PROOF_FIX: &str = r#"fix: for example {"Order export": {"verdict": "pass", "proofs": [{"source": "github", "url": "https://github.example.com/acme/shop/pull/12", "checked_at": "2026-10-19T09:40", "quote": "Merged"}], "reason": "the PR merged on Friday"}}"#;
+
+/// Diagnose a single submitted check. Multiple keys may have lost their
+/// input order, so leave their first error to the original reader.
+pub fn proof_error(saved: &Value, data: &Value) -> Option<String> {
+    let rows = saved["rows"].as_array()?;
+    let Some(checks) = data.as_object() else {
+        return Some(format!(
+            "proof is a mapping of row title to its check ({PROOF_FIX})"
+        ));
+    };
+    if checks.len() != 1 {
+        return None;
+    }
+    let (name, check) = checks.iter().next()?;
+    let title = clean(name, 200);
+    let label = crate::py::repr(&title.chars().take(60).collect::<String>());
+    let mut known = false;
+    for row in rows {
+        known |= clean(row["title"].as_str()?, 200) == title;
+    }
+    if !known {
+        return Some(format!(
+            "proof: {label} is not a row you report on (fix: use a row title passed with --rows)"
+        ));
+    }
+    let prefix = format!("proof for {label}");
+    if !check.is_object() {
+        return Some(format!(
+            "{prefix}: a check is a mapping with verdict, proofs, and reason ({PROOF_FIX})"
+        ));
+    }
+    let verdict = clean(field(&check["verdict"])?, 10).to_lowercase();
+    if !matches!(verdict.as_str(), "pass" | "fail") {
+        return Some(format!("{prefix}: verdict is pass or fail"));
+    }
+    if truthy(check.get("proofs"))
+        && !check["proofs"]
+            .as_array()
+            .is_some_and(|items| items.len() <= PROOF_LIMIT && items.iter().all(Value::is_object))
+    {
+        return Some(format!("{prefix}: proofs is a list of at most {PROOF_LIMIT} mappings with source, url, checked_at, and quote"));
+    }
+    None
+}
+
 fn parse_check(value: &Value) -> Option<Value> {
     use serde_json::json;
     let verdict = clean(value["verdict"].as_str()?, 10).to_lowercase();
@@ -1187,7 +1235,7 @@ fn parse_check(value: &Value) -> Option<Value> {
     let mut proofs = vec![];
     for p in list(&value["proofs"])? {
         p.as_object()?;
-        if proofs.len() == 20 {
+        if proofs.len() == PROOF_LIMIT {
             return None;
         }
         proofs.push(json!({"source":clean(field(&p["source"])?,60),"url":clean(field(&p["url"])?,500),"checked_at":clean(field(&p["checked_at"])?,40),"quote":clean(field(&p["quote"])?,500)}));

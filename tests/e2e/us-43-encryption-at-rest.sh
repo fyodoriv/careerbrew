@@ -13,16 +13,17 @@ out="$(cb work gaps 2>&1)"; refute "$out" "cannot decrypt" "careerbrew still rea
 event_seen data.encrypt
 out="$(CAREERBREW_KEY_FILE="$SCRATCH/missing.key" cb work gaps 2>&1 || true)"
 expect "$out" "is missing but data files are encrypted" "a lost key is never silently replaced"
-"$ROOT/.venv/bin/python" -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > "$SCRATCH/wrong.key"
+# A well-formed key that is not the one in use: 32 random bytes.
+head -c 32 /dev/urandom | base64 | tr '+/' '-_' > "$SCRATCH/wrong.key"
 out="$(CAREERBREW_KEY_FILE="$SCRATCH/wrong.key" cb work gaps 2>&1 || true)"
 expect "$out" "cannot decrypt" "a wrong key is a clear error"
 # data edit: a terminal opens $EDITOR on a plaintext copy; the file stays encrypted; a pipe is refused
 printf '#!/bin/sh\nprintf "edited_in_editor: true\\n" >> "$1"\n' > "$SCRATCH/editor"; chmod +x "$SCRATCH/editor"
 expect "$(cb data edit profile.yaml </dev/null 2>&1 || true)" "needs a terminal" "error case: no editor without a terminal"
 if [ "$(uname)" = Darwin ]; then
-  out="$(EDITOR="$SCRATCH/editor" script -q /dev/null "$ROOT/.venv/bin/careerbrew" data edit profile.yaml </dev/null)"
+  out="$(EDITOR="$SCRATCH/editor" script -q /dev/null "$NATIVE" data edit profile.yaml </dev/null)"
 else
-  out="$(EDITOR="$SCRATCH/editor" script -qec "'$ROOT/.venv/bin/careerbrew' data edit profile.yaml" /dev/null </dev/null)"
+  out="$(EDITOR="$SCRATCH/editor" script -qec "'$NATIVE' data edit profile.yaml" /dev/null </dev/null)"
 fi
 expect "$out" "saved profile.yaml (encrypted)" "the edit is saved encrypted"
 expect "$(data_cat profile.yaml)" "edited_in_editor: true" "the editor's change is kept"

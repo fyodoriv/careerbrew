@@ -13,7 +13,7 @@ use careerbrew_career::py;
 use careerbrew_setup::value::to_canon;
 use careerbrew_sources::{
     http,
-    transport::{secret, ProxyProblem, Transport},
+    transport::{secret, Transport},
     SourceError,
 };
 use careerbrew_vault::{
@@ -89,6 +89,15 @@ enum Saved {
     NotHeld,
 }
 
+fn nested(file: &str) -> Outcome {
+    super::rust28c::damaged_stop(careerbrew_vault::damaged::message(
+        file,
+        "item 1, key root",
+        "JSON nesting is too deep",
+        "restore it from a backup",
+    ))
+}
+
 /// `store.read_json`: None for a file that is not there.
 fn read_saved(vault: &Context, path: &std::path::Path) -> Result<Option<Canon>, Saved> {
     let text = match vault.store().read_text(path, None, false) {
@@ -127,7 +136,7 @@ pub(super) fn read_bands(
     Some(match read_any(vault, &bands_path(ctx)) {
         Ok(Some((value, is_held))) if truthy(&value) => Ok((value, is_held)),
         Ok(_) => Ok((Canon::Map(vec![]), false)),
-        Err(Saved::NotHeld) => return None,
+        Err(Saved::NotHeld) => Err(nested("jobs/pay-bands.json")),
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
         Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
     })
@@ -217,12 +226,13 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // is started.
     let can_read = |path: &std::path::Path| !matches!(read_any(&vault, path), Err(Saved::NotHeld));
     if !can_read(&bands_path(ctx)) {
-        return None;
+        return Some(Err(nested("jobs/pay-bands.json")));
     }
     if cached {
         for batch in slugs.chunks(BATCH) {
-            if !can_read(&helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?) {
-                return None;
+            let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
+            if !can_read(&path) {
+                return Some(Err(nested(path.strip_prefix(&ctx.root).ok()?.to_str()?)));
             }
         }
     }
@@ -262,15 +272,8 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // cached answer never looks at the proxy, which is the one `urllib` takes
     // (#2274).
     if requested {
-        match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
-            None => {}
-            Some(problem) => {
-                let setting = match problem {
-                    ProxyProblem::Stops(setting) => setting,
-                    _ => "your proxy settings".to_owned(),
-                };
-                return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
-            }
+        if let Some(problem) = Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
+            return super::page_proxy_refusal(problem, "jobs levels", terms).map(Err);
         }
     }
     // From here on every outcome is answered natively.

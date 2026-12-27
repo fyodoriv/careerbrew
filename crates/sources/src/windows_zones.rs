@@ -1,6 +1,9 @@
-//! Windows time zone names, as `icalendar` 7.3.0 maps them (#1995).
-//! From Unicode CLDR `windowsZones.xml`, commit c33a1f0a23e3.
+//! The Windows time zone names that Python's calendar reader knows, with the zone
+//! each one means: `icalendar.timezone.windows_to_olson` of icalendar 7.3.0,
+//! which takes it from the Unicode CLDR `windowsZones.xml`, commit c33a1f0a23e3
+//! (#1995).
 
+/// Sorted by name, for a binary search.
 pub(crate) const WINDOWS_ZONES: &[(&str, &str)] = &[
     ("AUS Central Standard Time", "Australia/Darwin"),
     ("AUS Eastern Standard Time", "Australia/Sydney"),

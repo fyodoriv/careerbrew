@@ -1,9 +1,10 @@
-//! `tests/unit/test_watch_idle.py`: the live-view list (#2075), and a watcher
+//! The live-view list (#2075), and a watcher
 //! turn with no new data, which moves no version (#2088).
 mod port_home;
 
+use careerbrew_web::http::Request;
+use careerbrew_web::server::Outcome;
 use careerbrew_web::version::{cache_version, files_version, CHANGE_DIRS};
-#[cfg(target_os = "linux")]
 use careerbrew_web::version::{CHANGE_SKIP, CHANGE_SKIP_PREFIXES};
 use port_home::Home;
 use regex::Regex;
@@ -57,6 +58,7 @@ fn the_live_view_list_is_read_from_the_web_app() {
 }
 
 const NOW: &str = "2026-10-19T09:00:00";
+const TODAY: &str = "2026-10-19";
 const TASKS: &str =
     "tasks:\n- id: t1\n  title: Synthetic follow-up\n  status: open\n  source: user\n";
 
@@ -73,7 +75,7 @@ fn note(id: &str, title: &str) -> String {
     format!("{{\"at\": \"2026-10-19T08:20:00Z\", \"id\": \"{id}\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"{title}\"}}\n")
 }
 
-fn native(home: &Home, args: &[&str]) {
+fn native(home: &Home, args: &[&str]) -> String {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let env = [
         ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),
@@ -81,11 +83,16 @@ fn native(home: &Home, args: &[&str]) {
     ];
     let (code, out, err) = home.run_with(NOW, &env, args);
     assert_eq!(code, 0, "{args:?}: {out}{err}");
+    out
 }
 
-/// One native watcher turn, then the number of saved results of the day.
-fn turn(home: &Home) -> usize {
-    native(home, &["day", "watch", "once"]);
+/// Check the reported additions separately from the saved daily total.
+fn turn(home: &Home, expected_added: usize) -> usize {
+    let out = native(home, &["day", "watch", "once"]);
+    assert!(
+        out.starts_with(&format!("cycle: {expected_added} new result(s), ")),
+        "{out}"
+    );
     home.read("day/2026-10-19.jsonl").lines().count()
 }
 
@@ -102,23 +109,23 @@ fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     home.write("day/watch.json", &state.to_string());
     // As after an hour: every source is due.
     home.write("day/cursors.json", "{}");
-    let results = turn(&home);
-    assert!(results > 0, "the note is a result of today");
+    let results = turn(&home, 1);
+    assert_eq!(results, 1, "the note is the only result of today");
 
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "an idle turn");
 
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "every source due");
 
     let second = note("note:b", "Fix the synthetic flaky test");
     home.write("work/evidence.jsonl", &(first + &second));
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert!(turn(&home) > results);
+    assert_eq!(turn(&home, 1), results + 1);
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new result");
     assert_ne!(after.1, before.1, "the cached views see the new result");
@@ -169,25 +176,25 @@ fn with_notifications_on_only_news_moves_a_version() {
     home.write("day/watch.json", &state.to_string());
     ask(&home, "acme:1", "08:30");
     home.write("day/cursors.json", "{}");
-    let results = turn(&home);
-    assert!(results > 0, "the note is a result of today");
+    let results = turn(&home, 1);
+    assert_eq!(results, 1, "the note is the only result of today");
     assert_eq!(notices(&home)["items"].as_array().unwrap().len(), 1);
 
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "an idle turn");
 
     let due = checkpoints(&home);
     assert!(!due.is_empty());
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "every source due");
     assert_eq!(checkpoints(&home), due, "the due sources ran");
 
     ask(&home, "acme:2", "08:45");
     let before = versions(&home);
-    assert_eq!(turn(&home), results, "an ask is no result row");
+    assert_eq!(turn(&home, 0), results, "an ask is no result row");
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new notification");
     assert_ne!(
@@ -208,16 +215,17 @@ fn with_notifications_on_only_news_moves_a_version() {
         &serde_json::to_string_pretty(&old).unwrap(),
     );
     let before = versions(&home);
+    let saved = home.read("day/notifications.json");
     let seen = checks(&home).len();
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "a legacy notification");
+    assert_eq!(home.read("day/notifications.json"), saved);
     let fresh = checks(&home).split_off(seen);
     assert_eq!(fresh.len(), 1, "{fresh:?}");
     assert!(!fresh[0].contains("\"off\""), "the check ran: {fresh:?}");
 }
 
 /// The cached views and the Dashboard blocks of the web front.
-#[cfg(target_os = "linux")]
 const CACHED: &[&str] = &[
     "/api/today",
     "/api/focus",
@@ -244,7 +252,6 @@ const CACHED: &[&str] = &[
 
 /// Sets the read time before the write time, so the next read moves it
 /// (`relatime`).
-#[cfg(target_os = "linux")]
 fn unread(path: &Path) {
     let times = fs::FileTimes::new()
         .set_accessed(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000));
@@ -252,13 +259,11 @@ fn unread(path: &Path) {
     file.set_times(times).unwrap();
 }
 
-#[cfg(target_os = "linux")]
 fn was_read(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     fs::metadata(path).unwrap().atime() != 1000
 }
 
-#[cfg(target_os = "linux")]
 // The Day Log route launches the native CLI beside the web executable.
 fn ran_beside_native_cli(case: &str) -> bool {
     const CHILD: &str = "CAREERBREW_TEST_WATCH_IDLE_CHILD";
@@ -289,9 +294,11 @@ fn ran_beside_native_cli(case: &str) -> bool {
 
 /// A file that the versions skip must be no input of a cached or live view:
 /// the view would show stale data.
-#[cfg(target_os = "linux")]
 #[test]
 fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
+    if !cfg!(target_os = "linux") {
+        return; // Only Linux moves the read time on each read after it is reset.
+    }
     if ran_beside_native_cli("no_cached_or_live_view_reads_a_file_the_versions_skip") {
         return;
     }
@@ -306,29 +313,51 @@ fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
     state["state"] = "on".into();
     home.write("day/watch.json", &state.to_string());
     home.write("day/cursors.json", "{}");
-    turn(&home);
-    // Every skipped name, as a file in the folder of the server's own state.
-    for name in CHANGE_SKIP {
-        if !home.data.join("day").join(name).exists() {
-            home.write(&format!("day/{name}"), "{}");
+    turn(&home, 1);
+    // The feed's folder exists on a real home with sources.
+    fs::create_dir_all(home.data.join("work/feed")).unwrap();
+    // Every skipped name, as a file in every folder of the data root: the
+    // versions skip by name at any depth. `logs/` is not watched at all.
+    let names = CHANGE_SKIP
+        .iter()
+        .map(|name| (*name).to_owned())
+        .chain(
+            CHANGE_SKIP_PREFIXES
+                .iter()
+                .map(|prefix| format!("{prefix}{TODAY}.json")),
+        )
+        .collect::<Vec<_>>();
+    let mut folders = vec![home.data.clone()];
+    let mut skipped = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() && entry.path() != home.data.join("logs") {
+                folders.push(entry.path());
+            }
+        }
+        for name in &names {
+            let file = folder.join(name);
+            if !file.exists() {
+                fs::write(&file, "{}").unwrap();
+            }
+            skipped.push(file);
         }
     }
+    // A shown draft of another day is an input of no view.
     for prefix in CHANGE_SKIP_PREFIXES {
-        home.write(&format!("day/{prefix}2026-10-19.json"), "{}");
+        let other = home.data.join(format!("day/{prefix}2026-10-18.json"));
+        fs::write(&other, "{}").unwrap();
+        skipped.push(other);
     }
-    let skipped = fs::read_dir(home.data.join("day"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            let name = path.file_name().unwrap().to_string_lossy();
-            CHANGE_SKIP.contains(&name.as_ref())
-                || CHANGE_SKIP_PREFIXES.iter().any(|p| name.starts_with(p))
-        })
-        .collect::<Vec<_>>();
-    assert!(
-        skipped.len() >= CHANGE_SKIP.len() + CHANGE_SKIP_PREFIXES.len(),
-        "{skipped:?}"
-    );
+    // The Day Log compares the draft it showed today before it writes it again
+    // (`pm_learn::remember`): a writer's own file is no input, as in the Python
+    // test. The test below proves that its content does not reach the answer.
+    let own = home.data.join(format!("day/pm-shown-{TODAY}.json"));
+    for folder in ["work", "work/feed", "day"] {
+        let file = home.data.join(folder).join("cursors.json");
+        assert!(skipped.contains(&file), "{}", file.display());
+    }
     let live = live_paths();
     let paths = CACHED
         .iter()
@@ -342,11 +371,7 @@ fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
         let (status, body) = home.get(NOW, path).expect(path);
         assert_eq!(status, 200, "{path}: {body}");
         for file in &skipped {
-            // The Day Log compares the draft it showed before it writes it
-            // again (`pm_learn::remember`): a writer's own file is no input,
-            // as in the Python test.
-            let name = file.file_name().unwrap().to_string_lossy();
-            if path == "/api/daylog" && name.starts_with("pm-shown-") {
+            if path == "/api/daylog" && *file == own {
                 unread(file);
                 continue;
             }
@@ -354,4 +379,74 @@ fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
         }
     }
     assert!(was_read(&input), "a read moves the read time");
+}
+
+/// The answer of a native route, with its cache mark.
+fn answered(home: &Home, path: &str) -> (u16, Option<String>, serde_json::Value) {
+    let request = Request {
+        method: "GET".into(),
+        target: path.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(response) = home.front(NOW).handle(&request, b"") else {
+        panic!("{path} is not native");
+    };
+    let mark = response.header("X-Careerbrew-Cache").map(str::to_owned);
+    let body = serde_json::from_slice(&response.body)
+        .unwrap_or_else(|error| panic!("{path} gave no JSON: {error}"));
+    (response.status, mark, body)
+}
+
+#[test]
+fn every_live_route_with_an_argument_is_a_cached_view() {
+    if ran_beside_native_cli("every_live_route_with_an_argument_is_a_cached_view") {
+        return;
+    }
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    let prefixes = live_paths()
+        .into_iter()
+        .filter(|path| path.ends_with('/'))
+        .collect::<Vec<_>>();
+    assert!(!prefixes.is_empty());
+    for prefix in prefixes {
+        let cached = CACHED
+            .iter()
+            .filter(|path| path.starts_with(&prefix))
+            .collect::<Vec<_>>();
+        assert!(!cached.is_empty(), "{prefix}");
+        for path in cached {
+            let (status, mark, body) = answered(&home, path);
+            assert_eq!(status, 200, "{path}: {body}");
+            assert_eq!(mark.as_deref(), Some("miss"), "{path} is not cached");
+        }
+    }
+}
+
+#[test]
+fn the_shown_draft_on_disk_is_no_input_of_the_day_log() {
+    if ran_beside_native_cli("the_shown_draft_on_disk_is_no_input_of_the_day_log") {
+        return;
+    }
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    let shown = format!("day/pm-shown-{TODAY}.json");
+    home.write(
+        &shown,
+        r#"{"raw": "First raw draft", "shown": "First draft"}"#,
+    );
+    let (status, _, first) = answered(&home, "/api/daylog");
+    assert_eq!(status, 200, "{first}");
+    home.write(
+        &shown,
+        r#"{"raw": "Other raw draft", "shown": "Other draft"}"#,
+    );
+    let (status, _, second) = answered(&home, "/api/daylog");
+    assert_eq!(status, 200, "{second}");
+    assert_eq!(second, first, "the answer follows the draft on disk");
 }

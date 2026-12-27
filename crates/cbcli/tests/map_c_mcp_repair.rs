@@ -45,13 +45,19 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
         (
             fs::read(&target).unwrap(),
             fs::metadata(&target).unwrap().modified().unwrap(),
+            fs::metadata(&target).unwrap().permissions().mode(),
+            fs::read_link(&link).unwrap(),
         )
     };
     let before = snapshot();
+    executable(&dir.join("git"), "touch \"$HOME/update-attempt\"\nexit 1");
     let (code, out, _) = home.run_with(NOW, &env, &["day", "start", "--fix"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--yes"), "{out}");
     assert_eq!(snapshot(), before);
+    let calls = home.base.join("probes");
+    fs::write(&calls, "").unwrap();
+    executable(&probe, "echo \"$*\" >> \"$HOME/probes\"\nexit 7");
     let (code, out, err) = home.run_with(
         NOW,
         &[
@@ -63,18 +69,30 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     );
     assert_eq!(code, 2, "{out}{err}");
     assert!(out.contains("separately"), "{out}");
+    assert!(!home.base.join("update-attempt").exists());
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "");
     assert_eq!(snapshot(), before);
 
+    // A repair alone reaches the same probe, also when it fails.
     for script in [
-        "exit 7",
+        "echo synthetic-probe-failure >&2; exit 7",
         "echo synthetic-present",
         "echo synthetic-present; exit 7",
     ] {
-        executable(&probe, script);
+        executable(
+            &probe,
+            &format!("echo \"$*\" >> \"$HOME/probes\"\n{script}"),
+        );
         let (code, out, err) = home.run_with(NOW, &env, &args);
         assert_eq!(code, 0, "{out}{err}");
         let reply: Value = serde_json::from_str(&out).unwrap();
+        for canary in ["synthetic-probe-failure", "synthetic-present"] {
+            assert!(!out.contains(canary) && !err.contains(canary));
+        }
         assert_eq!(reply["changed"], 0);
+        let calls = home.base.join("probes");
+        assert_eq!(fs::read_to_string(&calls).unwrap(), "getenv GITHUB_TOKEN\n");
+        fs::remove_file(calls).unwrap();
         assert_eq!(snapshot(), before);
     }
     executable(&probe, "test \"$*\" = 'getenv GITHUB_TOKEN'");
@@ -89,7 +107,8 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     );
     let written = fs::read_to_string(&target).unwrap();
     let saved: Value = serde_json::from_str(&written).unwrap();
-    assert_eq!(saved["unrelated"]["keep"], true);
+    assert_eq!(saved["unrelated"], serde_json::json!({"keep":true}));
+    assert_eq!(fs::read_link(&link).unwrap(), target);
     assert_eq!(
         saved["mcpServers"]["fixture"]["headers"],
         serde_json::json!({"X-Test":"keep"})
@@ -111,8 +130,8 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     assert!(output.status.success() && output.stderr.is_empty());
     assert!(home.base.join("called").is_file());
     assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()["Authorization"],
-        "Bearer synthetic-first"
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        serde_json::json!({"Authorization": "Bearer synthetic-first"})
     );
 
     executable(&second, "echo synthetic-second");
@@ -122,8 +141,8 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     let output = run();
     assert!(output.status.success());
     assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()["Authorization"],
-        "Bearer synthetic-second"
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        serde_json::json!({"Authorization": "Bearer synthetic-second"})
     );
     executable(
         &second,

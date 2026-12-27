@@ -8,7 +8,7 @@
 //! lock, as `_merge` does.
 use super::{
     competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
-    task_list, top_gap, unmapped_task, Field,
+    saved_ticket, task_list, top_gap, unmapped_task, Field, TicketSearch,
 };
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
@@ -27,6 +27,31 @@ pub(in crate::steps) struct Inbox {
     fresh: Vec<(String, Pairs)>,
     /// The tasks behind the plan proposals: (item id, task).
     proposed: Vec<(String, Canon)>,
+    /// The class Python's inbox step fails with; nothing is merged then.
+    pub(in crate::steps) failed: Option<&'static str>,
+    tickets: Option<Tickets>,
+}
+
+/// The assigned-tickets search of the first Jira source, checked before any
+/// write and sent once by `write`.
+struct Tickets {
+    search: TicketSearch,
+    /// The open task titles: a ticket one of them names is tracked.
+    tracked: String,
+    /// Where its candidates go among the others.
+    at: usize,
+}
+
+/// `inbox._assigned_tickets`'s source: the first Jira one of
+/// `evidence.sources_list()`. None for a source file read another way.
+fn jira_source(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let sources = crate::steps::rust28b2_collect::evidence_sources(root, store, &plugins)?;
+    let jira = sources
+        .into_iter()
+        .map(|(_, source)| source)
+        .find(|source| cstr(source, "kind") == Some("jira"));
+    Some(jira)
 }
 
 /// The inbox after `_merge`, with what its done-elsewhere check changed.
@@ -50,6 +75,17 @@ fn rows_of(store: &Store<'_>, path: &Path) -> Option<Vec<Value>> {
     let rows = store.read_jsonl(path, false).ok()?;
     let rows = rows.iter().map(careerbrew_setup::value::from_canon);
     Some(rows.collect())
+}
+
+/// The saved notices are no JSON for Python either. Its notify step fails,
+/// and its inbox step when the turn rebuilds; the other steps run. A file
+/// with Python's JSON grammar that Rust cannot hold is not broken.
+pub(in crate::steps) fn broken_notices(store: &Store<'_>, root: &Path) -> bool {
+    let path = root.join("day/notifications.json");
+    let Ok(Some(text)) = store.read_text(&path, None, false) else {
+        return false;
+    };
+    !careerbrew_vault::json_yaml::is_python_json(&text)
 }
 
 /// The feed-rule proposals: from the marks, the dismissed ask notices and
@@ -89,7 +125,13 @@ fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
             Some(Canon::Str(impact)) => impact,
             Some(_) => return None,
         };
-        notes.push(format!("{} {impact}", cstr(row, "title")?));
+        // `e.get("title", "")`: an absent title is empty text.
+        let title = match super::super::rust14::get(row, "title") {
+            None => "",
+            Some(Canon::Str(title)) => title,
+            Some(_) => return None,
+        };
+        notes.push(format!("{title} {impact}"));
     }
     Some(notes.join(" "))
 }
@@ -283,6 +325,17 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     if !plain_or_absent(&lock) || !super::super::rust16::suggestion_rows(store, root)?.is_empty() {
         return None;
     }
+    // `feed_rule_proposals` reads the notices, so `candidates` stops there.
+    if broken_notices(store, root) {
+        return Some(Inbox {
+            lock,
+            path,
+            fresh: Vec::new(),
+            proposed: Vec::new(),
+            failed: Some("JSONDecodeError"),
+            tickets: None,
+        });
+    }
     let rows = careerbrew_day::results::load(root, day).ok()?;
     let mut results = Vec::new();
     for row in &rows {
@@ -299,6 +352,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     let mut fresh: Vec<(String, Pairs)> = Vec::new();
     let mut planned = Vec::new();
     let mut proposed = Vec::new();
+    let mut tracked = Vec::new();
     let mut recorded = Recorded::default();
     let mut unmapped = Vec::new();
     for task in task_list(store, &root.join("work/tasks.yaml"), true)? {
@@ -329,6 +383,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
         let tid = cstr(&task, "id")?;
         let title = cstr(&task, "title")?;
+        tracked.push(title.to_owned());
         let wanted = words(title);
         let shipped = results
             .iter()
@@ -377,6 +432,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     }
     fresh.extend(planned);
     fresh.extend(feed_rules(store, root)?);
+    let tickets_at = fresh.len();
     let (proposals, saved_refs, has_projects) = super::project_sources(store, root)?;
     let refs = has_projects.then_some(&saved_refs);
     fresh.extend(proposals);
@@ -434,19 +490,37 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
     fresh.extend(super::memory_questions(store, root)?);
-    let inbox = Inbox {
+    // A saved open ticket stays in this dry merge, as if Jira still gave it,
+    // so an odd one hands over now. The token is read last.
+    let jira = jira_source(store, root)?;
+    let mut dry = fresh.clone();
+    if jira.is_some() {
+        let (_, stored) = inbox_items(store, &path)?;
+        dry.extend(stored.iter().filter_map(saved_ticket));
+    }
+    let mut inbox = Inbox {
         lock,
         path,
         fresh,
         proposed,
+        failed: None,
+        tickets: None,
     };
-    inbox.merged(ctx, store)?;
+    inbox.merged(ctx, store, &dry)?;
+    if let Some(config) = &jira {
+        // `Some(None)`: Python gets no ticket from this source.
+        inbox.tickets = TicketSearch::check(config)?.map(|search| Tickets {
+            search,
+            tracked: tracked.join(" "),
+            at: tickets_at,
+        });
+    }
     Some(inbox)
 }
 
 impl Inbox {
     /// `inbox._merge`, with its done-elsewhere check.
-    fn merged(&self, ctx: &Ctx, store: &Store<'_>) -> Option<Merged> {
+    fn merged(&self, ctx: &Ctx, store: &Store<'_>, fresh: &[(String, Pairs)]) -> Option<Merged> {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
@@ -461,10 +535,14 @@ impl Inbox {
             }
             _ => super::DEFAULT_QUESTIONS_PER_DAY,
         };
-        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc(), budget)?;
-        // Only a plan proposal is an ask here, so no other item is checked.
+        let mut items = merge_fresh(stored, fresh, resets, &created, at.to_utc(), budget)?;
+        // Only a plan proposal and an assigned ticket are asks here.
         let off = setting("inbox_expire_done") == Some(&Canon::Bool(false));
-        let (expired, maybe) = if off || self.proposed.is_empty() {
+        let asks = !self.proposed.is_empty()
+            || items
+                .iter()
+                .any(|item| cstr(item, "kind") == Some("new-task"));
+        let (expired, maybe) = if off || !asks {
             (0, 0)
         } else {
             let signals = signals(ctx, store)?;
@@ -478,26 +556,33 @@ impl Inbox {
     }
 
     /// The open (proposals, questions) after the write.
-    pub(in crate::steps) fn write(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
+    /// Err: the Python name of the error that stopped the write.
+    pub(in crate::steps) fn write(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+    ) -> Result<(usize, usize), &'static str> {
+        // Outside the lock, as `regenerate` asks its connectors.
+        let mut fresh = self.fresh.clone();
+        if let Some(tickets) = &self.tickets {
+            // As `watch._rebuild`: only this step fails.
+            let assigned = tickets.search.send(ctx, &tickets.tracked)?;
+            fresh.splice(tickets.at..tickets.at, assigned);
+        }
         let Merged {
             items,
             expired,
             maybe,
         } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
-            let merged = self.merged(ctx, store)?;
-            let body = inbox::inbox_json(&merged.items).ok()?;
-            store.write_text(&self.path, &body).ok()?;
-            Some(merged)
+            let merged = self.merged(ctx, store, &fresh).ok_or("ValueError")?;
+            let body = inbox::inbox_json(&merged.items).map_err(|_| "ValueError")?;
+            store
+                .write_text(&self.path, &body)
+                .map_err(|error| crate::steps::unowned::store_error_name(&error))?;
+            Ok::<_, &'static str>(merged)
         })
-        .ok()
-        .flatten()?;
-        let open = |kind: &str| {
-            items
-                .iter()
-                .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind))
-                .count()
-        };
-        let (proposals, questions) = (open("proposal"), open("question"));
+        .map_err(|error| crate::steps::unowned::os_error_name(&error))??;
+        let (proposals, questions) = open_counts(&items);
         super::emit(
             ctx,
             "day.inbox",
@@ -518,6 +603,17 @@ impl Inbox {
                 ],
             );
         }
-        Some((proposals, questions))
+        Ok((proposals, questions))
     }
+}
+
+/// The open (proposals, questions).
+fn open_counts(items: &[Canon]) -> (usize, usize) {
+    let open = |kind: &str| {
+        items
+            .iter()
+            .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind))
+            .count()
+    };
+    (open("proposal"), open("question"))
 }

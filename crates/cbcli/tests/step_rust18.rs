@@ -1842,6 +1842,8 @@ fn standup_rows_that_python_refuses_save_nothing() {
         files: &[
             ZONE,
             PLAIN,
+            // Answered with Python's message (`map_issue_110.rs`); the files
+            // stay, as they are part of the recorded start.
             ("title.json", r#"{"rows":[{"title":" "}]}"#),
             (
                 "taken.json",
@@ -1866,13 +1868,7 @@ fn standup_rows_that_python_refuses_save_nothing() {
         ],
     });
     let file = |name: &str| home.data.join(name).display().to_string();
-    for name in [
-        "title.json",
-        "taken.json",
-        "reserved.json",
-        "unnamed.json",
-        "matchless.json",
-    ] {
+    for name in ["taken.json", "reserved.json", "unnamed.json"] {
         let path = file(name);
         require_refusal(&home, &["work", "standup", "--rows", &path], name);
         assert!(!home.data.join("work/standup.json").exists(), "{name}");

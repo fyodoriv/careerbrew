@@ -68,7 +68,7 @@ Source: Butterfield & Metcalfe 2001, hypercorrection of high-confidence errors. 
 
 ## 7. Mastery, spacing, retests
 
-- Mastered: two correct answers that were not low-confidence, one at `apply` or higher. A Bayesian Knowledge Tracing model was tried against this rule in simulation and lost (pinned in tests/unit/test_learn.py).
+- Mastered: two correct answers that were not low-confidence, one at `apply` or higher. A Bayesian Knowledge Tracing model was tried against this rule in simulation and lost (no false mastery checked in crates/cbcli/tests/learn_rows.rs).
 - Every taught concept is a card in the project's own FSRS deck, so reviews come back across days. Sources: Cepeda et al. 2006 (distributed practice); Ye et al. 2022, FSRS.
 - A mastered concept is retested at +1 and +7 days in new words. Only a delayed test shows learning; performance in the session does not. Source: Soderstrom & Bjork 2015, "Learning versus performance".
 - Once each section's core is mastered, interleave sections. Source: Rohrer & Taylor 2007.

@@ -14,7 +14,7 @@ const PLAIN: (&str, &str) = (".plaintext", "");
 const TOKEN: &str = "synthetic-levels-token";
 
 /// One request the server saw: its head and its JSON body.
-type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+type Seen = Arc<Mutex<Vec<(String, Value, std::time::Instant)>>>;
 
 /// Reads one whole request, head and body: a close with unread bytes can
 /// reset the connection before the client has the reply.
@@ -48,9 +48,11 @@ fn server(status: u16, body: String) -> (String, Seen) {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let (head, sent) = read_request(&stream);
-            log.lock()
-                .unwrap()
-                .push((head, serde_json::from_slice(&sent).unwrap()));
+            log.lock().unwrap().push((
+                head,
+                serde_json::from_slice(&sent).unwrap(),
+                std::time::Instant::now(),
+            ));
             write!(
                 stream,
                 "HTTP/1.1 {status} X\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{body}\r\n",
@@ -151,7 +153,7 @@ fn bands_are_fetched_saved_cached_and_shown() {
     assert_eq!(levels(&home, &again).0, 0);
     assert_eq!(seen.lock().unwrap().len(), 2);
     let bearer = format!("Authorization: Bearer {TOKEN}");
-    for (head, body) in seen.lock().unwrap().iter() {
+    for (head, body, _) in seen.lock().unwrap().iter() {
         assert!(head.lines().any(|line| line == bearer));
         assert!(!body.to_string().contains(TOKEN));
     }
@@ -169,12 +171,13 @@ fn six_companies_take_two_calls() {
     let (url, seen) = server(200, bands());
     let home = home("levels-batches", &url, &[PLAIN]);
     let args = ["a", "b", "c", "d", "e", "f", WITH_TOKEN[0], WITH_TOKEN[1]];
-    let started = std::time::Instant::now();
     assert_eq!(levels(&home, &args).0, 0);
     // The second call waits its turn: at most 18 calls a minute.
-    let waited = started.elapsed();
+    let requests = seen.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let waited = requests[1].2.duration_since(requests[0].2);
     assert!(waited.as_millis() >= 3333, "{waited:?}");
-    let (head, body) = seen.lock().unwrap()[0].clone();
+    let (head, body, _) = &requests[0];
     assert!(head.starts_with("POST / HTTP/1.1"), "{head}");
     assert!(
         head.to_ascii_lowercase()
@@ -185,11 +188,10 @@ fn six_companies_take_two_calls() {
         (&body["jsonrpc"], &body["id"], &body["method"]),
         (&json!("2.0"), &json!(1), &json!("tools/call"))
     );
-    let sizes: Vec<usize> = seen
-        .lock()
-        .unwrap()
+    let sizes: Vec<usize> = requests
         .iter()
-        .map(|(_, body)| {
+        .map(|(_, body, _)| {
+            assert_eq!(body["params"]["name"], "get-salaries-by-company-level");
             body["params"]["arguments"]["companySlugs"]
                 .as_array()
                 .unwrap()
@@ -290,10 +292,37 @@ fn a_failed_call_says_why_and_saves_nothing() {
         let (code, out) = levels(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
         assert_eq!(code, 1, "{id}: {out}");
         assert!(out.contains(why), "{id}: {out}");
+        if status == 401 {
+            assert!(out.contains("sign in again"), "{out}");
+        }
         assert!(!out.contains(TOKEN), "{id}");
         assert_eq!(out.lines().count(), 1, "{id}: {out}");
         assert_eq!(saved(&home), None, "{id}");
     }
+}
+
+#[test]
+fn a_live_request_times_out_before_a_late_reply_can_be_saved() {
+    use std::time::{Duration, Instant};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let h = home("levels-timeout", &url, &[PLAIN]);
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        read_request(&stream);
+        let start = Instant::now();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(40)))
+            .unwrap();
+        assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
+        start.elapsed()
+    });
+    let (code, out) = levels(&h, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("did not answer in 30 s"), "{out}");
+    let elapsed = server.join().unwrap();
+    assert!((29..40).contains(&elapsed.as_secs()), "{elapsed:?}");
+    assert_eq!(saved(&h), None);
 }
 
 #[test]
@@ -670,4 +699,32 @@ fn a_jobs_folder_that_cannot_be_made_is_named_with_no_company() {
         assert!(said.contains("cannot make the jobs folder"), "{said}");
     }
     assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn deeply_nested_files_stop_before_the_first_request() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-depth", &url, &[PLAIN]);
+    let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    put_bands(&home, &deep);
+    let check = |rel: &str| {
+        common::assert_damage(&home,&["jobs","levels",args[0],args[1],args[2]],&format!("error: {rel}, item 1, key root: JSON nesting is too deep (fix: restore it from a backup). Nothing was changed."))
+    };
+    check("jobs/pay-bands.json");
+    assert!(seen.lock().unwrap().is_empty());
+    put_bands(&home, "{}");
+    assert_eq!(levels(&home, &args).0, 0);
+    let cache = std::fs::read_dir(home.data.join("cache"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let saved = std::fs::read(&cache).unwrap();
+    std::fs::write(&cache, deep).unwrap();
+    check(cache.strip_prefix(&home.data).unwrap().to_str().unwrap());
+    std::fs::write(cache, saved).unwrap();
+    assert_eq!(levels(&home, &args).0, 0);
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }

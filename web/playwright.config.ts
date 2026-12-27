@@ -9,7 +9,7 @@ export const TOKEN = "e2e-token-not-secret";
 // The seeded server's pinned clock. Tests derive every date from it, so the suite passes on any CAREERBREW_NOW.
 export const NOW = process.env.CAREERBREW_NOW ?? "2026-10-19T09:00";
 // Playwright's trace recorder injects a snapshot script into every frame; Chrome blocks it in the Reports view's
-// sandboxed run-page frame and logs this. The run page itself has no script (tests/unit/test_run_pages.py).
+// sandboxed run-page frame and logs this. The run page itself has no script (crates/cbcli/tests/map_2531_run_pages.rs).
 export const TRACE_IN_SANDBOX = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/;
 
 // The suite drives the built app served by `careerbrew serve` over a synthetic data root.
@@ -39,14 +39,15 @@ export default defineConfig({
     // Ready when this run's own server prints its address, which it does only after it holds the port. A `url` check
     // also passed on another run's server on the same port, so two runs shared one data root and failed each other's
     // counts (task open-asks-mark-flake). Now a taken port stops the run with "Address already in use".
-    wait: { stdout: new RegExp(`careerbrew web app: http://127\\.0\\.0\\.1:${PORT}/`) },
+    wait: { stdout: new RegExp(`careerbrew web app( \\(native\\))?: http://127\\.0\\.0\\.1:${PORT}/`) },
     env: { CAREERBREW_SERVE_TOKEN: TOKEN, CAREERBREW_NOW: NOW },
     reuseExistingServer: false,
     // Only stops a hang: readiness is the address line above. The seed's ~30 CLI processes took 50 s alone at load
     // ~100 and passed 60 s in every browser story of a gate at load ~250 (2026-10-25); one process now takes ~1 s.
     timeout: 180_000,
   }, {
-    command: 'exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C CAREERBREW_NEXT_STEP_DAY="$CAREERBREW_NEXT_STEP_DAY" ../.venv/bin/python -I -B ../tests/e2e/web_seed.py --next-step',
+    // The made-up home of the Next step case, served by the native front with no Python (web-seed.rs).
+    command: 'cd .. && seed="${CAREERBREW_WEB_SEED_BIN:-}" && if [ -z "$seed" ]; then cargo build --quiet --offline --locked -p careerbrew-xtask --bin web-seed -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native && seed="${CARGO_TARGET_DIR:-target}/debug/web-seed"; fi && exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C CAREERBREW_NEXT_STEP_DAY="$CAREERBREW_NEXT_STEP_DAY" "$seed" --next-step tests/fixtures',
     wait: { stdout: /careerbrew next-step fixture: http:\/\/127\.0\.0\.1:(?<careerbrew_next_step_port>[0-9]+)\// },
     env: { CAREERBREW_NEXT_STEP_DAY: NOW.slice(0, 10) },
     reuseExistingServer: false,

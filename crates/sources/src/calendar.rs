@@ -3,11 +3,13 @@
 
 use crate::windows_zones::WINDOWS_ZONES;
 use crate::{field, resolve, text, Result, SourceError};
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
-use icalendar::parser::{read_calendar, Calendar, Component, Parameter, Property};
+use chrono::{
+    DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
+};
+use icalendar::parser::{read_calendar, unfold, Calendar, Component, Parameter, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
@@ -44,6 +46,380 @@ pub fn zone(name: &str) -> Result<Tz> {
     name.parse::<chrono_tz::Tz>()
         .map(Tz::Tz)
         .map_err(|_| SourceError::value("unknown time zone"))
+}
+
+/// The zone that a Windows name means to Python's reader.
+fn windows_zone(name: &str) -> Option<&'static str> {
+    let at = WINDOWS_ZONES.binary_search_by_key(&name, |row| row.0);
+    Some(WINDOWS_ZONES[at.ok()?].1)
+}
+
+/// The zone of a `TZID`: an IANA name, else a Windows zone name.
+fn tzid_zone(name: &str) -> Result<Tz> {
+    zone(name).or_else(|error| windows_zone(name).map_or(Err(error), zone))
+}
+
+/// A yearly change of a `VTIMEZONE`: the month, which weekday of it, and
+/// that weekday. A count of -1 is the last one.
+type Yearly = (u32, i8, Weekday);
+
+/// One `STANDARD` or `DAYLIGHT` part: from when, how often, and its offset.
+struct Onset {
+    first: NaiveDateTime,
+    yearly: Option<Yearly>,
+    offset: i64,
+}
+
+fn yearly(rule: &str) -> Option<Yearly> {
+    let (mut month, mut day) = (None, None);
+    for part in rule.split(';') {
+        match part.split_once('=')? {
+            ("FREQ", "YEARLY") | ("INTERVAL", "1") | ("WKST", _) => {}
+            ("BYMONTH", value) => month = value.parse().ok(),
+            ("BYDAY", value) => day = Some(value),
+            _ => return None,
+        }
+    }
+    let day = day?;
+    let (count, name) = day.split_at_checked(day.len().checked_sub(2)?)?;
+    let weekday = match name {
+        "MO" => Weekday::Mon,
+        "TU" => Weekday::Tue,
+        "WE" => Weekday::Wed,
+        "TH" => Weekday::Thu,
+        "FR" => Weekday::Fri,
+        "SA" => Weekday::Sat,
+        "SU" => Weekday::Sun,
+        _ => return None,
+    };
+    let count = count.parse().ok().filter(|n| matches!(n, -1 | 1..=4))?;
+    Some((month?, count, weekday))
+}
+
+/// Seconds east of UTC, from `+hhmm` or `-hhmm`.
+fn utc_offset(text: &str) -> Option<i64> {
+    let (sign, digits) = match text.split_at_checked(1)? {
+        ("+", digits) => (1, digits),
+        ("-", digits) => (-1, digits),
+        _ => return None,
+    };
+    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let number: i64 = digits.parse().ok()?;
+    Some(sign * (number / 100 * 3600 + number % 100 * 60))
+}
+
+fn onsets(block: &Component) -> Option<Vec<Onset>> {
+    let onsets = block
+        .components
+        .iter()
+        .map(|part| {
+            if prop(part, "RDATE").is_some() {
+                return None;
+            }
+            let value = |name| property_text(part, name);
+            Some(Onset {
+                first: NaiveDateTime::parse_from_str(&value("DTSTART")?, "%Y%m%dT%H%M%S").ok()?,
+                yearly: match value("RRULE") {
+                    Some(rule) => Some(yearly(&rule)?),
+                    None => None,
+                },
+                offset: utc_offset(&value("TZOFFSETTO")?)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    // Parts with no rule are read only when the zone has one offset.
+    let ruled = onsets.iter().all(|onset| onset.yearly.is_some());
+    let fixed = onsets.iter().all(|onset| onset.offset == onsets[0].offset);
+    (ruled || fixed).then_some(onsets)
+}
+
+/// The offset of the latest change at or before a wall-clock time.
+fn offset_at(onsets: &[Onset], at: NaiveDateTime) -> Option<i64> {
+    onsets
+        .iter()
+        .flat_map(|onset| {
+            let changes = match onset.yearly {
+                None => vec![onset.first],
+                Some((month, count, weekday)) => [at.year() - 1, at.year()]
+                    .into_iter()
+                    .filter_map(|year| {
+                        let nth = |n| NaiveDate::from_weekday_of_month_opt(year, month, weekday, n);
+                        let date = match u8::try_from(count) {
+                            Ok(n) => nth(n),
+                            Err(_) => nth(5).or_else(|| nth(4)),
+                        };
+                        Some(date?.and_time(onset.first.time()))
+                    })
+                    .collect(),
+            };
+            changes
+                .into_iter()
+                .filter(move |change| *change >= onset.first && *change <= at)
+                .map(|change| (change, onset.offset))
+        })
+        .max_by_key(|change| change.0)
+        .map(|change| change.1)
+}
+
+/// Python reads a Windows zone name by the file's own `VTIMEZONE` block when
+/// there is one. Such a block is read here only when each hour of the month
+/// around `day` has the offset of the mapped zone.
+fn block_agrees(block: &Component, mapped: Tz, day: NaiveDate) -> bool {
+    let Some(onsets) = onsets(block) else {
+        return false;
+    };
+    (-31..=31).all(|days| {
+        let date = day + Duration::days(days);
+        (0..24).all(|hour| {
+            let Some(at) = date.and_hms_opt(hour, 0, 0) else {
+                return false;
+            };
+            // A skipped hour has no time in the mapped zone.
+            let Some(there) = mapped.from_local_datetime(&at).earliest() else {
+                return true;
+            };
+            let expected = (at - there.naive_utc()).num_seconds();
+            offset_at(&onsets, at) == Some(expected)
+        })
+    })
+}
+
+/// Python knows a zone block by its name without the outer slashes.
+fn block_name(name: &str) -> &str {
+    name.trim_matches('/')
+}
+
+/// The names that the events of these calendars give their times.
+fn used_zones<'a>(calendars: &'a [Calendar<'a>]) -> BTreeSet<&'a str> {
+    calendars
+        .iter()
+        .flat_map(|calendar| &calendar.components)
+        .filter(|component| component.name.as_str() == "VEVENT")
+        .flat_map(|event| &event.properties)
+        .flat_map(|property| &property.params)
+        .filter(|param| param.key.as_str().eq_ignore_ascii_case("TZID"))
+        .filter_map(|param| param.val.as_ref())
+        .map(|value| block_name(value.as_str()))
+        .collect()
+}
+
+/// Python builds a zone from each block it does not know by name, used or
+/// not, and raises for a block with a part missing.
+fn whole_block(block: &Component) -> bool {
+    !block.components.is_empty()
+        && block.components.iter().all(|part| {
+            ["DTSTART", "TZOFFSETFROM", "TZOFFSETTO"]
+                .iter()
+                .all(|name| prop(part, name).is_some())
+        })
+}
+
+fn blocks_hold(calendars: &[Calendar], day: NaiveDate) -> bool {
+    // Python keeps a block's zone for every later calendar of the run.
+    let used = used_zones(calendars);
+    calendars
+        .iter()
+        .flat_map(|calendar| &calendar.components)
+        .filter(|component| component.name.as_str() == "VTIMEZONE")
+        .all(|block| {
+            let text = property_text(block, "TZID").unwrap_or_default();
+            let name = block_name(&text);
+            if zone(name).is_ok() {
+                return true;
+            }
+            if !whole_block(block) {
+                return false;
+            }
+            match windows_zone(name) {
+                // A block that differs from its zone is read by its own
+                // offsets (`window`), when each calendar that uses it has it.
+                Some(mapped) if used.contains(name) => zone(mapped).is_ok_and(|mapped| {
+                    block_agrees(block, mapped, day)
+                        || (onsets(block).is_some() && each_user_has(calendars, name))
+                }),
+                _ => true,
+            }
+        })
+}
+
+fn each_user_has(calendars: &[Calendar], name: &str) -> bool {
+    calendars.iter().all(|calendar| {
+        !used_zones(std::slice::from_ref(calendar)).contains(name)
+            || calendar.components.iter().any(|component| {
+                component.name.as_str() == "VTIMEZONE"
+                    && property_text(component, "TZID")
+                        .is_some_and(|text| block_name(&text) == name)
+            })
+    })
+}
+
+/// A used Windows block that differs from its zone: its name and changes.
+fn own_block(calendar: &Calendar, day: NaiveDate) -> Option<(String, Vec<Onset>)> {
+    let used = used_zones(std::slice::from_ref(calendar));
+    calendar
+        .components
+        .iter()
+        .filter(|component| component.name.as_str() == "VTIMEZONE")
+        .find_map(|block| {
+            let text = property_text(block, "TZID")?;
+            let name = block_name(&text);
+            if zone(name).is_ok() || !used.contains(name) {
+                return None;
+            }
+            let mapped = zone(windows_zone(name)?).ok()?;
+            if block_agrees(block, mapped, day) {
+                return None;
+            }
+            Some((name.to_owned(), onsets(block)?))
+        })
+}
+
+/// Python gives a missing `TZOFFSETFROM` of a zone block as `ValueError`,
+/// whether or not an event uses the block.
+pub fn refused_block(source: &str) -> bool {
+    let unfolded = upper_names(&unfold(source));
+    read_calendar(&unfolded).is_ok_and(|calendar| {
+        calendar.components.iter().any(|block| {
+            let text = property_text(block, "TZID").unwrap_or_default();
+            let has = |name| {
+                block
+                    .components
+                    .iter()
+                    .all(|part| prop(part, name).is_some())
+            };
+            block.name.as_str() == "VTIMEZONE"
+                && zone(block_name(&text)).is_err()
+                && !block.components.is_empty()
+                && has("DTSTART")
+                && has("TZOFFSETTO")
+                && !has("TZOFFSETFROM")
+        })
+    })
+}
+
+/// The zone that a property line names, and the line without that name.
+fn line_zone(line: &str) -> Option<(&str, String)> {
+    let (head, value) = line.split_once(':')?;
+    let mut name = None;
+    let kept = head
+        .split(';')
+        .filter(|part| match part.split_once('=') {
+            Some((key, zone)) if key.eq_ignore_ascii_case("TZID") => {
+                name = Some(block_name(zone.trim_matches('"')));
+                false
+            }
+            _ => true,
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    Some((name?, format!("{kept}:{value}")))
+}
+
+/// A clock time of a block's zone, written as the same clock time in UTC.
+fn as_utc_clock(value: &str) -> String {
+    value
+        .split(',')
+        .map(|item| {
+            item.split('/')
+                .map(|at| match at.len() == 15 && at.contains('T') {
+                    true => format!("{at}Z"),
+                    false => at.to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The end of a series is a UTC instant: the same, on the block's clock.
+fn until_on_clock(line: &str, onsets: &[Onset]) -> String {
+    let Some(at) = line.find("UNTIL=") else {
+        return line.to_owned();
+    };
+    let (head, rest) = line.split_at(at + "UNTIL=".len());
+    let (value, tail) = rest.split_at(rest.find(';').unwrap_or(rest.len()));
+    let moved = value
+        .strip_suffix('Z')
+        .and_then(|utc| NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok())
+        .and_then(|utc| Some(utc + Duration::seconds(offset_at(onsets, utc)?)));
+    match moved {
+        Some(at) => format!("{head}{}Z{tail}", at.format("%Y%m%dT%H%M%S")),
+        None => line.to_owned(),
+    }
+}
+
+/// The calendar without the events of one block's zone and without the block,
+/// and a calendar of only those events on the block's clock, read as UTC.
+fn split_zone(unfolded: &str, zone_name: &str, onsets: &[Onset]) -> (String, String) {
+    let mut rest = String::new();
+    let mut theirs = String::from("BEGIN:VCALENDAR\r\n");
+    let mut held: Vec<&str> = Vec::new();
+    let mut open = "";
+    for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
+        if open.is_empty() && matches!(line, "BEGIN:VEVENT" | "BEGIN:VTIMEZONE") {
+            open = &line["BEGIN:".len()..];
+        }
+        if open.is_empty() {
+            rest.push_str(line);
+            rest.push_str("\r\n");
+            continue;
+        }
+        held.push(line);
+        if line.strip_prefix("END:") != Some(open) {
+            continue;
+        }
+        let block = open == "VTIMEZONE"
+            && held.iter().any(|line| {
+                line.split_once(':')
+                    .is_some_and(|(key, value)| key == "TZID" && block_name(value) == zone_name)
+            });
+        let used = open == "VEVENT"
+            && held.iter().any(|line| {
+                line.starts_with("DTSTART")
+                    && line_zone(line).is_some_and(|(name, _)| name == zone_name)
+            });
+        if used {
+            for line in &held {
+                match line_zone(line) {
+                    Some((name, plain)) if name == zone_name => {
+                        let (head, value) = plain.split_once(':').unwrap_or((&plain, ""));
+                        theirs.push_str(&format!("{head}:{}", as_utc_clock(value)));
+                    }
+                    _ if line.starts_with("RRULE") => {
+                        theirs.push_str(&until_on_clock(line, onsets));
+                    }
+                    _ => theirs.push_str(line),
+                }
+                theirs.push_str("\r\n");
+            }
+        } else if !block {
+            for line in &held {
+                rest.push_str(line);
+                rest.push_str("\r\n");
+            }
+        }
+        held.clear();
+        open = "";
+    }
+    theirs.push_str("END:VCALENDAR\r\n");
+    (rest, theirs)
+}
+
+/// False when the `VTIMEZONE` blocks of these calendars are Python's alone to
+/// read around `day`. A text that does not parse is left to `parse_ics`.
+pub fn zone_blocks_hold(sources: &[&str], day: NaiveDate) -> bool {
+    let unfolded: Vec<String> = sources
+        .iter()
+        .map(|source| upper_names(&unfold(source)))
+        .collect();
+    let calendars: Vec<Calendar> = unfolded
+        .iter()
+        .filter_map(|source| read_calendar(source).ok())
+        .collect();
+    blocks_hold(&calendars, day)
 }
 
 fn midnight(day: NaiveDate, tz: Tz) -> Result<DateTime<Tz>> {
@@ -219,7 +595,7 @@ fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
             let naive = NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S")
                 .map_err(|_| SourceError::value("bad calendar time"))?;
             let zone = match tzid.as_deref() {
-                Some(name) => zone(name)?,
+                Some(name) => tzid_zone(name)?,
                 None => tz,
             };
             zone.from_local_datetime(&naive)
@@ -670,9 +1046,8 @@ fn in_calendar_zone(calendar: &mut Calendar) {
 /// a Windows name, or the end of a "globally unique" name.
 fn known_zone(id: &str) -> Option<&str> {
     let clean = id.trim_matches('/');
-    let windows = WINDOWS_ZONES.iter().find(|(name, _)| *name == clean);
     let suffixes = clean.match_indices('/').filter(|_| id.starts_with('/'));
-    [Some(clean), windows.map(|(_, zone)| *zone)]
+    [Some(clean), windows_zone(clean)]
         .into_iter()
         .flatten()
         .chain(suffixes.map(|(at, _)| &clean[at + 1..]))
@@ -723,8 +1098,44 @@ fn own_zones(components: &[Component], out: &mut Vec<String>) {
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
-    let unfolded = upper_names(&python_lines(source));
-    let mut calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+    window(&upper_names(&python_lines(source)), day, from, to, tz, me)
+}
+
+/// The events of an unfolded calendar between two instants.
+fn window(
+    unfolded: &str,
+    day: NaiveDate,
+    from: DateTime<Tz>,
+    to: DateTime<Tz>,
+    tz: Tz,
+    me: &[String],
+) -> Result<Vec<Event>> {
+    let mut calendar = read_calendar(unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+    if !blocks_hold(std::slice::from_ref(&calendar), day) {
+        return Err(SourceError::value("a zone block that Python alone reads"));
+    }
+    if let Some((name, onsets)) = own_block(&calendar, day) {
+        let (rest, theirs) = split_zone(unfolded, &name, &onsets);
+        let shift = |at: NaiveDateTime, sign: i64| {
+            let seconds = offset_at(&onsets, at)
+                .ok_or_else(|| SourceError::value("no offset in the zone block"))?;
+            Ok::<_, SourceError>(at + Duration::seconds(sign * seconds))
+        };
+        let clock = |at: DateTime<Tz>| {
+            let at = shift(at.naive_utc(), 1)?;
+            Ok::<_, SourceError>(Tz::UTC.from_utc_datetime(&at))
+        };
+        let mut out = window(&rest, day, from, to, tz, me)?;
+        for mut event in window(&theirs, day, clock(from)?, clock(to)?, Tz::UTC, me)? {
+            for at in [&mut event.start, &mut event.end] {
+                let utc = shift(at.naive_utc(), -1)?;
+                *at = tz.from_utc_datetime(&utc);
+            }
+            out.push(event);
+        }
+        out.sort_by_key(|event| event.start);
+        return Ok(out);
+    }
     let mut own = Vec::new();
     own_zones(&calendar.components, &mut own);
     name_zones(&mut calendar.components, &own);
@@ -910,6 +1321,31 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Cancelled"]
         );
+    }
+
+    /// Outlook's block of a zone, in summer and after the clocks go back.
+    #[test]
+    fn a_windows_zone_block_is_read_on_both_sides_of_a_clock_change() {
+        let part = |name: &str, from: &str, to: &str, rule: &str| {
+            format!("BEGIN:{name}\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\nRRULE:FREQ=YEARLY;{rule}\r\nEND:{name}\r\n")
+        };
+        let file = |zone: &str, parts: String, date: &str| {
+            format!("BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{parts}END:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={zone}:{date}T143000\r\nSUMMARY:Synthetic\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        };
+        let utc = |source: &str, month, day| {
+            let day = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let events = parse_ics(source, day, zone("UTC").unwrap(), &[]).unwrap();
+            events[0].start.format("%H:%M").to_string()
+        };
+        let eastern = part("STANDARD", "-0400", "-0500", "BYDAY=1SU;BYMONTH=11")
+            + &part("DAYLIGHT", "-0500", "-0400", "BYDAY=2SU;BYMONTH=3");
+        let summer = file("Eastern Standard Time", eastern, "20260715");
+        assert_eq!(utc(&summer, 7, 15), "18:30");
+        // The last Sunday of October 2026 is the 25th.
+        let europe = part("STANDARD", "+0200", "+0100", "BYDAY=-1SU;BYMONTH=10")
+            + &part("DAYLIGHT", "+0100", "+0200", "BYDAY=-1SU;BYMONTH=3");
+        let autumn = file("W. Europe Standard Time", europe, "20261026");
+        assert_eq!(utc(&autumn, 10, 26), "13:30");
     }
 
     #[test]

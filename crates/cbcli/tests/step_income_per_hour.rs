@@ -1,5 +1,5 @@
 //! `jobs metric income-per-hour` (#2301) against recorded Python answers: the
-//! income cases of `tests/unit/test_job_search.py`. Synthetic data only.
+//! income cases of job search. Synthetic data only.
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
@@ -71,9 +71,9 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
     }
 }
 
-/// The reader does not decide about a `!` tag on quoted text, so Python answers.
+/// A refused YAML tag and a broken seal both stop before a write.
 #[test]
-fn a_form_the_reader_refuses_is_handed_over() {
+fn an_unreadable_preference_stops_before_writes() {
     strict(NOW);
     let id = "income-yaml-the-reader-refuses";
     let home = prepare_setup(&Setup {
@@ -87,12 +87,13 @@ fn a_form_the_reader_refuses_is_handed_over() {
             ),
         ],
     });
-    assert!(!assert_same(
-        &home,
-        &["jobs", "metric", "income-per-hour"],
-        false,
-        id
-    ));
+    let args = &["jobs", "metric", "income-per-hour"];
+    restore(&home);
+    assert_damage(&home,args,"error: jobs/preferences-2027.yaml, line 1: unreadable preferences (fix: restore it from a backup). Nothing was changed.");
+    std::fs::write(home.data.join(PREFERENCES), b"CBV1\nbroken").unwrap();
+    assert_damage(&home,args,"error: jobs/preferences-2027.yaml, item 1, key preferences: unreadable preferences (fix: restore it from a backup). Nothing was changed.");
+    std::fs::write(home.data.join(PREFERENCES), PAY).unwrap();
+    assert_eq!(observe_current(&home, args, &Side::Native).code, Some(0));
 }
 
 #[test]
@@ -264,5 +265,18 @@ fn a_value_yaml_cannot_build_names_the_file() {
             "{id}: {}",
             got.stdout
         );
+    }
+}
+
+#[test]
+fn only_the_last_live_baseline_needs_a_finite_value() {
+    let args = &["jobs", "metric", "income-per-hour"];
+    let home = odd_file("income-not-utf8", |p| std::fs::write(p, PAY).unwrap());
+    let path = home.data.join("indie/measures.jsonl");
+    for value in ["NaN", "Infinity", "-Infinity", "1e999"] {
+        std::fs::write(&path, format!("{}\n{}", reading("1"), reading(value))).unwrap();
+        assert_damage(&home,args,"error: indie/measures.jsonl, line 3: value must be finite (fix: restore it from a backup). Nothing was changed.");
+        std::fs::write(&path, reading("1")).unwrap();
+        assert_eq!(observe_current(&home, args, &Side::Native).code, Some(0));
     }
 }

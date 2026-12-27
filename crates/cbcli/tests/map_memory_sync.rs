@@ -1,4 +1,4 @@
-//! `tests/unit/test_memory_sync.py` in native form (#2088 Part A): a memory file
+//! Project memory sync (#2088 Part A): a memory file
 //! edit updates its project, matching work-tool items become dated notes once,
 //! and personal events never go there. The expected values are the ones the
 //! Python tests assert. Synthetic data only.
@@ -393,6 +393,7 @@ fn a_memory_under_the_data_root_syncs_both_ways_and_stays_encrypted() {
     ]);
     assert_eq!(fx.write()["notes"], 1);
     let raw = std::fs::read(&path).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(
         !String::from_utf8_lossy(&raw).contains("cutover"),
         "still ciphertext on disk"
@@ -485,8 +486,27 @@ fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     );
     fx.run(&["work", "feed", "retriage"]);
     let removed = fx.write();
+    assert_eq!(removed["removed"], 1);
     assert!(!fx.text().contains("Invoice export failing"), "{removed}");
     assert_eq!(notes(&fx.mem).len(), 2);
+}
+
+#[test]
+fn a_failed_replacement_at_mark_time_is_retried_by_sync() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = items();
+    fx.write();
+    let parent = fx.mem.parent().unwrap();
+    let before = fx.text();
+    let original = parent.metadata().unwrap().permissions();
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let said = fx.mark_personal(MENTION);
+    std::fs::set_permissions(parent, original).unwrap();
+    assert!(!said.contains("project memory note(s) removed"), "{said}");
+    assert_eq!(fx.text(), before);
+    assert_eq!(fx.write()["removed"], 1);
+    assert!(!fx.text().contains("Mention from sam"));
+    assert_eq!(fx.write()["removed"], 0);
 }
 
 #[test]
@@ -497,7 +517,7 @@ fn a_rewrite_during_a_removal_keeps_the_other_writers_text() {
     let mem = fx.mem.clone();
     let mut done = false;
     feed::mark_personal(fx.root(), MENTION, true).unwrap();
-    memory_sync::sync_out_with(fx.root(), true, |_| {
+    let result = memory_sync::sync_out_with(fx.root(), true, |_| {
         if !done {
             done = true;
             let text = std::fs::read_to_string(&mem).unwrap();
@@ -507,12 +527,14 @@ fn a_rewrite_during_a_removal_keeps_the_other_writers_text() {
     })
     .unwrap();
     assert!(done, "no write was observed for {ids:?}");
+    assert_eq!(result["removed"], 0);
+    assert!(fx.text().contains("Mention from sam"));
     assert!(
         fx.text().starts_with("# billing\n# billing research log"),
         "{}",
         fx.text()
     );
-    fx.write();
+    assert_eq!(fx.write()["removed"], 1);
     assert!(!fx.text().contains("Mention from sam"));
 }
 
@@ -523,7 +545,7 @@ fn an_agent_append_during_a_removal_is_kept() {
     let mem = fx.mem.clone();
     let mut done = false;
     feed::mark_personal(fx.root(), MENTION, true).unwrap();
-    memory_sync::sync_out_with(fx.root(), true, |_| {
+    let result = memory_sync::sync_out_with(fx.root(), true, |_| {
         if !done {
             done = true;
             let text = std::fs::read_to_string(&mem).unwrap();
@@ -533,10 +555,11 @@ fn an_agent_append_during_a_removal_is_kept() {
     })
     .unwrap();
     assert!(done);
+    assert_eq!(result["removed"], 1);
     // The first call removes the note: check before any second write.
     assert!(!fx.text().contains("Mention from sam"), "{}", fx.text());
     assert!(fx.text().ends_with("trackers: PROJ-9\n"), "{}", fx.text());
-    fx.write();
+    assert_eq!(fx.write()["removed"], 0);
     assert!(!fx.text().contains("Mention from sam"));
     fx.read();
     assert!(

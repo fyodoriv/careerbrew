@@ -296,7 +296,7 @@ enum Role {
     Other,
     /// Python fails on this file; the class is for the event log.
     Broken(&'static str),
-    Python,
+    InvalidYaml(usize),
 }
 
 const ROLE_UNREADABLE: &str = "server error: machine.yaml cannot be read, so check it with careerbrew data edit machine.yaml.";
@@ -622,7 +622,7 @@ impl State {
     /// `machine.role()` of the saved `machine.yaml`, read as PyYAML reads it.
     fn machine_role(&self) -> Role {
         use careerbrew_vault::atomic::StoreError;
-        use careerbrew_vault::pyyaml_read::{read, NoValue};
+        use careerbrew_vault::pyyaml_read::read;
 
         let text = match self
             .ctx
@@ -647,10 +647,20 @@ impl State {
             }
             Ok(other) if !careerbrew_day::inbox::truthy(&other) => Role::Other,
             Ok(_) => Role::Broken("AttributeError"),
-            Err(NoValue::Error) => Role::Broken("YAMLError"),
-            // PyYAML may read this text, so Python decides. Without Python the
-            // request is refused, so a corporate block stays in force.
-            Err(NoValue::Refused(_)) => Role::Python,
+            Err(_) => {
+                let line = text
+                    .lines()
+                    .position(|s| s.contains('\t') || s.chars().any(char::is_control))
+                    .map(|index| index + 1)
+                    .or_else(|| {
+                        (1..=text.lines().count().min(64)).rev().find(|n| {
+                            let prefix = text.lines().take(*n - 1).collect::<Vec<_>>().join("\n");
+                            read(&prefix).is_ok()
+                        })
+                    })
+                    .unwrap_or(1);
+                Role::InvalidYaml(line)
+            }
         }
     }
 
@@ -679,17 +689,23 @@ impl State {
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
-            Role::Python => return Err(Outcome::Forward("rust-25")),
+            Role::InvalidYaml(line) => {
+                let message = careerbrew_vault::damaged::message(
+                    "machine.yaml",
+                    &format!("line {line}"),
+                    "invalid YAML for role",
+                    "restore it from a backup",
+                );
+                return Err(answer(api_error(
+                    if req.method == "POST" { 400 } else { 500 },
+                    message,
+                )));
+            }
             // As Python: no guarded request is answered when the role cannot
             // be read.
             // A Python POST answers 400 with no event for its input errors.
             Role::Broken("AttributeError" | "UnicodeDecodeError") if req.method == "POST" => {
                 return Err(answer(api_error(400, ROLE_UNREADABLE)));
-            }
-            // Python's status for a POST depends on the error type, which the
-            // reader does not give. Nothing is written yet.
-            Role::Broken("YAMLError") if req.method == "POST" => {
-                return Err(Outcome::Forward("rust-25"));
             }
             Role::Broken(class) => {
                 let route = if req.method == "GET" {
@@ -853,10 +869,9 @@ impl State {
         } else {
             self.tokens.pinned.clone()
         };
-        if !open_browser(&format!(
-            "http://127.0.0.1:{}/#/{view}&token={token}",
-            self.port
-        )) {
+        // Browser diagnostics can repeat the sign-in URL in the server log.
+        let url = format!("http://127.0.0.1:{}/#/{view}&token={token}", self.port);
+        if !launch_browser(&url, true) {
             return Err(Ok(api_error(
                 409,
                 format!("could not open a browser from the web app here ({SIGN_IN})"),
@@ -1153,6 +1168,21 @@ impl State {
 
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
+        careerbrew_day::meetings::forget_link();
+        let outcome = self.handle_once(req, body);
+        if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+            return Outcome::Answer(send_json(400, &json::error(&error), &[]));
+        }
+        match outcome {
+            // Python would fetch the calendar link a second time.
+            Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => Outcome::Answer(
+                send_json(500, &json::error(careerbrew_day::meetings::LINK_STOP), &[]),
+            ),
+            outcome => outcome,
+        }
+    }
+
+    fn handle_once(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
         match req.method.as_str() {
             "GET" if path.starts_with("/api/session") => {
@@ -1485,6 +1515,10 @@ pub enum Outcome {
 /// Python `webbrowser.open`: each `BROWSER` entry gets the link, then the
 /// platform opener. True when one opens it.
 pub fn open_browser(url: &str) -> bool {
+    launch_browser(url, false)
+}
+
+fn launch_browser(url: &str, silence_stderr: bool) -> bool {
     let entries = std::env::var("BROWSER").unwrap_or_default();
     let platform = if cfg!(target_os = "macos") {
         "open"
@@ -1496,13 +1530,13 @@ pub fn open_browser(url: &str) -> bool {
         .split(':')
         .filter(|entry| !entry.is_empty())
         .chain([platform])
-        .any(|entry| open_with(entry, url));
+        .any(|entry| open_with(entry, url, silence_stderr));
     opened
 }
 
 /// One `BROWSER` entry. With `%s` it is a command line, split as a shell does,
 /// where a last `&` leaves the browser running; without, it is one program.
-fn open_with(entry: &str, url: &str) -> bool {
+fn open_with(entry: &str, url: &str, silence_stderr: bool) -> bool {
     use std::os::unix::process::CommandExt;
     let templated = entry.contains("%s");
     let mut words = if templated {
@@ -1526,6 +1560,9 @@ fn open_with(entry: &str, url: &str) -> bool {
     command
         .args(words.iter().map(|word| word.replace("%s", url)))
         .stdin(std::process::Stdio::null());
+    if silence_stderr {
+        command.stderr(std::process::Stdio::null());
+    }
     if background {
         command
             .process_group(0)

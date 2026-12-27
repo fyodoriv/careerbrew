@@ -644,6 +644,25 @@ fn range_url(value: u128) -> String {
 }
 
 #[test]
+fn a_cycle_write_keeps_an_existing_draft_and_fills_an_empty_one() {
+    if run_in_child("a_cycle_write_keeps_an_existing_draft_and_fills_an_empty_one") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::new(dir.path(), "drafts", false).unwrap();
+    let root = &workspace.root;
+    drafts::replace(root, "chat:x1", "mine", false, "").unwrap();
+    for (target, kept, text) in [("chat:x1", true, "mine"), ("chat:x2", false, "reply")] {
+        let result = drafts::replace(root, target, "reply", true, "").unwrap();
+        assert_eq!(result["kept"], kept);
+        assert_eq!(
+            LocalBackend::new(root).read(target).unwrap().as_deref(),
+            Some(text)
+        );
+    }
+}
+
+#[test]
 fn disabled_links_skip_the_authenticated_reader() {
     if run_in_child("disabled_links_skip_the_authenticated_reader") {
         return;

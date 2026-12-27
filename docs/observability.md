@@ -150,6 +150,9 @@ this boundary without reading or logging lock contents.
 
 ## Field telemetry (US-89)
 
+Setup records its outcome locally only when this checkout has a native release program.
+If the program is missing or fails, setup keeps its own exit code. The recorder never tries a virtual environment or another checkout's launcher.
+
 The event log is also the source of field telemetry. The default adapter sends allowlisted fields to PostHog EU on eligible personal machines. A company plugin can send the same usage counts through the native Splunk HEC sender (US-282). See the [company log sink contract](plugins.md#company-log-sink).
 
 - **One opt-in answer.** The `telemetry_consent` setting is `unset`, `yes`, or `no` (default `unset`). Nothing is sent unless it is `yes`. careerbrew asks its own question once, when `careerbrew` starts on a real terminal (stdin, stdout and stderr all terminals). It never asks with no terminal (an agent, a script, the watcher), in CI, or with an off switch; unanswered, it asks at most once a day and 3 times. `careerbrew telemetry on` saves `yes`, `careerbrew telemetry off` saves `no`. A corporate machine defaults to `no`. Any state from before the question counts as `unset`, as in agentbrew: such an install is asked once on its next terminal run, and a read (`telemetry status`, the send check) never writes an answer. A saved `no` is the word `no` in any case, a YAML false (a bare `no`, `off` or `false` typed by hand), or an old `telemetry: false` with no `yes`. With no key the question is skipped, since nothing could be sent. A file lock (`telemetry-ask.lock`) keeps two terminals from both asking. If the answer cannot be saved, the question prints which file to check.
@@ -164,7 +167,7 @@ Careerbrew rejects malformed collector addresses before connecting. It drops non
 
 Read the total back: `careerbrew telemetry users --days 28` (issue #365, the careerbrew bet's measure) asks the read-only PostHog query API (`POST /api/projects/<id>/query/` on `eu.posthog.com`, a HogQL `count(DISTINCT distinct_id)` of `cli.run` events in the window) and prints that one number on its last line. One stderr line says it counts public installs only: a corporate machine never sends to PostHog, so corporate use is never in it. It needs a PostHog personal API key with scope `query:read`, which you type once with `careerbrew secret set posthog_personal_key` (`CAREERBREW_POSTHOG_PERSONAL_KEY` overrides it; empty means no key). It prints no id, event, or key; with no key it exits 2 and names the fix, and on any other failure it exits 1 with no number. `--project <id>` picks the project (default: the key's current project, `@current`). Tests read a recorded answer (`tests/fixtures/http/eu.posthog.com/`).
 
-The checkup page shows one short line, as `telemetry.brief()` does: it writes nothing, so it makes no install id and it never shows one. With no `.venv`, `scripts/checkup.sh` asks the built program (`__telemetry-brief`). The line holds no host name, and it says off when a plugin names another sink or the plugin policy cannot be read.
+The checkup reads `__telemetry-brief` without creating or showing an install ID. It removes host names and malformed dates and keeps errors off the page. A plugin sink or unreadable policy turns telemetry off.
 
 Check it: `careerbrew telemetry status` (on or off and why, the answer, where the key comes from, events waiting, last send), `careerbrew telemetry send --dry-run` (the exact request; `--json` prints only the JSON). Tests set `CAREERBREW_POSTHOG_KEY=""` and a dead `CAREERBREW_TELEMETRY_URL`, and the hosted runners set `CI`, so no test reads the Keychain key or sends anything.
 
@@ -253,7 +256,7 @@ reads as its input, including root files a package's tests open, and prove it:
 edit one file and check that the tasks reading it miss the cache. Cache hits log `"cached":true`. Use `NO_CACHE=1` after a tool
 upgrade. For big suites, add affected-only test selection per stack
 (`references/stacks.md` in the new-project skill).
-With a built binary, `scripts/checkup.sh` and `scripts/report-html.sh` render the run page natively (`careerbrew-native __report-html`, `crates/cbcli/src/steps/report_html.rs`), so the page needs no uv or Python; a checkout with no binary uses an existing `.venv`, else builds the binary (`scripts/native.sh`). Change both builders together.
+Run `scripts/native-program.sh` before checkup. The native renderer (`careerbrew-native __report-html` in `crates/cbcli/src/steps/report_html.rs`) writes the page. Without a built program, `scripts/report-html.sh` exits 127 and leaves any previous page untouched.
 
 The input hash covers file content only (tracked and untracked files that git
 does not ignore). It is the same for `fast` and full mode, and the same before
@@ -401,15 +404,41 @@ The repository checkup and deployment tests use a fresh temporary home per case.
 Each test process caches the renderer path returned by Cargo.
 The deployment test reads the saved blocker command even when the Python package is absent.
 
+The shell checkup reads telemetry through `__telemetry-brief` even when a project interpreter is installed.
+It uses the release program for the page setting and HTML, with `scripts/native.sh` to try an already installed alternate build when needed.
+A failed HTML write is final. Only exit 64 permits another renderer attempt.
+The launcher skips the release that returned 64. With no pinned Rust, set `CAREERBREW_NATIVE_BIN` to a compatible installed build or update with `scripts/native-program.sh`.
+The report scripts do not install updates. If the native launcher also exits 64, the requested HTML file contains recovery steps without any log or title text.
+This plain page does not enter the report history. A write error still makes the checkup print the sections as text.
+The shell cases in `map_2531_run_pages.rs` cover page output, P0 lookup failures, wrap-up actions, text mode and telemetry privacy.
+
 For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.
 For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.
 The indexed HTML, latest page and checkup copy use the same bytes.
 A standalone log remains personal.
-Only exit 64, before the renderer writes anything, sends the page request to the older Python renderer.
-That fallback does not have the native path filter. Keep its output local.
+If the native renderer exits 64 before writing because HOME is missing, the Rust checkup retries once with the account home for that child alone.
+Both attempts use the same native path filter. Other failures do not trigger a second write.
 
 - **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.
 - **Success**: 0 live interpreter calls for reports and 0 failing checkup cases.
 - **Pivot**: At 1 page, privacy or exit-code mismatch, separate the affected case before rollout.
 - **Anchor**: issue #2463 of this repository.
+
+### Native entry points (#2767, step 5)
+
+The doctor fails on a missing program during normal setup. When setup explicitly skips dependencies or the release build, the doctor reports the skipped native checks and still checks backup key permissions, deployment and tracked private files.
+
+- **Hypothesis**: Requiring a built program for reports, install telemetry, LinkedIn MCP and doctor prevents stale environments from running. Setup keeps its exit code.
+- **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-cli --test step_report_html --test step_map_telemetry_open --test ready_program --test step_linkedin_mcp --test map_2531_run_pages` with synthetic launchers.
+- **Success**: 0 interpreter starts and 0 failures across the five suites.
+- **Pivot**: Investigate any 1 unexpected start, changed setup status or missing build hint.
+- **Anchor**: Python removal plan, step 5 (#2767) (2026).
+
+### Run-page test retirement (#2276)
+
+- **Hypothesis**: Native checks can catch a wrong newest page, an unreadable date or a private detail in a summary after the Python suite retires.
+- **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-cli --test map_2531_run_pages --test open_report --test step_report_html --test step_day_plan_tasks --test step_unowned`. Compare all 29 Python test functions with their proof rows and count `git ls-files -- '*.py' | wc -l`.
+- **Success**: 29 of 29 functions have native coverage, 0 failed tests, and 279 tracked Python files become 278.
+- **Pivot**: Retain the suite for 1 missing proof or 1 unaddressed regression.
+- **Anchor**: Retire proven tests (#2276), Feathers (2004).

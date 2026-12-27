@@ -96,7 +96,9 @@ fn a_clean_or_missing_worktree_cannot_hide_a_staged_term() {
     fs::write(&doc, TERM).unwrap();
     assert!(result(scan(&home, &repo, true), 0).contains("0 finding(s)"));
     let working = result(scan(&home, &repo, false), 1);
-    assert!(working.contains("document.txt:1:") && working.contains("working:"));
+    assert!(working
+        .lines()
+        .any(|row| row.contains("document.txt:1:") && row.contains("working:")));
     git(&repo, &["add", "--", "document.txt"]);
     fs::write(&doc, "clean\n").unwrap();
     for missing in [false, true] {
@@ -105,7 +107,9 @@ fn a_clean_or_missing_worktree_cannot_hide_a_staged_term() {
         }
         for staged in [true, false] {
             let text = result(scan(&home, &repo, staged), 1);
-            assert!(text.contains("document.txt:1:") && text.contains("staged:"));
+            assert!(text
+                .lines()
+                .any(|row| row.contains("document.txt:1:") && row.contains("staged:")));
         }
     }
 }
@@ -147,7 +151,9 @@ fn an_alternate_index_keeps_odd_paths_symlinks_and_private_paths() {
     let mut cmd = scan(&home, &repo, true);
     cmd.env("GIT_INDEX_FILE", &index);
     let text = result(cmd, 1);
-    assert!(text.contains("linked-draft:1:") && text.contains("path-under-private"));
+    assert!(
+        text.contains("linked-draft:1:") && text.contains("private/record.txt: path-under-private")
+    );
     for name in &names {
         assert!(text.contains(name.to_string_lossy().as_ref()), "{text:?}");
     }
@@ -217,6 +223,38 @@ fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
     assert!(text.contains("1 finding(s)"), "{text}");
     // The one finding is the term in the whole path, not a failed scan.
     assert!(text.contains("odd-\u{fffd}\nname.txt"), "{text}");
+    // These distinct index names render alike. Neither finding may hide the other.
+    let second = git_cmd(&repo)
+        .args(["update-index", "--add", "--cacheinfo", "100644", oid.trim()])
+        .arg(OsStr::from_bytes(b"odd-\xfe\nname.txt"))
+        .output()
+        .unwrap();
+    assert!(second.status.success());
+    let report = careerbrew_setup::leak_check::scan_repo(&repo, true, &[TERM.to_owned()]);
+    let mut paths: Vec<_> = report
+        .findings
+        .iter()
+        .map(|(path, _)| path.as_bytes())
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            b"odd-\xfe\nname.txt".as_slice(),
+            b"odd-\xff\nname.txt".as_slice()
+        ]
+    );
+    let mut report = report;
+    report
+        .findings
+        .push((report.findings[0].0.clone(), "another-term".into()));
+    let rows = careerbrew_setup::machine::readiness_rows(&serde_json::json!({
+        "scan_ok": false,
+        "scan_files": report.readiness_files(),
+    }));
+    let name = "odd-\u{fffd}\nname.txt";
+    let expected = format!("move company content out of: {name}, {name}; it belongs in the plugin");
+    assert!(rows.iter().any(|row| row["fix"] == expected), "{rows:?}");
     assert!(!text.contains("scan-incomplete"), "{text}");
 }
 
@@ -323,8 +361,10 @@ fn staged_pngs_need_the_snapshot_path_bounded_shape_and_clean_pixels() {
     let trailing = [clean.as_slice(), b"trailing"].concat();
     let utf16 = utf16le(&format!("{TERM}\n{NON_TERM}\n"));
     for data in [
+        b"not an image",
         TERM.as_bytes(),
         &utf16,
+        b"\x89PNG\r\n\x1a\nnot a PNG",
         &clean[..9],
         &clean[..clean.len() - 1],
         &bad_crc,
@@ -465,18 +505,25 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         }))])
         .unwrap();
         let imap = (role == "personal").then(imap_interview);
+        let denied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        denied.set_nonblocking(true).unwrap();
         let mut accounts = format!(
             "accounts:\n- {{kind: graph, name: work, machine: corporate, api: '{}', token: 'env:SCAN_TOKEN', me: ['me@example.com']}}\n- {{kind: jmap, name: personal, session_url: '{}', token: 'env:SCAN_TOKEN', me: ['me@example.com']}}\n",
             graph.url(), session.url()
         );
-        if let Some((port, _)) = &imap {
-            accounts.push_str(&format!("- {{kind: imap, name: bridge, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SCAN_TOKEN', password: 'env:SCAN_TOKEN'}}\n"));
-        }
+        let port = imap
+            .as_ref()
+            .map_or_else(|| denied.local_addr().unwrap().port(), |(port, _)| *port);
+        accounts.push_str(&format!("- {{kind: imap, name: bridge, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SCAN_TOKEN', password: 'env:SCAN_TOKEN'}}\n"));
         let home = mail_home(role, &accounts);
         let text = mail_scan(&home);
         if let Some((_, server)) = imap {
             server.join().unwrap();
         }
+        assert!(
+            !text.contains("account error") && !text.contains("(partial scan)"),
+            "{text}"
+        );
         let graph_requests = graph.seen();
         assert_eq!(graph_requests.len(), 1);
         let path = &graph_requests[0].path;
@@ -487,6 +534,10 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         assert!(path.contains("$select=id,internetMessageId,from,subject,receivedDateTime&"));
         let inbox = home.data.join("jobs/inbox.jsonl");
         if role == "corporate" {
+            assert_eq!(
+                denied.accept().unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
             assert!(session.seen().is_empty() && jmap.seen().is_empty());
             assert!(
                 text.contains("1 message(s) from 1 account(s)") && text.contains("interview=1"),
@@ -503,23 +554,25 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         assert!(text.contains("3 interview or recruiter email(s)"), "{text}");
         assert!(!text.contains("LinkedIn alerts"), "{text}");
         let saved = fs::read_to_string(inbox).unwrap();
-        assert!(saved.contains("graph-interview") && saved.contains("jmap-interview"));
-        let imap = saved
+        let rows: Vec<Value> = saved
             .lines()
-            .map(|row| serde_json::from_str::<Value>(row).unwrap())
-            .find(|row| row["id"] == "<imap-interview@example.com>")
-            .expect("IMAP interview is saved");
-        assert_eq!(imap["subject"], "Next steps: technical screen");
-        assert_eq!(imap["sender_domain"], "imap.example.com");
-        for excluded in [
-            "graph-self",
-            "jmap-self",
-            "alert",
-            "application",
-            "synthetic body",
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 3);
+        for (id, domain, subject) in [
+            ("graph-interview", "example.com", "Interview invite"),
+            ("jmap-interview", "example.com", "Technical screen"),
+            (
+                "<imap-interview@example.com>",
+                "imap.example.com",
+                "Next steps: technical screen",
+            ),
         ] {
-            assert!(!saved.contains(excluded), "{saved}");
+            let row = rows.iter().find(|r| r["id"] == id).unwrap();
+            assert_eq!(row["sender_domain"], domain);
+            assert_eq!(row["subject"], subject);
         }
+        assert!(!saved.contains("synthetic body"));
         assert_eq!(session.seen().len(), 1);
         let requests = jmap.seen();
         assert_eq!(requests.len(), 2);
@@ -535,6 +588,84 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             json!(["id", "messageId", "from", "subject", "receivedAt"])
         );
     }
+}
+
+#[test]
+fn only_the_graph_and_bridge_invites_reach_the_interview_group() {
+    use careerbrew_sources::{mail, transport::Transport};
+    if std::env::var_os("SYNTHETIC_MAIL_READER").is_none() {
+        let home = mail_home("personal", "accounts: []\n");
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        common::base(&mut child, &home);
+        let out = child
+            .args([
+                "--exact",
+                "only_the_graph_and_bridge_invites_reach_the_interview_group",
+            ])
+            .env("SYNTHETIC_MAIL_READER", "synthetic")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        return;
+    }
+    let token = "env:SYNTHETIC_MAIL_READER";
+    let net = Transport::Network { deadline: None };
+    let since = "2026-10-18T12:00:00Z";
+    let graph = Fixture::start(vec![reply(
+        json!({"value":[graph_message("g","recruiter@example.com","Interview invite")]}),
+    )])
+    .unwrap();
+    let mut messages =
+        mail::scan_graph(&json!({"api":graph.url(),"token":token}), since, &net, None)
+            .unwrap()
+            .messages;
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].sender, "recruiter@example.com");
+    assert_eq!(messages[0].subject, "Interview invite");
+
+    let api=Fixture::start(vec![
+        reply(json!({"methodResponses":[["Mailbox/query",{"ids":["box"]},"0"]]})),
+        reply(json!({"methodResponses":[["Email/query",{"ids":["a","b"],"total":2},"0"],["Email/get",{"list":[
+        jmap_entry("a","jobalerts-noreply@linkedin.com","Interview invite"),
+        jmap_entry("b","jobs-noreply@linkedin.com","Interview invite")]},"1"]]}))
+    ]).unwrap();
+    let session = Fixture::start(vec![reply(
+        json!({"primaryAccounts":{"urn:ietf:params:jmap:mail":"account"},"apiUrl":api.url()}),
+    )])
+    .unwrap();
+    let linked = mail::scan_jmap(
+        &json!({"session_url":session.url(),"token":token}),
+        since,
+        &net,
+        None,
+    )
+    .unwrap()
+    .messages;
+    assert_eq!(linked.len(), 2);
+    assert_eq!(linked[0].sender, "jobalerts-noreply@linkedin.com");
+    assert_eq!(linked[1].sender, "jobs-noreply@linkedin.com");
+    messages.extend(linked);
+
+    let (port, server) = imap_interview();
+    let bridge = mail::scan_imap(
+        &json!({"host":"127.0.0.1","port":port,"starttls":false,"user":token,"password":token}),
+        "18-Oct-2026",
+        None,
+    )
+    .unwrap()
+    .messages;
+    server.join().unwrap();
+    assert_eq!(bridge.len(), 1);
+    assert_eq!(bridge[0].sender, "talent@imap.example.com");
+    assert_eq!(bridge[0].subject, "Next steps: technical screen");
+    messages.extend(bridge);
+    let groups = mail::classify(&messages);
+    assert_eq!(groups["linkedin_alert"], json!(["a"]));
+    assert_eq!(groups["linkedin_application"], json!(["b"]));
+    assert_eq!(
+        groups["interview"],
+        json!(["g", "<imap-interview@example.com>"])
+    );
 }
 
 #[test]
@@ -625,6 +756,40 @@ fn proof_pack_keeps_accomplishment_text_in_the_page_and_out_of_summary_labels() 
     assert_eq!(data["run"], "proof-pack");
     assert_eq!(data["counts"]["links_kept"], 1);
     assert_eq!(data["counts"]["held_links"], 1);
+}
+
+#[test]
+fn a_blocked_proof_pack_leaves_no_report() {
+    common::strict("2026-10-25T12:00:00Z");
+    let home = common::prepare_setup(&common::Setup {
+        id: "map-b2-pack-refused",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("profile.yaml", "sensitive: ['2026-09-01']\n"),
+            ("work/evidence.jsonl", concat!(
+                "{\"id\":\"note:synthetic\",\"kind\":\"note\",\"title\":\"Reduced parser latency\",",
+                "\"at\":\"2026-09-01\",\"tags\":[\"impact\"],\"origin\":\"user\"}\n"
+            )),
+        ],
+    });
+    let reports = home.data.join("out/reports");
+    for since in ["yesterday", "2026-13-01", "2026-9-1"] {
+        let out = cli(&home, &["work", "linkedin", "--pack", "--since", since], 2);
+        assert!(out.contains("--since takes a date as YYYY-MM-DD"), "{out}");
+        assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
+    }
+    let mut command = Command::new(common::BIN);
+    common::base(&mut command, &home);
+    let result = command
+        .args(["work", "linkedin", "--pack"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8([result.stdout, result.stderr].concat()).unwrap();
+    assert_eq!(result.status.code(), Some(2), "{out}");
+    assert!(out.contains("proof pack blocked"), "{out}");
+    assert!(!out.contains("2026-09-01"), "{out}");
+    assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
 }
 
 #[test]
