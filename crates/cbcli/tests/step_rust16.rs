@@ -1823,12 +1823,14 @@ fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
         for action in ["pass", "catch-up"] {
             let args = &["day", "loop", action];
             if !served {
+                // Native cannot save this draft, so it hands over before the sign-in refresh.
                 let got = observe(&home, args, &Side::Native);
-                assert_eq!(got.code, Some(2), "{action}: {got:?}");
-                assert!(
-                    got.stdout.contains("could not finish the end of day"),
-                    "{got:?}"
-                );
+                assert_eq!(got.code, Some(64), "{action}: {got:?}");
+                assert!(got.stdout.is_empty(), "{action}: {got:?}");
+                assert!(got.events.is_empty(), "{action}: {got:?}");
+                let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json"));
+                assert_eq!(day.unwrap(), files[2].1, "{action}: {got:?}");
+                assert!(!home.data.join("day/log-2026-11-20.md").exists());
                 continue;
             }
             let measure = |side| {
