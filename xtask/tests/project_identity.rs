@@ -75,9 +75,8 @@ fn one_python_file_left_keeps_the_python_checks() {
     };
     write("Cargo.toml", "\n[workspace.metadata.careerbrew]\n");
     write("src/careerbrew/__pycache__/old.py", "");
-    write("tests/unit/data.json", "{}");
     assert!(project::python_retired(tree.path()));
-    for left in ["src/careerbrew/work/left.py", "tests/unit/test_left.py"] {
+    for left in ["src/careerbrew/work/left.py", "src/careerbrew/day/left.py"] {
         write(left, "");
         assert!(!project::python_retired(tree.path()), "{left}");
         std::fs::remove_file(tree.path().join(left)).unwrap();

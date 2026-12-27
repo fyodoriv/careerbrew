@@ -131,7 +131,7 @@ suites_of() {
             [[ $found == true ]] || echo all
             ;;
         # No suite reads these. A new test file needs a .gitignore line.
-        .gitignore | tests/unit/*) ;;
+        .gitignore) ;;
         # A CLI test reads these only when it names them.
         *.md | docs/* | xtask/* | .github/*)
             ! grep -rqF -- "$path" "$tests" || echo all

@@ -1400,6 +1400,16 @@ impl Refresh {
         store: &Store<'_>,
         extra: &dyn Fn(&str) -> bool,
     ) -> Result<CycleStats, &'static str> {
+        self.run_with_notifier(ctx, store, extra, &pop_up)
+    }
+
+    pub(super) fn run_with_notifier(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+        extra: &dyn Fn(&str) -> bool,
+        notify: &dyn Fn(&Path, &str) -> Option<()>,
+    ) -> Result<CycleStats, &'static str> {
         let root = ctx.root.as_path();
         let (cpu_before, _) = usage();
         let mut cursors = self.cursors.clone();
@@ -1750,7 +1760,7 @@ impl Refresh {
         let cpu_ms = (((cpu_after - cpu_before) * 1000.0) as i64).max(0);
         let rss_mb = (rss * 10.0).round() / 10.0;
         if new_mail > 0 {
-            pop_up(root,&format!("{new_mail} new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>")).ok_or("refresh")?;
+            notify(root,&format!("{new_mail} new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>")).ok_or("refresh")?;
         }
         emit_fields(
             root,

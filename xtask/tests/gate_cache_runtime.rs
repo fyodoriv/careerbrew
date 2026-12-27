@@ -129,8 +129,7 @@ impl Repo {
             .env("GIT_AUTHOR_NAME", "Test")
             .env("GIT_COMMITTER_NAME", "Test")
             .env("GIT_AUTHOR_EMAIL", "test@example.com")
-            .env("GIT_COMMITTER_EMAIL", "test@example.com")
-            .env("UNIT_JOBS", "0");
+            .env("GIT_COMMITTER_EMAIL", "test@example.com");
         cmd
     }
 
@@ -275,7 +274,6 @@ fn replaced_runner_fails_with_and_without_legacy_success() {
     for (step, prefix) in [
         ("lint", "run ruff check"),
         ("format", "run ruff format"),
-        ("unit", "run pytest"),
         ("types", "run pyright"),
     ] {
         for repo in Repo::both(&["pyproject.toml"], step) {

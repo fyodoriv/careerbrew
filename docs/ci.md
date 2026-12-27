@@ -162,7 +162,7 @@ the branch changes since `origin/main`: a test file, its recorded answers, or
 a step module (`src/steps/<name>.rs` gives `step_<name>*`, when no other file
 of the crate names the module). A `.rs` change under `crates/*/src` or
 `xtask/src` also adds `repository_contracts` and `step_one_reader`, which read
-the source tree. No suite reads `.gitignore` or `tests/unit/`. It prints `all`
+the source tree. No suite reads `.gitignore`. It prints `all`
 for any other code, and `none` when it finds no suite; start no run then. It guesses from file names, so a suite it leaves out can still fail in
 the whole gate.
 
@@ -292,11 +292,16 @@ Resource measurements wait for the hosted migration batch.
 - **Pivot**: Keep the affected Python program for 1 difference, missed failure or surviving peer.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
 
-The plugin and proxy tests launch the Rust binary through temporary links. Each pytest worker builds `synthetic-fixture` once per session. Each test owns its command links and logs. US-12, US-13 and US-128 build the same binary through `xtask_tool` and put the links on their own scratch paths.
+The plugin and proxy tests launch the Rust binary through temporary links. Each test owns its command links and logs. US-12, US-13 and US-128 build the same binary through `xtask_tool` and put the links on their own scratch paths.
 
 The ticket source prints a single synthetic record. The MCP peer replays the pinned tool list and one unrecognized write tool. Its tests compare JSON replies and normalized event logs with recorded Python results. They also verify that a crash leaves the last call unanswered and that the harness reaps a peer that ignores termination.
 
 ## What runs
+
+Careerbrew's unit tests run in Rust. The `unit-test-map` gate rejects tracked
+Python test files and fixtures. The old proof tables document the migration.
+Exercise tests still run synthetic learner submissions through the practice
+interpreter.
 
 | Check | Runner | Commands |
 |---|---|---|
@@ -518,7 +523,7 @@ rules and the native action registry without starting a Python process.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
@@ -809,8 +814,8 @@ The name, license and authors live in that `Cargo.toml` table. The version is th
 version of `crates/vault`, which the native program reports.
 Cargo supplies the release version. While `pyproject.toml` exists, its version must agree with Cargo (`xtask/tests/project_identity.rs`).
 The checks that need Python retire only when `pyproject.toml` and every `.py` file
-under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
-A half-done delete fails `format`, `lint`, `types` and `unit`.
+under `src/careerbrew` are gone (`xtask/src/project.rs`).
+A half-done delete fails `format`, `lint` and `types`.
 Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
@@ -1662,7 +1667,7 @@ passed both e2e jobs. The US-72 stories took 593 and 183 seconds. The jobs
 took 15m 28s and 11m 59s, saving 51 seconds together. The longer job missed
 the 15-minute line. The story weights now reflect these measured durations.
 
-### Python unit workers experiment (#1040)
+### Historical Python unit workers experiment (#1040)
 
 - **Hypothesis** — Four pytest workers shorten the checks job on Linux. Building shared dev binaries once may also save time otherwise spent on Cargo calls inside tests.
 - **Measurement** — Run each of three arms on five fresh Linux runners using the full checks part. Use two workers, four workers, and two workers after a shared dev build. Collect the pytest time and test counts from the logs and the job and step durations from `gh run view <run-id> --json jobs`. Charge the prebuild step to its arm. Keep compiled-dependency caching off for every arm.
@@ -1855,8 +1860,7 @@ Only the temporary copy of the doctor script records those four settings
 and changes the synthetic configuration. A separate control starts Bash
 with the caller settings and must create a marker.
 
-The pytest controller still protects the Python suite. When that suite
-retires, remove the controller probe with it. Keep the native checks.
+The Python unit suite and its controller retired in #2767.
 
 #### Release tree identity check (#303)
 

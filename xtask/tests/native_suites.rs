@@ -172,7 +172,7 @@ fn changed_files_name_their_suites_and_shared_code_names_all() {
         (&["crates/cbcli/src/steps/lent.rs"], "all"),
         (&["crates/cbcli/src/steps/listed.rs"], "all"),
         (&["xtask/src/other.rs"], "none"),
-        (&[".gitignore", "tests/unit/test_x.py"], "none"),
+        (&[".gitignore"], "none"),
         (&["crates/cbcli/tests/common/oracle.rs"], "all"),
         (
             &["crates/day/src/lib.rs", "crates/cbcli/tests/parity.rs"],

@@ -24,8 +24,6 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pyright>=1.1.414",
-    "pytest>=9.1.1",
-    "pytest-xdist>=3.8.0",
     "ruff>=0.17.1",
 ]
 
@@ -48,6 +46,3 @@ ignore = ["S603", "S607", "S101", "S310", "E501"]
 include = ["src"]
 pythonVersion = "3.12"
 typeCheckingMode = "basic"
-
-[tool.pytest.ini_options]
-testpaths = ["tests/unit"]
