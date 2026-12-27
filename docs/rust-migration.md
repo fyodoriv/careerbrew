@@ -15298,6 +15298,10 @@ Python drops the `#fragment` before it sends, and so does native.
 A space before the `#` is refused unsent, as Python does.
 A letter outside ASCII there is refused unsent too (`UnicodeEncodeError`); a chat link is encoded and read.
 A name that starts with a dot, such as `.github`, is read.
+
+One difference stays (#2893).
+An error that cuts a long name hides the private terms first and cuts after.
+Python cuts first, so with a term in the name the two show a different number of characters.
 Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
 Every source is decided before the first request, so a link that only Python reads hands over before anything is sent.
 A reply of an unexpected shape still hands over after its request, and Python then sends it again.
