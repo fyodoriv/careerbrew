@@ -1,7 +1,9 @@
 //! CLI adapters shared by the synthetic workload and guarded native handlers.
 
+use crate::live::canon_field;
 use crate::{field, listen, live, notify, read_plain, review, text, truthy, Result};
 use careerbrew_feed::cli::invocation;
+use careerbrew_vault::canon::Canon;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -208,16 +210,36 @@ pub fn cycle_output_with_view(
     )
 }
 
-fn status_text(value: &Value) -> String {
+fn status_repr(value: &Canon) -> String {
     match value {
-        Value::String(s) => s.clone(),
-        _ => careerbrew_setup::cli::python_repr(value),
+        Canon::Str(s) => careerbrew_policy::approvals::py_repr(s),
+        Canon::List(items) => format!(
+            "[{}]",
+            items.iter().map(status_repr).collect::<Vec<_>>().join(", ")
+        ),
+        Canon::Map(pairs) => format!(
+            "{{{}}}",
+            pairs
+                .iter()
+                .map(|(k, v)| format!("{}: {}", status_repr(k), status_repr(v)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Canon::Float(n) => careerbrew_vault::json_yaml::python_json_float(*n),
+        _ => careerbrew_setup::cli::python_repr(&careerbrew_setup::value::from_canon(value)),
+    }
+}
+
+fn status_text(value: &Canon) -> String {
+    match value {
+        Canon::Str(s) => s.clone(),
+        _ => status_repr(value),
     }
 }
 
 pub fn live_status(root: &Path, json_output: bool) -> Value {
-    match live::status(root) {
-        Ok(state) => {
+    match live::status_with_record(root) {
+        Ok((state, record)) => {
             if json_output {
                 let canon = careerbrew_setup::value::to_canon(&state);
                 return match careerbrew_vault::json_yaml::json_write(&canon) {
@@ -225,7 +247,7 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                     Err(_) => invocation(2, "error: cannot render status\n".into()),
                 };
             }
-            let last = &state["last"];
+            let last = canon_field(&record, "last").unwrap_or(&Canon::Null);
             let mut out = format!(
                 "live feed: {}; {} cycle(s)",
                 if truthy(field(&state, "running")) {
@@ -233,14 +255,15 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                 } else {
                     "stopped"
                 },
-                status_text(&state["cycles"])
+                canon_field(&record, "cycles").map_or_else(|| "0".into(), status_text)
             );
-            if !last.as_object().is_none_or(serde_json::Map::is_empty) {
+            if truthy(field(&state, "last")) {
+                let show = |key: &str| status_text(canon_field(last, key).unwrap_or(&Canon::Null));
                 out.push_str(&format!(
                     "; last {} {} at {}",
-                    status_text(&last["n"]),
-                    status_text(&last["status"]),
-                    status_text(&last["at"])
+                    show("n"),
+                    show("status"),
+                    show("at")
                 ));
             }
             out.push('\n');
@@ -255,17 +278,15 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
             for command in health["commands"].as_array().into_iter().flatten() {
                 out.push_str(&format!("  fix: {}\n", text(Some(command))));
             }
-            if let Some(missing) = last["not_stored"]
-                .as_array()
-                .filter(|rows| !rows.is_empty())
-            {
-                let names = missing
-                    .iter()
-                    .map(|row| text(Some(row)))
-                    .collect::<Vec<_>>();
-                out.push_str(&format!("  not_stored: {}\n", names.join(", ")));
-            } else if let Some(missing) = last["not_stored"].as_str().filter(|s| !s.is_empty()) {
-                let names = missing.chars().map(|c| c.to_string()).collect::<Vec<_>>();
+            if truthy(field(&state["last"], "not_stored")) {
+                let names: Vec<String> = match canon_field(last, "not_stored") {
+                    Some(Canon::Map(pairs)) => {
+                        pairs.iter().map(|(key, _)| status_text(key)).collect()
+                    }
+                    Some(Canon::List(items)) => items.iter().map(status_text).collect(),
+                    Some(Canon::Str(s)) => s.chars().map(|c| c.to_string()).collect(),
+                    _ => Vec::new(),
+                };
                 out.push_str(&format!("  not_stored: {}\n", names.join(", ")));
             }
             for source in state["sources"].as_array().into_iter().flatten() {
@@ -280,7 +301,10 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                     },
                     text(field(source, "adapter")),
                     if truthy(field(source, "since")) {
-                        status_text(&source["since"])
+                        canon_field(&record, "cursors")
+                            .and_then(|rows| canon_field(rows, &text(field(source, "name"))))
+                            .map(status_text)
+                            .unwrap_or_default()
                     } else {
                         "-".into()
                     },

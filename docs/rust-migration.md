@@ -38,6 +38,8 @@ It reads cursors and validation receipts only for configured adapters.
 An empty last cycle means no cycle to display. The CLI prints the full saved cycle count.
 The text view stops before writing if a nonempty last cycle lacks its number, status or time.
 The JSON view returns that saved cycle as it is.
+When `not_stored` is a mapping, the text view lists its keys in file order.
+It escapes line breaks inside lists and mappings. A null `running` value displays as stopped and stays null in JSON.
 Without a direct cycle, an unreadable check time gives no evidence of a recent check.
 The CLI names invalid feed filters and source kinds before saving anything.
 The ambiguous `jobs search` command prints both alternatives on standard error.
