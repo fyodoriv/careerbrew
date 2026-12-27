@@ -993,7 +993,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 "{name}: {log}"
             );
         } else {
-            assert_eq!(home.python_starts().len(), 1, "{name}");
+            assert!(home.python_starts().is_empty(), "{name}");
         }
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
@@ -1187,13 +1187,13 @@ fn a_work_home_with_shapes_python_reads_needs_no_python() {
 }
 
 #[test]
-fn a_scripted_day_starts_python_at_most_once_a_turn() {
+fn a_scripted_day_refuses_unsupported_turns_and_retries() {
     // A quiet home: no start in 20 turns.
     let quiet = Home::new();
     for _ in 0..20 {
         quiet.turn();
     }
-    assert_eq!(quiet.python_starts().len(), 0);
+    assert!(quiet.python_starts().is_empty());
     let cycles = |home: &Home| {
         home.events()
             .iter()
@@ -1213,23 +1213,17 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
     assert!(configured.python_starts().is_empty());
     assert_eq!(cycles(&configured), 20);
     assert_eq!(configured.state()["last_cycle"]["added"], 0);
-    // One handover per turn, and the log names the steps.
     let busy = handover_home();
-    let mut logged = 0;
-    for turn in 1..=20 {
-        let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
-        assert!(out.status.success(), "{out:?}");
-        let text = String::from_utf8(out.stdout).unwrap();
-        logged += text
-            .matches("steps not native here: feed, evidence")
-            .count();
-        assert_eq!(busy.python_starts().len(), turn);
-    }
-    assert_eq!(logged, 20);
-    assert!(busy
-        .python_starts()
-        .iter()
-        .all(|argv| argv == "-m careerbrew.day.watch --turn --interval=1"));
+    let out = busy.run(&["__day-watch", "--interval=1", "--turns=2"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .matches("refused: this input")
+            .count(),
+        2
+    );
+    assert!(busy.python_starts().is_empty());
 }
 
 #[test]
@@ -1461,33 +1455,6 @@ fn a_code_change_reloads_only_when_the_check_passes() {
 }
 
 #[test]
-fn a_reload_signal_during_a_turn_is_not_lost() {
-    let home = held();
-    // Finish the in-flight turn with a pause so the replacement has no
-    // second stub turn that overwrites its reload receipt.
-    fs::write(
-        home.dir.path().join("python"),
-        "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\nwhile [ -f \"$HOME/hold\" ]; do sleep 0.05; done\nprintf '{\"state\":\"paused\"}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
-    )
-    .unwrap();
-    let code = home.dir.path().join("code");
-    fs::create_dir(&code).unwrap();
-    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
-    cmd.env("CAREERBREW_CODE_DIR", &code)
-        .env("CAREERBREW_RELOAD_PRECHECK", "true")
-        .stdout(Stdio::null());
-    let watcher = Watcher(cmd.spawn().unwrap());
-    until("the Python turn", || home.python_starts().len() == 1);
-    watcher.signal("-USR2");
-    fs::remove_file(home.dir.path().join("hold")).unwrap();
-    // Without the signal the next pass would be 600 s away.
-    until("the reload", || {
-        home.state()["reloads"] == 1 && reloaded(&home)
-    });
-    assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
-}
-
-#[test]
 fn day_watch_on_starts_the_native_loop_once() {
     let home = Home::new();
     home.write("day/watch.json", "{\"state\": \"off\"}");
@@ -1536,13 +1503,6 @@ fn handover_home() -> Home {
     home
 }
 
-/// A home whose turns need Python, which waits while `hold` exists.
-fn held() -> Home {
-    let home = handover_home();
-    fs::write(home.dir.path().join("hold"), "").unwrap();
-    home
-}
-
 #[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
@@ -1554,7 +1514,7 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
     until("the second turn", || {
         watcher.0.try_wait().unwrap().is_some()
     });
-    assert_eq!(home.python_starts().len(), 2);
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]
@@ -1618,36 +1578,8 @@ fn a_turn_that_finds_no_python_says_so() {
     until("the log line", || {
         fs::read_to_string(&log)
             .unwrap()
-            .contains("needs Python and none was found")
+            .contains("refused: this input")
     });
-}
-
-#[test]
-fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
-    let home = held();
-    let mut first = start(&home, &[]);
-    until("the Python turn", || home.python_starts().len() == 1);
-    let stale_pid = home.state()["pid"].clone();
-    first.0.kill().unwrap();
-    first.0.wait().unwrap();
-    assert_eq!(home.state()["pid"], stale_pid);
-    let mut second = Watcher(
-        home.command(&["__day-watch"])
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    until("the second watcher is refused", || {
-        second.0.try_wait().unwrap().is_some()
-    });
-    assert_eq!(second.0.wait().unwrap().code(), Some(1));
-    fs::remove_file(home.dir.path().join("hold")).unwrap();
-    until("the turn ends", || {
-        home.dir.path().join("done.log").exists()
-    });
-    let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
-    until("the turn frees the lock", || lock.try_lock().is_ok());
-    lock.unlock().unwrap();
 }
 
 #[test]
@@ -1678,26 +1610,6 @@ fn day_watch_on_replaces_the_stale_pid_after_a_crash() {
         locked,
         "the replacement announced its PID without holding the watcher lock"
     );
-}
-
-#[test]
-fn sigterm_during_a_python_turn_lets_the_turn_end() {
-    let home = held();
-    let log = home.dir.path().join("watcher.log");
-    let mut watcher = start_logged(&home, &log);
-    until("the Python turn", || home.python_starts().len() == 1);
-    watcher.signal("-TERM");
-    until("the watcher hears the stop", || {
-        said(&log, "stopping once the running step ends") == 1
-    });
-    assert!(watcher.0.try_wait().unwrap().is_none());
-    fs::remove_file(home.dir.path().join("hold")).unwrap();
-    until("the watcher stops", || {
-        watcher.0.try_wait().unwrap().is_some()
-    });
-    assert!(watcher.0.wait().unwrap().success());
-    assert!(home.dir.path().join("done.log").exists());
-    assert_eq!(home.state()["pid"], Value::Null);
 }
 
 #[test]
@@ -1869,15 +1781,6 @@ fn a_broken_state_file_ends_the_watcher_without_a_write() {
     );
 }
 
-fn alive(pid: &str) -> bool {
-    Command::new("/bin/kill")
-        .args(["-0", pid])
-        .stderr(Stdio::null())
-        .status()
-        .unwrap()
-        .success()
-}
-
 #[test]
 fn day_watch_on_signals_no_stranger() {
     let home = Home::new();
@@ -1911,26 +1814,6 @@ fn day_watch_on_signals_no_stranger() {
     assert_eq!(said, "ready\nend\n", "it got a signal");
 }
 
-#[test]
-fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
-    let home = held();
-    fs::write(home.dir.path().join("spawn"), "").unwrap();
-    let log = home.dir.path().join("watcher.log");
-    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
-    cmd.env("CAREERBREW_TURN_LIMIT_S", "1")
-        .stdout(fs::File::create(&log).unwrap());
-    let _watcher = Watcher(cmd.spawn().unwrap());
-    until("the log line", || {
-        fs::read_to_string(&log)
-            .unwrap()
-            .contains("ran over 1 s and was stopped")
-    });
-    for name in ["child.pid", "grandchild.pid"] {
-        let pid = fs::read_to_string(home.dir.path().join(name)).unwrap();
-        until(name, || !alive(pid.trim()));
-    }
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_disk_under_the_log_does_not_end_the_watcher() {
@@ -1942,7 +1825,7 @@ fn a_full_disk_under_the_log_does_not_end_the_watcher() {
     let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
     let status = cmd.stdout(full).status().unwrap();
     assert!(status.success(), "{status:?}");
-    assert_eq!(home.python_starts().len(), 1);
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]
@@ -2362,7 +2245,7 @@ fn day_watch_on_without_a_clock_hands_over_before_it_writes() {
 }
 
 #[test]
-fn start_without_a_clock_leaves_the_watcher_to_python() {
+fn start_without_a_clock_refuses_before_starting_the_watcher() {
     let home = Home::new();
     let state = "{\"state\": \"off\"}";
     home.write("day/watch.json", state);
@@ -2372,15 +2255,15 @@ fn start_without_a_clock_leaves_the_watcher_to_python() {
         cmd.env_remove("CAREERBREW_NOW").env("TZ", "Not/AZone");
         cmd.output().unwrap()
     };
-    // `start` runs Python itself, so the exit code is the fake Python's.
     let out = run(&["start", "--no-web", "--no-refresh"]);
-    let handed = ["-m careerbrew start --no-web --no-refresh"];
-    assert_eq!(home.python_starts(), handed, "{out:?}");
+    assert_eq!(out.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("refused:"));
+    assert!(home.python_starts().is_empty());
     assert!(!home.data().join("out/reports").exists(), "{out:?}");
     // Only the watcher needs the clock.
     let served = run(&["start", "--no-watch", "--no-web", "--no-refresh"]);
     assert_eq!(served.status.code(), Some(0), "{served:?}");
-    assert_eq!(home.python_starts(), handed, "{served:?}");
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]
@@ -2698,7 +2581,7 @@ fn a_sealed_turn_waits_for_the_key_before_handing_over() {
     fs::rename(backup, &key).unwrap();
     let restored = turn();
     assert!(restored.status.success(), "{restored:?}");
-    assert_eq!(home.python_starts().len(), 1);
+    assert!(home.python_starts().is_empty());
     assert_eq!(fs::read(&tasks).unwrap(), sealed);
     assert!(!data.join("day/log-2026-12-03.md").exists());
 }
@@ -3036,7 +2919,7 @@ fn a_damaged_evidence_cache_hands_over_before_git_starts() {
         let (git, python, _) = turn(Some(Some(body)));
         assert_eq!((git, python), (1, 0), "{body}");
     }
-    assert_eq!(turn(Some(None)), (0, 1, false));
+    assert_eq!(turn(Some(None)), (0, 0, false));
     for body in [
         "{\"at\": 1}",
         "[]",
@@ -3045,7 +2928,7 @@ fn a_damaged_evidence_cache_hands_over_before_git_starts() {
         "{\"at\": 1, \"value\": [5]}",
         "{\"at\": 1, \"value\": [{\"title\": 1}]}",
     ] {
-        assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
+        assert_eq!(turn(Some(Some(body))), (0, 0, false), "{body}");
     }
 }
 
@@ -3233,10 +3116,8 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() 
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        home.python_starts(),
-        ["-m careerbrew.day.watch --turn --interval=1"]
-    );
+    assert!(home.python_starts().is_empty());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("refused:"));
     assert_eq!(home.cycles(), 0);
     assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
     for path in [

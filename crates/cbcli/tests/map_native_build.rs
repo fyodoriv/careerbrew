@@ -37,7 +37,7 @@ build) echo build >>"$HOME/builds"
   while [ "$1" != --target ]; do shift; done; mkdir -p "$CARGO_TARGET_DIR/$2/release"
   printf "#!/bin/sh\necho built\n" >"$CARGO_TARGET_DIR/$2/release/careerbrew-native"
   chmod +x "$CARGO_TARGET_DIR/$2/release/careerbrew-native" ;; esac'
-tool uv 'exit 0'  # a machine with Python: a program that is not current goes aside
+tool uv 'exit 0'
 P=target/release/careerbrew-native
 build() { bash scripts/build-native.sh "$@"; }
 old() { rc=0; build --check || rc=$?; [ "$rc" = 1 ]; }
@@ -184,10 +184,10 @@ fn a_read_only_folder_is_reported_with_its_fix() {
 }
 
 #[test]
-fn a_failed_build_never_leaves_an_old_program_in_use() {
+fn a_failed_build_keeps_the_program_even_with_uv() {
     shell(
         r#"
-        build; touch "$HOME/break-build"; pull; says 1 'Python answers'; [ ! -e $P ]
+        build; touch "$HOME/break-build"; pull; says 1 'the program you have stays'; [ -x $P ]
         rm "$HOME/break-build"; build; [ ! -e $P.old ]"#,
     );
 }

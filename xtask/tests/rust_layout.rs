@@ -749,7 +749,7 @@ fn a_careerbrew_file_it_did_not_write_is_kept() {
 
 // #2245: the launcher's two modes, and one row for each start and switch.
 #[test]
-fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
+fn the_launcher_never_falls_back_to_python() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
     let app = home.join("app");
@@ -834,76 +834,21 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
         .env("CAREERBREW_HOME", "~/data")
         .output()
         .unwrap();
-    assert_eq!(stdout(&done), "python\n");
+    assert_eq!(
+        stdout(&done),
+        format!("native log {app_path} none {release}\n")
+    );
     let elsewhere = fs::read_to_string(home.join("data/logs/events.jsonl")).unwrap();
-    assert!(elsewhere.starts_with(&row("cli.start", "python")));
-    // A build that moved the program aside leaves Python answering.
+    assert!(elsewhere.starts_with(&row("cli.start", "native")));
     fs::remove_file(&program).unwrap();
     passed(&switch(&[]));
-    assert_eq!(start("log"), "python\n");
-    passed(&switch(&["--python"]));
-    assert_eq!(start("log"), "python\n");
-    assert_eq!(
-        rows(),
-        [
-            row("cli.launcher", "native"),
-            row("cli.start", "native"),
-            row("cli.start", "native"),
-            row("cli.start", "native"),
-            row("cli.start", "python"),
-            row("cli.launcher", "python"),
-            row("cli.start", "python"),
-        ]
-    );
-}
-
-// #2245: an update of a launcher from before the two modes keeps Python and
-// marks it as not chosen, so a later default can move it; an asked mode stays.
-#[test]
-fn an_update_keeps_python_and_remembers_who_chose_the_mode() {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().canonicalize().unwrap();
-    let app = home.join("app");
-    let program = app.join("target/release/careerbrew-native");
-    let launcher = home.join("bin/careerbrew");
-    fs::create_dir_all(program.parent().unwrap()).unwrap();
-    fs::create_dir_all(home.join("bin")).unwrap();
-    fs::write(&program, "#!/bin/sh\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-    fs::write(
-        &launcher,
-        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n\
-         exec uv run careerbrew \"$@\"\n",
-    )
-    .unwrap();
-    // The daily update runs the installer with no flag.
-    let switch = |flags: &[&str]| {
-        passed(
-            &Command::new("bash")
-                .arg(root().join("scripts/install-launcher.sh"))
-                .args(flags)
-                .arg(&app)
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .env("HOME", &home)
-                .env("CAREERBREW_BIN_DIR", home.join("bin"))
-                .output()
-                .unwrap(),
-        );
-        let written = fs::read_to_string(&launcher).unwrap();
-        ["mode=", "chosen="].map(|key| {
-            let line = written.lines().find(|line| line.starts_with(key));
-            line.unwrap_or_default().to_owned()
-        })
-    };
-    // Nobody chose: the launcher takes the default, and a rerun chooses nothing.
-    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
-    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
-    assert_eq!(switch(&["--native"]), ["mode=native", "chosen=yes"]);
-    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
-    assert_eq!(switch(&["--python"]), ["mode=python", "chosen=yes"]);
-    // A new default does not move a chosen `--python`.
-    assert_eq!(switch(&[]), ["mode=python", "chosen=yes"]);
+    let missing = Command::new(&launcher)
+        .env("PATH", &path)
+        .arg("log")
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Run scripts/native-program.sh"));
     // A Python launcher that nobody chose moves to the default.
     fs::write(
         &launcher,

@@ -55,7 +55,7 @@ fn twenty_refused_commands_print_their_sentence() {
             let text = line.strip_prefix("refused: ").expect("a sentence line");
             let text = text.strip_prefix("- ").unwrap_or(text);
             assert!(
-                text == "this input is not supported."
+                text == format!("could not understand the input for {name}. Check the arguments with `careerbrew --help` and retry. Nothing was changed.")
                     || text == "possible causes; it may be none of these:"
                     || ledger.contains(text)
                     || ledger.contains(&text.replace('"', "\"\"")),
@@ -640,5 +640,108 @@ fn a_dot_step_in_a_home_path_is_served() {
     // `data status` has its own path check, and `data show` the store's.
     for args in [&["data", "status"][..], &["data", "show", ".plaintext"]] {
         assert_eq!(run(args, "/."), run(args, ""), "{args:?}");
+    }
+}
+
+#[test]
+fn an_unknown_shape_explains_how_to_retry() {
+    assert_eq!(careerbrew_web::refusal::lines("synthetic", "route", None),
+        "refused: could not understand the input for synthetic. Check the arguments with `careerbrew --help` and retry. Nothing was changed.\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn no_top_level_command_starts_the_rehearsal_shim() {
+    use std::fs;
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data = root.join("data");
+    fs::create_dir_all(data.join("work")).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
+    fs::write(data.join("settings.yaml"), "timezone: UTC\n").unwrap();
+    fs::write(
+        data.join("work/sources.yaml"),
+        "sources: [{kind: sample-unsupported}]\n",
+    )
+    .unwrap();
+    fs::write(root.join("stories"), "").unwrap();
+    fs::write(root.join("step"), "runtime").unwrap();
+    let calls = root.join("calls");
+    let stub = format!(
+        "#!/bin/bash\nreport='{}'\nworkspace='{}'\n{}",
+        root.display(),
+        common::repo().display(),
+        include_str!("../../../scripts/no-python-call.sh")
+    );
+    for name in ["python", "python3", "uv", "uvx"] {
+        let path = root.join(name);
+        fs::write(&path, &stub).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let python = root.join("python3");
+    assert_eq!(
+        Command::new(&python)
+            .arg("--version")
+            .output()
+            .unwrap()
+            .status
+            .code(),
+        Some(127)
+    );
+    assert!(fs::read_to_string(&calls).unwrap().contains("python3"));
+    fs::write(&calls, "").unwrap();
+    let run = |args: &[&str], input: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .env_clear()
+            .current_dir(root)
+            .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", root.join("key"))
+            .env("CAREERBREW_NATIVE_PYTHON", &python)
+            .env("CAREERBREW_NATIVE_HANDOFF", "1")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let answer = child.wait_with_output().unwrap();
+        assert_eq!(fs::read_to_string(&calls).unwrap(), "", "{args:?}");
+        answer
+    };
+    let names = include_str!("../../../config/native-routes.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_whitespace().next()?.split('.').next())
+        .chain(["update", "start", "checkup", "serve"])
+        .collect::<std::collections::BTreeSet<_>>();
+    for name in names {
+        let out = run(&[name, "--help"], &[]);
+        assert!(
+            out.status.success() || !out.stderr.is_empty() || !out.stdout.is_empty(),
+            "{name}"
+        );
+    }
+    for (args, input, reason) in [
+        (&["start", "--no-watch"][..], &[][..], "refused: "),
+        (
+            &["work", "standup", "--rows", "-"][..],
+            &[0xff][..],
+            "A standup note needs repair",
+        ),
+    ] {
+        let out = run(args, input);
+        assert_eq!(out.status.code(), Some(64), "{args:?} {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(reason),
+            "{args:?} {out:?}"
+        );
     }
 }

@@ -660,7 +660,7 @@ fn says(h: &Home, args: &[&str], want: &str) {
 }
 
 #[test]
-fn start_and_checkup_hand_over_to_python_with_the_same_output() {
+fn start_and_checkup_match_the_recording_without_a_child() {
     let mut h = prepare_setup(&Setup {
         id: "rust28a-handoff",
         cli: &[],
@@ -710,14 +710,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
     }
     let direct = stamp_free(observe(h, args, &Side::Native));
     let handed = marker.is_file();
-    if handed {
-        let actual = std::fs::read_to_string(&marker).unwrap();
-        let expected = ["-m", "careerbrew"]
-            .into_iter()
-            .chain(args.iter().copied())
-            .collect::<Vec<_>>();
-        assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
-    }
+    assert!(!handed, "{label} started an interpreter");
     let saved = oracle::answer(label, oracle::start(h, args), || {
         let python = stamp_free(observe(h, args, &Side::Python));
         assert_eq!(stamp_free(observe(h, args, &Side::Console)), python);
@@ -726,11 +719,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
     });
     assert_eq!(saved["args"], serde_json::json!(args));
     assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    if handed && !oracle::recording() {
-        assert_eq!(saved["handoff"], true, "{label}: lost native coverage");
-        assert_eq!(direct.code, Some(63));
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-    } else if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
+    if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
         oracle::checkup_report(&saved["python"], &direct, label);
     } else {
         assert_eq!(
@@ -833,8 +822,7 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
         }
         assert_eq!(result.code, Some(0));
         let expected = format!(
-            "web:serve\nweb:--port\nweb:8799\nweb:--python\nweb:{}\nweb:--dist\nweb:{}\nnative=off\n",
-            python.display(),
+            "web:serve\nweb:--port\nweb:8799\nweb:--dist\nweb:{}\nnative=\n",
             dist.display()
         );
         assert_eq!(result.stdout, portable(expected, &home.aliases));
