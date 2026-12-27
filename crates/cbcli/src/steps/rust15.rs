@@ -489,7 +489,7 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Python prints repr() of at most 40 characters. Printable ASCII
     // needs only the chosen quote and backslash escaped.
-    let id = raw.trim().chars().take(40).collect::<String>();
+    let id = careerbrew_policy::outputs::cut(raw.trim(), 40, &ctx.say_terms().unwrap_or_default());
     let quote = if id.contains('\'') && !id.contains('"') {
         '"'
     } else {

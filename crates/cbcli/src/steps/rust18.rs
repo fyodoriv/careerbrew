@@ -1235,7 +1235,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .map(|input| (input.key, input.bytes.as_slice()))
             .collect();
         let input = bytes.as_slice();
-        if let Some((kind, message)) = rows_refusal(input) {
+        if let Some((kind, message)) = rows_refusal(terms, input) {
             return Some(standup_refusal(ctx, terms, kind, &message));
         }
         if notes_without_rows(args, ctx, input) {
@@ -1543,15 +1543,18 @@ fn note_refusal(ctx: &Ctx, terms: &[String], inputs: &[(&str, &[u8])]) -> Option
 
 /// Python's error class and message for a `--rows` input that both refuse,
 /// when native can say it exactly. None leaves the input to the usual path.
-fn rows_refusal(inputs: &[(&str, &[u8])]) -> Option<(&'static str, String)> {
+fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static str, String)> {
     let (_, bytes) = inputs.iter().find(|(key, _)| *key == "rows")?;
-    Some(("standuperror", rows_message(&universal_text(bytes)?)?))
+    Some((
+        "standuperror",
+        rows_message(&universal_text(bytes)?, terms)?,
+    ))
 }
 
 /// The first thing Python says is wrong with these rows, for the faults native
 /// reads the same way: no rows, a cut-off list, a missing title, a bad key,
 /// and a group that matches nothing.
-fn rows_message(text: &str) -> Option<String> {
+fn rows_message(text: &str, terms: &[String]) -> Option<String> {
     let none = format!("no rows ({ROWS_FIX}; an empty list [] clears them)");
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -1624,7 +1627,7 @@ fn rows_message(text: &str) -> Option<String> {
             .iter()
             .map(|key| key.split_whitespace().collect::<Vec<_>>().join(" "))
             .find(|key| !key.is_empty() && !valid.is_match(key))?;
-        let shown: String = bad.chars().take(40).collect();
+        let shown = careerbrew_policy::outputs::cut(&bad, 40, terms);
         let plain = shown.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
             && !shown.contains(['\'', '\\']);
         return plain

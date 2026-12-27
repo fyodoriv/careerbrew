@@ -2103,3 +2103,13 @@ fn a_term_with_a_line_break_is_hidden_in_a_saved_report() {
     assert!(out.contains("is ready"), "{out}");
     assert!(!out.contains("Blue") && !out.contains("Otter"), "{out}");
 }
+
+#[test]
+fn a_term_across_an_echoed_input_cut_is_not_shown() {
+    let home = term_home("term-echo-cut");
+    let url = format!("{}-Blue-Otter", "a".repeat(74));
+    let got = observe_current(&home, &["work", "review-ask", "--url", &url], &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.contains("aaaa"), "{got:?}");
+    assert!(!got.stdout.contains("Blue"), "{got:?}");
+}
