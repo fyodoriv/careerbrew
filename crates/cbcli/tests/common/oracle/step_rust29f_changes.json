@@ -6309,7 +6309,7 @@
           ".plaintext 0 cbf29ce484222325",
           "changes/.events.jsonl.lock 0 cbf29ce484222325",
           "changes/events.jsonl 171 8d87331962561c14",
-          "changes/snapshot.json 318 47065f1683ce1381",
+          "changes/snapshot.json 318 98ec37e77d238023",
           "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
           "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
           "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
@@ -6332,11 +6332,11 @@
           "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
           "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
           "plugins.lock.json 73 76bb7f649d0636b7",
-          "plugins/demo/careerbrew-plugin.yaml 377 22eaf11137588153",
+          "plugins/demo/careerbrew-plugin.yaml 410 e6b1742ac0f65c39",
           "plugins/demo/commands/sync.md 24 0b377ef2200623c5",
           "plugins/demo/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/demo/team.yaml 9 37dedf2b8b27884c",
-          "plugins/demo/teams.yaml 84 a8e43e3e9fc102c4",
+          "plugins/demo/teams.yaml 106 8f8725144d7f52c0",
           "profile.yaml 605 2c500a10fd5da562",
           "sensitive-terms.txt 99 bfdd669f9a374511",
           "settings.yaml 23 9ed4f5c14558d87a",
@@ -6348,7 +6348,7 @@
         ],
         "stdout": ""
       },
-      "start": "b9c7a5b0a0013ad8d262bcee3b8be690226adc7d767c2f94b76e9b65be175be3"
+      "start": "908a69d0d9c1e3980b0289bbc045df0b39996da9e870b43e4ce764e200ca3b5c"
     },
     "turn/rust29f-sent-feed": {
       "answer": {
@@ -7225,7 +7225,7 @@
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 21;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 26;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
           "error\": \"isadirectoryerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"isadirectoryerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
@@ -7296,9 +7296,9 @@
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
           "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
-          "added\": 5;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "added\": 6;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
           "error\": \"isadirectoryerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"isadirectoryerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
@@ -7309,7 +7309,7 @@
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 21;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 26;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
           "error\": \"isadirectoryerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"isadirectoryerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
@@ -7328,15 +7328,15 @@
           "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
           "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/2026-11-30.jsonl 926 0e2a54274be208d3",
-          "day/calendars.yaml 618 03889a00325851dc",
+          "day/2026-11-30.jsonl 1092 bc56527ea15e09d2",
+          "day/calendars.yaml 650 51b531f8f9c4bb08",
           "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
           "day/inbox.json 1032 ade8a4c5cc8ee59e",
           "day/inbox.lock 0 cbf29ce484222325",
-          "day/log-2026-11-30.md 529 20e80034277fecf7",
-          "day/plan-2026-11-30.json 3247 accd3e64d75c8ebc",
+          "day/log-2026-11-30.md 538 66c55b644aac5d58",
+          "day/plan-2026-11-30.json 3848 f8fd5bc1e60e600c",
           "day/suggestions.jsonl 47 e2fe445daea4dc85",
-          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":5,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":6,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:1\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
           "day/watch.state.lock 0 cbf29ce484222325",
           "mail.yaml 473 33cd5aa6a8212f6e",
           "out/reports/latest.html 5207 8afcf6231519d883",
@@ -7354,7 +7354,7 @@
         ],
         "stdout": ""
       },
-      "start": "d3a72fbed069aa58b9e1e4c57c3fe67ce08ac44aa745eb0b3ec55fdb96ed0397"
+      "start": "5842685ced988baec5775dece374d95904c2aeac136846ae30f9a717af01dbd5"
     },
     "turn/rust29f-work-corporate": {
       "answer": {

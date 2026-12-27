@@ -3220,9 +3220,32 @@ fn check_damaged_turn(record: &str, reason: &str) {
     home.write("work/evidence.jsonl", record);
     let log = home.dir.path().join("retry.log");
     let message = &format!("error: work/evidence.jsonl, line 1: {reason} (fix: restore it from a backup). Nothing was changed.");
+    retry_turn(&home, &log, message, || {
+        fs::remove_file(home.data().join("work/evidence.jsonl")).unwrap()
+    });
+}
+
+#[test]
+fn a_bad_team_edit_retries_and_accepts_extra_keys_in_the_same_watcher() {
+    let home = Home::new();
+    home.write(
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    );
+    home.write(
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nteam_settings: teams.yaml\n",
+    );
+    let teams = "plugins/demo/teams.yaml";
+    home.write(teams, "example:\n  work_start: [\n");
+    let log = home.dir.path().join("retry.log");
+    retry_turn(&home, &log, "error: plugins/demo/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.", || home.write(teams, "example:\n  future_setting: 1\n"));
+}
+
+fn retry_turn(home: &Home, log: &Path, message: &str, repair: impl FnOnce()) {
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
-    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
-    until("first refusal", || said(&log, message) == 1);
+    let watcher = Watcher(cmd.stdout(fs::File::create(log).unwrap()).spawn().unwrap());
+    until("first refusal", || said(log, message) == 1);
     fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let mut out = Vec::new();
         for entry in fs::read_dir(root).unwrap() {
@@ -3239,18 +3262,27 @@ fn check_damaged_turn(record: &str, reason: &str) {
     }
     let before = files(&home.data());
     watcher.signal("-USR1");
-    until("second refusal", || said(&log, message) == 2);
+    until("second refusal", || said(log, message) == 2);
     assert_eq!(files(&home.data()), before);
     assert_eq!(home.cycles(), 0);
-    fs::remove_file(home.data().join("work/evidence.jsonl")).unwrap();
+    repair();
     watcher.signal("-USR1");
     until("a cycle after restore", || home.cycles() == 1);
-    assert_eq!(said(&log, message), 2);
+    assert_eq!(said(log, message), 2);
     assert!(home.python_starts().is_empty());
 }
 
+// Pin a naive clock so it must resolve the zone, even on a UTC runner.
+fn regular_localtime(home: &Home, cmd: &mut Command) {
+    let localtime = home.dir.path().join("localtime");
+    fs::write(&localtime, b"regular file").unwrap();
+    cmd.env_remove("TZ")
+        .env("CAREERBREW_TEST_LOCALTIME", localtime)
+        .env("CAREERBREW_NOW", "2026-12-03T09:00:00");
+}
+
 #[test]
-fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() {
+fn an_interval_with_a_saved_plan_and_a_bad_start_stops_before_collection() {
     let home = Home::new();
     home.write("settings.yaml", "work_start: 9am\nwork_end: '17:30'\n");
     home.write(
@@ -3260,26 +3292,99 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() 
     let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00","reason":"scheduled"}],"meetings":[]}"#;
     let name = "day/plan-2026-12-03.json";
     home.write(name, plan);
-    let output = home
-        .command(&["__day-watch", "--interval=1", "--turns=1"])
-        .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        home.python_starts(),
-        ["-m careerbrew.day.watch --turn --interval=1"]
-    );
-    assert_eq!(home.cycles(), 0);
-    assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
-    for path in [
-        "day/cursors.json",
-        "day/inbox.json",
-        "day/log-2026-12-03.md",
-        "day/suggestions.jsonl",
+    let before = common::data_tree(&home.data());
+    for args in [
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+        &["__day-watch-start", "--interval=1"],
+        &["day", "watch", "on", "--interval", "1"],
     ] {
-        assert!(!home.data().join(path).exists(), "{path}");
+        let mut cmd = home.command(args);
+        regular_localtime(&home, &mut cmd);
+        let output = cmd.output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert_eq!(output.stderr, b"error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.\n");
+        assert!(home.python_starts().is_empty());
+        assert_eq!(common::data_tree(&home.data()), before);
     }
+}
+
+#[test]
+fn a_running_interval_retries_a_bad_edit_across_reload_without_a_zone_link() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_start: '09:00'\n");
+    home.write("day/watch.json", r#"{"state":"paused"}"#);
+    let log = home.dir.path().join("interval.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    regular_localtime(&home, &mut cmd);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true");
+    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
+    until("paused loop", || said(&log, "watcher: paused") > 0);
+    home.write("settings.yaml", "work_start: 900\n");
+    home.write(
+        "day/plan-2026-12-03.json",
+        r#"{"schedule":[],"meetings":[]}"#,
+    );
+    home.set_state("on");
+    let before = common::data_tree(&home.data());
+    watcher.signal("-USR1");
+    let message = "error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.";
+    until("damaged start", || said(&log, message) == 1);
+    assert_eq!(common::data_tree(&home.data()), before);
+    home.write("settings.yaml", "work_start: 9am\nwork_end: '17:30'\n");
+    watcher.signal("-USR1");
+    until("invalid text before reload", || said(&log, message) == 2);
+    watcher.signal("-USR2");
+    until("same damage after reload", || {
+        reloaded(&home) && said(&log, message) == 3
+    });
+    assert_eq!(home.state()["pid"], watcher.0.id());
+    assert_eq!(home.cycles(), 0);
+    assert!(home.python_starts().is_empty());
+    home.write("settings.yaml", "work_start: '9:00'\n");
+    watcher.signal("-USR1");
+    until("retry after repair", || {
+        home.cycles() == 1 && home.state()["last_cycle"].is_object()
+    });
+    assert_eq!(said(&log, message), 3);
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn interval_accepts_python_hours_at_start_and_after_edits() {
+    let times = ["٠٩:٠٠", "-0:+00", "0_9:0_0"];
+    for time in times {
+        let home = Home::new();
+        home.write("settings.yaml", &format!("work_start: '{time}'\n"));
+        home.write(
+            "day/plan-2026-12-03.json",
+            r#"{"schedule":[],"meetings":[]}"#,
+        );
+        home.turn();
+        assert!(home.python_starts().is_empty(), "{time}");
+        assert_eq!(home.cycles(), 1, "{time}");
+    }
+
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"paused"}"#);
+    home.write(
+        "day/plan-2026-12-03.json",
+        r#"{"schedule":[],"meetings":[]}"#,
+    );
+    let log = home.dir.path().join("hours.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
+    until("paused loop", || said(&log, "watcher: paused") > 0);
+    for (i, time) in times.iter().enumerate() {
+        home.write("settings.yaml", &format!("work_start: '{time}'\n"));
+        if i == 0 {
+            home.set_state("on");
+        }
+        watcher.signal("-USR1");
+        until("accepted edit", || home.cycles() == i + 1);
+        assert!(home.python_starts().is_empty(), "{time}");
+    }
+    assert_eq!(said(&log, "work_start is not a time"), 0);
 }
 
 #[test]

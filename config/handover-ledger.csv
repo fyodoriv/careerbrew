@@ -163,7 +163,9 @@ day.watch,"Check day/watch.json for an invalid version or one outside the native
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a machine whose company plugin sets team settings,crates/cbcli/src/steps/watch_loop.rs::settings,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn beside a company plugin that sets more than team work hours and the business read policy,crates/cbcli/src/steps/rust29f_refresh.rs::plan_as,normal,done,#1835
-day.watch;POST /api/watch/on,A plugin default or team entry uses a workflow key outside the native settings list.,crates/cbcli/src/steps/rust29f_refresh.rs::watcher_plugin,state,port,#1835
+day.watch;POST /api/watch/on,A plugin default or team entry uses a workflow key outside the native settings list.,crates/cbcli/src/steps/rust29f_refresh.rs::watcher_plugin,state,done,#1835
+start,Startup lists stale project URLs under the company plugin host policy.,crates/cbcli/src/steps/rust28c_daylog.rs::stale_warnings,normal,done,#1835
+start;day.watch;POST /api/watch/on,"A team file has a broken mapping or an invalid selected setting, so restore the team file from a backup.",crates/setup/src/plugins.rs::team_file_problem,state,refuse,
 day.watch;POST /api/watch/on,"The plugins key in plugins.lock.json must map names to objects, so restore the file from a backup.",crates/web/src/watch_input.rs::plugin_lock,state,refuse,
 day.watch;POST /api/watch/on,"A watcher start or turn on broken watcher state, or with a work hour that is not HH:MM",crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::turn;crates/web/src/watch_acts.rs::post,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a home with a results file of an earlier day",crates/cbcli/src/steps/watch_loop.rs::native_turn;crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2052
@@ -195,7 +197,7 @@ day.watch;POST /api/watch/on,"The watcher state in day/watch.json cannot be read
 day.watch;POST /api/watch/on,"`POST /api/watch/on` with a day/watch.json version such as ""2"", 2.0 or true, or with a saved pid that is text, negative or too big",crates/web/src/watch_acts.rs::post,state,done,#1835
 day.watch;POST /api/watch/on,"`day watch on` on a version text of 20 digits, or beside a running watcher whose saved pid is 1.5 or text",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with `--interval` and a work hour that is no time, such as 9am, which Python does not read then",crates/cbcli/src/steps/watch_loop.rs::turn,state,done,#1835
-day.watch;POST /api/watch/on,"An interval turn with an invalid work_start and a usable work_end can still suggest a task from today's saved plan.",crates/cbcli/src/steps/watch_loop.rs::turn,state,port,#1835
+day.watch;POST /api/watch/on,"An interval turn with an invalid work_start and a usable work_end can still suggest a task from today's saved plan.",crates/cbcli/src/steps/watch_loop.rs::turn,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with a work hour that is no text: null, 900, or 17:30 without quotes",crates/cbcli/src/steps/watch_loop.rs::settings,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due and no kept evidence row with a time,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due where kept evidence rows exist and all lack a time,crates/reports/src/review.rs::upkeep,state,done,#1835

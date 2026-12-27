@@ -122,7 +122,13 @@ type Read = std::result::Result<String, &'static str>;
 /// `Path(file).read_text`. None for a failure whose name is not recorded.
 fn file_text(file: &Path) -> Option<Read> {
     let class = match std::fs::read(file) {
-        Ok(bytes) => return Some(String::from_utf8(bytes).map_err(|_| "UnicodeDecodeError")),
+        Ok(bytes) => {
+            return Some(
+                String::from_utf8(bytes)
+                    .map(|text| calendar::universal_newlines(&text))
+                    .map_err(|_| "UnicodeDecodeError"),
+            )
+        }
         Err(error) => match error.kind() {
             std::io::ErrorKind::NotFound => "FileNotFoundError",
             std::io::ErrorKind::IsADirectory => "IsADirectoryError",
@@ -147,7 +153,10 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
 /// text with a byte-order mark, with no whole component, or cut before the
 /// calendar closes. None for a shape only Python reads.
 fn calendar_text(text: String) -> Option<Read> {
-    let text = closed(text);
+    let text = calendar::python_lines(&closed(text));
+    if calendar::bare_line(&text) {
+        return Some(Err("ValueError"));
+    }
     let bad_start = text.starts_with('\u{feff}') || !begins(&text, "BEGIN:");
     if bad_start || !begins(&text, "END:") || cut(&text) {
         return Some(Err("ValueError"));
@@ -687,6 +696,7 @@ fn me_addresses(value: Option<&Canon>) -> Option<Vec<String>> {
     let all: Vec<String> = match value {
         None | Some(Canon::Null | Canon::Bool(false)) => Vec::new(),
         Some(Canon::Int(n)) if n.to_string() == "0" => Vec::new(),
+        Some(Canon::Float(n)) if *n == 0.0 => Vec::new(),
         Some(Canon::Str(text)) => text
             .chars()
             .map(|c| me_item(&Canon::Str(c.to_string())))
@@ -1185,6 +1195,7 @@ mod tests {
         let seven = Canon::Int("7".parse().unwrap());
         let list = Canon::List(vec![seven, Canon::Bool(true), Canon::Null, text("")]);
         assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
+        assert!(me_addresses(Some(&Canon::Float(-0.0))).unwrap().is_empty());
         assert!(me_addresses(None).unwrap().is_empty());
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
         assert_eq!(
@@ -1192,6 +1203,43 @@ mod tests {
             ["[7, true, none, '']"]
         );
         assert!(me_addresses(Some(&Canon::Int("7".parse().unwrap()))).is_none());
+    }
+
+    #[test]
+    fn odd_line_forms_read_as_python_reads_them() {
+        let plain = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        for (old, new) in [
+            ("BEGIN:VEVENT", "BEGIN;X-P=\"a:b\":VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN :VEVENT"),
+            ("END:VEVENT", "END ;X-P=1:VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN:VE\r\n\r\n VENT"),
+        ] {
+            let text = plain.replace(old, new);
+            assert_eq!(calendar::python_lines(&text), plain, "{text:?}");
+            assert_eq!(calendar_text(text), Some(Ok(plain.to_owned())));
+        }
+        let only_cr = plain.replace("\r\n", "\r");
+        assert_eq!(calendar_text(only_cr.clone()), Some(Err("ValueError")));
+        assert_eq!(
+            calendar::universal_newlines(&only_cr),
+            plain.replace('\r', "")
+        );
+        let bare = plain.replace("BEGIN:VEVENT\r\n", "BEGIN:VEVENT\r\nsync\r\n");
+        assert_eq!(calendar::python_lines(&bare), plain);
+        let outside = plain.replace("BEGIN:VEVENT", "sync\r\nBEGIN:VEVENT");
+        assert_eq!(calendar_text(outside), Some(Err("ValueError")));
+        assert_eq!(calendar::python_lines(&format!("\n {plain}")), plain);
+        let empty = plain.replace("BEGIN:VEVENT", "X-NOTE;LANGUAGE=en\r\nBEGIN:VEVENT");
+        // `icalendar` ends a line of parameters and no value with a colon.
+        let ended = empty.replace("LANGUAGE=en", "LANGUAGE=en:");
+        assert_eq!(calendar_text(empty), Some(Ok(ended)));
+        let bogus = plain.replace("END:VEVENT", "END;BOGUS:VCALENDAR\r\nEND:VEVENT");
+        assert_eq!(calendar::python_lines(&bogus), plain);
+        for (value, held) in [("VEVENT\r", "VEVENT\u{fdd0}"), ("VEVENT ", "VEVENT ")] {
+            let text = plain.replace("BEGIN:VEVENT", &format!("BEGIN:{value}"));
+            let want = plain.replace("BEGIN:VEVENT", &format!("BEGIN:{held}"));
+            assert_eq!(calendar::python_lines(&text), want, "{value:?}");
+        }
     }
 
     #[test]

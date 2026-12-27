@@ -55,13 +55,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) {
         return None;
     }
-    if name == "work.live.status"
-        && !careerbrew_live::live::plugin_files("sources")
-            .ok()?
-            .is_empty()
-    {
-        return None;
-    }
     if name.starts_with("notify.") && ctx.plugins_present() {
         let settings = read_yaml(&ctx.root, "settings.yaml")?;
         let layers = ctx.team_layers()?;
@@ -1098,14 +1091,12 @@ fn source_yaml(config: &Canon) -> Option<String> {
             let normalized = careerbrew_setup::value::to_canon(value);
             let field = match (key, get(row, key)) {
                 ("pull", Some(original @ Canon::Map(_))) => original.clone(),
-                // Python saves an empty `pull` of any type as `{}`.
-                ("pull", Some(_)) => normalized,
+                // read_sources defaults a false pull to {} and a false adapter to file.
+                ("pull", Some(_)) | ("adapter", Some(_)) => normalized,
                 ("required", Some(Canon::Bool(_)))
                 | ("max_age_minutes", Some(Canon::Int(_)))
                 | (_, None) => normalized,
-                ("name" | "kind" | "adapter" | "inbox" | "connector", Some(Canon::Str(_))) => {
-                    normalized
-                }
+                ("name" | "kind" | "inbox" | "connector", Some(Canon::Str(_))) => normalized,
                 _ => return None,
             };
             fields.push((Canon::Str(key.to_owned()), field));
@@ -1159,6 +1150,12 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
         let config = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
         if !terms.is_empty() && !one_line_texts(&config) {
             return None;
+        }
+        if let Err(error) = live::read_sources(
+            &careerbrew_setup::value::from_canon(&config),
+            "the source config",
+        ) {
+            return Some(cli_error(ctx, "work.live", "liveerror", &error.message));
         }
         Some(source_yaml(&config)?)
     } else if !no_live_sources(root) {
@@ -1664,12 +1661,15 @@ fn last_cycle(last: &Canon) -> Check {
     optional(last, "not_stored", texts)
 }
 
-fn state_record(state: &Canon) -> Check {
+fn state_record(state: &Canon, has_direct_cycle: bool) -> Check {
     optional(state, "running", flag)?;
     optional(state, "cycles", number)?;
     optional(state, "started_at", text_value)?;
     optional(state, "last", last_cycle)?;
-    optional(state, "checked_at", stamp)?;
+    // Without a direct cycle, health treats an unreadable check time as absent.
+    if has_direct_cycle {
+        optional(state, "checked_at", stamp)?;
+    }
     optional(state, "cursors", |rows| map_of(rows, text_value))?;
     optional(state, "validated", |rows| {
         map_of(rows, |receipt| {
@@ -1843,10 +1843,17 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
     let direct = record(root, "work/feed/direct-cycle.json")?;
     let standup = record(root, "work/standup.json")?;
     let state = record(root, "work/live/state.json")?;
+    let has_direct_cycle = !absent(root, "work/feed/direct-cycle.json");
+    if !has_direct_cycle && get(&state, "checked_at").is_some_and(|at| !plain(at)) {
+        return None;
+    }
     let checks = [
         ("work/feed/direct-cycle.json", direct_record(&direct)),
         ("work/standup.json", optional(&standup, "saved_at", stamp)),
-        ("work/live/state.json", state_record(&state)),
+        (
+            "work/live/state.json",
+            state_record(&state, has_direct_cycle),
+        ),
         ("work/live/cycles.jsonl", cycle_rows(root)),
     ];
     Some(
@@ -1906,49 +1913,18 @@ fn domain_status(args: &Parsed, root: &Path) -> Option<Outcome> {
 
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    if !absent(root, "work/feed/direct-cycle.json") {
-        return direct_status(args, ctx);
+    // A plugin-only setup has no local source file to validate.
+    if no_live_sources(root)
+        && !careerbrew_live::live::plugin_files("sources")
+            .ok()?
+            .is_empty()
+    {
+        return None;
     }
-    let tools = unread_tools(root)?;
-    if tools || !no_live_sources(root) {
-        // Python writes each pull into the source identity, with no saved
-        // direct cycle too: a date stops it there.
-        if !no_live_sources(root) {
-            let config = read_yaml(root, "work/live-sources.yaml")?;
-            if let Some(Err(sentence)) = status_sources(&config) {
-                return Some(cli_error(ctx, "work.live", "liveerror", &sentence));
-            }
-        }
-        let state = read_json(root, "work/live/state.json")?;
-        // The JSON holds the time of the read.
-        if args.flag("json") || !plain(&state) || get(&state, "last").is_some() {
-            return None;
-        }
-        if tools {
-            if !matches!(state, Canon::Null | Canon::Map(_)) {
-                return None;
-            }
-        } else {
-            status_sources(&read_yaml(root, "work/live-sources.yaml")?)?.ok()?;
-            if !matches!(state, Canon::Map(_))
-                || !absent(root, "work/feed/direct-cycle.json")
-                || !absent(root, "work/standup.json")
-                || !absent(root, "work/live/cycles.jsonl")
-            {
-                return None;
-            }
-        }
-        let result = careerbrew_live::cli::live_status(root, false);
-        if result["exit"] != 0 {
-            return None;
-        }
-        std::fs::create_dir_all(root.join("work/live")).ok()?;
-        return Some(Outcome {
-            stdout: result["stdout"].as_str()?.to_owned(),
-            stderr: String::new(),
-            code: 0,
-            emit_event: true,
-        });
+    // Both acquisition paths read the same receipts, cursors and health.
+    if !absent(root, "work/feed/direct-cycle.json") || !no_live_sources(root) || unread_tools(root)?
+    {
+        return direct_status(args, ctx);
     }
     let state = live_status_inputs(root)?;
     // A saved standup dates the row review, so the crate builds the answer.

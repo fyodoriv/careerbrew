@@ -1723,6 +1723,28 @@
         "day",
         "inbox"
       ],
+      "label": "US-62 notification settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 873",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 101 10e1a41dbeed64d5"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "f904591661751537e1ee7602b1d13e2246675ff4fe1bd01c31d38bccab253f77"
+    },
+    "day_inbox_matches_python#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
       "label": "day.inbox sealed",
       "python": {
         "code": 0,
@@ -1739,7 +1761,30 @@
       "served": true,
       "start": "524ae7b7cbdfcc90aa7e93c4751dd91af42a3374e0387ae89571f255fd3f0de9"
     },
-    "day_inbox_matches_python#1": {
+    "day_inbox_matches_python#10": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox staff",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 20 9998f1be33313d53"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "2a58eb7f8e27bf9ae907bc65ae2601cd5cb4356145992fc9bbf6e26074d2f0e2"
+    },
+    "day_inbox_matches_python#2": {
       "args": [
         "day",
         "inbox"
@@ -1761,7 +1806,7 @@
       "served": true,
       "start": "49edc976719c5ce806260e9b53755b5284403347f7a3743bee0f6703073f3670"
     },
-    "day_inbox_matches_python#2": {
+    "day_inbox_matches_python#3": {
       "args": [
         "day",
         "inbox",
@@ -1785,7 +1830,7 @@
       "served": true,
       "start": "598d9a6eacd51f6110a30e81c07fe2e66b08905854939afe4bf335aa3b144c5f"
     },
-    "day_inbox_matches_python#4": {
+    "day_inbox_matches_python#5": {
       "args": [
         "day",
         "inbox"
@@ -1807,7 +1852,7 @@
       "served": true,
       "start": "7549d146598637c909ffe6f102192079534e6ae10d6c031e8b5f365b74ff8fb4"
     },
-    "day_inbox_matches_python#6": {
+    "day_inbox_matches_python#7": {
       "args": [
         "day",
         "inbox"
@@ -1829,7 +1874,7 @@
       "served": true,
       "start": "4e43e5ddced28f3af5a5bfbd145d46a750c6cea4ed8de5cffefcd60ce2baa503"
     },
-    "day_inbox_matches_python#7": {
+    "day_inbox_matches_python#8": {
       "args": [
         "day",
         "inbox"
@@ -1851,7 +1896,7 @@
       "served": true,
       "start": "8f4833077d647b8a2e726fe1450a814b0aee54dff3fe999b3714355799ebd1d6"
     },
-    "day_inbox_matches_python#8": {
+    "day_inbox_matches_python#9": {
       "args": [
         "day",
         "inbox",
@@ -1874,29 +1919,6 @@
       },
       "served": true,
       "start": "fbca0a1e608354c19b8725fa19cb5a816987dd7180967cda2692ab2ff531f58a"
-    },
-    "day_inbox_matches_python#9": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "day.inbox staff",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 589 e753bbb17a9bffc1",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 20 9998f1be33313d53"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "2a58eb7f8e27bf9ae907bc65ae2601cd5cb4356145992fc9bbf6e26074d2f0e2"
     },
     "day_inbox_reads_jira_and_github_connectors#0": {
       "args": [
@@ -2820,7 +2842,7 @@
         ],
         "stdout": "error: [Errno 2] No such file or directory: '/nonexistent/x.jsonl'\n"
       },
-      "served": false,
+      "served": true,
       "start": "aa783ae45b803bc7463d4b77dfa167d80fcb4052f1eab2b109834474fcaa7559"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#6": {
@@ -4016,6 +4038,26 @@
       },
       "served": true,
       "start": "b440494ccea6b0c16fb3b073d30eb05061af0bebe19064c0019d01524526b947"
+    },
+    "invalid_feed_rule_names_the_unknown_filter#0": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "US-61 unknown key",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed-rules.yaml 44 30d6c95812ad4b57"
+        ],
+        "stdout": "error: work/feed-rules.yaml rule 1: unknown key chanel in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "428f09f585cf3489807746f8521946aff00e905bf77ebd3f32ddd07bec155276"
     },
     "late/line/{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n": {
       "answer": {
@@ -5551,7 +5593,7 @@
       },
       "start": "b89a352fc7aff6d10c314381aee607ffee2210f7d657e610e2b74178487a8178"
     },
-    "setup/day_inbox_matches_python#3": {
+    "setup/day_inbox_matches_python#4": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -5579,7 +5621,7 @@
       },
       "start": "60db646da6a815e7fe2ae257c3b9553cb42ce27c2cb618e843e739300baee671"
     },
-    "setup/day_inbox_matches_python#5": {
+    "setup/day_inbox_matches_python#6": {
       "answer": {
         "files": {
           ".plaintext": {

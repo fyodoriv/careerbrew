@@ -3,36 +3,8 @@
 # the program named, "possible causes" when it names none of them, "no sentence", "streamed" (start,
 # checkup, serve, ops) or "by itself". A hand-over that is not listed fails the story.
 # Remove a line when the program serves that input.
-# No ledger row for the ambiguous jobs search command.
-us-116-job-search-measure	jobs search	no sentence
 # Ledger input: A watcher turn beside a company plugin that sets more than team work hours and the business read policy
 us-138-work-check	day watch once	possible causes
-us-14-connectors	day plan	possible causes
-us-28-ladder-import	ladder import	possible causes
-us-43-encryption-at-rest	work gaps	possible causes
-us-47-goals	goals set x --kind learn --date tomorrow	possible causes
-us-50-work-projects	day next	possible causes
-us-50-work-projects	work focus	possible causes
 us-59-pm-update	day watch once	possible causes
 us-61-work-feed	day watch once	possible causes
-us-61-work-feed	work feed rules	no sentence
-us-62-notifications	day inbox	possible causes
-us-65-standup-report	work standup --extra	A standup note needs repair, or a proof has unsupported fields or multiple invalid checks. Check the saved row titles, action times and proof fields.
-us-65-standup-report	work standup --rows	The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.
-us-65-standup-report	work standup --talk	A standup note needs repair, or a proof has unsupported fields or multiple invalid checks. Check the saved row titles, action times and proof fields.
 us-68-project-memory-sync	day watch once	possible causes
-us-70-task-links	work done	possible causes
-us-74-inbox-for-new-users	day inbox	possible causes
-us-77-project-watch	day next	possible causes
-us-77-project-watch	work project check billing --status	possible causes
-us-77-project-watch	work project check ledger --status	possible causes
-us-77-project-watch	work project import	possible causes
-us-77-project-watch	work project update billing project	possible causes
-us-77-project-watch	work project update ledger project	possible causes
-us-81-outlook-sign-in	connect outlook	possible causes
-us-81-outlook-sign-in	day plan	possible causes
-us-93-prep-readiness	day next	possible causes
-us-93-prep-readiness	day plan	possible causes
-us-97-live-feed	work live start --sources	possible causes
-us-97-live-feed	work live status	possible causes
-us-97-live-feed	work live status --json	possible causes

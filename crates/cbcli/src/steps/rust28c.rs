@@ -44,8 +44,8 @@
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0`;
-//! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
-//!   (the work hours are read in the local zone);
+//! - `CAREERBREW_NOW` is a form this port does not read, or names a
+//!   different day from the one in the local work zone;
 //! - `day send --yes`, when the web route's send decision
 //!   (`careerbrew_web::pm_send`) would hand over or refuse, or the update is
 //!   already marked as sent;
@@ -364,7 +364,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
-    if grading && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior") {
+    // A replacement can keep the built-in name but omit the target level.
+    let other_target = !focus
+        && (cfg.inputs.promotion_target().0 != "generic-swe"
+            || cfg.level != "senior"
+            || ladder_replaced()?);
+    if grading && other_target {
         return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     if !focus && !cfg.inputs.project_priority.is_empty() {
@@ -437,9 +442,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The short draft below prints no impact record and grades only the
     // built-in ladder at `senior`; the saved day's does both.
-    let other_target =
-        sender && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior");
-    if impact || other_target {
+    if impact || (sender && other_target) {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
@@ -464,9 +467,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         let warnings = daylog::stale_warnings(
+            ctx,
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
-            daylog::open_hosts(ctx),
             &terms,
         )?;
         if pending_calendar {
@@ -960,8 +963,20 @@ fn grade_saved_day(
     let edited = format!("day/pm-{day}.md");
     let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
-    // Reject an unknown target before the draft reader can create a lock.
-    careerbrew_career::ladder_grade::levels(&ladder, &level).ok()?;
+    // Python saves and remembers the draft before reporting a missing level
+    // on a replacement ladder. Decide whether we can handle it before a lock.
+    let level_error = match careerbrew_career::ladder_grade::levels(&ladder, &level) {
+        Ok(_) => None,
+        Err(error)
+            if ladder == "generic-swe"
+                && error.class == "LadderError"
+                && error.message.starts_with("level ")
+                && ladder_replaced()? =>
+        {
+            Some(error.message)
+        }
+        Err(_) => return None,
+    };
     let failure = |message| {
         super::said(
             super::rust16::fail(message, "US-88"),
@@ -998,7 +1013,9 @@ fn grade_saved_day(
             let workday = |date| daylog::is_workday(&logged.work_days, date);
             let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &logged.ranked, &workday)
                 .ok()?;
-            pm.answer["ladder"]["coverage"].as_array()?;
+            if level_error.is_none() {
+                pm.answer["ladder"]["coverage"].as_array()?;
+            }
             Some(pm)
         },
     )?;
@@ -1007,6 +1024,9 @@ fn grade_saved_day(
     };
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
+    }
+    if let Some(message) = level_error {
+        return failure(&message);
     }
     let grade = &pm.answer["ladder"];
     let count = |want: &str| {
@@ -1266,8 +1286,17 @@ pub(super) fn report_wall(root: &Path) -> Option<i64> {
 }
 
 fn local_now(root: &Path) -> Option<i64> {
+    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
-    careerbrew_day::loader::local_now(pin.as_deref(), careerbrew_tutor::local_zone(root))
+    let zone = careerbrew_tutor::local_zone(root);
+    careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
+        // Python picks the day from the pin, but compares instants against
+        // local meetings and work hours. Keep both on the same day.
+        let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        let local = at.with_timezone(&zone);
+        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+            .then(|| local.naive_local().and_utc().timestamp_micros())
+    })
 }
 
 /// `loader::planner` over this home; `plain` first checks the task list for
@@ -2105,14 +2134,18 @@ pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
     ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
 }
 
+fn ladder_replaced() -> Option<bool> {
+    let ladders = careerbrew_career::promo::ladders().ok()?;
+    Some(ladders.get("generic-swe")?["origin"].as_str()? != "base")
+}
+
 /// None when a plugin replaces the `generic-swe` ladder: Python then ranks
 /// and grades with the plugin's.
 fn own_ladder(ctx: &Ctx) -> Option<()> {
     if !ctx.plugins_present() {
         return Some(());
     }
-    let ladders = careerbrew_career::promo::ladders().ok()?;
-    (ladders.get("generic-swe")?["origin"].as_str()? == "base").then_some(())
+    (!ladder_replaced()?).then_some(())
 }
 
 /// These files are inputs to redaction and policy, not the planner.
@@ -2330,8 +2363,7 @@ fn build_task_plan(
     })
 }
 
-/// The clock of a run. Python keeps the offset of a pin, so a pin whose
-/// offset is not the local one could name another day: it is Python's.
+/// Use the local instant for work hours without changing the pin's date.
 pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let Some(at) = careerbrew_vault::clock::aware() else {
         return local_now(&ctx.root);
@@ -2339,7 +2371,7 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let local = at
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
-    (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+    (local.date() == at.date_naive()).then(|| local.and_utc().timestamp_micros())
 }
 
 /// The planner's day of a `wall_now` instant.
@@ -2588,9 +2620,9 @@ pub(super) fn next_step(
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(
+        ctx,
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
-        daylog::open_hosts(ctx),
         &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
