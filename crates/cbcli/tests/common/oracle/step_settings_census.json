@@ -1,0 +1,653 @@
+{
+  "cases": {
+    "settings_have_command_specific_effects#0": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "c49deaf335ab006040d5a9775581870eec4d8fc46172ee111bf613f83a7b87d7"
+    },
+    "settings_have_command_specific_effects#1": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "55b596bac56aa482866b04d5abd4ded14128b2a44e7b2cf8b4d47ef9a993f1af"
+    },
+    "settings_have_command_specific_effects#10": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "missing-level",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 30 7309cc886e33acdd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: level synthetic-level not in ['mid', 'senior', 'staff'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "6b14f4c06b87121383af77ecbd599d15b417909267c4846133e1c62542da78c2"
+    },
+    "settings_have_command_specific_effects#11": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-level",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 30 7309cc886e33acdd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "24a1ee8c4877bbd68eef5c2e61f3eddfe062f8859b8910f4862e2a11d6438dec"
+    },
+    "settings_have_command_specific_effects#12": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-team",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 30 da816bb08a96fbc1",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "00968b06ff86e140872b873ff21735cfeb2c3c3f333847e3d70c482a05f1e94c"
+    },
+    "settings_have_command_specific_effects#13": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "missing-team",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 30 da816bb08a96fbc1",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "61a4692e1b0ad443ccee23f3553086aa203e75b8d7fdf53341eaf1a27420b029"
+    },
+    "settings_have_command_specific_effects#14": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-role",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 21 ed4f3c94ddaec545",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "38237569b25120c8edece7f64d27620b2f7d2fc6aa7aeb957c79c62973db0be4"
+    },
+    "settings_have_command_specific_effects#15": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "missing-role",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 21 ed4f3c94ddaec545",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "670bf053b504c366bb6756ced7527c2658d2a0ff01582e56210149e813edca61"
+    },
+    "settings_have_command_specific_effects#16": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "title",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 19 35e0f50aaf7d36ab",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=3%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "1f6d65c6d93d0b4d8a25acf03655870ae498341eeebd710bda21f612f1816dda"
+    },
+    "settings_have_command_specific_effects#17": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "single-priority",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 25 2a8a77dff7fab1db"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "1cb867d468b8562033597730f61084a5aeac44e4bf4e6b7a94bbaab2c4a974d5"
+    },
+    "settings_have_command_specific_effects#18": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "empty-zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 10 31ed75c63a02b346",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "9e8c3e4c004e3a24514a6de3cd28322e6b29d43fbb782f7b2cf0c4ed0dcb0bea"
+    },
+    "settings_have_command_specific_effects#19": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "boolean",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 20 43773d6a2939196f",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "933ad6f0472bba124fbb62eb8c3c9652266ad29a0e2224a23c51b37631840a02"
+    },
+    "settings_have_command_specific_effects#2": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "154c1af8c6660b89f5f8082984d907f3b6fa1b56ae1a4868653fd0aeb2872964"
+    },
+    "settings_have_command_specific_effects#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "96efdcf75406fee39757d336a0b116d8e3f92f5525f8db2b90acb126fac7a431"
+    },
+    "settings_have_command_specific_effects#4": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "unused-hour",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 16 777aa93f492fc3bb",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "8d6e24a0d824c481838dd8dac271943f019f652166e2e44a1b8c685f214c04bd"
+    },
+    "settings_have_command_specific_effects#5": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: unknown ladder synthetic-ladder; have ['generic-swe'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "b91905b9810e268389b0d4d91b26995ba72c58592a9c086dc4792974b530c6b9"
+    },
+    "settings_have_command_specific_effects#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "68ed05fe0342bd1910d5508eba66c903ec1810ca5fbc6021f3ca2ff5c80c9bb7"
+    },
+    "settings_have_command_specific_effects#7": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "d281a0dc3f9aa61fd5e936015b21be557847782f9e53ec912918bc3f19b356b4"
+    },
+    "settings_have_command_specific_effects#8": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "f7a96960fbc524bf34e469e9563c24b4318d8273d33cca553294bc0dcf3994a5"
+    },
+    "settings_have_command_specific_effects#9": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 25 66b2f7652d0503fd"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "584faffab8f042bff7ab7a120f10d8a9a852c5e9680fca47668420d192c99edb"
+    },
+    "work_records_keep_unknown_fields#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "task-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "work/tasks.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "c93339bf2b7b54cb5acbf4a3618f7fa97631fad1ae378a3aa9883207cf1a3114"
+    },
+    "work_records_keep_unknown_fields#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "source-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4506 fb3ddcf945c889dd",
+          "out/reports/latest.json 790 35a05b0f6ec00643",
+          "out/reports/work-collect-20261203-100000.html 4506 fb3ddcf945c889dd",
+          "out/reports/work-collect-20261203-100000.json 790 35a05b0f6ec00643",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261203-100000.html\nwork-collect: ok: evidence: 0 new, 0 total, 0 source error(s); 1 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "2e6c950448c8e78971c8eeb0a54070eaa2cbc46f40c07e94834e8416b0cc8ce3"
+    },
+    "work_records_keep_unknown_fields#2": {
+      "args": [
+        "connectors",
+        "list"
+      ],
+      "label": "connector-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connectors.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "policy: connectors=None hosts=None secret_backends=None\n"
+      },
+      "served": true,
+      "start": "f5975353ca2e2a24da18ebf5d97577acc9b812e891fbd1a5eccf218eedb45c1c"
+    },
+    "work_records_keep_unknown_fields#3": {
+      "args": [
+        "connectors",
+        "list"
+      ],
+      "label": "connector-field",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connectors.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 77 cf2380e362aca8ea"
+        ],
+        "stdout": "slack    secret=env allowed_by_policy=True\npolicy: connectors=None hosts=None secret_backends=None\n"
+      },
+      "served": true,
+      "start": "83e2a0b22e3fb547b0cb8b295c64a502ae48299697e5e50d478d90cff411ea66"
+    },
+    "work_records_keep_unknown_fields#4": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "team-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/team.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
+      },
+      "served": true,
+      "start": "82ffa9bbe8755a145683f9dc02922d61d80c4003eb5fb9899193a2aaf5a73818"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

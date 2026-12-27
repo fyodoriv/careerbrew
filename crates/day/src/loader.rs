@@ -416,6 +416,7 @@ fn planner_settings(
                 }
                 cfg.inputs.project_priority = entries;
             }
+            k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             "selected_team" | "timezone" | "pm_slack" => return None,
             // workflow_settings keeps extra keys. Only readers of a key interpret it.
             _ => {}
