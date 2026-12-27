@@ -242,33 +242,37 @@ fn turn_off(h: &common::Home) {
     panic!("the watcher did not stop");
 }
 
-/// The rows of one home, without the header.
-/// Each worker owns its home, including the Python trap and the snapshot.
-/// Claim a case and its output slot together, then release the queue before I/O.
-/// A panic propagates through the scope. An unfilled slot also fails the census.
+/// Give each part its own snapshot, interpreter traps and output buffer.
+/// Join in input order. A worker panic or a missing result fails the census.
 fn parallel<T: Sync, R: Send>(
     homes: &[common::Home],
     cases: &[T],
     run: impl Fn(&common::Home, &T) -> R + Sync,
 ) -> Vec<R> {
-    let mut results: Vec<_> = cases.iter().map(|_| None).collect();
-    let queue = std::sync::Mutex::new(cases.iter().zip(&mut results));
+    let size = cases.len().div_ceil(homes.len()).max(1);
+    let run = &run;
     std::thread::scope(|scope| {
-        for h in homes {
-            let (queue, run) = (&queue, &run);
-            scope.spawn(move || {
-                loop {
-                    let next = queue.lock().unwrap().next();
-                    let Some((case, slot)) = next else { break };
-                    *slot = Some(run(h, case));
-                }
-                writers::stop_writers(&h.data);
-            });
+        let parts: Vec<_> = homes
+            .iter()
+            .zip(cases.chunks(size))
+            .map(|(h, part)| {
+                scope.spawn(move || {
+                    let result: Vec<_> = part.iter().map(|case| run(h, case)).collect();
+                    writers::stop_writers(&h.data);
+                    result
+                })
+            })
+            .collect();
+        let mut results = Vec::with_capacity(cases.len());
+        for part in parts {
+            results.extend(part.join().unwrap());
         }
-    });
-    results.into_iter().map(Option::unwrap).collect()
+        assert_eq!(results.len(), cases.len());
+        results
+    })
 }
 
+/// The rows of one home, without the header.
 fn measure(cases: &Cases, kind: &str) -> String {
     let mut table = String::new();
     // The seed and used records embed absolute paths. Build each snapshot

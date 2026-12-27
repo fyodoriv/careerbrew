@@ -55,7 +55,12 @@ fn probe(h: &common::Home, name: &str, words: &[String], file: &str, text: &str)
         .set_times(fs::FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))
         .unwrap();
     let result = home::run(h, Command::new(common::BIN).args(words), name, "odd");
-    if name == "serve" && !matches!(result, "exit-64" | "python-exec") {
+    let missed = matches!(result, "exit-64" | "python-exec");
+    if missed {
+        // Report from the worker so a panic in any later probe cannot hide a miss.
+        eprintln!("MISSED {name} {file} {text} ({result})");
+    }
+    if name == "serve" && !missed {
         assert_eq!(result, "ok", "serve did not answer for {file} {text}");
     }
     let read = fs::metadata(path).and_then(|m| m.accessed()).ok() != Some(SystemTime::UNIX_EPOCH);
@@ -66,7 +71,7 @@ fn probe(h: &common::Home, name: &str, words: &[String], file: &str, text: &str)
             "{name} changed the case"
         );
     }
-    (matches!(result, "exit-64" | "python-exec"), read)
+    (missed, read)
 }
 
 pub(super) fn check(mut commands: Cases) {
@@ -95,11 +100,11 @@ pub(super) fn check(mut commands: Cases) {
     });
     let mut readers = Vec::new();
     let mut skipped = Vec::new();
-    let mut failures = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    let mut failures = std::collections::BTreeMap::<&str, usize>::new();
     let total = unknown.len();
     for (&(name, _), (failed, read)) in forms.iter().zip(unknown) {
         if failed {
-            failures.entry(name).or_default().push("synthetic_unknown");
+            *failures.entry(name).or_default() += 1;
         }
         if read || name == "serve" {
             readers.push(name.as_str());
@@ -115,7 +120,7 @@ pub(super) fn check(mut commands: Cases) {
     let mut probes = Vec::new();
     for text in &cases {
         for &name in &readers {
-            probes.push((name, "settings.yaml", text.as_str(), text.as_str()));
+            probes.push((name, "settings.yaml", text.as_str()));
         }
     }
     for file in [
@@ -125,22 +130,19 @@ pub(super) fn check(mut commands: Cases) {
         "work/team.yaml",
     ] {
         for &(name, _) in &forms {
-            probes.push((name.as_str(), file, "synthetic_unknown: 1", file));
+            probes.push((name.as_str(), file, "synthetic_unknown: 1"));
         }
     }
-    let missed = super::parallel(&homes, &probes, |h, &(name, file, text, _)| {
+    let missed = super::parallel(&homes, &probes, |h, &(name, file, text)| {
         probe(h, name, &commands[name], file, text).0
     });
     let total = total + missed.len();
     assert_eq!(total, 5 * commands.len() + cases.len() * readers.len());
     println!("CENSUS probes={total}");
-    for ((name, _, _, label), failed) in probes.into_iter().zip(missed) {
+    for ((name, _, _), failed) in probes.into_iter().zip(missed) {
         if failed {
-            failures.entry(name).or_default().push(label);
+            *failures.entry(name).or_default() += 1;
         }
-    }
-    for (name, labels) in &failures {
-        println!("MISSED {name} {}", labels.join("|"));
     }
     println!(
         "CENSUS commands={} readers={} skipped={} variations={} missed={}",
@@ -148,7 +150,7 @@ pub(super) fn check(mut commands: Cases) {
         readers.len(),
         skipped.len(),
         cases.len(),
-        failures.values().map(Vec::len).sum::<usize>()
+        failures.values().sum::<usize>()
     );
     assert_eq!(skipped.len(), 31, "skipped forms {skipped:?}");
     for name in [
@@ -163,9 +165,5 @@ pub(super) fn check(mut commands: Cases) {
     ] {
         assert!(readers.contains(&name), "{name} did not read settings");
     }
-    let failures: Vec<_> = failures
-        .into_iter()
-        .map(|(name, labels)| (name, labels.len()))
-        .collect();
     assert!(failures.is_empty(), "{failures:?}");
 }
