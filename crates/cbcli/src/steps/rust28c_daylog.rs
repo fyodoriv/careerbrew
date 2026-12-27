@@ -390,11 +390,7 @@ pub(in crate::steps) fn save_for_watch_why(
         checked = true;
         write.then_some(())
     };
-    let view = if write {
-        View::Log(None)
-    } else {
-        View::CheckLog
-    };
+    let view = if write { View::Watch } else { View::CheckWatch };
     let saved = save(ctx, wall, view, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
@@ -427,7 +423,8 @@ enum View {
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
-    CheckLog,
+    Watch,
+    CheckWatch,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -443,7 +440,7 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) | View::CheckLog | View::Sending(_) => {
+        View::Watch | View::CheckWatch | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
         View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
@@ -465,12 +462,10 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let checking = matches!(view, View::CheckLog);
-    let log = matches!(view, View::Log(_)) || checking;
-    let calendars = matches!(
-        view,
-        View::Log(_) | View::CheckLog | View::Sending(_) | View::Grading(_)
-    );
+    let checking = matches!(view, View::CheckWatch);
+    let watch = checking || matches!(view, View::Watch);
+    let log = watch || matches!(view, View::Log(_));
+    let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
             let mut cfg = super::planner_settings(ctx, &store, true)?;
@@ -502,6 +497,8 @@ fn save<T>(
     let cfg_days = cfg.inputs.days;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
+    // The watcher rebuilds the log with the same saved due dates as its plan.
+    today.python_due |= watch;
     today.remote_calendars |= remote;
     if checking {
         today.calendar_read = meetings::CalendarRead::Check;

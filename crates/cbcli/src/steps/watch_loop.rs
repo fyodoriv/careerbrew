@@ -310,8 +310,13 @@ fn holds_work(root: &Path, today: &str) -> bool {
     let unplanned = root.join(format!("day/log-{today}.md")).exists()
         && !root.join(format!("day/plan-{today}.json")).is_file();
     unplanned
-        || ["work/tasks.yaml", "goals.yaml", "work/projects.yaml"]
-            .iter()
+        || [
+            "work/tasks.yaml",
+            "goals.yaml",
+            "work/projects.yaml",
+            "day/notifications.json",
+        ]
+        .iter()
             .any(|rel| root.join(rel).exists())
         // The evidence source reads these, and may make today's first result.
         // An empty feed or evidence file holds no row, and only the work turn

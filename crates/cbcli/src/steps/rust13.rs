@@ -1593,7 +1593,17 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
         emit(
             ctx,
             "work.feed.mark",
-            &[("action", Field::Id(value)), ("status", Field::Id("ok"))],
+            &[
+                (
+                    "action",
+                    Field::Id(match value {
+                        "ask" => "ask",
+                        "not-ask" => "not-ask",
+                        _ => "done",
+                    }),
+                ),
+                ("status", Field::Id("ok")),
+            ],
         );
     } else {
         if let Err(e) = feed::mark_personal(root, id, personal) {
@@ -2176,8 +2186,18 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
 /// that is not finite or a key that is not text.
 fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
     let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
-    let value = careerbrew_vault::pyyaml_read::read_json_like(&text)?;
-    Some(careerbrew_setup::value::from_canon(&value))
+    // Only rules are read. Extra metadata may contain dates or large integers.
+    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
+    let Canon::Map(pairs) = &value else {
+        return Some(careerbrew_setup::value::from_canon(&value));
+    };
+    let rules = pairs
+        .iter()
+        .find(|(k, _)| matches!(k,Canon::Str(name) if name=="rules"));
+    Some(match rules {
+        Some((_, v)) => serde_json::json!({"rules":careerbrew_setup::value::from_canon(v)}),
+        None => serde_json::json!({}),
+    })
 }
 
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
@@ -2651,7 +2671,7 @@ fn input_name<'a>(root: &Path, file: &'a str) -> &'a str {
 }
 
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) -> Option<Outcome> {
-    use super::rust09::populated::{closed_projects, memory, memory_stop, ready_for_add, Ingest};
+    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2792,10 +2812,10 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             }
         }
     }
-    let allowed = ready_for_add(ctx)?;
-    if let Some(stopped) = allowed.then(|| closed_projects(ctx)).flatten() {
-        return Some(stopped);
-    }
+    let allowed = match ready_for_add(ctx)? {
+        Ok(allowed) => allowed,
+        Err(stopped) => return Some(stopped),
+    };
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
@@ -2808,7 +2828,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
     if let Some(class) = memory_stop(ctx, allowed) {
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
-        stopped.stderr = "error: work/projects.yaml is a list, a bare value or a folder, so the project memory was not updated; fix it.\n".into();
+        stopped.stderr = "error: work/projects.yaml is a list or a bare value, so the project memory was not updated; fix it.\n".into();
         stopped.code = 1;
         return Some(stopped);
     }
@@ -3325,16 +3345,17 @@ fn complete_proposals(
 struct TicketSearch {
     transport: careerbrew_sources::transport::Transport,
     url: String,
-    headers: [(&'static str, String); 1],
+    reference: String,
+    email: String,
     allowed: Option<Vec<String>>,
 }
 
 impl TicketSearch {
-    /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` skips
-    /// the source without handing over, including when policy denies Jira.
-    fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
-        use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+    /// Every check of the source that can hand over to Python. It reads no
+    /// credential and sends nothing. `Some(None)` is a source Python gets no
+    /// ticket from, also when the policy denies Jira.
+    fn check(config: &Canon) -> Option<Option<TicketSearch>> {
+        use careerbrew_sources::{allowed_hosts, http, transport};
 
         // Python stops on these before it asks for the token.
         let (Some(base), Some(reference)) = (cstr(config, "base_url"), cstr(config, "token"))
@@ -3366,48 +3387,63 @@ impl TicketSearch {
             }
             _ => String::new(),
         };
-        let token = match transport::secret_waiting(reference) {
-            Ok(token) => token,
-            Err(error) => {
-                if error.class == "MissingSecretError" {
-                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(reference) {
-                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
-                    }
-                }
-                return Some(None);
-            }
-        };
-        let headers = [("Authorization", connectors::jira_auth(&email, &token))];
         Some(Some(TicketSearch {
             transport,
             url,
-            headers,
+            reference: reference.to_owned(),
+            email,
             allowed,
         }))
     }
 
     /// The first installed Jira source provides assignments before inbox
-    /// writes. It asks once, and the caller never hands over after it: None
-    /// is an answer this port cannot list.
-    fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+    /// writes. It reads the token, which may run a password tool, and asks
+    /// once, so the caller never hands over after it. An error names the
+    /// Python class of an answer that cannot be listed.
+    fn send(&self, ctx: &Ctx, tracked: &str) -> Result<Vec<(String, Pairs)>, &'static str> {
+        use careerbrew_sources::{connectors, transport};
+
+        let token = match transport::secret_waiting(&self.reference) {
+            Ok(token) => token,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(&self.reference) {
+                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
+                    }
+                }
+                return Ok(Vec::new());
+            }
+        };
+        let headers = [("Authorization", connectors::jira_auth(&self.email, &token))];
         // Python's 30 seconds start at the request, after the password tool.
         let transport = self.transport.within(std::time::Duration::from_secs(30));
         let (answer, body) =
-            match transport.get_json_text(&self.url, &self.headers, self.allowed.as_deref()) {
+            match transport.get_json_text(&self.url, &headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
-                Err(_) => return Some(Vec::new()),
+                Err(_) => return Ok(Vec::new()),
             };
         let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
+        if !answer.is_object() {
+            return Err("AttributeError");
+        }
         let issues = match answer.get("issues") {
             None => &[],
             // Python walks an empty mapping or text as no ticket.
             Some(Value::Object(map)) if map.is_empty() => &[],
             Some(Value::String(text)) if text.is_empty() => &[],
-            Some(issues) => issues.as_array()?.as_slice(),
+            Some(issues) => issues.as_array().ok_or("TypeError")?.as_slice(),
         };
         let mut candidates = Vec::new();
         for (at, issue) in issues.iter().enumerate() {
-            let key = issue["key"].as_str()?;
+            let fields = issue.as_object().ok_or("TypeError")?;
+            let key = fields.get("key").ok_or("KeyError")?;
+            // Python reads `(fields or {}).get` for each ticket, tracked or
+            // not, so this comes before the tracked filter.
+            let details = fields.get("fields");
+            if careerbrew_day::truthy(details) && !details.is_some_and(Value::is_object) {
+                return Err("AttributeError");
+            }
+            let key = key.as_str().ok_or("TypeError")?;
             if !tracked.contains(key) {
                 // Python's text holds `str(summary or "")`; its title holds
                 // `str(summary)`, so a null summary reads `None` there.
@@ -3417,7 +3453,8 @@ impl TicketSearch {
                         .as_ref()
                         .and_then(|answer| saved_summary(answer, at))
                         .and_then(careerbrew_day::py_str_ordered)
-                        .or_else(|| careerbrew_day::py_str(summary))?,
+                        .or_else(|| careerbrew_day::py_str(summary))
+                        .ok_or("ValueError")?,
                     None => String::new(),
                 };
                 let said = if careerbrew_day::truthy(summary) {
@@ -3425,10 +3462,11 @@ impl TicketSearch {
                 } else {
                     String::new()
                 };
-                candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
+                let item = inbox::assigned_ticket_item(key, &said, &title);
+                candidates.push(item.map_err(|_| "ValueError")?);
             }
         }
-        Some(candidates)
+        Ok(candidates)
     }
 }
 
@@ -3507,6 +3545,32 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let today = day.to_string();
     let context = vault_context()?;
     let store = context.store();
+    let Some(owner_rules) = inbox_feed_rules(&store, root) else {
+        let file = "work/feed-rules.yaml";
+        let text = store
+            .read_text(&root.join(file), None, false)
+            .ok()
+            .flatten();
+        let line = text.as_deref().and_then(|text| {
+            text.lines()
+                .position(|l| l.starts_with('\t'))
+                .map(|i| i + 1)
+                .or_else(|| careerbrew_vault::damaged::line_of(text, "yaml", &["rules"]))
+        });
+        let place = match (line, text) {
+            (Some(n), _) => format!("line {n}"),
+            (_, Some(_)) => "line 1".to_owned(),
+            _ => "item 1, key rules".to_owned(),
+        };
+        return Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                file,
+                &place,
+                "invalid rules YAML",
+                "restore it from a backup",
+            ),
+        ));
+    };
     if let Some(message) = careerbrew_day::saved_inputs::tasks(
         &store,
         root,
@@ -3514,7 +3578,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     ) {
         return Some(super::rust28c::damaged_stop(message));
     }
-    let owner_rules = inbox_feed_rules(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
@@ -3772,13 +3835,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let mut checked = merge(stored.clone(), &dry)?;
     if let Some(config) = &jira {
-        let search = TicketSearch::check(ctx, config)?;
+        let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
         let assigned = match search {
-            Some(search) => search.send(&tracked.join(" ")),
-            None => Some(Vec::new()),
+            Some(search) => search.send(ctx, &tracked.join(" ")),
+            None => Ok(Vec::new()),
         };
-        let Some(assigned) = assigned else {
+        let Ok(assigned) = assigned else {
             return failed();
         };
         fresh.splice(tickets_at..tickets_at, assigned);

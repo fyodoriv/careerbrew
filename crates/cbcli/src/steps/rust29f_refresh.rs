@@ -198,10 +198,8 @@ pub(super) struct Refresh {
     sent: Vec<String>,
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
-    snapshot: Option<String>,
-    /// The `changes` pivots: a note per company, a re-plan for a changed
-    /// plugin or ladder.
-    pivots: Option<crate::steps::rust25::Prepared>,
+    /// The snapshot and pivots from the read-only changes preview.
+    changes: Option<crate::steps::rust25::Checked>,
     /// The changes today's results do not hold yet: a row's id has no time,
     /// so the same change again adds nothing.
     added: usize,
@@ -982,8 +980,8 @@ fn plan_as(
     early: &mut dyn FnMut(&str) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // A terms-only plugin supplies no source, policy, team or planner input;
-    // the watcher also takes team work hours and the business read policy.
+    // Such a plugin supplies no policy, team or planner input; the watcher
+    // also takes team work hours and the business read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
@@ -1010,7 +1008,7 @@ fn plan_as(
             let takes = if watched {
                 watcher_plugin
             } else {
-                careerbrew_setup::redaction::terms_only
+                careerbrew_setup::redaction::terms_and_sources_only
             };
             if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
@@ -1078,16 +1076,13 @@ fn plan_as(
             runs.push(name);
         }
     }
-    let (snapshot, pivots) = if runs.contains(&"changes") {
+    let changes = if runs.contains(&"changes") {
         let checked = crate::steps::rust25::snapshot_check(ctx, vault)?;
-        // `changes.check` pivots only after it wrote a different snapshot.
-        let snapshot =
-            (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked.text);
-        let pivots = checked.pivots.filter(|_| snapshot.is_some());
-        (snapshot, pivots)
+        (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked)
     } else {
-        (None, None)
+        None
     };
+    let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
         meetings(ctx, store, day)?
     } else {
@@ -1107,7 +1102,7 @@ fn plan_as(
             added += usize::from(!held.iter().any(same));
         }
     }
-    if let Some(pivots) = &pivots {
+    if let Some(pivots) = pivots {
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
         store.read_text(&events, None, false).ok()?;
@@ -1142,7 +1137,7 @@ fn plan_as(
         let goal = open_goal(&items)?;
         // A model that fails leaves the stored goal and no rebuild, and the
         // page is made before the call: both goals must read the same.
-        if pivots.as_ref().is_some_and(|p| p.calls_model()) && !absent(&log) {
+        if pivots.is_some_and(|p| p.calls_model()) && !absent(&log) {
             let shown = |goal: &Option<Item>| {
                 goal.as_ref()
                     .map(|item| (item.label.clone(), item.detail.clone()))
@@ -1179,15 +1174,18 @@ fn plan_as(
         sent,
         runs,
         cursors,
-        snapshot,
-        pivots,
+        changes,
         added,
         notice,
         meetings,
         rebuild,
         work: None,
         projects,
-        backend: backend(store)?,
+        backend: {
+            // The cycle sends pop-ups: only a home it reads as Python does.
+            crate::steps::rust14::watch_notify_readable(root).then_some(())?;
+            backend(store)?
+        },
         goal,
     })
 }
@@ -1325,6 +1323,15 @@ impl Refresh {
         snapshot: &str,
     ) -> Option<Result<usize, String>> {
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        // A change re-assesses the promotion case from the saved evidence, and
+        // the rows of a connector or `gh` are saved only by now. The plan
+        // already read this home, and its result stays if this read fails.
+        let late = if self.evidence.collects() {
+            crate::steps::rust25::snapshot_check(ctx, &vault).and_then(|checked| checked.pivots)
+        } else {
+            None
+        };
+        let pivots = late.as_ref().unwrap_or(pivots);
         match pivots.apply(ctx, &vault, snapshot) {
             Ok(()) => {}
             Err(Some(class)) => return Some(Err(class)),
@@ -1438,16 +1445,22 @@ impl Refresh {
                     }
                 }
                 "changes" => {
-                    if let Some(snapshot) = &self.snapshot {
-                        std::fs::create_dir_all(root.join("changes")).map_err(|_| "refresh")?;
-                        if let Some(pivots) = &self.pivots {
-                            match self.record(ctx, pivots, snapshot).ok_or("refresh")? {
+                    if let Some(changes) = &self.changes {
+                        let _lock =
+                            crate::steps::rust25::lock_changes(root).map_err(|_| "refresh")?;
+                        let path = root.join("changes/snapshot.json");
+                        let saved = store.read_text(&path, None, false).map_err(|_| "refresh")?;
+                        // Another check committed after the preview. Keep
+                        // its hashes and leave this source due for a retry.
+                        if saved != changes.old {
+                            continue;
+                        }
+                        if let Some(pivots) = &changes.pivots {
+                            match self.record(ctx, pivots, &changes.text).ok_or("refresh")? {
                                 Ok(rows) => added += rows,
                                 Err(class) => failed = Some(class),
                             }
-                        } else if let Err(error) =
-                            store.write_text(&root.join("changes/snapshot.json"), snapshot)
-                        {
+                        } else if let Err(error) = store.write_text(&path, &changes.text) {
                             // A failed write of the snapshot is Python's error
                             // for this source, and the cycle keeps it.
                             let StoreError::Io(error) = error else {
