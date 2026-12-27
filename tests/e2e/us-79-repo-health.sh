@@ -6,7 +6,7 @@ cb init >/dev/null
 
 # A synthetic checkout: the gate defines three steps; its events also name a step it does not define.
 repo="$SCRATCH/repo"; mkdir -p "$repo/scripts" "$repo/.metrics"
-printf 'step docs scripts/check-docs.sh\nstep unit uv run pytest\nstep e2e scripts/e2e.sh\n' > "$repo/scripts/check.sh"
+printf 'step docs scripts/check-docs.sh\nstep unit cargo test\nstep e2e scripts/e2e.sh\n' > "$repo/scripts/check.sh"
 today="2026-10-25"
 {
   for n in docs unit e2e; do printf '{"ts":"%sT09:00:00Z","event":"check.step","name":"%s","seconds":2,"ok":true}\n' "$today" "$n"; done

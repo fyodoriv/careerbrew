@@ -1836,7 +1836,7 @@ const ADD_FIRST: &[&str] = &["work", "task", "First synthetic task", "--why", "s
 fn work_task_matches_python() {
     strict(NOW);
     let fresh = plain("task-fresh", &[]);
-    let served: [&[&str]; 6] = [
+    let served: [&[&str]; 9] = [
         &[
             "work",
             "task",
@@ -1873,6 +1873,26 @@ fn work_task_matches_python() {
         &["work", "task", "No why", "--link", "plain-note"],
         &["work", "task", "Mine", "--source", "user"],
         &["work", "task", "Empty due", "--why", "x", "--due", ""],
+        // Python takes every ISO form, and names what is no date.
+        &[
+            "work",
+            "task",
+            "Short date",
+            "--why",
+            "x",
+            "--due",
+            "20261201",
+        ],
+        &[
+            "work",
+            "task",
+            "Week date",
+            "--why",
+            "x",
+            "--due",
+            "2026-W49-2",
+        ],
+        &["work", "task", "No date", "--why", "x", "--due", "tomorrow"],
     ];
     for args in served {
         assert_same(&fresh, args, true, "work.task");
@@ -1989,9 +2009,7 @@ fn work_task_refuses_what_it_cannot_repeat() {
         "work.task sealed"
     ));
     let fresh = plain("task-refuse", &[]);
-    let refused: [&[&str]; 5] = [
-        &["work", "task", "T", "--why", "x", "--due", "20261201"],
-        &["work", "task", "T", "--why", "x", "--due", "tomorrow"],
+    let refused: [&[&str]; 3] = [
         &[
             "work",
             "task",
@@ -4179,5 +4197,55 @@ fn day_inbox_asks_jira_once() {
             requests,
             "{id}"
         );
+    }
+}
+
+#[test]
+fn day_inbox_skips_a_denied_jira_connector() {
+    strict(NOW);
+    for (id, allowed, expected) in [
+        ("inbox-denied-jira", "[github]", 0),
+        ("inbox-allowed-jira", "[jira]", 1),
+    ] {
+        let (port, asked) = counting_jira(
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+        );
+        let connector = format!(
+            "connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'op://synthetic/item/field'}}\n"
+        );
+        let manifest =
+            format!("name: demo\nversion: '1'\npolicy:\n  allowed_connectors: {allowed}\n");
+        let files = [
+            PLAIN,
+            PLUGIN_LOCK,
+            (
+                "work/connectors.yaml",
+                Box::leak(connector.into_boxed_str()),
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                Box::leak(manifest.into_boxed_str()),
+            ),
+        ];
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        fake_tools(
+            &mut home,
+            &[("op", r#"echo read >> "$HOME/token-reads"; echo synthetic"#)],
+        );
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            expected,
+            "{id}"
+        );
+        let reads = std::fs::read_to_string(home.home.join("token-reads")).unwrap_or_default();
+        assert_eq!(reads.lines().count(), expected, "{id}");
+        let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+        assert_eq!(saved.contains("new-task"), expected == 1, "{id}: {saved}");
     }
 }

@@ -514,7 +514,7 @@ const PERSON: &str = "CANARY-PERSON-7Q";
 const EMPLOYER: &str = "CANARY-EMPLOYER-3X";
 const PLUGIN: &str = "careerbrew-plugin.yaml";
 
-// --- test_proof_pack.py ---
+// --- proof pack ---
 
 fn note(id: &str, title: &str, at: &str) -> Value {
     json!({"id": id, "kind": "note", "title": title, "at": at, "tags": [], "origin": "user"})
@@ -592,6 +592,48 @@ fn seed() -> (String, String) {
 }
 
 const PACK: &str = "work linkedin --pack --role 'Staff Software Engineer'";
+
+#[test]
+fn blocked_packs_never_write_a_report() {
+    let rejected = |mut case: Flow| {
+        case.errors = true;
+        let got = play(&case.pages(), &Side::Native);
+        assert_eq!(got["said"][0][0], 2, "{got}");
+        assert!(
+            !got["files"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .any(|p| p.ends_with(".html")),
+            "{got}"
+        );
+        got["said"][0].to_string()
+    };
+    for date in ["yesterday", "2026-13-01", "2026-9-1"] {
+        rejected(flow(
+            "invalid-date",
+            &[],
+            &format!("work linkedin --pack --since {date}"),
+        ));
+    }
+
+    // Neither result contains the sensitive phrase alone. The builder
+    // creates it when it joins the two numbered accomplishments in About.
+    let rows = notes(&["Reduced build time by 30%", "Saved 20 hours on review"]);
+    let phrase = "review. Reduced build";
+    let result = rejected(
+        flow(
+            "joined-results",
+            &[
+                ("profile.yaml", "sensitive: ['review. Reduced build']\n"),
+                ("work/evidence.jsonl", &rows),
+            ],
+            "work linkedin --pack",
+        )
+        .deny(phrase),
+    );
+    assert!(result.contains("proof pack blocked"), "{result}");
+}
 
 #[test]
 fn proof_pack() {
@@ -1441,7 +1483,7 @@ fn weekly_numbers_over_an_output_link() {
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a
-/// reader's report on a card (test_public_cards.py). One test, because the
+/// reader's report on a card (public cards). One test, because the
 /// web front reads the environment of this process.
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
@@ -1721,7 +1763,7 @@ fn a_project_session_is_told_to_read_the_rules() {
     }
 }
 
-// --- test_public_cards.py ---
+// --- public cards ---
 
 const DECK: &str = "CAREERBREW_PUBLIC_CARDS";
 

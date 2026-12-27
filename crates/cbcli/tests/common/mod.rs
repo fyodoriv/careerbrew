@@ -332,6 +332,12 @@ pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
     assert_unwritten(home, args, 64, label);
 }
 
+/// The native binary answers `args` with `code` and writes nothing.
+#[allow(dead_code)]
+pub fn assert_ended_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
+    assert_unwritten(home, args, code, label);
+}
+
 /// The native binary answers `args` with exit 2 and writes nothing.
 #[allow(dead_code)]
 pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
@@ -753,6 +759,17 @@ pub fn observe_configured(
                 cmd.env("CAREERBREW_NATIVE", "off");
             } else {
                 cmd.env("CAREERBREW_NATIVE_BIN", &home.console_bin);
+            }
+            // The console script runs a forced or update-only start itself.
+            let python_runs = matches!(side, Side::Python)
+                || (args.starts_with(&["day", "start"])
+                    && args
+                        .iter()
+                        .any(|a| matches!(*a, "--update-only" | "--force")));
+            // Each side expects its own checkout (`update_checkout`).
+            let top = home.env.iter().find(|(key, _)| key == "PYTHON_TOP");
+            if let Some((_, top)) = top.filter(|_| python_runs) {
+                cmd.env("FAKE_TOP", top);
             }
             cmd
         }

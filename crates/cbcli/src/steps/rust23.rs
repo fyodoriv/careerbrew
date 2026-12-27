@@ -120,7 +120,10 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     super::rust16::pin_clock(&ctx.root)?;
     let today = careerbrew_workday::today().to_string();
-    let (_, summary) = super::rust17::summary(&ctx.root, &today)?;
+    let summary = match super::rust17::summary("day.watch", ctx, &today)? {
+        Ok(summary) => summary,
+        Err(refused) => return Some(refused),
+    };
     let summary = if summary.is_empty() {
         "nothing yet"
     } else {

@@ -16,7 +16,7 @@ work_steps:
 YAML
 cb plugin add "$SCRATCH/plugin-stages" >/dev/null
 plan="$(cb day run --json)"
-staged="$(python3 -c 'import json,sys; p=json.load(sys.stdin); print(" ".join(s["step"]+"@"+str(s["stage"]) for s in p["steps"]))' <<<"$plan")"
+staged="$(jq -er '[.steps[] | .step + "@" + (.stage | tostring)] | join(" ")' <<<"$plan")"
 expect "$staged" "/careerbrew@1 /feed@4 /example-prep@2 /status-report@3 /review@2 /drafts@3" "each step's stage: after, uses, and long-running order the day"
 expect "$plan" "shares browser:sso with /review (stage 2)" "why: a shared resource splits two steps"
 expect "$plan" "after /example-prep (stage 2)" "why: after orders the stages"

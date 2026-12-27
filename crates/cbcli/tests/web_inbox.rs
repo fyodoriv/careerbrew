@@ -611,23 +611,33 @@ fn a_group_python_must_do_is_forwarded_unwritten() {
         let home = with_member(&record, &ids[1], |item| item["kind"] = json!(kind));
         forwards(&home, &accept, &body, kind);
     }
-    // Python reports such a member in `failed`.
+}
+
+/// `_set_task_status` skips a task that is gone, so Python still counts the
+/// member as decided. `step_web_accept_titles.rs` compares odd titles.
+#[test]
+fn a_group_member_whose_task_is_gone_is_decided_natively() {
+    let record = fixture();
+    let (ids, group) = plain(&record);
     let home = with_member(&record, &ids[1], |item| {
         item["data"]["task"] = json!("t-missing");
     });
-    forwards(&home, &accept, &body, "a member with no task");
-    // The day log after the write must be one this port can read.
-    let home = Home::new(&record, "plain");
-    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
-    let odd = tasks.replace("agent step alpha", "agent step 12");
-    assert_ne!(odd, tasks);
-    home.write("work/tasks.yaml", &odd);
-    forwards(
-        &home,
-        &format!("/api/inbox/{}/accept", ids[0]),
-        &json!({}),
-        "an accepted task that is not plain",
-    );
+    let (status, body) = served(&home.post(
+        &format!("/api/inbox-group/{group}/accept"),
+        &json!({"yes": true, "ids": ids[..3]}),
+    ));
+    assert_eq!(status, 200, "{body}");
+    let result = &serde_json::from_str::<Value>(&body).unwrap()["result"];
+    assert_eq!(result["decided"], 3, "{result}");
+    assert_eq!(result["failed"], json!([]), "{result}");
+    let inbox: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    for item in inbox["items"].as_array().unwrap() {
+        if ids[..3].iter().any(|id| item["id"] == *id) {
+            assert_eq!(item["status"], "accepted", "{item}");
+        }
+    }
 }
 
 #[test]
@@ -746,6 +756,29 @@ fn a_failure_after_a_write_answers_500() {
         served(&output),
         (500, "could not update the inbox (breaks US-74)".to_owned())
     );
+}
+
+/// An answer to a competency question tags the task with no Python.
+#[test]
+fn a_competency_answer_is_saved_natively() {
+    let record = fixture();
+    let home = Home::new(&record, "plain");
+    let file = home.data().join("day/inbox.json");
+    let mut inbox: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    inbox["items"].as_array_mut().unwrap().push(json!({
+        "id": "competency-synthetic", "type": "question", "kind": "competency", "status": "open",
+        "text": "A synthetic question", "data": {"task": "t001", "source": "user"},
+        "created_at": home.now,
+    }));
+    home.write("day/inbox.json", &inbox.to_string());
+    let route = "/api/inbox/competency-synthetic/answer";
+    let (status, body) = served(&home.post(route, &json!({"text": "no-such-area"})));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.starts_with("unknown competencies"), "{body}");
+    let (status, body) = served(&home.post(route, &json!({"text": "delivery"})));
+    assert_eq!(status, 200, "{body}");
+    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+    assert!(tasks.contains("- delivery"), "{tasks}");
 }
 
 /// A second request mid-write leaves its temp files beside the data. The

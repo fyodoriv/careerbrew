@@ -71,6 +71,8 @@ enum Change {
 
 /// The writes of one refresh, decided before the first of them.
 pub(super) struct Refresh {
+    /// A source was asked: from here a hand-over would ask it again.
+    pub(super) sent: bool,
     /// The records as the writes leave them, for the checkup row.
     pub(super) every: Records,
     changes: Vec<Change>,
@@ -228,7 +230,12 @@ fn prepare(
 ) -> Option<Result<Job, String>> {
     use super::super::rust24;
     let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
-    let why = reading.unreadable_reason(reference, kind)?;
+    let why = if reference.contains("://") {
+        let host = absorb::refs::python_host(reference)?.to_lowercase();
+        reading.host_reason(&host, kind)
+    } else {
+        String::new()
+    };
     if !why.is_empty() {
         return Some(Err(why));
     }
@@ -251,14 +258,12 @@ fn prepare(
         return Some(notes.map(Job::Done));
     }
     match kind {
-        "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),
+        "repo" => Some(rust24::repo_source_target(vault, reference)?.map(Job::Repo)),
         "tracker" | "chat" | "doc" => {
-            Some(rust24::network_target(vault, kind, reference)?.map(Job::Network))
+            Some(rust24::source_target(vault, kind, reference)?.map(Job::Network))
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
-            // Python allows and requests such a host by its own rules.
-            None if !absorb::ascii_host(reference) => None,
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),
@@ -466,6 +471,7 @@ pub(super) fn plan(
     savable(ctx, &every, &jobs)?;
     let mut memory = Vec::new();
     let mut synced = false;
+    let mut sent = false;
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let mut done = Vec::new();
@@ -485,7 +491,10 @@ pub(super) fn plan(
             continue;
         }
         let got = match job {
-            Ok(job) => send(job, &stale.kind, since),
+            Ok(job) => {
+                sent |= !matches!(job, Job::Done(_) | Job::Synced);
+                send(job, &stale.kind, since)
+            }
             Err(reason) => Err(reason),
         };
         let got = match got {
@@ -558,6 +567,7 @@ pub(super) fn plan(
         super::super::rust16::pin_clock(&ctx.root)?;
     }
     Some(Refresh {
+        sent,
         every,
         changes,
         stamp,

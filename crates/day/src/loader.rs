@@ -228,15 +228,10 @@ const UNREAD: &[&str] = &[
     "work_signin_probe",
 ];
 
-/// `HH:MM` as `config._hhmm` accepts it, in minutes after midnight.
+/// A work hour as `planner._at` reads it, in minutes after midnight.
 fn hhmm(text: &str) -> Option<i64> {
-    let b = text.as_bytes();
-    if b.len() != 5 || b[2] != b':' || ![0, 1, 3, 4].iter().all(|&i| b[i].is_ascii_digit()) {
-        return None;
-    }
-    let h = i64::from(b[0] - b'0') * 10 + i64::from(b[1] - b'0');
-    let m = i64::from(b[3] - b'0') * 10 + i64::from(b[4] - b'0');
-    (h < 24 && m < 60).then_some(h * 60 + m)
+    let (h, m) = crate::watch::python_hour(text)?;
+    Some(i64::from(h) * 60 + i64::from(m))
 }
 
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None

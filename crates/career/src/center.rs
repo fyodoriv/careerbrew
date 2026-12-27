@@ -40,6 +40,7 @@ const PREFERENCES: &str = "jobs/preferences-2027.yaml";
 pub fn build(
     ctx: &Context,
     knowledge: Option<&Path>,
+    public_cards: &Path,
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<J> {
     let source = Io {
@@ -47,7 +48,6 @@ pub fn build(
         root: ctx.root.clone(),
     };
     let root = source.root.as_path();
-    search::tutor_blank(root)?;
     // `center._today` keeps the pinned offset; `compute` reads it as `at`.
     let now = py_now(root)?;
     let today = day_number(&when::iso_seconds(&now)[..10])?;
@@ -61,10 +61,8 @@ pub fn build(
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
     let switch = switch::read(&source, today, check_measurement)?;
-    let extras = search::Extras {
-        plan: switch.as_ref().and_then(|plan| plan.target(today)),
-        ..search::Extras::default()
-    };
+    let mut extras = search::practice(&source, public_cards)?;
+    extras.plan = switch.as_ref().and_then(|plan| plan.target(today));
     let data = search::compute_with_applications(&source, metrics, &extras)?;
     let latest = latest_stages(&apps)?;
     let plan = current_strategy(

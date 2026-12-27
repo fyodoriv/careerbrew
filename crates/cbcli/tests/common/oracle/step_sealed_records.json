@@ -395,7 +395,37 @@
       },
       "served": true,
       "start": "7824ff7ce6788c9c5209ebc7b611c1916a0566315fbfea3d402c1fdb4d201452"
+    },
+    "unreadable-profile-false": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 105",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "start": "9a11f6084d41c59ee53d885bd8af66a919626ab0403f721160dbd445cc9bb464"
+    },
+    "unreadable-profile-true": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 105",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "start": "62c160cef9202a31957ea1301dba53cd880f2bb30be660cf3165c8bea9b0d73a"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

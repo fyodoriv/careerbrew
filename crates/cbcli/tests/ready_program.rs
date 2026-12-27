@@ -406,7 +406,7 @@ fn a_personal_machine_file_allows_the_download() {
     let machine = machine();
     let data = machine.checkout.join("private");
     std::fs::create_dir_all(&data).unwrap();
-    std::fs::write(data.join("machine.yaml"), "role: personal\n").unwrap();
+    std::fs::write(data.join("machine.yaml"), "role: personal\nlabel: sample\n").unwrap();
     ok(machine.command("bash").arg("scripts/native-program.sh"));
     assert!(machine
         .checkout
@@ -420,6 +420,12 @@ fn a_corporate_machine_downloads_only_after_a_yes() {
         return;
     }
     let machine = machine();
+    let stale = machine.checkout.join(".venv/bin");
+    std::fs::create_dir_all(&stale).unwrap();
+    script(
+        &stale.join("careerbrew"),
+        "touch stale-call; echo 'role: personal'",
+    );
     let get = || {
         machine
             .command("bash")
@@ -440,6 +446,7 @@ fn a_corporate_machine_downloads_only_after_a_yes() {
         .unwrap();
     assert!(!done.status.success(), "{}", text(&done));
     assert!(text(&done).contains("allowDownload"), "{}", text(&done));
+    assert!(!machine.checkout.join("stale-call").exists());
     assert!(!program.exists());
     let done = get();
     assert!(!done.status.success(), "{}", text(&done));
@@ -523,26 +530,39 @@ fn a_sealed_machine_file_is_not_called_corporate() {
         return;
     }
     let machine = machine();
+    let stale = machine.checkout.join(".venv/bin");
+    std::fs::create_dir_all(&stale).unwrap();
+    script(
+        &stale.join("careerbrew"),
+        "touch stale-call; echo 'role: personal'",
+    );
     let data = machine.checkout.join("private");
     std::fs::create_dir_all(&data).unwrap();
-    std::fs::write(data.join("machine.yaml"), "sealed bytes\n").unwrap();
-    let done = machine
-        .command("bash")
-        .arg("scripts/native-program.sh")
-        .output()
-        .unwrap();
-    assert!(!done.status.success(), "{}", text(&done));
-    assert!(text(&done).contains("cannot be read"), "{}", text(&done));
-    assert!(text(&done).contains("--role personal"), "{}", text(&done));
-    assert!(
-        !text(&done).contains("a corporate machine takes"),
-        "{}",
-        text(&done)
-    );
-    assert!(!machine
-        .checkout
-        .join("target/release/careerbrew-native")
-        .exists());
+    for contents in [
+        "sealed bytes\n",
+        "role: personal\nrole: corporate\n",
+        "role: personal\n\"role\": corporate\n",
+    ] {
+        std::fs::write(data.join("machine.yaml"), contents).unwrap();
+        let done = machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
+            .unwrap();
+        assert!(!done.status.success(), "{}", text(&done));
+        assert!(text(&done).contains("cannot be read"), "{}", text(&done));
+        assert!(!machine.checkout.join("stale-call").exists());
+        assert!(text(&done).contains("--role personal"), "{}", text(&done));
+        assert!(
+            !text(&done).contains("a corporate machine takes"),
+            "{}",
+            text(&done)
+        );
+        assert!(!machine
+            .checkout
+            .join("target/release/careerbrew-native")
+            .exists());
+    }
 }
 
 #[test]

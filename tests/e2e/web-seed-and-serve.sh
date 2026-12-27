@@ -19,6 +19,18 @@ if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -
   echo "web seed requires a test home" >&2
   exit 2
 fi
+server="${CAREERBREW_E2E_WEB_SERVER:-python}"
+web="${CAREERBREW_WEB_BIN:-}"
+# The native front runs careerbrew-native beside it. Build both here, before HOME changes.
+# A story builds both programs beside its seed; it can have a made-up HOME, where cargo must not run.
+if [[ "$server" == native && -z "$web" && -x "$(dirname "${CAREERBREW_WEB_SEED_BIN:-/none/seed}")/web-component" ]]; then
+  web="$(dirname "$CAREERBREW_WEB_SEED_BIN")/web-component"
+fi
+if [[ "$server" == native && -z "$web" ]]; then
+  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2
+  web="${CARGO_TARGET_DIR:-target}/debug/web-component"
+  [[ $web == /* ]] || web="$ROOT/$web"
+fi
 # A story passes the built seed in CAREERBREW_WEB_SEED_BIN: its server can have a made-up HOME, where cargo
 # must not run. Without it, build here, under the caller's HOME.
 seed="${CAREERBREW_WEB_SEED_BIN:-}"
@@ -55,11 +67,23 @@ chmod +x "$HOME/bin/npm"
 export PATH="$HOME/bin:$PATH"
 # The seed connected Slack with this synthetic token, and the server reads recorded answers instead of the network.
 export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_HTTP_FIXTURES:-$FIX/http}"
-case "${CAREERBREW_E2E_WEB_SERVER:-python}" in
+case "$server" in
+  standalone)
+    unset CAREERBREW_WEB_BIN
+    export CAREERBREW_NATIVE_PYTHON=off
+    exec "$ROOT/target/release/careerbrew-native" serve --port "${1:-8799}"
+    ;;
   python) exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}" ;;
   native)
-    export CAREERBREW_WEB_BIN="${CAREERBREW_WEB_BIN:-$ROOT/target/debug/web-component}"
-    exec "$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" --serve-native "${1:-8799}"
+    if [[ -z "${CAREERBREW_SERVE_TOKEN:-}" ]]; then
+      echo "the native browser server requires CAREERBREW_SERVE_TOKEN" >&2
+      exit 2
+    fi
+    export CAREERBREW_TEST_OWNER=1
+    "$ROOT/.venv/bin/careerbrew" config set web_server native >/dev/null
+    # `--python` stays until no route forwards (#2476). Early requests wait in the front for that handler.
+    export CAREERBREW_NATIVE=off CAREERBREW_NATIVE_PYTHON="$ROOT/.venv/bin/python" CAREERBREW_NATIVE_REPO="$ROOT"
+    exec "$web" serve --port "${1:-8799}" --python "$ROOT/.venv/bin/python" --dist "$ROOT/web/dist"
     ;;
-  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python or native" >&2; exit 2 ;;
+  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python, native or standalone" >&2; exit 2 ;;
 esac
