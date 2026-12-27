@@ -401,7 +401,8 @@ pub(in crate::steps) fn save_for_watch_why(
         checked = true;
         write.then_some(())
     };
-    let saved = save(ctx, wall, View::Watch, also, check, why);
+    let view = if write { View::Watch } else { View::CheckWatch };
+    let saved = save(ctx, wall, view, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
@@ -434,6 +435,7 @@ enum View {
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
     Watch,
+    CheckWatch,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -449,7 +451,7 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Watch | View::Log(_) | View::Sending(_) => {
+        View::Watch | View::CheckWatch | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
         // The web app is the owner's own screen. Python builds its day log with
@@ -472,7 +474,8 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let watch = matches!(view, View::Watch);
+    let checking = matches!(view, View::CheckWatch);
+    let watch = checking || matches!(view, View::Watch);
     let log = watch || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
@@ -511,6 +514,9 @@ fn save<T>(
     // The watcher rebuilds the log with the same saved due dates as its plan.
     today.python_due |= watch;
     today.remote_calendars |= remote;
+    if checking {
+        today.calendar_read = meetings::CalendarRead::Check;
+    }
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
     if web {

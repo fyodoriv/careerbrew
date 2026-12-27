@@ -214,7 +214,7 @@ pub(super) struct Refresh {
     /// The redacted pop-up about the changes.
     notice: Option<String>,
     /// The meetings that ended today, and the note of each missing calendar.
-    meetings: (Vec<serde_json::Value>, Vec<String>),
+    meetings: MeetingPlan,
     rebuild: Option<Inbox>,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
@@ -587,10 +587,11 @@ pub(super) fn plan_work(
         Some(())
     };
     let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false, &mut early)?;
-    // As `_rebuild`: a missing log, or a row the cycle adds.
+    // A linked calendar can add a row after preflight even with a saved log.
     if work.is_none()
         && (cycle.added > 0
             || cycle.mail.is_some()
+            || cycle.meetings.linked
             || absent(&ctx.root.join(format!("day/log-{}.md", cycle.day))))
     {
         work = Some(checked(&cycle.day, cycle.calendar_error.is_none())?);
@@ -812,32 +813,76 @@ pub(super) fn plan(
     })
 }
 
-/// `calendar.events_for(day)` for calendars that are local `.ics` files.
+use careerbrew_day::meetings::{Calendar, CalendarRead};
+
+/// Plan and execute against the same sources as the day log, including
+/// Outlook connectors that are absent from calendars.yaml.
+fn calendar(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+    mode: CalendarRead,
+) -> Option<Calendar> {
+    let mut plan = careerbrew_day::loader::DayPlan::new(
+        day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros(),
+    );
+    plan.days = 1;
+    plan.remote_calendars = true;
+    plan.refresh_outlook = true;
+    plan.calendar_read = mode;
+    careerbrew_day::loader::calendar(&ctx.root, store, &plan)
+}
+
+/// Validate local inputs without fetching subscriptions or resolving tokens.
 pub(super) fn local_calendar(
     ctx: &Ctx,
     store: &Store<'_>,
     day: chrono::NaiveDate,
-) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
-    // No calendar needs no home folder and no zone.
-    match watch_source(store, &ctx.root, "calendar")? {
-        WatchSource::Local => (),
-        WatchSource::Empty => return Some((Vec::new(), Vec::new())),
-        WatchSource::Failed(_) | WatchSource::Mail => return None,
+) -> Option<Calendar> {
+    let checked = calendar(ctx, store, day, CalendarRead::Check)?;
+    if checked.connected {
+        crate::steps::rust18::zone_file_name(ctx)?;
     }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
-    let zone = crate::steps::rust18::zone_file_name(ctx)?;
-    careerbrew_day::meetings::local_events(store, &ctx.root, &home, &zone, day)
+    if checked.linked {
+        // The feed classifier must be ready before any remote read.
+        if !absent(&ctx.root.join("work/team.yaml")) {
+            return None;
+        }
+        careerbrew_feed::feed::rules(&ctx.root).ok()?;
+        careerbrew_day::results::load(&ctx.root, day).ok()?;
+    }
+    Some(checked)
+}
+
+#[derive(Default)]
+struct MeetingPlan {
+    rows: Vec<serde_json::Value>,
+    notes: Vec<String>,
+    /// A subscription can still add rows after preflight.
+    linked: bool,
 }
 
 /// `watch._src_calendar`: one result for each busy meeting that ended today.
 /// None for a calendar or a team roster this cannot read as Python does.
-fn meetings(
+fn meetings(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<MeetingPlan> {
+    let checked = local_calendar(ctx, store, day)?;
+    let linked = checked.linked;
+    let (events, notes) = checked.into_facts();
+    let (rows, notes) = meeting_rows(ctx, store, events, notes)?;
+    Some(MeetingPlan {
+        rows,
+        notes,
+        linked,
+    })
+}
+
+fn meeting_rows(
     ctx: &Ctx,
     store: &Store<'_>,
-    day: chrono::NaiveDate,
+    events: Vec<careerbrew_sources::calendar::Event>,
+    notes: Vec<String>,
 ) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
     let root = ctx.root.as_path();
-    let (events, notes) = local_calendar(ctx, store, day)?;
     let now = crate::steps::rust18::py_now(ctx)?;
     let ended: Vec<_> = events
         .into_iter()
@@ -1040,6 +1085,9 @@ fn plan_as(
         None
     };
     let calendar = watch_source(store, root, "calendar")?;
+    if quiet && matches!(calendar, WatchSource::Linked) {
+        return None;
+    }
     let calendar_error = calendar.failure();
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
@@ -1047,19 +1095,22 @@ fn plan_as(
             WatchSource::Mail => return None,
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
-                (Vec::new(), Vec::new())
+                MeetingPlan::default()
             }
-            WatchSource::Empty => (Vec::new(), Vec::new()),
-            WatchSource::Local => meetings(ctx, store, day)?,
+            WatchSource::Empty if quiet || !watched => MeetingPlan::default(),
+            WatchSource::Local | WatchSource::Linked if quiet => return None,
+            WatchSource::Local | WatchSource::Linked | WatchSource::Empty => {
+                meetings(ctx, store, day)?
+            }
         }
     } else {
-        (Vec::new(), Vec::new())
+        MeetingPlan::default()
     };
     let mut notice = None;
     let mut added = 0;
-    if !meetings.0.is_empty() {
+    if !meetings.rows.is_empty() {
         let held = careerbrew_day::results::load(root, day).ok()?;
-        for row in &meetings.0 {
+        for row in &meetings.rows {
             let same = |have: &serde_json::Value| {
                 have["id"] == row["id"]
                     && careerbrew_day::results::VERSION_FIELDS
@@ -1342,6 +1393,7 @@ impl Refresh {
         let root = ctx.root.as_path();
         let (cpu_before, _) = usage();
         let mut cursors = self.cursors.clone();
+        let mut calendar_added = false;
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         let mut added = 0;
         let mut new_mail = 0;
@@ -1397,13 +1449,24 @@ impl Refresh {
                     }
                 }
                 "calendar" => {
-                    let (rows, notes) = &self.meetings;
+                    let day = self.day.parse().map_err(|_| "calendar")?;
+                    let fetched;
+                    let (rows, notes) = if self.meetings.linked {
+                        let loaded =
+                            calendar(ctx, store, day, CalendarRead::Facts).ok_or("calendar")?;
+                        let (events, errors) = loaded.into_facts();
+                        fetched = meeting_rows(ctx, store, events, errors).ok_or("calendar")?;
+                        (&fetched.0, &fetched.1)
+                    } else {
+                        (&self.meetings.rows, &self.meetings.notes)
+                    };
                     let notes = notes.iter().map(String::as_str);
                     crate::steps::rust28c::calendar_note_events(ctx, notes);
                     if !rows.is_empty() {
-                        let day = self.day.parse().map_err(|_| "refresh")?;
-                        added += careerbrew_day::results::append(root, rows, day)
+                        let saved = careerbrew_day::results::append(root, rows, day)
                             .map_err(|_| "refresh")?;
+                        calendar_added = saved > 0;
+                        added += saved;
                     }
                 }
                 "mail" => {
@@ -1525,7 +1588,7 @@ impl Refresh {
         // adds none, so a saved log stays as it is.
         let rebuilds = added > 0 || absent(&root.join(format!("day/log-{}.md", self.day)));
         // A row saved while the turn planned: the plan made no rebuild.
-        let late = self.work.is_none() && added > 0 && self.evidence.runs;
+        let late = self.work.is_none() && added > 0 && (self.evidence.runs || calendar_added);
         let wall = match &self.work {
             Some(work) => Some(work.wall),
             None if late => Some(crate::steps::rust28c::wall_now(ctx).ok_or("day-log")?),

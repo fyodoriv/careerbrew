@@ -541,8 +541,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let calendar_error = crate::steps::rust28c::watch_source(&store, &root, "calendar")?.failure();
-    let saved = if calendar_error.is_none() {
+    let calendar = crate::steps::rust28c::watch_source(&store, &root, "calendar")?;
+    let calendar_error = calendar.failure();
+    // Subscriptions are checked without fetching. The work turn reads them after startup commits.
+    let saved = if calendar_error.is_none()
+        && !matches!(calendar, crate::steps::rust28c::WatchSource::Linked)
+    {
         super::super::rust28c::prepare_save(ctx, false, &extra)
     } else {
         None

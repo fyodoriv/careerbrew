@@ -15747,8 +15747,8 @@ The numbers identify related work, including drafts that CE does not yet contain
 | unedited cannot read a saved example | Sealed profile.yaml written by data encrypt | Vault read before collection |
 | unedited rejects a schedule | work_days set to a word by hand | Stop with the line and repair |
 | unedited rejects source kinds | work/sources.yaml edited by hand | Git, gh and command in #2770, broken rows in #2771 |
-| watch_source sees a configured mailbox | mail.yaml edited by hand | Only when due, remote polling still open |
-| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Local ICS served, subscribed ICS and Graph collection still open |
+| watch_source sees a configured mailbox | mail.yaml edited by hand | Poll only when due. Keep the previous successful check on a partial scan. |
+| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Read subscribed ICS and Graph after checking local files. An unavailable feed produces a note and the other sources continue. |
 | save_for_watch cannot use the selected ladder | ladders/sample.yaml written by ladder import | Use the day end settings reader |
 | save_for_watch rejects a nonpersonal machine | machine.yaml written by machine set | #2711 |
 | save_for_watch cannot read the machine | machine.yaml cut during a write | Stop before startup |
