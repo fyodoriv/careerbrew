@@ -449,9 +449,32 @@
     "cards_and_drill_read_hand_made_inputs_as_python#7": {
       "args": [
         "cards",
+        "next"
+      ],
+      "label": "cards in Berlin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 21 95f4f19a11f0d8dd",
+          "tutor/card-reviews.jsonl 101 41f55ca2f3abf5f1",
+          "tutor/card-state.json 167 d62e23f353c589f4",
+          "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
+        ],
+        "stdout": "0 card(s) queued. Review: careerbrew cards review\n"
+      },
+      "served": true,
+      "start": "73979dfbeede350797c7b7396bbee2e15c7b983275ad1de6338d1a3fb04f0f7c"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#8": {
+      "args": [
+        "cards",
         "stats"
       ],
-      "label": "cards.stats named zone",
+      "label": "cards in Berlin",
       "python": {
         "code": 0,
         "events": [
@@ -459,15 +482,38 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 24 909c873a337a309f",
+          "settings.yaml 21 95f4f19a11f0d8dd",
+          "tutor/card-reviews.jsonl 101 41f55ca2f3abf5f1",
+          "tutor/card-state.json 167 d62e23f353c589f4",
+          "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
+        ],
+        "stdout": "cards 676  new 675  due now 0  due today 0  reviewed today 1  retention (30 d) 100%  streak 1 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+      },
+      "served": true,
+      "start": "3ad6323dc3a59e547034d607595549cbda61721f3a4c4987eff2e74fadfee5b3"
+    },
+    "cards_and_drill_read_hand_made_inputs_as_python#9": {
+      "args": [
+        "cards",
+        "stats"
+      ],
+      "label": "cards.stats lower-case zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.stats\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 24 9229a1b82375151f",
           "tutor/card-reviews.jsonl 899 371492444f73129d",
           "tutor/card-state.json 649 5ecd790072fa837e",
           "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
         ],
-        "stdout": "cards 676  new 672  due now 1  due today 3  reviewed today 4  retention (30 d) 12%  streak 4 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+        "stdout": "error: 'No time zone found with key europe/berlin'\n"
       },
-      "served": true,
-      "start": "f85b69ed27f7854ffae59e6e01b08ee98e95a3746d46e650d7210b6dfd780bc4"
+      "served": false,
+      "start": "a19c4a503164a0f43d37493be43e3a4eae19180aeaa6a7b3b3633c0e26802208"
     },
     "cards_explain_queue_matches_python#0": {
       "args": [
