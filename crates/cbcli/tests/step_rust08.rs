@@ -135,9 +135,16 @@ fn ctrl_c_and_ctrl_d_at_the_key_prompt_give_the_echo_back() {
         cli: &[],
         files: &[],
     });
+    for (typed, code) in [(b"\x03", 130), (b"\x04", 1)] {
+        restore(&home);
+        assert_eq!(key_at_prompt(&home, typed), (Some(code), true), "{typed:?}");
+        assert!(!pair_key(&home).exists(), "{typed:?}");
+    }
+    // Python's traceback holds paths: keep its exit code, events and files.
     let key = oracle::next_case();
-    let python = oracle::answer(&key, oracle::start(&home, &["pair", "join"]), || {
-        let seen = observe_typed(&home, &["pair", "join"], &Side::Python, "\u{4}");
+    let start = oracle::start(&home, &["pair", "join"]);
+    let python = oracle::answer(&key, start, || {
+        let seen = common::observe_typed(&home, &["pair", "join"], &Side::Python, Some("\u{4}"));
         serde_json::json!([seen.code, seen.events, seen.files])
     });
     let ended = observe_typed(&home, &["pair", "join"], &Side::Native, "\u{4}");
@@ -145,11 +152,6 @@ fn ctrl_c_and_ctrl_d_at_the_key_prompt_give_the_echo_back() {
         serde_json::json!([ended.code, ended.events, ended.files]),
         python
     );
-    for (typed, code) in [(b"\x03", 130), (b"\x04", 1)] {
-        restore(&home);
-        assert_eq!(key_at_prompt(&home, typed), (Some(code), true), "{typed:?}");
-        assert!(!pair_key(&home).exists(), "{typed:?}");
-    }
 }
 
 /// Types `keys` at the hidden prompt of `pair join`. Returns the exit code and
