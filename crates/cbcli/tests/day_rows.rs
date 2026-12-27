@@ -919,11 +919,71 @@ fn the_corporate_watcher_polls_work_mail_and_leaves_the_job_inbox_empty() {
         .all(|row| row["kind"] != "mail-interview"));
 }
 
+fn a_partial_mail_scan_then_recovery(day: &mut Day) {
+    let earlier = chrono::Local::now().naive_local() - chrono::Duration::days(2);
+    let last_good = earlier.format("%Y-%m-%dT%H:%M:%S").to_string();
+    day.put(
+        "day/cursors.json",
+        &json!({"mail":{"at":last_good,"last_good":last_good,"ok":true}}).to_string(),
+    );
+
+    assert_eq!(mail_notices(day), [MAIL_NOTICE]);
+    let partial = mail_checkpoint(day);
+    assert_eq!(partial["ok"], false);
+    assert_eq!(partial["error"], "RuntimeError");
+    assert_eq!(partial["last_good"], last_good);
+    let inbox = saved_mail_rows(day, "jobs/inbox.jsonl");
+    assert_eq!(inbox.len(), 1, "{inbox:?}");
+    assert_eq!(inbox[0]["id"], "shared-interview");
+    assert_eq!(inbox[0]["subject"], SUBJECT);
+    let results = saved_mail_rows(day, "day/2026-10-19.jsonl");
+    assert_eq!(results.len(), 1, "{results:?}");
+    assert_eq!(results[0]["kind"], "mail-interview");
+    assert_eq!(results[0]["title"], SUBJECT);
+
+    assert!(mail_notices(day).is_empty());
+    assert_eq!(mail_checkpoint(day), partial);
+
+    day.clock("09:16");
+    mail_attempt_is_due(day);
+    assert!(mail_notices(day).is_empty());
+    assert_eq!(saved_mail_rows(day, "jobs/inbox.jsonl"), inbox);
+    assert_eq!(saved_mail_rows(day, "day/2026-10-19.jsonl"), results);
+    let recovered = mail_checkpoint(day);
+    assert_eq!(recovered["ok"], true);
+    assert!(recovered.get("error").is_none(), "{recovered}");
+    let saved = recovered["last_good"].as_str().unwrap();
+    assert!(saved > last_good.as_str(), "{recovered}");
+    assert!(saved <= recovered["at"].as_str().unwrap(), "{recovered}");
+}
+
 #[test]
-fn the_watcher_retries_the_last_good_window_after_failure_and_a_cut() {
+fn the_watcher_keeps_an_interview_when_another_mail_account_fails() {
+    use careerbrew_voice::http::Fixture;
+    let message = graph_message("same-copy");
+    let healthy = Fixture::start(vec![graph_reply(&message); 2]).unwrap();
+    let failed = Fixture::start(vec![
+        (401, b"{}".to_vec()),
+        (200, br#"{"value":[]}"#.to_vec()),
+    ])
+    .unwrap();
+    let mut day = mail_watcher(
+        "retry-failed-mail-account",
+        &[(healthy.url(), "any"), (failed.url(), "any")],
+    );
+    a_partial_mail_scan_then_recovery(&mut day);
+    for server in [&healthy, &failed] {
+        let seen = server.seen();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen[0].path.contains("2026-10-16T13:00:00Z"), "{seen:?}");
+        assert!(seen[1].path.contains("2026-10-16T13:16:00Z"), "{seen:?}");
+    }
+}
+
+#[test]
+fn the_watcher_keeps_an_interview_when_mail_paging_is_cut_off() {
     use careerbrew_voice::http::{Fixture, Reply};
-    let mut clipped = graph_message("clipped-copy");
-    clipped["internetMessageId"] = "clipped-interview".into();
+    let message = graph_message("same-copy");
     let cut_page = |value: Value| {
         let body = json!({
             "value":value, "@odata.nextLink":"http://127.0.0.1:{port}/next"
@@ -931,63 +991,23 @@ fn the_watcher_retries_the_last_good_window_after_failure_and_a_cut() {
         Reply::Raw(format!("HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}").into_bytes())
     };
     let server = Fixture::start(vec![
-        Reply::from((401, b"{}".to_vec())),
-        cut_page(json!([clipped])),
+        cut_page(json!([message])),
         cut_page(json!([])),
         cut_page(json!([])),
         cut_page(json!([])),
         cut_page(json!([])),
-        Reply::from(graph_reply(&graph_message("recovered-copy"))),
+        Reply::from(graph_reply(&message)),
     ])
     .unwrap();
-    let mut day = mail_watcher("retry-watch-mail", &[(server.url(), "any")]);
-    let earlier = chrono::Local::now().naive_local() - chrono::Duration::days(2);
-    let last_good = earlier.format("%Y-%m-%dT%H:%M:%S").to_string();
-    day.put(
-        "day/cursors.json",
-        &json!({"mail":{"at":last_good,"ok":true}}).to_string(),
-    );
-
-    assert!(mail_notices(&day).is_empty());
-    let failed = mail_checkpoint(&day);
-    assert_eq!(failed["ok"], false);
-    assert_eq!(failed["last_good"], last_good);
-    assert!(saved_mail_rows(&day, "jobs/inbox.jsonl").is_empty());
-
-    day.clock("09:16");
-    mail_attempt_is_due(&day);
-    assert_eq!(mail_notices(&day), [MAIL_NOTICE]);
-    let cutoff = mail_checkpoint(&day);
-    assert_eq!(cutoff["ok"], false);
-    assert_eq!(cutoff["last_good"], last_good);
-    let partial = saved_mail_rows(&day, "jobs/inbox.jsonl");
-    assert_eq!(partial.len(), 1);
-    assert_eq!(partial[0]["id"], "clipped-interview");
-
-    day.clock("09:32");
-    mail_attempt_is_due(&day);
-    assert_eq!(mail_notices(&day), [MAIL_NOTICE]);
-    let recovered = mail_checkpoint(&day);
-    assert_eq!(recovered["ok"], true);
-    let saved = recovered["last_good"].as_str().unwrap();
-    assert!(saved > last_good.as_str(), "{recovered}");
-    assert!(saved <= recovered["at"].as_str().unwrap(), "{recovered}");
-    let inbox = saved_mail_rows(&day, "jobs/inbox.jsonl");
-    assert_eq!(inbox.len(), 2);
-    assert_eq!(inbox[0]["id"], "clipped-interview");
-    assert_eq!(inbox[1]["id"], "shared-interview");
+    let mut day = mail_watcher("retry-cut-off-mail", &[(server.url(), "any")]);
+    a_partial_mail_scan_then_recovery(&mut day);
 
     let seen = server.seen();
-    assert_eq!(seen.len(), 7, "{seen:?}");
-    for (index, since) in [
-        (0, "2026-10-16T13:00:00Z"),
-        (1, "2026-10-16T13:16:00Z"),
-        (6, "2026-10-16T13:32:00Z"),
-    ] {
-        assert!(seen[index].path.contains(since), "{seen:?}");
-    }
+    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert!(seen[0].path.contains("2026-10-16T13:00:00Z"), "{seen:?}");
+    assert!(seen[5].path.contains("2026-10-16T13:16:00Z"), "{seen:?}");
     assert!(
-        seen[2..6].iter().all(|request| request.path == "/next"),
+        seen[1..5].iter().all(|request| request.path == "/next"),
         "{seen:?}"
     );
 }
