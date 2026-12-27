@@ -6309,7 +6309,7 @@
           ".plaintext 0 cbf29ce484222325",
           "changes/.events.jsonl.lock 0 cbf29ce484222325",
           "changes/events.jsonl 171 8d87331962561c14",
-          "changes/snapshot.json 318 47065f1683ce1381",
+          "changes/snapshot.json 318 98ec37e77d238023",
           "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
           "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
           "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
@@ -6332,11 +6332,11 @@
           "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
           "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
           "plugins.lock.json 73 76bb7f649d0636b7",
-          "plugins/demo/careerbrew-plugin.yaml 377 22eaf11137588153",
+          "plugins/demo/careerbrew-plugin.yaml 410 e6b1742ac0f65c39",
           "plugins/demo/commands/sync.md 24 0b377ef2200623c5",
           "plugins/demo/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/demo/team.yaml 9 37dedf2b8b27884c",
-          "plugins/demo/teams.yaml 84 a8e43e3e9fc102c4",
+          "plugins/demo/teams.yaml 106 8f8725144d7f52c0",
           "profile.yaml 605 2c500a10fd5da562",
           "sensitive-terms.txt 99 bfdd669f9a374511",
           "settings.yaml 23 9ed4f5c14558d87a",
@@ -6348,7 +6348,7 @@
         ],
         "stdout": ""
       },
-      "start": "b9c7a5b0a0013ad8d262bcee3b8be690226adc7d767c2f94b76e9b65be175be3"
+      "start": "908a69d0d9c1e3980b0289bbc045df0b39996da9e870b43e4ce764e200ca3b5c"
     },
     "turn/rust29f-sent-feed": {
       "answer": {

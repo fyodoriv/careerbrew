@@ -1090,7 +1090,7 @@ fn text_lists(
     let stale = super::super::rust28c::daylog::stale_warnings(
         Some(&projects).filter(|file| **file != Canon::Null),
         careerbrew_teacher::now_local(root),
-        super::super::rust28c::daylog::open_hosts(ctx),
+        ctx,
         terms,
     )?;
     lines.push_str(&stale);

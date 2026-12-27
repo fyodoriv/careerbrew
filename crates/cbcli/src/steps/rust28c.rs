@@ -466,7 +466,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let warnings = daylog::stale_warnings(
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
-            daylog::open_hosts(ctx),
+            ctx,
             &terms,
         )?;
         if pending_calendar {
@@ -2582,7 +2582,7 @@ pub(super) fn next_step(
     let warnings = daylog::stale_warnings(
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
-        daylog::open_hosts(ctx),
+        ctx,
         &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);

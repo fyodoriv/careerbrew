@@ -154,6 +154,34 @@ fn start_accepts_an_empty_lock_without_a_plugin_directory() {
 }
 
 #[test]
+fn a_start_warns_only_about_project_links_the_plugin_tracks() {
+    strict(NOW);
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    for (id, pages) in [("plugin-links-text", false), ("plugin-links-page", true)] {
+        let h = chosen_team(id, &format!("{SELECTED}run_pages: {pages}\n"), Some(HOURS));
+        std::fs::write(h.data.join("plugins/demo/careerbrew-plugin.yaml"),
+            "name: demo\nversion: '1'\nteam_settings: teams.yaml\npolicy:\n  allowed_hosts: [read.example.org]\n").unwrap();
+        std::fs::write(h.data.join("work/projects.yaml"),
+            "projects:\n  parser:\n    tasks: [t1]\n    sources:\n    - {kind: url, ref: 'https://read.example.org/a', checked_at: null, status: ''}\n    - {kind: url, ref: 'https://skip.example.org/b', checked_at: null, status: ''}\n").unwrap();
+        keep(&h);
+        same(&h, args, false, id);
+        if pages {
+            let summary = report(&h, "latest.json");
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&summary).unwrap()["counts"]
+                    ["stale_sources"],
+                1,
+                "{summary}"
+            );
+        } else {
+            let result = run(&h, args, &Side::Native, false);
+            assert!(result.stdout.contains("read.example.org/a"), "{result:?}");
+            assert!(!result.stdout.contains("skip.example.org/b"), "{result:?}");
+        }
+    }
+}
+
+#[test]
 fn the_team_target_changes_the_leadership_gap_on_the_plan() {
     strict(NOW);
     for (id, selected, gap) in [

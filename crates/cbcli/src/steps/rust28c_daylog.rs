@@ -117,12 +117,22 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
-/// The caller decides which unmarked URLs have a reader under the plugin policy.
-fn stale_sources(
-    file: &Canon,
-    now: DateTime<FixedOffset>,
-    tracks_url: impl Fn(&str) -> Option<bool>,
-) -> Option<Vec<StaleSource>> {
+fn stale_sources(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<Vec<StaleSource>> {
+    // Resolve the plugin policy once per list, only if a URL needs it.
+    let reading = std::cell::OnceCell::new();
+    let tracks_url = |reference: &str| {
+        if !ctx.plugins_present() {
+            return Some(true);
+        }
+        let reader = reading
+            .get_or_init(|| {
+                let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+                crate::steps::rust24::project_reading(ctx, &policy)
+            })
+            .as_ref()?;
+        let host = crate::steps::rust28absorb::refs::python_host(reference)?.to_lowercase();
+        Some(reader.host_reason(&host, "url").is_empty())
+    };
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
         return None;
@@ -192,32 +202,24 @@ fn stale_sources(
     Some(notes)
 }
 
-/// No installed plugin limits the hosts: there is none, or each one only
-/// adds redaction terms.
-pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> bool {
-    use careerbrew_setup::redaction::{installed, terms_only};
-    !ctx.plugins_present() || installed().is_some_and(|all| all.iter().all(terms_only))
+/// Use the same reference policy for the startup page, text and day log.
+pub(in crate::steps) fn stale_for_start(
+    ctx: &Ctx,
+    file: &Canon,
+) -> Option<Vec<(String, String, String)>> {
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    Some(
+        stale_sources(file, now, ctx)?
+            .into_iter()
+            .map(|s| (s.project, s.kind, s.reference))
+            .collect(),
+    )
 }
 
 /// The five stalest sources, one housekeeping line each.
 fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<Vec<String>> {
-    // Resolve the plugin policy once per log, only if a URL needs it.
-    let reading = std::cell::OnceCell::new();
-    let tracks_url = |reference: &str| {
-        if !ctx.plugins_present() {
-            return Some(true);
-        }
-        let reader = reading
-            .get_or_init(|| {
-                let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-                crate::steps::rust24::project_reading(ctx, &policy)
-            })
-            .as_ref()?;
-        let host = crate::steps::rust28absorb::refs::python_host(reference)?.to_lowercase();
-        Some(reader.host_reason(&host, "url").is_empty())
-    };
     Some(
-        stale_sources(file, now, tracks_url)?
+        stale_sources(file, now, ctx)?
             .into_iter()
             .take(5)
             .map(|s| {
@@ -236,13 +238,13 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<V
 pub(in crate::steps) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
-    open_hosts: bool,
+    ctx: &Ctx,
     terms: &[String],
 ) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, |_| open_hosts.then_some(true))?;
+    let notes = stale_sources(file, now, ctx)?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {

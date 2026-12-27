@@ -64,6 +64,9 @@ settings loader. Extra keys stay in the plugin defaults and team file.
 A damaged team file stops the turn before writes. The running watcher retries
 on its next turn. Connector checks still run in the source readers.
 A plugin that sets only `policy.allowed_hosts` also runs natively.
+Startup warnings, the run page and the log use the same policy when deciding
+whether a project URL is a reference. With two unchecked URLs and one allowed
+host, `step_rust29f_used` expects one warning and a page count of one.
 The watcher saves the reason a link went unread when business reading is off.
 The `checkup_refresh` suite checks that reason for a host containing `~`.
 The day log uses the same reader policy to omit an unlisted host containing `_`.
