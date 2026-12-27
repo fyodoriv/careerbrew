@@ -2343,38 +2343,88 @@ fn day_watch_on_hands_over_before_it_writes() {
 }
 
 #[test]
-fn day_watch_on_without_a_clock_hands_over_before_it_writes() {
-    let home = Home::new();
-    let state = "{\"state\": \"off\"}";
-    home.write("day/watch.json", state);
-    // No saved zone, and a zone name that no table holds.
-    let mut cmd = home.command(&["day", "watch", "on"]);
-    let out = cmd.env("TZ", "Not/AZone").output().unwrap();
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
-    assert_eq!(after, state);
+fn unknown_machine_zone_starts_in_utc() {
+    for args in [
+        &["day", "watch", "on"][..],
+        &["start", "--no-web", "--no-refresh"],
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", r#"{"state":"off","pid":123}"#);
+        // Hold the live watcher lock so startup never leaves a detached process.
+        let lock = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        lock.lock().unwrap();
+        let out = home
+            .command(args)
+            .env_remove("CAREERBREW_NOW")
+            .env("TZ", "Not/AZone")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr)
+                .matches("times use UTC")
+                .count(),
+            1,
+            "{out:?}"
+        );
+        if args[0] == "start" {
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert!(
+                text.contains("start: ") && text.contains("for you:"),
+                "{text}"
+            );
+        }
+        assert!(home.python_starts().is_empty());
+    }
 }
 
 #[test]
-fn start_without_a_clock_refuses_before_starting_the_watcher() {
-    let home = Home::new();
-    let state = "{\"state\": \"off\"}";
-    home.write("day/watch.json", state);
-    // No saved zone, no pinned time, and a zone name that no table holds.
-    let run = |args: &[&str]| {
-        let mut cmd = home.command(args);
-        cmd.env_remove("CAREERBREW_NOW").env("TZ", "Not/AZone");
-        cmd.output().unwrap()
-    };
-    let out = run(&["start", "--no-web", "--no-refresh"]);
-    assert_eq!(out.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("refused:"));
-    assert!(home.python_starts().is_empty());
-    assert!(!home.data().join("out/reports").exists(), "{out:?}");
-    // Only the watcher needs the clock.
-    let served = run(&["start", "--no-watch", "--no-web", "--no-refresh"]);
-    assert_eq!(served.status.code(), Some(0), "{served:?}");
-    assert!(home.python_starts().is_empty());
+fn machine_zone_names_apply_to_coverage_and_start() {
+    for (tz, offset) in [
+        ("america/toronto", "-04:00"),
+        ("posixrules", "-04:00"),
+        ("Not/AZone", "+00:00"),
+        ("", "+00:00"),
+    ] {
+        let home = Home::new();
+        home.write("goals.yaml", "long_term: []\n");
+        let bad = home.dir.path().join("zoneinfo/Not/AZone");
+        fs::create_dir_all(bad.parent().unwrap()).unwrap();
+        fs::write(&bad, b"synthetic").unwrap();
+        let link = home.dir.path().join("localtime");
+        std::os::unix::fs::symlink(&bad, &link).unwrap();
+        for args in [
+            &["checkup", "--offline"][..],
+            &["start", "--no-web", "--no-refresh", "--no-watch"],
+        ] {
+            let out = home
+                .command(args)
+                .env("TZ", tz)
+                .env("CAREERBREW_TEST_LOCALTIME", &link)
+                .env("CAREERBREW_NOW", "2026-07-03T09:00:00")
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr)
+                    .matches("times use UTC")
+                    .count(),
+                usize::from(offset == "+00:00"),
+                "{tz}: {out:?}"
+            );
+            let text = String::from_utf8_lossy(&out.stdout);
+            if args[0] == "checkup" {
+                assert!(text.contains("checkup:"), "{out:?}");
+                let state: serde_json::Value =
+                    serde_json::from_slice(&fs::read(home.data().join("checkup.json")).unwrap())
+                        .unwrap();
+                assert_eq!(state["at"], format!("2026-07-03T09:00:00{offset}"), "{tz}");
+            } else {
+                assert!(out.status.success() && text.contains("for you:"), "{out:?}");
+            }
+            assert!(home.python_starts().is_empty());
+        }
+    }
 }
 
 #[test]
@@ -3518,6 +3568,20 @@ fn regular_localtime(home: &Home, cmd: &mut Command) {
         .env("CAREERBREW_NOW", "2026-12-03T09:00:00");
 }
 
+const MACHINE_WARNING: &str = "careerbrew: cannot read this machine's time zone, so times use UTC; fix: careerbrew config set timezone <IANA name, for example Etc/UTC>\n";
+
+#[test]
+fn a_copied_localtime_warns_once_and_starts_in_utc() {
+    let home = Home::new();
+    let mut cmd = home.command(&["start", "--no-watch", "--no-web", "--no-refresh"]);
+    regular_localtime(&home, &mut cmd);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stderr, MACHINE_WARNING.as_bytes());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("for you:"));
+    assert!(home.python_starts().is_empty());
+}
+
 #[test]
 fn an_interval_with_a_saved_plan_and_a_bad_start_stops_before_collection() {
     let home = Home::new();
@@ -3540,7 +3604,7 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_stops_before_collection() {
         let output = cmd.output().unwrap();
         assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
         assert!(output.stdout.is_empty(), "{args:?}");
-        assert_eq!(output.stderr, b"error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.\n");
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), format!("{MACHINE_WARNING}error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.\n"));
         assert!(home.python_starts().is_empty());
         assert_eq!(common::data_tree(&home.data()), before);
     }

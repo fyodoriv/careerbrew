@@ -322,6 +322,108 @@
       "served": true,
       "start": "9c4b441057743beea6ad5b2ff471dff07eb45df32e606b68b105f35b05f5e67a"
     },
+    "team_coverage_and_scan_failures_match_python#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "team-goals",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 60 d442ec5ea403c71b",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "out/reports/checkup-20261130-090000.html 5091 70fb0542385136da",
+          "out/reports/checkup-20261130-090000.json 2053 c8bc880c2bd3b40a",
+          "out/reports/latest.html 5091 70fb0542385136da",
+          "out/reports/latest.json 2053 c8bc880c2bd3b40a",
+          "plugins.lock.json 476 bfa7b856bf7a9a7d",
+          "plugins/<plugin>/careerbrew-plugin.yaml 246 626f2e3a93fb5ef1",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3796 75c7b0a30df00ef2",
+          "plugins/<plugin>/teams.yaml 3 c735ad1983dc7ddd",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 149 f282fc3c70dc0590"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "09a45cd8c999699c491cf2ec08499f55242ddc73e219376cf83c989e71af2219"
+    },
+    "team_coverage_and_scan_failures_match_python#1": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "team-projects",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 60 d442ec5ea403c71b",
+          "out/reports/checkup-20261130-090000.html 5091 70fb0542385136da",
+          "out/reports/checkup-20261130-090000.json 2053 c8bc880c2bd3b40a",
+          "out/reports/latest.html 5091 70fb0542385136da",
+          "out/reports/latest.json 2053 c8bc880c2bd3b40a",
+          "plugins.lock.json 476 bfa7b856bf7a9a7d",
+          "plugins/<plugin>/careerbrew-plugin.yaml 246 626f2e3a93fb5ef1",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3796 75c7b0a30df00ef2",
+          "plugins/<plugin>/teams.yaml 3 c735ad1983dc7ddd",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 149 f282fc3c70dc0590",
+          "work/projects.yaml 13 3f4111d55bc19a6d"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "b046cf8cf028f092cf11b228e88c57415afc2ec5d2b97503578f8d5d8c98fe8e"
+    },
+    "team_coverage_and_scan_failures_match_python#2": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "scan and UTC",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5327 7bb364ac90656454",
+          "out/reports/checkup-20261130-090000.json 2205 8c6d8bcbda844052",
+          "out/reports/latest.html 5327 7bb364ac90656454",
+          "out/reports/latest.json 2205 8c6d8bcbda844052",
+          "plugins.lock.json 476 21171bcb45da37d7",
+          "plugins/<plugin>/careerbrew-plugin.yaml 200 2ff0c16bc2d5c82f",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 15 eca880a8e4ca1c7b",
+          "settings.yaml 21 9a0b4265bea27039"
+        ],
+        "stdout": "page: <root>/live/café/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "af064b82ccfcba76e7bc60bf388f5aba3ae220fc4e457a0689674e1e31705860"
+    },
     "work_collect_follows_the_plugin_business_policy#0": {
       "args": [
         "work",
@@ -540,5 +642,5 @@
       "start": "3d40398175ca4c5ec8726c08b1d73f77590015fbaa047e79f5b3736566d03664"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

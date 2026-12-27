@@ -1477,7 +1477,12 @@ fn day_inbox_hands_over_each_shape_python_stops_on() {
             cli: &[],
             files,
         });
-        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+        if id == "priority-number" {
+            restore(&home);
+            assert_damage(&home,&["day","inbox"],"error: settings.yaml, line 1: project_priority must be a comma-separated list (fix: careerbrew config set project_priority sample). Nothing was changed.");
+        } else {
+            common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+        }
     }
 }
 
@@ -3239,8 +3244,7 @@ fn team_feed_matches_python_in_an_initialized_home() {
     );
 }
 
-/// The setting is refused before any write: a team or priority setting is
-/// Python's to read, and Python stops on a zone it does not know.
+/// A team or priority cannot change an empty feed. A broken zone stops the clock.
 #[test]
 fn team_feed_refuses_the_settings_it_does_not_read() {
     strict(NOW);
@@ -3268,7 +3272,20 @@ fn team_feed_refuses_the_settings_it_does_not_read() {
             cli: &[],
             files,
         });
-        assert_refused_unwritten(&home, &["work", "team", "feed"], id);
+        let args = ["work", "team", "feed"];
+        if id.starts_with("team-feed-zone") {
+            restore(&home);
+            assert_damage(&home,&args,"error: settings.yaml, line 1: timezone must be an IANA time zone such as Europe/Berlin (fix: careerbrew config set timezone Europe/Berlin). Nothing was changed.");
+        } else {
+            let got = observe(&home, &args, &Side::Native);
+            assert_eq!(got.code, Some(0));
+            assert_eq!(
+                got.stdout,
+                r#"no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add "<name>" --chat <id>)
+"#
+            );
+            assert_eq!(got.files.len(), 2, "{got:?}");
+        }
     }
 }
 
@@ -3400,7 +3417,13 @@ fn team_feed_reads_the_zone_as_python_does() {
         });
         with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
         let args = ["work", "team", "feed"];
-        assert_eq!(assert_same(&home, &args, served, id), served);
+        if served {
+            assert_same(&home, &args, true, id);
+        } else {
+            oracle::native_stop(&home, &args, id);
+            restore(&home);
+            assert_damage(&home,&args,"error: settings.yaml, line 1: timezone must be an IANA time zone such as Europe/Berlin (fix: careerbrew config set timezone Europe/Berlin). Nothing was changed.");
+        }
     }
 }
 

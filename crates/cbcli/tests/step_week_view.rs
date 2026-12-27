@@ -306,8 +306,7 @@ fn cases() -> Vec<Case> {
             r#"{"schedule": [{"task": "t003"}, {"odd": 1}, 7]}"#,
         ),
         case("metrics-row", Python).file("metrics.jsonl", metrics + "{[\n"),
-        // Work days: none, and one, so that tomorrow is the eighth day.
-        case("no-work-days", Python).file("settings.yaml", format!("{HOURS}work_days: []\n")),
+        // With one work day, tomorrow is the eighth day.
         case("one-work-day", Same).file("settings.yaml", format!("{HOURS}work_days: [4]\n")),
         // Plugins and added knowledge.
         team(case("team-plugin", Same)),
@@ -970,6 +969,31 @@ fn the_planner_views_answer_as_python_or_hand_over() {
 ",
     );
     check(&due_case, &["/api/week", TODAY]);
+    // An empty schedule keeps meetings, but there is no next workday.
+    let empty =
+        case("no-work-days", Want::Python).file("settings.yaml", format!("{HOURS}work_days: []\n"));
+    let dir = tempfile::tempdir().unwrap();
+    make(&empty, dir.path());
+    let tasks = dir.path().join("data/work/tasks.yaml");
+    let before = fs::read(&tasks).unwrap();
+    let state = front(&vars(&empty, dir.path()));
+    for &path in ROUTES {
+        if matches!(path, "/api/focus/tomorrow" | "/api/focus") {
+            assert_eq!(get(&state, path), None, "{path}");
+            continue;
+        }
+        let (_, body) = get(&state, path).unwrap_or_else(|| panic!("missing {path}"));
+        let view: Value = serde_json::from_str(&body).unwrap();
+        if path == "/api/week" {
+            let days = view["days"].as_array().unwrap();
+            assert!(!days.is_empty() && days.iter().all(|day| day["workday"] == false));
+            assert!(days
+                .iter()
+                .any(|day| !day["meetings"].as_array().unwrap().is_empty()));
+        }
+        assert_eq!(get(&state, path).unwrap().1, body);
+    }
+    assert_eq!(fs::read(tasks).unwrap(), before);
     for case in cases() {
         let mut paths = ROUTES.to_vec();
         if case.name == "base" {

@@ -262,6 +262,15 @@ then the hosted `native-cli-replay` job.
 
 ### Saved inputs and checkup replay (#2767)
 
+Checkup uses the team ladder and level under saved settings even with goals or projects.
+A privacy finding adds the count and `careerbrew privacy scan` to the report. Coverage still runs.
+Data folder names may contain Unicode.
+Without a saved zone, startup and checkup use `TZ` or the localtime link.
+Rust ignores letter case in machine zone names on every system, including Linux.
+On a case-sensitive Linux disk Python instead warns and uses UTC for a name such as `america/toronto`.
+The `posixrules` alias uses New York transitions as on macOS.
+An unknown name or a copied localtime file without a zone name warns once and uses UTC.
+
 `step_odd_typed_inputs` and `step_odd_saved_inputs` use pinned CLI answers and HTTP statuses.
 They still check the native response and the data folder after a refusal.
 `step_settings_rewrite_writers` installs its team plugin with the native CLI and compares the setup result with the recording.
@@ -734,6 +743,9 @@ For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
 Give each learning card one scalar id.
 For a damaged calendar, restore the ICS export or correct the list of addresses in `day/calendars.yaml`.
+A web inbox decision that meets a damaged local calendar file answers 400 with the same sentence (#2831).
+A subscribed feed does not stop that decision.
+A feed that the parser cannot read is a failed source; another damaged feed can be read as usual.
 Write an ICS `path` as text. A null, false, zero or empty value selects `url` instead.
 Without a URL, startup records `ics: KeyError` and keeps the other calendars.
 An empty or nontext `kind` contributes no meetings.
@@ -16274,6 +16286,70 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
 - **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
 - **Anchor**: #1835
+
+### Hand-edited settings and work files (#2767)
+
+The hosted `python_need` test `census_settings` runs the native registry commands in isolated homes.
+It checks an extra key in each work file and in settings, then changes one setting at a time for readers.
+A failure lists the command and synthetic input. The recorded comparisons in `step_settings_census` check output, status, events and files.
+Inbox generation checks the promotion target without restricting other settings. Watcher turns also ignore extra keys.
+An empty plan reads the work hours and page preference. It ignores unrelated keys. Quote work hours such as `'08:00'` so YAML keeps the time as text, and use a list of weekday numbers for `work_days`.
+A missing ladder leaves the plan without promotion bonuses. PM grading reports the missing ladder after saving the draft.
+
+### Saved setting types (#2767)
+
+The CLI checks a command's inputs before the handler can write.
+The hosted reader table varies each setting in a synthetic home and records the pinned command's exit status, traceback flag and stable output digest.
+Each row names the conversion and a normal input. Rows without an observable difference give the reason and do not count as proof.
+The claim control uses a live session in a saved project. Startup reuses a test server and a held watcher lock.
+If a calendar disappears during refresh, startup records the calendar error and finishes the second log save.
+The registry census starts `serve` on a free port, checks its authenticated ping and stops it for every variation.
+For `open` and `notify open`, a loopback server answers on the port in the server record.
+The census checks that all three commands leave the tested settings unchanged.
+It reports and counts command forms that never read settings.
+
+The planner requires text hours. The wrap clock also reads `17` as 17:00 and `"1730"` as 17:30.
+Standup converts each item to an integer. For example, `standup_days: "01234"` selects Monday through Friday.
+The planner checks membership directly, so keep `work_days` as a list of integers.
+Notification status skips project rankings. A notification check reads rankings only when notifications are enabled.
+Day start checks the sign-in command only when a declared step uses a browser.
+Day questions ignore promotion and backup settings, including a malformed backup list.
+The session list displays the saved cap as text. Only its JSON output requires an integer.
+Without `--session`, draft replacement checks the current claim without reading the retention period.
+Wrap minutes use integer conversion, so `3.0` means three minutes.
+An empty Slack destination, including a saved zero, stops the send before a request.
+Empty quiet hours disable the quiet period. An empty standup zone uses local time and an empty window uses the previous day.
+These defaults also apply to a saved zero.
+A zero-minute standup proof window admits no older proof.
+Indie review treats an empty adapter setting as off and converts a nonempty setting to text before splitting its arguments.
+A damaged setting stops the command before any event or data write.
+CLI refusals retain their error or failure event. A bad notification limit gives a repair without the saved text.
+The inbox uses Python's integer conversion for its question limit, including true as one and false as zero.
+The machine role check precedes the indie session limit. Startup preserves the original spelling of a quoted port.
+Live status checks the age limit when a direct tool or a live source is configured.
+Run the complete hosted native-cli part when a change affects which commands read an input.
+A source-only update reads checkouts and step declarations. It still refreshes a stale declaration's sources and leaves the success stamp unset.
+Both day run formats use the same plan. JSON keeps the declared timeout even when no step is running.
+Disabling the watcher at start still permits the requested refresh. A single watcher turn skips the sleep interval.
+A numeric flag such as `run_pages: 1` enables the flag. An empty timezone selects local time.
+Operations status retains its named refusal for an unknown zone name.
+An unquoted hour can become an integer in YAML. Run `careerbrew config set work_start "08:00"` to save a time as text.
+For a boolean in a whole-number setting, the error shows the parser's range and a command that saves its default.
+The typed view lasts for one call and applies only to the same file contents.
+Config edits read the original YAML under lock, including keys unrelated to the repair.
+The inbox skips a missing promotion target and still saves the remaining items, even when the list is empty. An explicit assessment reports the ladder error.
+Checkup lists the failed coverage step in the saved report and leaves the previous coverage unchanged.
+A send preview still saves the day log without a ladder grade.
+
+- **Hypothesis**: Shared typed reads remove unnamed handovers without changing the pinned answers.
+- **Measurement**: Compare the hosted `python_need` census and the `step_settings_census` replay with run 52087579147.
+- **Success**: 0 unnamed handovers and 0 replay differences.
+- **Pivot**: Stop and report the keys if more than 15 command and input pairs remain.
+- **Anchor**: #2767 (2026), config.py at 58dc01c8a3fe.
+
+Save `work_checkouts` as a list with `careerbrew config set work_checkouts careerbrew` or supply comma-separated full paths.
+A single YAML string would treat each character as a checkout path, so the day runner stops before looking up repositories.
+A watcher can rebuild an empty inbox when the connector file has only extra keys.
 
 ## Command group usage (#2876)
 

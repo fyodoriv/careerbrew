@@ -285,7 +285,7 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         return refused(SAVED_SERVER);
     }
     if background_serve_command(ctx, port).is_none() {
-        return refused(NO_SERVER);
+        return refused(&program_gone().unwrap_or_else(|| NO_SERVER.into()));
     }
     // A server could start, so the saved state stops it. Nothing is written
     // yet.
@@ -396,7 +396,7 @@ pub(super) fn open_notification_view(ctx: &Ctx, view: &str) -> bool {
 /// would start a second server.
 fn started(ctx: &Ctx, view: &str) -> Option<Result<(i64, String), String>> {
     let mut failed = None;
-    if let Some(found) = running_url(ctx, view, &mut failed, false) {
+    if let Some(found) = running_url(ctx, view, &mut failed, None) {
         return Some(Ok(found));
     }
     Some(Err(failed?))
@@ -424,9 +424,9 @@ pub(super) fn server_pairs(state: Canon) -> Option<Vec<(Canon, Canon)>> {
 }
 
 /// Err holds the error to print; with none, Python runs the command.
-pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
+pub(super) fn start_url(ctx: &Ctx, port: i64) -> Result<(i64, String), Option<String>> {
     let mut failed = None;
-    running_url(ctx, "", &mut failed, true).ok_or(failed)
+    running_url(ctx, "", &mut failed, Some(port)).ok_or(failed)
 }
 
 /// Reuse the tracked server or start one under `day/web.lock`. `failed` says
@@ -436,12 +436,12 @@ fn running_url(
     ctx: &Ctx,
     view: &str,
     failed: &mut Option<String>,
-    starting: bool,
+    startup_port: Option<i64>,
 ) -> Option<(i64, String)> {
     // Another writer can leave a token file readable (#2063).
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
-    let port = serve_port(&vault)?;
+    let port = startup_port.or_else(|| serve_port(&vault))?;
     // Every refusal that can be known comes before the first write. A token
     // that must be settled first is written under the lock, then checked.
     let settle = token::stored_token(&vault).is_none();
@@ -458,7 +458,7 @@ fn running_url(
         .ok()?;
     let _held = Held::exclusive(fh)?;
     if settle {
-        if !starting && token_broken(&vault, &ctx.root) {
+        if startup_port.is_none() && token_broken(&vault, &ctx.root) {
             return None;
         }
         settle_token(&vault, ctx, port, failed)?;
@@ -532,6 +532,10 @@ fn running_url(
             *failed = Some(format!(
                 "port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)"
             ));
+            return None;
+        }
+        if let Some(why) = program_gone() {
+            *failed = Some(why);
             return None;
         }
         if !starts_on_a_spare_port(ctx, tok) {
@@ -680,7 +684,7 @@ fn changed_at(program: &std::path::Path) -> Option<u128> {
 fn served_change() -> Option<u128> {
     let program = match std::env::var_os("CAREERBREW_WEB_BIN") {
         Some(named) if front_named() => PathBuf::from(named),
-        _ => std::env::current_exe().ok()?,
+        _ => careerbrew_vault::checkout::exe()?,
     };
     changed_at(&program)
 }
@@ -1340,8 +1344,20 @@ fn cannot_serve(port: i64) -> Option<Outcome> {
             ),
             1,
         ),
-        _ => refused(NO_SERVER),
+        _ => refused(&program_gone().unwrap_or_else(|| NO_SERVER.into())),
     }
+}
+
+/// Why no server can start when the file of this program is gone. A named
+/// front is another file.
+fn program_gone() -> Option<String> {
+    let program = careerbrew_vault::checkout::exe()?;
+    (!front_named() && !program.is_file()).then(|| {
+        format!(
+            "the careerbrew program is not at {} any more, so no web server can start (fix: run the command again; if that fails, install careerbrew again)",
+            program.display()
+        )
+    })
 }
 
 /// `CAREERBREW_WEB_BIN` names a separate build of the server, which then has
@@ -1438,7 +1454,8 @@ fn background_serve_command(ctx: &Ctx, port: u16) -> Option<Command> {
     if !web_dist()?.join("index.html").is_file() {
         return None;
     }
-    let mut command = Command::new(std::env::current_exe().ok()?);
+    let program = careerbrew_vault::checkout::exe().filter(|program| program.is_file())?;
+    let mut command = Command::new(program);
     command.args(["serve", "--port", &port.to_string()]);
     Some(command)
 }
@@ -1468,7 +1485,7 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
         .arg("--dist")
         .arg(dist)
         .env("CAREERBREW_HOME", &ctx.root)
-        .env("CAREERBREW_NATIVE_BIN", std::env::current_exe().ok()?)
+        .env("CAREERBREW_NATIVE_BIN", careerbrew_vault::checkout::exe()?)
         .env_remove("CAREERBREW_NATIVE_HANDOFF");
     Some(front)
 }

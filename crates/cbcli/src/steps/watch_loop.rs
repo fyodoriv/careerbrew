@@ -54,7 +54,11 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
         let Canon::Str(name) = name else {
             return false;
         };
-        let typed = match name.as_str() {
+        // An interval turn checks only the keys that it consumes.
+        if interval && !refresh::GAP_KEYS.contains(&name.as_str()) {
+            return true;
+        }
+        match name.as_str() {
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
@@ -74,8 +78,7 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
                 .all(|i| matches!(i, Canon::Str(_) | Canon::Map(_)))),
             "feed_tool_sources" => text_list(value),
             other => daily_setting(other, value),
-        };
-        typed && (!interval || refresh::GAP_KEYS.contains(&name.as_str()))
+        }
     }))
 }
 
@@ -662,6 +665,7 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
+        || rel == "work/connectors.yaml"
         || daily_record(root, rel)
         || served_extra(root, examples, rel)
         || results_file(rel)

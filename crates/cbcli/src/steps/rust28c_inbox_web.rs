@@ -89,7 +89,12 @@ fn view(ctx: &Ctx, key: &str, head: &J, calendar: &daylog_web::DecisionCalendar)
 
 pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     careerbrew_day::meetings::forget_link();
-    decide(path, body).or_else(|| {
+    let answer = decide(path, body);
+    // A damaged calendar names its file, line and repair, as the web server does.
+    if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+        return Some((400, error));
+    }
+    answer.or_else(|| {
         careerbrew_day::meetings::link_was_read()
             .then(|| (500, careerbrew_day::meetings::LINK_STOP.into()))
     })

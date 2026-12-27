@@ -159,16 +159,15 @@ pub(super) const GAP_KEYS: &[&str] = &[
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
 /// and the ladders, less the example evidence sources. `day inbox` reads more
-/// of them. Any of them sends a rebuild to Python.
+/// of them. The source preflight already checked the connector list.
 /// `{day}` is today.
-const INBOX_ABSENT: [&str; 10] = [
+const INBOX_ABSENT: [&str; 9] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
     "day/suggestions.jsonl",
-    "work/connectors.yaml",
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
