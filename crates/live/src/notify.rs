@@ -1701,11 +1701,9 @@ fn deliver_with_browser(
     let (kind, exe, _) = backend(root)?;
     let popup_id = text(field(popup, "id"));
     if kind == "alerter" && !wait {
-        let current = std::env::current_exe()?;
-        let mut child = spawn_presenter(&current, &popup_id)?;
-        // The watcher lives on, so it reaps each presenter.
-        std::thread::spawn(move || child.wait());
-        return Ok(true);
+        // A missing own path fails to start, and the pop-up is restored.
+        let helper = std::env::current_exe().unwrap_or_default();
+        return start_presenter(root, &popup_id, &helper);
     }
     let claim = uuid::Uuid::new_v4().simple().to_string();
     let current = careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
@@ -1745,13 +1743,26 @@ fn deliver_with_browser(
             return Ok(false);
         }
     };
-    careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
-        mark_launched(root, &popup_id, &claim)
-    })??;
+    let launched = || {
+        careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+            mark_launched(root, &popup_id, &claim)
+        })?
+    };
+    // As Python does: a notifier that started has sent the pop-up, whatever
+    // it exits with. Only osascript counts a timeout as not sent.
+    let osascript = kind == "osascript";
+    if !osascript {
+        launched()?;
+    }
     let seconds = if kind == "alerter" { 3630 } else { 10 };
     let output = match output_with_timeout(child, seconds) {
         Ok(output) => output,
         Err(error) => {
+            if osascript {
+                careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+                    rollback_launch(root, &popup_id, &claim)
+                })??;
+            }
             emit(
                 root,
                 "notify.error",
@@ -1761,20 +1772,11 @@ fn deliver_with_browser(
                     ("story", Canon::Str("us-62".into())),
                 ],
             )?;
-            return Ok(false);
+            return Ok(!osascript);
         }
     };
-    if !output.status.success() {
-        emit(
-            root,
-            "notify.error",
-            vec![
-                ("source_kind", Canon::Str(kind)),
-                ("error", Canon::Str("ExitStatus".into())),
-                ("story", Canon::Str("us-62".into())),
-            ],
-        )?;
-        return Ok(false);
+    if osascript {
+        launched()?;
     }
     if kind == "alerter" {
         let text_ = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -1791,6 +1793,30 @@ fn deliver_with_browser(
         }
     }
     Ok(true)
+}
+
+/// Start the process that shows an alerter pop-up and waits for the click.
+/// A helper that cannot start leaves the pop-up unshown, so it is restored.
+#[doc(hidden)]
+pub fn start_presenter(root: &Path, popup_id: &str, helper: &Path) -> Result<bool> {
+    if let Ok(mut child) = spawn_presenter(helper, popup_id) {
+        // The watcher lives on, so it reaps each presenter.
+        std::thread::spawn(move || child.wait());
+        return Ok(true);
+    }
+    careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+        rollback_launch(root, popup_id, "")
+    })??;
+    emit(
+        root,
+        "notify.error",
+        vec![
+            ("source_kind", Canon::Str("alerter".into())),
+            ("error", Canon::Str("OSError".into())),
+            ("story", Canon::Str("us-62".into())),
+        ],
+    )?;
+    Ok(false)
 }
 
 /// The click is applied but the web app did not open. One pop-up says so and
