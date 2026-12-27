@@ -437,7 +437,7 @@ fn watcher_and_start_collect_the_configured_readers() {
             .iter()
             .any(|row| row["event"] == "work.collect" && row["errors"] == 2));
         let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
-        assert!(evidence.contains("Synthetic meeting"));
+        assert_eq!(evidence.matches("Synthetic meeting").count(), 1, "{args:?}");
         assert!(!evidence.contains("env:CB_SYNTH_ITEM"));
     }
 }

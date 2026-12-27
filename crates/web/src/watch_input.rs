@@ -396,14 +396,14 @@ fn valid_authors(value: &Canon) -> bool {
     }
 }
 
-/// Only the user's source lists. Plugin configuration has its own loader.
-/// A token may only cross the network over HTTPS.
+/// Remote connectors require HTTPS. Local fixtures can use loopback HTTP.
 pub fn connector_address(address: &str) -> bool {
     careerbrew_sources::http::parse_url(address).is_ok_and(|url| {
         url.scheme == "https" || matches!(url.host.as_str(), "localhost" | "127.0.0.1")
     })
 }
 
+/// Only the user's source lists. Plugin configuration has its own loader.
 fn sources(store: &Store, root: &Path) -> Option<String> {
     for (name, field) in [
         ("work/sources.yaml", "sources"),

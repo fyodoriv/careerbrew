@@ -417,6 +417,18 @@ fn served_on_a_clock_change(args: &[&str]) -> bool {
         || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
 }
 
+// Grading and sending read the calendar before the saved work record.
+fn damaged_pm_input(args: &[&str], changes: &[Change]) -> Option<(&'static str, &'static str)> {
+    if !matches!(args[1], "pm-grade" | "send") {
+        return None;
+    }
+    match changes {
+        [Change::Cut(WORK)] => Some((WORK, "work")),
+        [Change::NoKey | Change::WrongKey] => Some(("day/calendars.yaml", "calendars")),
+        _ => None,
+    }
+}
+
 /// Notes a pair whose native run is served or handed over against the list.
 fn note_pair(h: &mut Home, args: &[&str], served: bool, label: &str, wrong: &mut Vec<String>) {
     common::restore(h);
@@ -443,7 +455,14 @@ fn assert_served_list() {
             }
             common::native_checkout(&mut h);
             let label = format!("row {n}");
-            note_pair(&mut h, args, never_reads(args, n), &label, &mut wrong);
+            if let Some((file, key)) = damaged_pm_input(args, changes) {
+                common::restore(&h);
+                let before = fs::read(&h.key).ok();
+                common::assert_damage(&h, args, &format!("error: {file}, item 1, key {key}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+                assert_eq!(fs::read(&h.key).ok(), before);
+            } else {
+                note_pair(&mut h, args, never_reads(args, n), &label, &mut wrong);
+            }
         }
     }
     strict("2026-10-25T09:00:00");
@@ -510,7 +529,7 @@ fn unsupported_homes_are_left_alone() {
                         assert_sealed_texts(&h, args, &format!("row-{n}-{c}"));
                     }
                 }
-            } else {
+            } else if damaged_pm_input(args, changes).is_none() {
                 assert_untouched(&h, args, &format!("row {n}"));
             }
         }

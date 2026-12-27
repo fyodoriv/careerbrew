@@ -424,6 +424,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         careerbrew_feed::feed::rules(root).ok()?;
     }
     crate::steps::rust19ops::watch_scan_readable(ctx, store).then_some(())?;
+    crate::steps::rust14::watch_notify_readable(root).then_some(())?;
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
 }
 

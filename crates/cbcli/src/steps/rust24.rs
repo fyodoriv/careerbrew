@@ -1192,7 +1192,7 @@ fn source_token(kind: &str, reference: &str) -> Result<String, String> {
 
 /// The reason `research.read` records for a failed read.
 fn read_error(kind: &str, error: &careerbrew_sources::SourceError) -> String {
-    if let Some(code) = error.status {
+    if let Some(code) = error.http_error_status() {
         return format!("{kind} answered {code}");
     }
     let class = match error.class {
@@ -7194,7 +7194,7 @@ fn send_of(
                 .within(wait)
                 .post_collector(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
-            return fail(if error.status.is_some() {
+            return fail(if error.http_error_status().is_some() {
                 "HTTPError"
             } else {
                 "URLError"

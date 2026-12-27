@@ -105,7 +105,7 @@ fn truthy(value: &Canon) -> bool {
 }
 
 /// `str(value)` of a YAML value.
-fn said(value: &Canon) -> Option<String> {
+pub(crate) fn said(value: &Canon) -> Option<String> {
     match value {
         Canon::Str(text) | Canon::Date(text) => Some(text.clone()),
         Canon::DateTime(text) => Some(text.replacen('T', " ", 1)),

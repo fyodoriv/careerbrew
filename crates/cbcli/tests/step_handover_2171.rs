@@ -347,19 +347,33 @@ fn day_send_names_an_impact_record_python_stops_on() {
 
 /// A number field a person can type by hand: `float()` reads some, and
 /// scores the default for the others (work/priorities.py, `_num`).
-const ODD_NUMBERS: [(&str, &str, &str); 11] = [
+const ODD_NUMBERS: [(&str, &str, &str); 8] = [
     ("underscore", "impact", "'1_0'"),
     ("other-digit", "impact", "'١'"),
     ("control", "impact", "\"2\\x01\""),
     ("separator", "impact", "\"5\\x1c\""),
-    ("infinity", "impact", ".inf"),
-    ("nan", "impact", ".nan"),
     ("timestamp", "impact", "2026-11-20 10:00:00"),
     ("urgency-word", "urgency", "high"),
     ("urgency-text", "urgency", "'1_0'"),
-    ("urgency-nan", "urgency", ".nan"),
     ("estimate-text", "estimate_h", "'1_0'"),
 ];
+
+#[test]
+fn focus_stops_before_writing_a_nonfinite_score() {
+    strict(NOW);
+    for field in ["impact", "urgency"] {
+        for value in [".inf", "-.inf", ".nan"] {
+            let tasks =
+                format!("tasks:\n- id: t001\n  title: Synthetic task\n  {field}: {value}\n");
+            let h = home(
+                "nonfinite-score",
+                &[],
+                Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", tasks.leak())])),
+            );
+            common::assert_damage(&h, &["work","focus"], &format!("error: work/tasks.yaml, line 4: invalid {field} (fix: restore it from a backup). Nothing was changed."));
+        }
+    }
+}
 
 /// The order of the two tasks and the saved day follow each score.
 #[test]

@@ -222,10 +222,10 @@ pub fn snapshot(root: &Path) -> Result<Value> {
 fn snapshot_inner(root: &Path) -> Result<Value> {
     let at = now_utc();
     let (sources, required, identity) = declared(root)?;
-    // Keep the raw setting in receipt identities. Bound the value used to
-    // calculate health and expiry, as source-level limits already are.
+    // Status accepts the full expiry range of the direct status command.
+    // The narrower source validation applies when saving a source.
     let configured_age = setting_i64(root, "live_source_max_age_minutes", 15)?;
-    let default_age = if (1..=10_080).contains(&configured_age) {
+    let default_age = if configured_age.unsigned_abs() <= 1_000_000_000 {
         configured_age
     } else {
         15

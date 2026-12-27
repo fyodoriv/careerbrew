@@ -94,20 +94,17 @@ fn feed_checks_every_line_before_ingest() {
     let root = dir.path();
     let args = ["work", "feed", "add", "input.jsonl"];
     let row = r#"{"id":"a","at":"2026-11-20T08:00:00Z","title":"Synthetic","source":"chat"}"#;
-    for (key, old) in [
-        ("id", "a"),
-        ("at", "2026-11-20T08:00:00Z"),
-        ("title", "Synthetic"),
-    ] {
-        for value in ["true", "[]", "{}", "[1]", r#"{"x":1}"#, "1.50"] {
+    for (key, old) in [("id", "a"), ("title", "Synthetic")] {
+        for value in ["[]", "{}", "false", "null"] {
             let bad = row.replace(&format!("\"{old}\""), value);
             put(root, "input.jsonl", &format!("{row}\n\n{bad}\n"));
-            if key == "at" {
-                refuses(root,&args,"input.jsonl, line 3: key at is not an ISO time (fix: write at as 2026-10-21T14:03:00Z)");
-                continue;
-            }
-            refuses(root,&args,&format!("input.jsonl, line 3: key {key} needs text (fix: write {key} as a quoted string)"));
+            refuses(root, &args, &format!("input.jsonl, line 3: key {key} is missing or empty (fix: supply id, at and title)"));
         }
+    }
+    for value in ["true", "[]", "{}", "[1]", r#"{"x":1}"#, "1.50"] {
+        let bad = row.replace("\"2026-11-20T08:00:00Z\"", value);
+        put(root, "input.jsonl", &format!("{row}\n\n{bad}\n"));
+        refuses(root,&args,"input.jsonl, line 3: key at is not an ISO time (fix: write at as 2026-10-21T14:03:00Z)");
     }
     for value in ["123456", "\"2026-13-31\""] {
         put(
@@ -215,14 +212,7 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
     }
     put(root, file, good);
     repaired(root, &["day", "watch", "status"]);
-    for bad in [
-        "1",
-        "100000000000000000000",
-        "true",
-        "2026-12-26",
-        "[[a]]",
-        "1.5",
-    ] {
+    for bad in ["1", "100000000000000000000", "true", "2026-12-26", "1.5"] {
         put(root, config, &format!("{settings}  me: {bad}\n"));
         repaired(root, &["day", "watch", "status"]);
         refuses(root,&["day","watch","once"],"day/calendars.yaml, line 4: key me needs addresses (fix: write me as a list of email addresses)");
@@ -233,6 +223,9 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
         &format!("{settings}  me: [me@example.invalid]\n"),
     );
     repaired(root, &["day", "watch", "status"]);
+    // Python reads any list as its text, so a nested one is not damage.
+    put(root, config, &format!("{settings}  me: [[a]]\n"));
+    repaired(root, &["day", "watch", "once"]);
 }
 #[test]
 fn mapped_replies_and_saved_files() {

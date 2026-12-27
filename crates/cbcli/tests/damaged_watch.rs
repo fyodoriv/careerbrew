@@ -431,6 +431,11 @@ fn sources_are_checked_before_any_command_or_request() {
         ("jira", "token"),
         ("jira", "base_url"),
         ("jira", "jql"),
+        ("slack", "query"),
+        ("zoom", "token"),
+        ("gdocs", "token"),
+        ("outlook", "api"),
+        ("pagerduty", "api"),
     ] {
         check_turn(
             "work/connectors.yaml",

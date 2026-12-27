@@ -360,24 +360,36 @@ fn a_projects_file_that_holds_a_list_keeps_the_events_and_logs_the_promise_error
     assert!(after.strip_prefix(&log).unwrap().lines().any(failed));
 }
 
-/// Before the first write, native leaves to Python the YAML it cannot read
-/// (broken, or a `<<` merge key that PyYAML reads).
 #[test]
-fn a_projects_file_that_only_python_can_judge_is_handed_over_before_a_write() {
-    let merged = "base: &base {kind: work}\nprojects:\n  alpha:\n    <<: *base\n    sources: []\n";
-    for broken in ["projects: [\n", merged] {
-        let home = port_home::Home::new(&[
-            ("work/projects.yaml", broken),
-            ("in/events.jsonl", &asked_and_replied()),
-        ]);
-        let file = home.data.join("in/events.jsonl");
-        let args = ["work", "feed", "add", file.to_str().unwrap()];
-        let code = home.run(NOW, &args).0;
-        assert_eq!(code, 64, "{broken}");
-        assert_eq!(home.read("work/projects.yaml"), broken);
-        assert!(
-            !home.data.join("work/feed/events.jsonl").exists(),
-            "{broken}"
-        );
-    }
+fn malformed_projects_stop_before_import() {
+    let h = home(
+        "broken-projects",
+        &asked_and_replied(),
+        &[(".plaintext", ""), ("work/projects.yaml", "projects: [\n")],
+    );
+    restore(&h);
+    let file = h.data.join("in/events.jsonl");
+    assert_damage(&h, &["work","feed","add",file.to_str().unwrap()],
+        "error: work/projects.yaml, line 1: key projects is not readable YAML (fix: restore it from a backup). Nothing was changed.");
+}
+
+#[test]
+fn a_projects_merge_key_hands_over_before_a_write() {
+    let h = home(
+        "merged-projects",
+        &asked_and_replied(),
+        &[
+            (".plaintext", ""),
+            (
+                "work/projects.yaml",
+                "base: &base {kind: work}\nprojects:\n  alpha:\n    <<: *base\n    sources: []\n",
+            ),
+        ],
+    );
+    let file = h.data.join("in/events.jsonl");
+    assert_refused_unwritten(
+        &h,
+        &["work", "feed", "add", file.to_str().unwrap()],
+        "merged projects",
+    );
 }

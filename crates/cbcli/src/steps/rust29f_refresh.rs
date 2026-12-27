@@ -1091,6 +1091,7 @@ fn plan_as(
     };
     let projects = projects_ready(ctx, store, root)?;
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
+    // Resolve the same notifier as delivery before any source can start Git.
     let (backend, _, _) = careerbrew_live::notify::backend(root).ok()?;
     // A home with no work and saved evidence or a feed hands over.
     let sourced = !quiet && runs.contains(&"evidence");

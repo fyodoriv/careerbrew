@@ -1737,6 +1737,7 @@ fn a_work_turn_with_broken_notices_is_like_python() {
         });
         age_cursors(&h);
         same_turn(&h, id);
+        assert_eq!(std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(), r#"{"items": ["#);
         if rebuild {
             // The stored inbox is counted, so the count is saved again.
             let state = state_text(&h);
@@ -3558,7 +3559,6 @@ fn assert_connector_saved(h: &Home, label: &str, row: &str, title: &str, found: 
 fn a_work_turn_runs_a_configured_connector_like_python() {
     strict(NOW);
     for (id, answer, row, log, aged) in [
-        ("rust29f-connector", FOUND, "connector.run", true, true),
         (
             "rust29f-connector-new-day",
             FOUND,
@@ -3848,40 +3848,48 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
     }
 }
 
-/// A company change in a turn that reads a connector re-assesses the case
-/// with the connector's new rows.
+/// Company pivots must leave the connector result intact (#2430).
 #[test]
 fn a_company_change_beside_a_connector_marks_prep_stale() {
     strict(NOW);
+    let day = "day/2026-11-30.jsonl";
+    let events = "changes/events.jsonl";
+    let stale = "prep/stale.json";
+    // The recording has whole-file hashes. Replay the same connector without
+    // the company changes to get the exact bytes Python expects to remain.
+    let control_id = "rust29f-connector";
+    let mut control = connected(control_id, CONNECTOR);
+    replies(&mut control, FOUND);
+    age_cursors(&control);
+    connector_turn(&control, control_id, "connector.run", true);
+    let expected = std::fs::read_to_string(control.data.join(day)).unwrap();
+    assert!(expected.contains("Sample connector change"));
+    assert!(!control.data.join(events).exists());
+    assert!(!control.data.join(stale).exists());
+
     let id = "rust29f-connector-change";
     let mut h = connected(id, CONNECTOR);
     replies(&mut h, FOUND);
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
     keep(&h);
-    let day = "day/2026-11-30.jsonl";
-    let events = "changes/events.jsonl";
-    // #2430 fixes the company kind. Compare the rest of the turn to Python.
-    same_turn_except(&h, id, &[day, events, "prep/stale.json"]);
+    same_turn_except(&h, id, &[day, events, stale]);
     assert_connector_saved(&h, id, "changes.pivot", "Sample connector change", true);
 
     let marks = prep_marks(&h);
+    let marks = marks.as_object().unwrap();
+    assert_eq!(marks.len(), 2);
     for reason in ["company changed", "company added"] {
-        assert!(marks
-            .as_object()
-            .unwrap()
-            .values()
-            .any(|mark| mark["reason"] == reason));
+        assert!(marks.values().any(|mark| mark["reason"] == reason));
     }
-    let rows = |file| {
-        std::fs::read_to_string(h.data.join(file))
-            .unwrap()
-            .lines()
-            .map(|row| serde_json::from_str::<serde_json::Value>(row).unwrap())
-            .collect::<Vec<_>>()
-    };
-    let day_rows = rows(day);
-    let changes = rows(events);
+    let log = std::fs::read_to_string(h.data.join(events)).unwrap();
+    let changes: Vec<serde_json::Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(changes.len(), 3);
+    let daily = std::fs::read_to_string(h.data.join(day)).unwrap();
+    let mut remaining: Vec<_> = daily.split_inclusive('\n').collect();
     for change in ["added", "changed", "removed"] {
         let row = changes
             .iter()
@@ -3892,10 +3900,18 @@ fn a_company_change_beside_a_connector_marks_prep_stale() {
             "{change} company {company}: {}",
             row["action"].as_str().unwrap()
         );
-        assert!(day_rows
+        let index = remaining
             .iter()
-            .any(|row| row["source"] == "changes" && row["title"] == title));
+            .position(|line| {
+                let result: serde_json::Value = serde_json::from_str(line).unwrap();
+                result["kind"] == "pivot"
+                    && result["source"] == "changes"
+                    && result["title"] == title
+            })
+            .expect("missing company pivot in the daily results");
+        remaining.remove(index);
     }
+    assert_eq!(remaining.concat(), expected);
 }
 
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
