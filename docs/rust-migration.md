@@ -13,6 +13,17 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
 
+## CLI reference and session checks (#2767)
+
+The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
+Replay compares native help, usage errors and query results with those answers.
+Only the checkout path in `where` changes between machines.
+The fixed help mentions the macOS Keychain on every platform.
+The hosted recorder flags that wording in an existing answer as platform-specific, so keep the original artifact for comparison when refreshing it.
+The synthetic sessions run the built native CLI, watcher and web server against isolated encrypted records.
+Build the workspace binaries before running the hosted xtask suite.
+After a clean shutdown, the unbounded watcher prints `{"exit": "ok"}` as the original module did.
+
 ## Pinned component drivers (#2767)
 
 The driver paths below describe historical recordings. For rust-04 use the checkout pinned in `scripts/replay-source-guard.sh`. For rust-05 through rust-18 and rust-20 through rust-24 use the one in `scripts/component-oracle.sh`. The rust-10 replay checks prior selection against saved cases. The sessions crate also checks selected rows directly.
