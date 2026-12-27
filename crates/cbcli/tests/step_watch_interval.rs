@@ -47,4 +47,10 @@ fn an_invalid_start_has_no_python_diagnostic_before_a_saved_suggestion() {
     assert_eq!(saved["stdout"], "", "{saved}");
     assert_eq!(saved["last"], "task:t1");
     assert_eq!(saved["suggestion"]["task"], "t1");
+
+    // Python swallowed the plan error. The damage rule stops the turn
+    // before the saved suggestion or any other file can change.
+    restore(&h);
+    assert_damage(&h, &["__day-watch", "--interval=1", "--turns=1"],
+        "error: settings.yaml, line 2: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.");
 }

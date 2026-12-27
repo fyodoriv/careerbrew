@@ -202,6 +202,11 @@ pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
     Some(cmd)
 }
 
+fn interval_problem(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive();
+    careerbrew_web::watch_input::saved_plan_start(store, &ctx.root, &today.to_string())
+}
+
 /// `careerbrew day watch on [--interval N]`.
 pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
@@ -211,7 +216,13 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     if state_stops_python(&store, &ctx.root) {
         return stopped_watcher(ctx, &store, &ctx.root, "day.watch");
     }
-    let running = match start(ctx, &store, args.int("interval"))? {
+    let interval = args.int("interval");
+    if interval.is_some_and(|n| n > 0) {
+        if let Some(problem) = interval_problem(ctx, &store) {
+            return Some(crate::steps::rust23::watch_damage::stop(problem));
+        }
+    }
+    let running = match start(ctx, &store, interval)? {
         Ok(running) => running,
         Err(()) => {
             return Some(Outcome {
@@ -355,9 +366,15 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         .flatten()
         .filter(|s| stops_python(&s.start) || stops_python(&s.end));
     if let Some(hours) = invalid_hours {
-        // next_step can use today's saved schedule with the end hour alone.
-        // Give Python the whole turn before any source collects.
+        // A team default can also set the hours. Only blame a saved setting
+        // when the local file actually contains it.
         if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
+            if let Some(problem) =
+                careerbrew_web::watch_input::saved_plan_start(&store, root, &today)
+            {
+                log(&problem);
+                return Some(0);
+            }
             return None;
         }
         if !crate::steps::rust18::same_repo() || !review_clock_ok() {
@@ -1108,6 +1125,16 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
         reg: &reg,
         reason: Default::default(),
     };
+    // Check before the launcher or loop creates a lock or changes the PID.
+    // A running loop checks again because settings can change between turns.
+    if interval.is_some() {
+        if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
+            if let Some(problem) = interval_problem(&ctx, &vault.store()) {
+                eprintln!("{problem}");
+                return 1;
+            }
+        }
+    }
     if start_only {
         if !crate::steps::rust18::named_same_repo() {
             return crate::UNSUPPORTED;

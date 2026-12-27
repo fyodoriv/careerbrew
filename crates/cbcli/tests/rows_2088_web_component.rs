@@ -175,6 +175,32 @@ fn an_old_state_file_gains_the_new_keys_on_the_first_web_write() {
 }
 
 #[test]
+fn watch_on_rejects_a_bad_start_before_changing_the_saved_day() {
+    let _held = env();
+    let home = Home::new(&[
+        (
+            "settings.yaml",
+            "# work_start: '09:00'\nwork_end: '17:30'\nwork_start: '24:00'\n",
+        ),
+        ("day/watch.json", r#"{"state":"off"}"#),
+        (
+            "day/plan-2026-11-20.json",
+            r#"{"schedule":[{"task":"t1","reason":"scheduled"}]}"#,
+        ),
+    ]);
+    let before = files(&home, "day");
+    let answer = post(&home, "/api/watch/on", "{}").expect("native");
+    assert_eq!(
+        answer,
+        (
+            400,
+            json!({"error": "error: settings.yaml, line 3: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed."})
+        )
+    );
+    assert_eq!(files(&home, "day"), before);
+}
+
+#[test]
 fn web_on_starts_a_stopped_watcher_with_the_native_loop() {
     let _held = env();
     let home = Home::new(&[("day/watch.json", r#"{"state": "off", "version": 2}"#)]);

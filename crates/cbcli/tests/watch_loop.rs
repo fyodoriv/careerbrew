@@ -3217,7 +3217,7 @@ fn each_damaged_turn_logs_once_then_retries_without_restarting() {
 }
 
 #[test]
-fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() {
+fn an_interval_with_a_saved_plan_and_a_bad_start_stops_before_collection() {
     let home = Home::new();
     home.write("settings.yaml", "work_start: 9am\nwork_end: '17:30'\n");
     home.write(
@@ -3227,26 +3227,49 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() 
     let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00","reason":"scheduled"}],"meetings":[]}"#;
     let name = "day/plan-2026-12-03.json";
     home.write(name, plan);
-    let output = home
-        .command(&["__day-watch", "--interval=1", "--turns=1"])
-        .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        home.python_starts(),
-        ["-m careerbrew.day.watch --turn --interval=1"]
-    );
-    assert_eq!(home.cycles(), 0);
-    assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
-    for path in [
-        "day/cursors.json",
-        "day/inbox.json",
-        "day/log-2026-12-03.md",
-        "day/suggestions.jsonl",
+    let before = common::data_tree(&home.data());
+    for args in [
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+        &["__day-watch-start", "--interval=1"],
+        &["day", "watch", "on", "--interval", "1"],
     ] {
-        assert!(!home.data().join(path).exists(), "{path}");
+        let output = home
+            .command(args)
+            .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert_eq!(output.stderr, b"error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.\n");
+        assert!(home.python_starts().is_empty());
+        assert_eq!(common::data_tree(&home.data()), before);
     }
+}
+
+#[test]
+fn a_running_interval_checks_the_saved_start_again_after_an_edit() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"paused"}"#);
+    let log = home.dir.path().join("interval.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
+    until("paused loop", || said(&log, "watcher: paused") > 0);
+    home.write("settings.yaml", "work_start: 900\n");
+    home.write(
+        "day/plan-2026-12-03.json",
+        r#"{"schedule":[],"meetings":[]}"#,
+    );
+    home.write("day/watch.json", r#"{"state":"on"}"#);
+    let before = common::data_tree(&home.data());
+    watcher.signal("-USR1");
+    let message = "error: settings.yaml, line 1: work_start is not a time (fix: set work_start to a quoted time such as '09:00'). Nothing was changed.";
+    until("damaged start", || said(&log, message) == 1);
+    assert_eq!(common::data_tree(&home.data()), before);
+    home.write("settings.yaml", "work_start: '9:00'\n");
+    watcher.signal("-USR1");
+    until("retry after repair", || home.cycles() == 1);
+    assert_eq!(said(&log, message), 1);
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]

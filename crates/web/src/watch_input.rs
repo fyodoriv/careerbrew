@@ -340,6 +340,35 @@ pub fn evidence_time(at: &str) -> bool {
     at.is_empty() || careerbrew_vault::clock::parse(&at.replace('Z', "+00:00")).is_ok()
 }
 
+/// A saved schedule can supply a suggestion even when the planner cannot
+/// build a new plan. Check the local setting before starting collection.
+pub fn saved_plan_start(store: &Store, root: &Path, today: &str) -> Option<String> {
+    use careerbrew_day::watch::python_hour;
+    if !root.join(format!("day/plan-{today}.json")).is_file() {
+        return None;
+    }
+    let file = Record::read(store, root, "settings.yaml")?;
+    let settings = file.yaml()?;
+    if let Canon::Str(start) = get(&settings, "work_start")? {
+        // Leave Python-compatible Unicode digits to the existing hour reader.
+        if !start.is_ascii() || python_hour(start).is_some() {
+            return None;
+        }
+    }
+    if let Some(end) = get(&settings, "work_end") {
+        if !matches!(end, Canon::Str(time) if python_hour(time).is_some()) {
+            return None;
+        }
+    }
+    Some(file.invalid(
+        &["work_start"],
+        0,
+        "work_start",
+        "work_start is not a time",
+        "set work_start to a quoted time such as '09:00'",
+    ))
+}
+
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
     if let Some(problem) =
