@@ -15,6 +15,22 @@ pub struct Saved<'a> {
     pub study_ends: &'a [(String, i64)],
 }
 
+impl Saved<'_> {
+    /// A study block stays open only until its scheduled end.
+    pub fn open_ids(&self, now: i64) -> Vec<String> {
+        self.ids
+            .iter()
+            .filter(|id| {
+                !self
+                    .study_ends
+                    .iter()
+                    .any(|(s, end)| s == *id && *end <= now)
+            })
+            .cloned()
+            .collect()
+    }
+}
+
 /// One build at `now`.
 pub struct Build {
     /// Right now: `next_step`'s pick; None after work hours.
@@ -131,18 +147,7 @@ pub fn build(
         None
     } else {
         let ids = match saved {
-            // `_study_open`: a study block is open until its planned end.
-            Some(saved) => saved
-                .ids
-                .iter()
-                .filter(|id| {
-                    !saved
-                        .study_ends
-                        .iter()
-                        .any(|(s, end)| s == *id && *end <= now)
-                })
-                .cloned()
-                .collect(),
+            Some(saved) => saved.open_ids(now),
             None => {
                 let built = planner.build(day, now);
                 let canon = planner.plan_canon(day, &built, offset)?;

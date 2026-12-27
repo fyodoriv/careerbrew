@@ -12,11 +12,25 @@ const PLAN: &str = "day/plan-2026-12-03.json";
 fn turn(h: &Home, mut cmd: Command) -> Value {
     base(&mut cmd, h);
     let plan = fs::read(h.data.join(PLAN)).unwrap();
-    let out = cmd
-        .env("CAREERBREW_NATIVE", "off")
+    if oracle::recording() && cmd.get_program() != BIN {
+        cmd.env("CAREERBREW_NATIVE", "off");
+    }
+    // An unsupported turn never increments the bounded loop's cycle count.
+    let mut child = cmd
         .env("CAREERBREW_NOTIFY", "off")
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() >= until {
+            child.kill().unwrap();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    let out = child.wait_with_output().unwrap();
     assert_eq!(fs::read(h.data.join(PLAN)).unwrap(), plan);
     let state: Value =
         serde_json::from_slice(&fs::read(h.data.join("day/watch.json")).unwrap()).unwrap();
@@ -59,6 +73,10 @@ fn an_interval_uses_the_saved_order_and_the_remaining_time() {
             turn(&h, cmd)
         });
         assert_eq!(saved["code"], 0, "{saved}");
+        restore(&h);
+        let mut native = Command::new(BIN);
+        native.args(["__day-watch", "--interval=1", "--turns=1"]);
+        assert_eq!(turn(&h, native), saved, "{now}");
         assert!(saved["planned"].is_null());
         if now.contains("T09:") {
             assert_eq!(saved["last"], "task:t1");

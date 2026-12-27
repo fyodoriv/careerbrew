@@ -3217,7 +3217,7 @@ fn each_damaged_turn_logs_once_then_retries_without_restarting() {
 }
 
 #[test]
-fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() {
+fn an_interval_with_a_bad_start_collects_and_suggests_the_saved_task_once() {
     let home = Home::new();
     home.write("settings.yaml", "work_start: 9am\nwork_end: '17:30'\n");
     home.write(
@@ -3227,26 +3227,25 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() 
     let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00","reason":"scheduled"}],"meetings":[]}"#;
     let name = "day/plan-2026-12-03.json";
     home.write(name, plan);
-    let output = home
-        .command(&["__day-watch", "--interval=1", "--turns=1"])
-        .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        home.python_starts(),
-        ["-m careerbrew.day.watch --turn --interval=1"]
-    );
-    assert_eq!(home.cycles(), 0);
-    assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
-    for path in [
-        "day/cursors.json",
-        "day/inbox.json",
-        "day/log-2026-12-03.md",
-        "day/suggestions.jsonl",
-    ] {
-        assert!(!home.data().join(path).exists(), "{path}");
+    for cycle in 1..=2 {
+        let output = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(home.python_starts().is_empty(), "{output:?}");
+        assert_eq!(home.cycles(), cycle);
+        assert_eq!(home.state()["last_suggestion"], "task:t1");
+        assert!(home.state()["last_plan_day"].is_null());
+        assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
+        let rows = fs::read_to_string(home.data().join("day/suggestions.jsonl")).unwrap();
+        let row: Value = serde_json::from_str(&rows).unwrap();
+        assert_eq!(row["task"], "t1");
     }
+    assert!(home.data().join("day/cursors.json").is_file());
+    assert!(home.data().join("day/inbox.json").is_file());
+    assert!(!home.data().join("day/log-2026-12-03.md").exists());
 }
 
 #[test]

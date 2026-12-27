@@ -15882,8 +15882,10 @@ the encrypted file has no editable line numbers.
 Watcher status counts today's results by kind even when a row has no ID.
 A refresh needs each ID to match saved results before it appends new rows.
 With a saved plan and a usable end hour, an interval turn can still suggest
-a task despite a malformed start hour. Python handles that turn before any
-native collection. The web watcher checks that the source and connector
+a task despite a malformed start hour. The native watcher collects sources,
+keeps the existing schedule and uses the remaining time to pick a task.
+It records a changed suggestion once and leaves the plan notice unset.
+The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.
 If the watcher cannot open a sealed record, restore the matching backup
 key. The watcher keeps the sealed file and retries on the next turn.

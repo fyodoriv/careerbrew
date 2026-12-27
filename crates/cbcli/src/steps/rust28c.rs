@@ -2453,7 +2453,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true, false)?;
+    let (outcome, nudge) = next_step(ctx, &used, NextMode::Write, false)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2474,15 +2474,23 @@ fn suggestion_failed() -> Option<Outcome> {
     ))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum NextMode {
+    Check,
+    Write,
+    /// A failed plan build leaves only the saved schedule available.
+    SavedOnly,
+}
+
 /// `planner.next_step` with the plan it saves, as `day next` words it, and
-/// the suggestion it found. `also`: files the caller checks itself. With
-/// `write` off it only checks that this run can serve the home.
+/// the suggestion it found. `also`: files the caller checks itself.
 pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
-    write: bool,
+    mode: NextMode,
     promo_failed: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
+    let write = mode != NextMode::Check;
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
         return None;
@@ -2497,8 +2505,11 @@ pub(super) fn next_step(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         _ => return None,
     };
-    let cfg =
-        careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
+    let cfg = if mode == NextMode::SavedOnly {
+        careerbrew_day::loader::saved_suggestion_settings(&store, &ctx.root, ctx.team_layers()?)?
+    } else {
+        careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
+    };
     let mut today = DayPlan::new(wall_now(ctx)?);
     today.days = 1;
     today.remote_calendars = true;
@@ -2533,7 +2544,11 @@ pub(super) fn next_step(
         false,
     )?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
-    let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
+    let built = if mode == NextMode::SavedOnly {
+        None
+    } else {
+        Some(focus_parts(&ctx.root, &planner, &today, &home)?)
+    };
     let warnings = daylog::stale_warnings(
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
@@ -2577,13 +2592,28 @@ pub(super) fn next_step(
         noted();
         return Some((report(String::new()), None));
     }
+    let (now_task, kept) = if let Some(parts) = built {
+        (parts.now_task, parts.kept)
+    } else {
+        let Plan::Kept(ids, _) = &home.plan else {
+            return Some((report(String::new()), None));
+        };
+        let saved = focus::Saved {
+            ids,
+            study_ends: &home.study_ends,
+        };
+        (
+            planner.next_task(&saved.open_ids(today.now), today.day.0, today.now, window),
+            None,
+        )
+    };
     let failure = || suggestion_failed().map(|outcome| (outcome, None));
     let save_plan = || {
         if !write {
             return Some(());
         }
         noted();
-        if let Some((record, count)) = &parts.kept {
+        if let Some((record, count)) = &kept {
             let path = ctx.root.join(format!("day/plan-{}.json", today.day));
             let _new_lock = if lock.is_none() {
                 let lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
@@ -2603,7 +2633,7 @@ pub(super) fn next_step(
         }
         Some(())
     };
-    let Some(next) = parts.now_task else {
+    let Some(next) = now_task else {
         let hint = next_without_task(ctx, &planner, &today, window, show)?;
         let title = if hint.title.is_empty() {
             String::new()
@@ -2669,7 +2699,7 @@ pub(super) fn next_step(
                     reasons.get(position)?.clone()?
                 }
                 Plan::Missing | Plan::Unusable => {
-                    let (record, _) = parts.kept.as_ref()?;
+                    let (record, _) = kept.as_ref()?;
                     let plan = careerbrew_setup::value::from_canon(record);
                     plan["schedule"]
                         .as_array()?

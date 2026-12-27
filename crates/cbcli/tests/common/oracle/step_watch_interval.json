@@ -1,0 +1,32 @@
+{
+  "cases": {
+    "an_interval_uses_the_saved_order_and_the_remaining_time#0": {
+      "answer": {
+        "code": 0,
+        "last": "task:t1",
+        "planned": null,
+        "stderr": "",
+        "stdout": "",
+        "suggestions": [
+          {
+            "at": "2026-12-03T09:00+00:00",
+            "task": "t1"
+          }
+        ]
+      },
+      "start": "a15fbc3862824882210b5a3abb87ef7da0b4b456ddb4152a5cc3df4d57b40b7f"
+    },
+    "an_interval_uses_the_saved_order_and_the_remaining_time#1": {
+      "answer": {
+        "code": 0,
+        "last": null,
+        "planned": null,
+        "stderr": "",
+        "stdout": "",
+        "suggestions": []
+      },
+      "start": "4627ee930fe17220d42532a772bd39b4d47f6866d2382519184a7f5ec38fcb04"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

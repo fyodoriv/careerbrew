@@ -257,7 +257,7 @@ pub fn settings_with_schedule(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
 ) -> Option<Cfg> {
-    planner_settings(store, root, wide, layers, grading, false, false)
+    planner_settings(store, root, wide, layers, grading, Purpose::Standard)
 }
 
 /// Day planning reads the selected promotion target and schedule.
@@ -266,19 +266,36 @@ pub fn day_planning_settings(
     root: &Path,
     layers: Option<careerbrew_setup::team_settings::Layers>,
 ) -> Option<Cfg> {
-    planner_settings(store, root, true, layers, false, true, false)
+    planner_settings(store, root, true, layers, false, Purpose::Planning)
+}
+
+/// An interval suggestion reads the remaining window from work_end.
+/// Its caller must use an existing plan and cannot build a replacement.
+pub fn saved_suggestion_settings(
+    store: &Store,
+    root: &Path,
+    layers: careerbrew_setup::team_settings::Layers,
+) -> Option<Cfg> {
+    planner_settings(
+        store,
+        root,
+        true,
+        Some(layers),
+        false,
+        Purpose::SavedSuggestion,
+    )
 }
 
 /// Effective schedule and ranking for Today, Week and the planner in Focus.
 pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
     let layers = careerbrew_career::strategy::team_layers(root)?;
-    planner_settings(store, root, true, Some(layers), false, true, false)
+    day_planning_settings(store, root, Some(layers))
 }
 
 /// Planner settings and draft title for the web day log.
 pub fn web_log_settings(store: &Store, root: &Path) -> Option<Cfg> {
     let layers = careerbrew_career::strategy::team_layers(root)?;
-    planner_settings(store, root, true, Some(layers), true, true, false)
+    planner_settings(store, root, true, Some(layers), true, Purpose::Planning)
 }
 
 /// The PM draft grades against the effective ladder and target level.
@@ -287,7 +304,14 @@ pub fn settings_for_end(
     root: &Path,
     layers: Option<careerbrew_setup::team_settings::Layers>,
 ) -> Option<Cfg> {
-    planner_settings(store, root, true, layers, true, false, true)
+    planner_settings(store, root, true, layers, true, Purpose::DayEnd)
+}
+
+enum Purpose {
+    Standard,
+    Planning,
+    SavedSuggestion,
+    DayEnd,
 }
 
 fn planner_settings(
@@ -296,9 +320,10 @@ fn planner_settings(
     wide: bool,
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
-    web: bool,
-    day_end: bool,
+    purpose: Purpose,
 ) -> Option<Cfg> {
+    let web = matches!(purpose, Purpose::Planning | Purpose::SavedSuggestion);
+    let day_end = matches!(purpose, Purpose::DayEnd);
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -349,6 +374,7 @@ fn planner_settings(
         };
         match key.as_str() {
             "selected_team" if team && matches!(value, Canon::Str(_) | Canon::Null) => {}
+            "work_start" if matches!(purpose, Purpose::SavedSuggestion) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
             "work_days" => {

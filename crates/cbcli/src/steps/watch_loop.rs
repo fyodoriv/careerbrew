@@ -17,6 +17,7 @@ use super::{
 };
 use crate::args::Parsed;
 use crate::registry::Registry;
+use crate::steps::rust28c::NextMode;
 use crate::steps::unowned::{canon_int, emit_fields, review_clock_ok};
 use crate::steps::Ctx;
 use crate::{events, Env, Outcome};
@@ -64,6 +65,7 @@ fn settings_served(store: &Store<'_>, watched: bool, interval: bool) -> Option<b
         };
         let typed = match name.as_str() {
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
+            "work_start" if interval => true,
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
             "watch_interval_s" => matches!(value, Canon::Int(_)),
@@ -355,11 +357,6 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         .flatten()
         .filter(|s| stops_python(&s.start) || stops_python(&s.end));
     if let Some(hours) = invalid_hours {
-        // next_step can use today's saved schedule with the end hour alone.
-        // Give Python the whole turn before any source collects.
-        if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
-            return None;
-        }
         if !crate::steps::rust18::same_repo() || !review_clock_ok() {
             return None;
         }
@@ -374,7 +371,17 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         let extra =
             |rel: &str| watch_extra(root, &examples, rel) || refresh::WORK_RECORDS.contains(&rel);
         return Some(match cycle.run(ctx, &store, &extra) {
-            Ok(stats) => stats.added as u64,
+            Ok(stats) => {
+                // _maybe_plan fails independently of _maybe_suggest. Read
+                // the saved schedule after collection, as next_step does.
+                if !stops_python(&hours.end) && plan.is_file() && cycle.calendar_error.is_none() {
+                    let failed = crate::steps::rust28c::watch_promo_fails(&store, root);
+                    if suggest(ctx, &store, &extra, notify, failed, NextMode::SavedOnly).is_none() {
+                        log("watcher: the suggest step failed; the next turn tries again");
+                    }
+                }
+                stats.added as u64
+            }
             Err(step) => {
                 log(&format!(
                     "watcher: the {step} step failed; the next turn tries again"
@@ -477,7 +484,7 @@ fn work_turn(
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
-        crate::steps::rust28c::next_step(ctx, &extra, false, promo_failed)?;
+        crate::steps::rust28c::next_step(ctx, &extra, NextMode::Check, promo_failed)?;
     }
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
@@ -505,7 +512,7 @@ fn work_turn(
     if !planned && !promo_failed && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned, notify, promo_failed).is_none() {
+    if suggest(ctx, &store, &learned, notify, promo_failed, NextMode::Write).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -547,9 +554,10 @@ fn suggest(
     extra: &dyn Fn(&str) -> bool,
     notify: SuggestionNotifier<'_>,
     promo_failed: bool,
+    mode: NextMode,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true, promo_failed)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, mode, promo_failed)?;
     let Some(nudge) = nudge else {
         return Some(());
     };
