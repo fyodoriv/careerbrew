@@ -1518,6 +1518,42 @@
       },
       "start": "558c1e7ffaad7db0c99a65a601e4beb07f5e0db8925c5e27cc53ac2e2d2b007a"
     },
+    "fold/utc-duration": {
+      "answer": {
+        "plan": {
+          "calendar_connected": true,
+          "calendar_errors": [],
+          "calibration": 1.0,
+          "day": "2026-11-01",
+          "focus_minutes": 588,
+          "free_minutes": 735,
+          "meetings": [
+            {
+              "end": "2026-11-01T06:45+00:00",
+              "start": "2026-11-01T06:30+00:00",
+              "title": "Synthetic review"
+            }
+          ],
+          "schedule": [],
+          "unplaced": []
+        },
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 5d3f5ded99730e8e",
+            "day/plan-2026-11-01.json 332 d81d98dc1d6835d8",
+            "settings.yaml 88 0bbc68ff2f73b3db"
+          ],
+          "stdout": "plan for 2026-11-01: 1 meeting(s), 735 free min, 588 focus min, estimates x1.0\n"
+        }
+      },
+      "start": "050f3de947f71d84984cc2323caf09794833b8ca2cff1ebe46a9d7461c9d5107"
+    },
     "refresh/calendar-bytes": {
       "answer": {
         "args": [
