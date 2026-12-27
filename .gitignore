@@ -846,3 +846,4 @@ __pycache__/
 !/crates/cbcli/tests/web_rows_views.rs
 
 !/crates/cbcli/tests/group_usage.rs
+!/crates/cbcli/tests/cli_orders.rs
