@@ -837,23 +837,32 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
 }
 
 #[test]
-fn start_refuses_an_invalid_clock_without_an_interpreter() {
+fn start_refuses_an_invalid_author_without_an_interpreter() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        files: &[ZONE, PLAIN],
+        // The gh preflight needs a text author before it can run a command.
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/sources.yaml", "sources: [{kind: gh, author: []}]\n"),
+        ],
     });
+    let before = data_tree(&h.data);
     let mut cmd = Command::new(BIN);
     cmd.args(["start", "--no-watch"]);
     base(&mut cmd, &h);
     let out = cmd
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-        .env("CAREERBREW_NOW", "bad-clock")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(64), "start");
     assert!(out.stderr.starts_with(b"refused: "));
     assert!(out.stdout.is_empty(), "start");
+    assert!(String::from_utf8(out.stderr)
+        .unwrap()
+        .ends_with("native: unsupported start\n"));
+    assert_eq!(data_tree(&h.data), before);
 }
 
 /// `serve` execs the named front in place: it keeps the binary's pid, so the
