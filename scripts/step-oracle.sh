@@ -175,6 +175,18 @@ mode=${1:-}
 trace_replay=false
 case "$mode" in
     hosted)
+        if [[ ${STEP_SUITES:-} == broken_inputs ]]; then
+            [[ $DAMAGE_PART =~ ^[1-6]$ ]]
+            git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+            uv sync --directory "$scratch" --locked --no-dev --quiet
+            export DAMAGE_OUTPUT="$scratch/damage.jsonl" BROKEN_INPUTS_SHARD="$DAMAGE_PART/6"
+            CAREERBREW_STEP_RECORD="$pin" CAREERBREW_STEP_RECORD_ROOT="$scratch" \
+                cargo test --locked -p careerbrew-cli --test broken_inputs -- --include-ignored --skip every_done_used_home_row_is_covered --test-threads 3 --nocapture
+            suites=(broken_inputs)
+            jq -sc --arg revision "$pin" '{revision:$revision,cases:from_entries}' "$DAMAGE_OUTPUT" > "$fixtures/broken_inputs.json"
+            stage_answers
+            exit 0
+        fi
         if [[ ${STEP_SUITES:-} == us66 ]]; then
             record_us66
             exit 0

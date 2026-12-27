@@ -338,6 +338,9 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         (got.code, got.stdout) != (good.code, good.stdout.clone())
     }));
     out.sort();
+    if recording() {
+        record(&format!("reads:{}", case.name), serde_json::json!(out));
+    }
     out
 }
 
@@ -634,6 +637,120 @@ fn away(home: &Home, cmd: &mut std::process::Command) {
         );
 }
 
+fn digest(home: &Home, text: &str) -> String {
+    let text = masked(text)
+        .replace(live(home).to_str().unwrap(), "<live>")
+        .replace(common::repo().to_str().unwrap(), "<repo>");
+    careerbrew_day::sha256_hex(&text)
+}
+
+fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -> String {
+    let rel = path.strip_prefix(live(home)).unwrap();
+    let kind = match damage {
+        Damage::Text(_) => "text",
+        Damage::Raw(_) => "raw",
+        Damage::Folder => "folder",
+        Damage::NoRead => "denied",
+        Damage::Gone => "gone",
+        Damage::FolderNoRead => "parent-denied",
+        Damage::FolderGone => "parent-gone",
+        Damage::Nothing => "good",
+    };
+    let payload = match damage {
+        Damage::Text(bytes) | Damage::Raw(bytes) => match std::str::from_utf8(bytes) {
+            Ok(text) => text.replace(live(home).to_str().unwrap(), "<live>"),
+            Err(_) => format!("{bytes:?}"),
+        },
+        _ => String::new(),
+    };
+    let args = argv
+        .join("\0")
+        .replace(live(home).to_str().unwrap(), "<live>");
+    let signature = serde_json::to_string(&(args, kind, seal, payload)).unwrap();
+    format!(
+        "{}:{}:{}",
+        argv.join(" ")
+            .replace(live(home).to_str().unwrap(), "<live>"),
+        rel.display(),
+        careerbrew_day::sha256_hex(&signature)
+    )
+}
+
+/// Compare the changes, including deletions and the seal marker, against
+/// each run's own restored home. The synthetic key and Git metadata vary.
+fn changes(
+    home: &Home,
+    key: &str,
+    before: BTreeMap<String, Node>,
+    after: BTreeMap<String, Node>,
+) -> BTreeMap<String, String> {
+    let files = |tree| {
+        let mut files = opened(key, tree);
+        files.retain(|_, node| *node != Node::Folder);
+        files
+    };
+    let old = files(before);
+    let new = files(after);
+    let mut changed = BTreeMap::new();
+    for name in old.keys().chain(new.keys()) {
+        if old.get(name) == new.get(name) {
+            continue;
+        }
+        let value = match new.get(name) {
+            None => "absent".into(),
+            Some(Node::Unreadable) => "unreadable".into(),
+            Some(Node::Folder) => unreachable!(),
+            Some(Node::File(bytes)) => match std::str::from_utf8(bytes) {
+                Ok(text) => digest(home, text),
+                Err(_) => careerbrew_day::sha256_hex(&format!("{bytes:?}")),
+            },
+        };
+        changed.insert(masked(name), value);
+    }
+    changed
+}
+
+type Answer = (Option<i32>, String, String, BTreeMap<String, String>);
+
+fn answer(
+    home: &Home,
+    got: &Observed,
+    key: &str,
+    before: BTreeMap<String, Node>,
+    after: BTreeMap<String, Node>,
+) -> Answer {
+    (
+        got.code,
+        digest(home, &got.stdout),
+        digest(home, &serde_json::to_string(&events(got)).unwrap()),
+        changes(home, key, before, after),
+    )
+}
+
+fn recording() -> bool {
+    std::env::var("CAREERBREW_STEP_RECORD").as_deref()
+        == Ok("58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1")
+        && std::env::var_os("DAMAGE_OUTPUT").is_some()
+}
+
+fn record(name: &str, result: serde_json::Value) {
+    use std::io::Write;
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
+    let path = std::env::var_os("DAMAGE_OUTPUT").unwrap();
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    writeln!(
+        file,
+        "{}",
+        serde_json::json!({"key": name, "value": result})
+    )
+    .unwrap();
+}
+
 fn differs(
     home: &Home,
     argv: &[&str],
@@ -648,6 +765,14 @@ fn differs(
     prepare();
     let key = key(home);
     let before = tree(home);
+    if recording() {
+        let python = common::observe_configured(home, argv, &Side::Python, |cmd| away(home, cmd));
+        record(
+            &input(home, argv, path, damage, seal),
+            serde_json::json!(answer(home, &python, &key, before, tree(home))),
+        );
+        return None;
+    }
     // Observed keeps stdout only. Check the new stderr contract before
     // converting to the legacy comparison shape.
     let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
@@ -1001,6 +1126,12 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
     reset(home);
     apply(home, &path, &copy, seal);
     let python = common::observe_current(home, &argv, &Side::Python);
+    if recording() {
+        record(
+            &format!("fault:{}", input(home, &argv, &path, &copy, seal)),
+            serde_json::json!([python.code, digest(home, &python.stdout)]),
+        );
+    }
     println!(
         "known fault {} {file} [{damage}]: real Rust {}; Python exit {:?}, the double answers exit {:?}",
         case.name,

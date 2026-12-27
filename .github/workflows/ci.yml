@@ -92,8 +92,12 @@ jobs:
 
   record-steps:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJSON(inputs.suites == 'broken_inputs' && '[1,2,3,4,5,6]' || '[0]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 180
     permissions:
       contents: read
     env:
@@ -117,12 +121,13 @@ jobs:
         id: record
         env:
           STEP_SUITES: ${{ inputs.suites }}
+          DAMAGE_PART: ${{ matrix.copy }}
         run: scripts/step-oracle.sh hosted
       - name: Upload changed answers only
         if: steps.record.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: step-answers
+          name: ${{ matrix.copy && format('step-answers-{0}', matrix.copy) || 'step-answers' }}
           path: ${{ runner.temp }}/step-answers/*.json
           if-no-files-found: error
           retention-days: 7
