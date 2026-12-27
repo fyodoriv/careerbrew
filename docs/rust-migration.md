@@ -1,6 +1,10 @@
 # Rust migration plan
 
-In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
+Step 11 retires the Python dispatcher. The launcher, installer, web server and daily update run the native program even in a checkout with Python project files.
+CLI refusals print the matching ledger text or a general repair step and exit 64. Unsupported watcher turns log the refusal and retry. The web server returns an error object.
+Learner-selected test runners and the pinned recording environment remain separate from app dispatch.
+
+`careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
 

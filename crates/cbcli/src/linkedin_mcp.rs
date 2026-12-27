@@ -182,7 +182,7 @@ fn catch_interrupt() {
 fn upstream(mode: &str) -> Option<Command> {
     let launcher = match env("CAREERBREW_LINKEDIN_UPSTREAM") {
         Some(text) if !text.trim().is_empty() => shlex::split(text.trim())?,
-        _ => vec!["uvx".to_owned(), format!("{PACKAGE}@{VERSION}")],
+        _ => vec![PACKAGE.to_owned()],
     };
     let mut command = Command::new(launcher.first()?);
     command
@@ -470,7 +470,10 @@ fn serve() -> i32 {
         Some(Ok(child)) => child,
         failed => {
             let failure = failed.and_then(Result::err);
-            return start_failed(failure.as_ref(), &format!(" (`uvx` runs {PACKAGE})"));
+            return start_failed(
+                failure.as_ref(),
+                &format!(" (install {PACKAGE} {VERSION} on PATH)"),
+            );
         }
     };
     event("linkedin.start", &[status("ok")]);

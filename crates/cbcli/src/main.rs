@@ -12,14 +12,10 @@ fn main() {
     {
         Ok(args) => args,
         Err(_) => {
-            // A hand-over route shares this process's streams, and Python
-            // then runs the command, so say nothing.
-            if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
-                eprintln!(
-                    "{}native: unsupported argv",
-                    careerbrew_web::refusal::lines("argv", "argv", None)
-                );
-            }
+            eprintln!(
+                "{}native: unsupported argv",
+                careerbrew_web::refusal::lines("argv", "argv", None)
+            );
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
@@ -177,13 +173,7 @@ fn main() {
         std::process::exit(1);
     }
     drop(stdout);
-    // A hand-over route's console script shares this process's streams, so
-    // its refusal stays silent (Python then runs the command).
-    let quiet =
-        outcome.code == careerbrew_cli::UNSUPPORTED && get("CAREERBREW_NATIVE_HANDOFF").is_some();
-    if !quiet {
-        let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
-    }
+    let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
     if outcome.emit_event {
         let ms = started.elapsed().as_millis() as u64;
         match careerbrew_cli::command_name(&args) {

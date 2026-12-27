@@ -26,15 +26,11 @@ use careerbrew_vault::store::Store;
 use careerbrew_workexec::watch::LOOP_LOCK;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-
-/// The steps one Python turn runs, as the log names them.
-const STEPS: &str = "feed, evidence, memory, calendar, mail, changes, finish, plan, suggest";
 
 /// `watch.BASE_INTERVAL`.
 const BASE_INTERVAL: u64 = 300;
@@ -146,9 +142,6 @@ pub(super) fn text_list(value: &Canon) -> bool {
 
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
 const PROBE_WAIT: Duration = Duration::from_secs(2);
-
-/// The longest one Python turn may run; a cycle takes up to about 18 minutes.
-const TURN_LIMIT: Duration = Duration::from_secs(45 * 60);
 
 /// The exit code of `__day-watch --probe`.
 const PROBE_CODE: i32 = 86;
@@ -776,72 +769,9 @@ fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<
     pop_up(root, &ready)
 }
 
-/// The stamp and row count of the last cycle.
-fn last_cycle(store: &Store<'_>, root: &Path) -> (String, u64) {
-    let state = read_state(store, root).unwrap_or_default();
-    let Some(Canon::Map(last)) = get_pair(&state, "last_cycle") else {
-        return (String::new(), 0);
-    };
-    let at = match get_pair(last, "at") {
-        Some(Canon::Str(at)) => at.clone(),
-        _ => String::new(),
-    };
-    let added = match get_pair(last, "added") {
-        Some(Canon::Int(n)) => n.to_string().parse().unwrap_or(0),
-        _ => 0,
-    };
-    (at, added)
-}
-
-/// The child keeps the watcher's lock: if this process is killed, no second
-/// watcher starts a cycle while the child still runs one.
-fn keep_lock(cmd: &mut Command, lock: &File) {
-    let fd = lock.as_raw_fd();
-    // SAFETY: fcntl is async-signal-safe; it clears close-on-exec on the
-    // child's copy of a descriptor that stays open until the child ends.
-    unsafe {
-        cmd.pre_exec(move || match libc::fcntl(fd, libc::F_SETFD, 0) {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
-        });
-    }
-}
-
-/// One Python process runs the turn. Returns the new rows when a cycle ran.
-fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &File) -> Option<u64> {
-    let Some(python) = crate::steps::rust28a::checkout_python() else {
-        log(&format!(
-            "watcher: a turn needs Python and none was found; steps skipped: {STEPS}"
-        ));
-        return None;
-    };
-    log(&format!(
-        "watcher: a turn starts Python; steps not native here: {STEPS}"
-    ));
-    let before = last_cycle(store, root);
-    let mut cmd = Command::new(python);
-    cmd.args(["-m", "careerbrew.day.watch", "--turn"]);
-    keep_lock(&mut cmd, lock);
-    if let Some(every) = interval {
-        cmd.arg(format!("--interval={every}"));
-    }
-    // Its own group, so the limit stops what the turn started too. A stop
-    // signal waits for the turn, as in Python's loop.
-    cmd.process_group(0);
-    let limit = std::env::var("CAREERBREW_TURN_LIMIT_S")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .map_or(TURN_LIMIT, Duration::from_secs);
-    match bounded(cmd, limit) {
-        Some(Ended::Status(status)) if status.success() => {}
-        Some(Ended::Stopped) => log(&format!(
-            "watcher: the Python turn ran over {} s and was stopped",
-            limit.as_secs()
-        )),
-        _ => log("watcher: the Python turn failed"),
-    }
-    let after = last_cycle(store, root);
-    (after != before).then_some(after.1)
+fn refused_turn() -> u64 {
+    log(careerbrew_web::refusal::lines("day.watch", "route", None).trim_end());
+    0
 }
 
 /// `watch.turn(interval)`: the new rows when a cycle ran, else None.
@@ -849,7 +779,6 @@ fn turn(
     ctx: &Ctx,
     store: &Store<'_>,
     interval: Option<u64>,
-    lock: &File,
     notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
     let state = read_state(store, &ctx.root)?;
@@ -866,7 +795,7 @@ fn turn(
     }
     if interval.is_none() {
         let Some(s) = settings(ctx, store) else {
-            return python_turn(store, &ctx.root, interval, lock);
+            return Some(refused_turn());
         };
         let now = crate::steps::rust18::py_now(ctx)?.naive_local();
         match in_work_hours(now, &s.start, &s.end, s.weekends) {
@@ -882,7 +811,7 @@ fn turn(
                 log(&format!("watcher: {name} is not a time; fix it with `careerbrew config set {name} {example}` (breaks US-26)"));
                 return None;
             }
-            None => return python_turn(store, &ctx.root, interval, lock),
+            None => return Some(refused_turn()),
         }
     }
     if let Some(error) = std::env::var_os("HOME").and_then(|home| {
@@ -891,8 +820,7 @@ fn turn(
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), notify)
-        .or_else(|| python_turn(store, &ctx.root, interval, lock))
+    native_turn(ctx, interval.is_some(), notify).or_else(refused_turn)
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
@@ -1022,7 +950,6 @@ fn check(mut cmd: Command) -> Option<ExitStatus> {
 
 /// `watch.precheck`: a broken update keeps the old code running.
 fn precheck() -> bool {
-    const CHECK: &str = "import pathlib, sys\nfor p in pathlib.Path(sys.argv[1]).rglob('*.py'):\n    compile(p.read_text(encoding='utf-8'), str(p), 'exec')\nimport careerbrew.day.watch, careerbrew.cli\n";
     let custom = std::env::var("CAREERBREW_RELOAD_PRECHECK").unwrap_or_default();
     let mut words = custom.split_whitespace();
     let cmd = match words.next() {
@@ -1031,23 +958,7 @@ fn precheck() -> bool {
             cmd.args(words);
             cmd
         }
-        None => {
-            // Without Python there is no Python code to break, and the
-            // binary has its own check.
-            let Some(python) = crate::steps::rust28a::checkout_python() else {
-                return true;
-            };
-            let Some(dir) = code_dir() else {
-                return false;
-            };
-            // A checkout without `src/` has no Python code to break (#2244).
-            if !dir.is_dir() {
-                return true;
-            }
-            let mut cmd = Command::new(python);
-            cmd.args(["-c", CHECK]).arg(dir);
-            cmd
-        }
+        None => return true,
     };
     check(cmd).is_some_and(|status| status.success())
 }
@@ -1141,7 +1052,7 @@ fn watch(
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
-    let lock = hold_lock(root, wait)
+    let _lock = hold_lock(root, wait)
         .ok_or("another watcher is already running (see `careerbrew day watch status`)")?;
     // SAFETY: the handler only stores to atomics; getpriority and nice only
     // read and lower this process's own priority.
@@ -1189,7 +1100,7 @@ fn watch(
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &store, interval, &lock, notify) {
+        if let Some(added) = turn(ctx, &store, interval, notify) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {

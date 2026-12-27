@@ -12,7 +12,7 @@
 //! answers, so cached views behave exactly as before; a native POST asks it
 //! to clear its cache too (`clear_python_cache`).
 
-use crate::backend::{Backend, Limits};
+use crate::backend::PublicFacts;
 use crate::http::{self, Request, Response};
 use crate::json::{self, J};
 use crate::token::{self, TokenSource};
@@ -27,7 +27,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The listen backlog. Python's stdlib default of 5 reset the extra
@@ -49,10 +49,10 @@ pub const VOICE_MAX_BYTES: i64 = 12_000_000;
 pub const POST_MAX_BYTES: i64 = 64_000;
 
 /// The 502 of a view only Python builds, where there is no interpreter.
-pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
+pub const NO_PYTHON: &str = "The server could not read this request. Check the input and saved files, then retry. Nothing was changed.";
 
 /// The 502 of a write that this server did not run and cannot hand over.
-pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew doctor` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
+pub const WRITE_REFUSED: &str = "The server could not apply this change. Check the submitted values and saved files, then retry. Nothing was changed.";
 
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
@@ -313,9 +313,7 @@ pub struct State {
     response_cache: crate::response_cache::ResponseCache,
     /// The Python handler's private port; 0 while none answers.
     pub backend: Arc<AtomicU16>,
-    /// Starts the handler on the first forwarded request; unset with no
-    /// interpreter.
-    on_demand: OnceLock<Backend>,
+    public_facts: Option<PublicFacts>,
     practice_runner: Option<crate::teach_view::PracticeRunnerFactory>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
@@ -532,7 +530,7 @@ impl State {
             dist,
             response_cache: Default::default(),
             backend: Arc::new(AtomicU16::new(0)),
-            on_demand: OnceLock::new(),
+            public_facts: None,
             practice_runner: None,
             views_seen: Mutex::new(HashSet::new()),
         }
@@ -548,26 +546,9 @@ impl State {
         self
     }
 
-    /// Start the Python handler only when a request needs it.
-    pub fn handler_on_demand(&self, python: PathBuf) {
-        let mut backend = Backend::new(
-            python,
-            self.ctx.root.clone(),
-            Arc::clone(&self.backend),
-            Limits::default(),
-        );
-        // The handler checks each forwarded request, so it needs the token.
-        backend.pinned = self.tokens.pinned.clone();
-        let _ = self.on_demand.set(backend);
-    }
-
-    /// The handler's port, after starting it when it is not up; 0 when none
-    /// answers.
-    pub fn backend_port(&self) -> u16 {
-        match self.on_demand.get() {
-            Some(backend) => backend.port(),
-            None => self.backend.load(Ordering::SeqCst),
-        }
+    pub fn with_public_facts(mut self, reader: PublicFacts) -> Self {
+        self.public_facts = Some(reader);
+        self
     }
 
     /// `telemetry.note_view`: `web.view` for a view this server answered,
@@ -1114,16 +1095,7 @@ impl State {
                 (500, json::error(message))
             }
         };
-        let headers = self
-            .on_demand
-            .get()
-            .and_then(Backend::server_header)
-            .map(|value| [("Server".to_owned(), value.to_owned())]);
-        Outcome::Answer(send_json(
-            status,
-            &data,
-            headers.as_ref().map_or(&[], |h| h.as_slice()),
-        ))
+        Outcome::Answer(send_json(status, &data, &[]))
     }
 
     /// Warm open asks for this serving process. The thread is dropped on process exit.
@@ -1391,8 +1363,9 @@ impl State {
                 let answer = crate::tutor_views::repo(&self.dist)
                     .and_then(|repo| crate::profession::check_native(&self.ctx, &repo, &fields))
                     .or_else(|| {
-                        let python = self.on_demand.get().map(Backend::python)?;
-                        Some(crate::profession::check(&self.ctx, python, &fields))
+                        self.public_facts
+                            .as_ref()
+                            .map(|reader| crate::profession::check(&self.ctx, reader, &fields))
                     })?;
                 Some(answer.map_err(|error| {
                     if let Some(class) = error.class {
@@ -1709,7 +1682,7 @@ pub fn serve_one(state: &State, stream: TcpStream) {
             let _ = write_answer(&mut stream, &response, req.http09);
         }
         Outcome::Forward(_step) => {
-            let port = state.backend_port();
+            let port = state.backend.load(Ordering::SeqCst);
             let answer = if port == 0 {
                 Err(std::io::Error::other("no backend"))
             } else {
@@ -1735,13 +1708,7 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                     let _ = stream.write_all(raw);
                 }
                 Err(_) => {
-                    let message = if state.on_demand.get().is_none() {
-                        no_python(&req.method, req.path(), port != 0)
-                    } else {
-                        format!(
-                            "the Python handler behind the native web server did not answer ({SIGN_IN})"
-                        )
-                    };
+                    let message = no_python(&req.method, req.path(), port != 0);
                     // Python's answer for a warmed view that fails (#1995).
                     let warmed = req.method == "GET" && crate::response_cache::warmed(&req.target);
                     let status = if warmed { 500 } else { 502 };
@@ -1763,26 +1730,24 @@ pub fn serve_one(state: &State, stream: TcpStream) {
 /// did, and none ran. Only a checkout without Python gets the write sentence.
 /// A write that was sent to a handler may have run.
 fn no_python(method: &str, path: &str, sent: bool) -> String {
-    if method != "GET" && !sent {
-        return WRITE_REFUSED.to_owned();
+    if sent {
+        return "The server did not answer. Check the saved result before retrying.".to_owned();
     }
-    let named = crate::blame::take()
-        .filter(|_| method == "GET")
-        .and_then(|part| crate::refusal::named(&format!("GET {path}"), part));
-    if let Some(sentence) = named {
-        return format!("{NO_PYTHON}. {sentence}");
-    }
-    let causes = match method {
-        "GET" => crate::refusal::sentences(&format!("GET {path}"), "webroute"),
-        _ => Vec::new(),
+    let base = if method == "GET" {
+        NO_PYTHON
+    } else {
+        WRITE_REFUSED
     };
-    if causes.is_empty() {
-        return NO_PYTHON.to_owned();
+    let route = format!("{method} {path}");
+    let named = crate::blame::take().and_then(|part| crate::refusal::named(&route, part));
+    if let Some(sentence) = named {
+        return format!("{base} {sentence}");
     }
-    format!(
-        "{NO_PYTHON}. Possible causes; it may be none of these: {}",
-        causes.join(" ")
-    )
+    let causes = crate::refusal::sentences(&route, "webroute");
+    if causes.is_empty() {
+        return base.to_owned();
+    }
+    format!("{base} Possible causes: {}", causes.join(" "))
 }
 
 /// Write one answer; an HTTP/0.9 request gets the body alone, as from Python.
@@ -1919,11 +1884,11 @@ mod tests {
 
     #[test]
     fn a_refused_write_has_its_own_sentence() {
-        assert_eq!(no_python("POST", "/api/config", false), WRITE_REFUSED);
-        assert_eq!(no_python("PUT", "/api/goals", false), WRITE_REFUSED);
+        assert!(no_python("POST", "/api/config", false).starts_with(WRITE_REFUSED));
+        assert!(no_python("PUT", "/api/goals", false).starts_with(WRITE_REFUSED));
         // A write that reached a handler may have run, so it does not say
         // that nothing was saved.
-        assert_eq!(no_python("POST", "/api/config", true), NO_PYTHON);
+        assert!(!no_python("POST", "/api/config", true).contains("Nothing was changed"));
         assert!(no_python("GET", "/api/week", false).starts_with(NO_PYTHON));
     }
 

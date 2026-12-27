@@ -99,7 +99,7 @@ pub fn lines(name: &str, reason: &str, row: Option<&str>) -> String {
     }
     let sentences = sentences(name, reason);
     if sentences.is_empty() {
-        return String::new();
+        return format!("refused: could not understand the input for {name}. Check the arguments with `careerbrew --help` and retry. Nothing was changed.\n");
     }
     sentences.iter().fold(
         "refused: this input is not supported.\n\
