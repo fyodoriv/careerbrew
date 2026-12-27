@@ -15575,7 +15575,8 @@ A watcher turn checks the saved work records, results, tasks, goals,
 day plan, mail cursor and user sources before it collects anything.
 An empty evidence time means no time. A null time needs repair.
 Broken notification JSON only interrupts the steps that use it.
-The watcher reads numeric due dates in both the plan and the rebuilt log.
+The watcher uses the same date text for planning, blockers and risks,
+even when a task stores the date as a number.
 A calendar export with a byte-order mark keeps its usual parsing note.
 A damaged work record leaves the turn idle. The watcher logs one repair per
 turn and retries on the next turn. Run `careerbrew day watch status`
