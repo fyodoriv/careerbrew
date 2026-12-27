@@ -208,6 +208,13 @@ pub fn cycle_output_with_view(
     )
 }
 
+fn status_text(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        _ => careerbrew_setup::cli::python_repr(value),
+    }
+}
+
 pub fn live_status(root: &Path, json_output: bool) -> Value {
     match live::status(root) {
         Ok(state) => {
@@ -226,14 +233,14 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                 } else {
                     "stopped"
                 },
-                state["cycles"].as_i64().unwrap_or_default()
+                status_text(&state["cycles"])
             );
             if !last.as_object().is_none_or(serde_json::Map::is_empty) {
                 out.push_str(&format!(
                     "; last {} {} at {}",
-                    last["n"].as_i64().unwrap_or_default(),
-                    text(field(last, "status")),
-                    text(field(last, "at"))
+                    status_text(&last["n"]),
+                    status_text(&last["status"]),
+                    status_text(&last["at"])
                 ));
             }
             out.push('\n');
@@ -257,6 +264,9 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                     .map(|row| text(Some(row)))
                     .collect::<Vec<_>>();
                 out.push_str(&format!("  not_stored: {}\n", names.join(", ")));
+            } else if let Some(missing) = last["not_stored"].as_str().filter(|s| !s.is_empty()) {
+                let names = missing.chars().map(|c| c.to_string()).collect::<Vec<_>>();
+                out.push_str(&format!("  not_stored: {}\n", names.join(", ")));
             }
             for source in state["sources"].as_array().into_iter().flatten() {
                 out.push_str(&format!(
@@ -269,7 +279,11 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                         "optional"
                     },
                     text(field(source, "adapter")),
-                    text(field(source, "since")).pipe_empty("-"),
+                    if truthy(field(source, "since")) {
+                        status_text(&source["since"])
+                    } else {
+                        "-".into()
+                    },
                     if truthy(field(source, "last_stored")) {
                         "stored"
                     } else {
