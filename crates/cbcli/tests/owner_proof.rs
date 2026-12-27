@@ -261,8 +261,17 @@ fn the_request_handler_still_gets_the_pinned_token() {
         None,
         &[("CAREERBREW_NATIVE_PYTHON", &handler), ("SEEN", &seen)],
     );
-    // A body that is not JSON is the handler's to answer.
-    request(&server, "POST", "/api/config", "x");
+    let (status, body) = request(&server, "POST", "/api/config", "x");
+    assert_eq!(status, "400");
+    assert_eq!(
+        body,
+        serde_json::json!({"error": "bad request: Expecting value: line 1 column 1 (char 0)"})
+    );
+    assert!(!seen.exists());
+
+    // Python reads NaN and serde_json refuses it. The recorder exits without replying.
+    let (status, _) = request(&server, "POST", "/api/config", r#"{"value":NaN}"#);
+    assert_eq!(status, "502");
     let env = std::fs::read_to_string(seen).unwrap();
     let line = format!("CAREERBREW_SERVE_TOKEN={PINNED}");
     assert!(env.lines().any(|l| l == line), "the handler did not get it");

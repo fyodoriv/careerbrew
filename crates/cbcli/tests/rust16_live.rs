@@ -54,6 +54,51 @@ fn day_loop_resume_runs_only_the_next_pass_with_the_new_settings() {
 }
 
 #[test]
+fn a_stopped_loop_resumed_after_closing_never_looks_up_the_calendar() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "resume-ended-after-close",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", HOURS),
+            ("day/loops.json", r#"{"ended":"2026-11-20T17:30+00:00"}"#),
+            (
+                "day/calendars.yaml",
+                "calendars: [{kind: ics, url: 'op://synthetic/calendar/url'}]\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T17:31:00+00:00");
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    fake_tools(
+        &mut home,
+        &[("op", "echo started >> \"$HOME/op.log\"; exit 1")],
+    );
+    let args = &["day", "loop", "run"];
+    let done = observe_configured(&home, args, &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_WATCH_RESUME_COUNT", "4");
+    });
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert_eq!(done.stdout, "watch loop ended after 4 pass(es)\n");
+    assert!(!home.home.join("op.log").exists());
+    assert!(!home.data.join("day/work-2026-11-20.json").exists());
+
+    // A fresh start clears the stop and uses the same link through the claim.
+    let fresh = observe_current(&home, args, &Side::Native);
+    assert_eq!(fresh.code, Some(0), "{fresh:?}");
+    assert_eq!(fresh.stdout, "watch loop ended after 1 pass(es)\n");
+    assert_eq!(
+        std::fs::read_to_string(home.home.join("op.log")).unwrap(),
+        "started\n"
+    );
+    assert_eq!(
+        saved(&home, "day/work-2026-11-20.json")["end"]["by"],
+        "clock"
+    );
+}
+
+#[test]
 fn day_loop_resume_keeps_an_end_marker() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {

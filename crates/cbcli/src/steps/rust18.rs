@@ -55,7 +55,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    let terms = ctx.say_terms()?;
+    let terms = match ctx.say_terms() {
+        Some(terms) => terms,
+        None if name == "work.gaps" => return gaps_key_failure(ctx),
+        None => return None,
+    };
     let out = match name {
         "work.note" => work_note(args, ctx),
         "work.gaps" => return work_gaps(args, ctx, &terms),
@@ -391,6 +395,29 @@ fn aware_stamp(text: &str) -> bool {
     matches!(when::parse(&text.replace('Z', "+00:00")), Ok((_, Some(_))))
 }
 
+// With the profile locked, even redacting a path would require its key.
+fn gaps_key_failure(ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_vault::atomic::StoreError;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let message = match vault
+        .store()
+        .read_bytes(&ctx.root.join("profile.yaml"), false)
+    {
+        Err(StoreError::NoKey | StoreError::Vault) if vault.missing_key_with_sealed_data() => {
+            "the key is missing but data files are encrypted"
+        }
+        Err(StoreError::Vault) => "cannot decrypt a data file with this key",
+        _ => return None,
+    };
+    super::rust04::error_row(ctx, "work.gaps", "vaulterror");
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {message} (fix: restore the key from your password manager)\n"),
+        code: 1,
+        emit_event: false,
+    })
+}
+
 fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let assessment = assessment(args, ctx)?;
     let mut out = String::new();
@@ -696,7 +723,15 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if lacks_parts(&data) {
         return refused();
     }
-    let id = valid_ladder(&data)?;
+    let Some(id) = valid_ladder(&data) else {
+        let message = super::rust25::ladder_error(&data)?;
+        return Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "laddererror",
+            &message,
+        ));
+    };
     let dump = crate::pyyaml::safe_dump(&data)?;
     let dir = ctx.root.join("ladders");
     if std::fs::symlink_metadata(&dir).is_ok_and(|meta| !meta.is_dir()) {
@@ -1210,7 +1245,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             match standup_report(args, ctx, terms, input) {
                 Some((stdout, code, _)) => (stdout, code),
                 None if !careerbrew_vault::write_mark::started() => {
-                    if let Some(message) = proof_refusal(ctx, input) {
+                    if let Some(message) = note_refusal(ctx, input) {
                         return Some(standup_refusal(ctx, terms, "standuperror", &message));
                     }
                     return standup_handover(args, ctx, terms, &read, rewind);
@@ -1443,9 +1478,9 @@ fn save_rows(ctx: &Ctx, saved: &Value) -> Option<bool> {
 /// Python's `FIX` hint for a refused `--rows` input.
 const ROWS_FIX: &str = r#"fix: pass a JSON list of rows, each with a title, for example [{"title": "Order export", "status": "In review", "owner": "me", "keys": ["PROJ-12"]}]"#;
 
-fn proof_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
-    // With --rows Python saves the rows first. Only diagnose a standalone proof here.
-    let [("proof", bytes)] = inputs else {
+fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
+    // With --rows Python saves the rows first. Only diagnose standalone notes.
+    let [(key @ ("proof" | "talk" | "extra"), bytes)] = inputs else {
         return None;
     };
     let data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
@@ -1454,7 +1489,41 @@ fn proof_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
     }
     let saved =
         careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null).ok()?;
-    standup::proof_error(&saved, &careerbrew_setup::value::from_canon(&data))
+    let value = careerbrew_setup::value::from_canon(&data);
+    let fix = match *key {
+        "proof" => return standup::proof_error(&saved, &value),
+        "talk" => {
+            // Use the submitted order. A row must exist before its bullets matter.
+            let Canon::Map(entries) = &data else {
+                return None;
+            };
+            let mut error = None;
+            for (name, points) in entries {
+                let Canon::Str(name) = name else { return None };
+                if !standup::known_row(&saved, name)? {
+                    error = Some("the talking point's row is not a row you report on (fix: use a row title passed with --rows)");
+                    break;
+                }
+                if let Err(reason) =
+                    standup::parse_talk(&careerbrew_setup::value::from_canon(points))
+                {
+                    error = Some(reason);
+                    break;
+                }
+            }
+            error?
+        }
+        "extra" => {
+            let actions = value.get("extra").unwrap_or(&value).as_array()?;
+            actions.iter().find_map(|action| {
+                let row = standup::action_row(action)??;
+                (!standup::known_row(&saved, &row)?).then_some(())
+            })?;
+            "the action's row is not a row you report on"
+        }
+        _ => return None,
+    };
+    Some(format!("A standup note needs repair, or a proof has unsupported fields or multiple invalid checks. Check the saved row titles, action times and proof fields. {fix}"))
 }
 
 /// Python's error class and message for a `--rows` input that both refuse,

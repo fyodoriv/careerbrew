@@ -1243,6 +1243,35 @@ fn parse_check(value: &Value) -> Option<Value> {
     Some(json!({"verdict":verdict,"proofs":proofs,"reason":clean(field(&value["reason"])?,300)}))
 }
 
+/// Match notes against the same whitespace-folded names used when saving them.
+pub fn known_row(saved: &Value, name: &str) -> Option<bool> {
+    let name = clean(name, 200);
+    Some(
+        saved["rows"]
+            .as_array()?
+            .iter()
+            .any(|r| r["title"].as_str().is_some_and(|s| clean(s, 200) == name)),
+    )
+}
+
+fn action_text(value: &Value, limit: usize) -> Option<String> {
+    if value.is_null() {
+        return Some(String::new());
+    }
+    // A container's JSON spelling is not its Python spelling.
+    let text = crate::stored::py_text(&careerbrew_setup::value::to_canon(value))?;
+    Some(clean(&text, limit))
+}
+
+/// Python checks the raw row for truth before folding whitespace.
+pub fn action_row(action: &Value) -> Option<Option<String>> {
+    if truthy(action.get("row")) {
+        Some(Some(action_text(&action["row"], 200)?))
+    } else {
+        Some(None)
+    }
+}
+
 pub fn parse_notes(
     w: &Window,
     saved: &Value,
@@ -1288,19 +1317,20 @@ pub fn parse_notes(
     if let Some(data) = inputs.get("extra") {
         let mut extras = vec![];
         for x in data.get("extra").unwrap_or(data).as_array()? {
-            let title = clean(x["title"].as_str()?, 200);
-            let kind = clean(x["kind"].as_str()?, 30).to_lowercase();
+            let title = action_text(&x["title"], 200)?;
+            let kind = action_text(&x["kind"], 30)?.to_lowercase();
             let stamp = w.stamp(x["at"].as_str()?)?;
-            let row = clean(field(&x["row"])?, 200);
-            let url = clean(field(&x["url"])?, 500);
+            let row = action_row(x)?;
+            let url = action_text(&x["url"], 500)?;
             if title.is_empty()
                 || kind.is_empty()
                 || !w.contains(&stamp)
                 || extras.len() == 200
-                || (truthy(x.get("row")) && !titles.contains(&row))
+                || row.as_ref().is_some_and(|name| !titles.contains(name))
             {
                 return None;
             }
+            let row = row.unwrap_or_default();
             let url = if http(&url) { url } else { String::new() };
             extras.push(
                 json!({"title":title,"kind":kind,"at":when::iso(&stamp.at),"row":row,"url":url}),

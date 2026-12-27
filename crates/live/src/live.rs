@@ -76,13 +76,11 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
             KINDS.join(", ")
         )));
     }
-    let adapter = {
-        let value = text(field(value, "adapter"));
-        if value.is_empty() {
-            "file".into()
-        } else {
-            value
-        }
+    let adapter = field(value, "adapter");
+    let adapter = if truthy(adapter) {
+        text(adapter)
+    } else {
+        "file".into()
     };
     if !ADAPTERS.contains(&adapter.as_str()) {
         return Err(live_error(format!(

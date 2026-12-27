@@ -109,6 +109,44 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             assert!(!check(home, &words, false, label), "{label}: served");
         }
     }
+    let complete = prepare_setup(&Setup {
+        id: "legacy-task-link",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/tasks.yaml", "tasks:\n- {id: t001, title: Ping, impact: 4, urgency: 4, estimate_h: 0.5, status: open, source: user, link: 'https://example.com/ticket'}\n")],
+    });
+    assert_same(
+        &complete,
+        &["work", "done", "t001", "0.5"],
+        true,
+        "US-70 migrate link on save",
+    );
+}
+
+#[test]
+fn false_and_zero_legacy_links_leave_no_url_on_save() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "empty-legacy-links",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/tasks.yaml", "tasks:\n- {id: t001, title: First, impact: 4, urgency: 4, estimate_h: 1, status: open, source: user, link: false}\n- {id: t002, title: Second, impact: 3, urgency: 3, estimate_h: 1, status: open, source: user, link: 0}\n")],
+    });
+    let (got, _) = compare_live(
+        &home,
+        &["work", "done", "t001", "1"],
+        true,
+        "empty legacy task links",
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
+    let data = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let rows = data["tasks"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert!(
+            row.get("link").is_none() && row.get("links").is_none(),
+            "{row}"
+        );
+    }
 }
 
 /// With terms to redact, every `say` line of the `work` commands comes out

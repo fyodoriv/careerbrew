@@ -80,9 +80,16 @@ tooling="${html#*'<h2>Tooling</h2>'}"; [ "$tooling" != "$html" ] || fail "no Too
 expect "${tooling%%</section>*}" "feat: export skill for agents" "the tooling work is in its own section"
 # 5. Issue #229: an agent's talking point (--talk) and an action careerbrew does not collect (--extra), kept for this window.
 jq -n '{"Order export": ("x" * 201)}' > "$SCRATCH/long.json"
-expect "$(cb work standup --talk "$SCRATCH/long.json" 2>&1 || true)" "at most 200 characters" "error case: a talking point that is too long"
+note_error() {
+  local message code=0
+  message="$(cb work standup "$1" "$2" 2>&1)" || code=$?
+  [ "$code" = 2 ] || fail "bad standup note must exit 2"
+  expect "$message" "A standup note needs repair, or a proof has unsupported fields or multiple invalid checks. Check the saved row titles, action times and proof fields." "standup repair"
+  expect "$message" "$3" "$4"
+}
+note_error --talk "$SCRATCH/long.json" "at most 200 characters" "error case: a talking point that is too long"
 printf '[{"title": "Ranking sync", "at": "2026-10-16T14:00:00", "kind": "meeting", "row": "Nope"}]' > "$SCRATCH/bad-extra.json"
-expect "$(cb work standup --extra "$SCRATCH/bad-extra.json" 2>&1 || true)" "is not a row you report on" "error case: an action names a row that is not there"
+note_error --extra "$SCRATCH/bad-extra.json" "is not a row you report on" "error case: an action names a row that is not there"
 [ -e "$CAREERBREW_HOME/work/standup-notes.json" ] && fail "a bad input wrote notes"
 printf '{"Order export": "Shipped the export endpoint and showed it to support. Next: the CSV format."}' > "$SCRATCH/talk.json"
 printf '[{"title": "Agreed the ranking weights with Ana", "at": "2026-10-16T14:00:00", "kind": "slack", "url": "https://slack.example.com/archives/C1/p1", "row": "Search ranking"}]' > "$SCRATCH/extra.json"
@@ -102,7 +109,7 @@ cb work standup --talk "$SCRATCH/bullets.json" >/dev/null
 html="$(cat "$page")"
 expect "$html" '<ul class="talk"><li>Shipped the API (2 PRs)</li><li>Next: the CSV format</li><li>Ask: a review from the data team</li></ul>' "three speaking bullets stay separate in the page"
 printf '%s' '{"Order export": ["1", "2", "3", "4", "5", "6"]}' > "$SCRATCH/six-bullets.json"
-expect "$(cb work standup --talk "$SCRATCH/six-bullets.json" 2>&1 || true)" "1 to 5" "six bullets are refused with the fix"
+note_error --talk "$SCRATCH/six-bullets.json" "1 to 5" "six bullets are refused with the fix"
 # 6. During and after Monday's standup it counts from Friday's; with standup_window since-last, after it from Monday's,
 #    a new window that clears the agent notes.
 expect "$(CAREERBREW_NOW=2026-10-19T10:05 cb work standup)" "standup since Fri Oct 16, 10:00" "a run during the standup counts from the one before"

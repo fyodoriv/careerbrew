@@ -49,6 +49,23 @@ fn empty(id: &'static str) -> Home {
 }
 
 #[test]
+fn invalid_feed_rule_names_the_unknown_filter() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bad-feed-filter",
+        cli: &[],
+        files: &[(
+            "work/feed-rules.yaml",
+            "rules: [{when: {chanel: x}, triage: noise}]\n",
+        )],
+    });
+    let (got, _) =
+        oracle::compare_live(&home, &["work", "feed", "rules"], true, "US-61 unknown key");
+    assert_eq!(got.code, Some(2));
+    assert!(got.stdout.contains("unknown key chanel"));
+}
+
+#[test]
 fn feed_rules_show_links_and_open_match_python() {
     strict(NOW);
     let home = empty("feed-empty");
@@ -865,6 +882,17 @@ const INBOX_KEPT: &str = r#"{"items": [
 #[test]
 fn day_inbox_matches_python() {
     strict(NOW);
+    let notices = prepare_setup(&Setup {
+        id: "inbox-notifications",
+        cli: &[],
+        files: &[("settings.yaml", "notify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: 19:00-08:00\nnotify_batch_minutes: 10\n")],
+    });
+    assert_same(
+        &notices,
+        &["day", "inbox"],
+        true,
+        "US-62 notification settings",
+    );
     let sealed = prepare_setup(&Setup {
         id: "inbox-sealed",
         cli: &[],

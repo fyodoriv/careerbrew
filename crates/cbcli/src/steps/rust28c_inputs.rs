@@ -171,7 +171,7 @@ fn page_damage(
                         ladder.get_or_init(|| ladder_competencies(root))
                     }),
                     _ => {
-                        // Python reads an empty time as no time.
+                        // A plugin may write an empty time. All readers treat it as absent.
                         matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
                     }
                 };
@@ -937,8 +937,10 @@ fn owner_stops(file: &Canon) -> bool {
             (Some(rest), Ok(home)) => Path::new(&home).join(rest),
             _ => path.into(),
         };
-        std::fs::read_to_string(path)
-            .is_ok_and(|text| careerbrew_sources::calendar::is_calendar(&text))
+        std::fs::read_to_string(path).is_ok_and(|text| {
+            use careerbrew_sources::calendar::{is_calendar, universal_newlines};
+            is_calendar(&universal_newlines(&text))
+        })
     };
     matches!(get(file, "calendars"), Some(Canon::List(rows)) if rows.iter().any(|row| {
         text(row, "kind").as_deref() == Some("ics")

@@ -20,7 +20,11 @@ fn upsert(root: &Path, rows: &[Value]) -> (usize, usize) {
 }
 
 fn stored(root: &Path) -> Vec<(String, String, String)> {
-    std::fs::read_to_string(root.join("day/rows.jsonl"))
+    stored_at(&root.join("day/rows.jsonl"))
+}
+
+fn stored_at(path: &Path) -> Vec<(String, String, String)> {
+    std::fs::read_to_string(path)
         .unwrap()
         .lines()
         .map(|line| {
@@ -94,28 +98,64 @@ fn an_id_stored_twice_collapses_to_its_last_copy_once() {
 
 #[test]
 fn two_writers_lose_no_row() {
+    use careerbrew_day::results;
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 16).unwrap();
+    if let Ok(who) = std::env::var("UPSERT_WRITER") {
+        let root = std::path::PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
+        // Wait until the parent has started both independent writers.
+        std::io::stdin().read_exact(&mut [0]).unwrap();
+        for n in 0..60 {
+            results::append(
+                &root,
+                &[
+                    row(&format!("{who}:{n}"), "commit", "t"),
+                    row("shared", "commit", &format!("{who} {n}")),
+                ],
+                day,
+            )
+            .unwrap();
+        }
+        return;
+    }
+
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    std::thread::scope(|scope| {
-        for who in ["a", "b"] {
-            scope.spawn(move || {
-                for n in 0..60 {
-                    upsert(
-                        root,
-                        &[
-                            row(&format!("{who}:{n}"), "commit", "t"),
-                            row("shared", "commit", &format!("{who} {n}")),
-                        ],
-                    );
-                }
-            });
-        }
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    let mut writers = ["a", "b"].map(|who| {
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "two_writers_lose_no_row"])
+            .env_clear()
+            .env("UPSERT_WRITER", who)
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root)
+            .env("CAREERBREW_KEY_FILE", root.join("test.key"))
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap()
     });
-    let mut ids: Vec<String> = stored(root).into_iter().map(|row| row.0).collect();
-    assert_eq!(ids.len(), 121, "{ids:?}");
-    ids.sort();
-    ids.dedup();
+    for writer in &mut writers {
+        writer.stdin.take().unwrap().write_all(b"!").unwrap();
+    }
+    let statuses = writers.map(|mut writer| writer.wait().unwrap());
+    assert!(
+        statuses.iter().all(|status| status.success()),
+        "{statuses:?}"
+    );
+    let mut ids: Vec<_> = stored_at(&root.join(results::relative(day)))
+        .into_iter()
+        .map(|row| row.0)
+        .collect();
     assert_eq!(ids.len(), 121);
+    let mut expected = vec!["shared".to_owned()];
+    for who in ["a", "b"] {
+        expected.extend((0..60).map(|n| format!("{who}:{n}")));
+    }
+    expected.sort();
+    ids.sort();
+    assert_eq!(ids, expected);
 }
 
 #[test]

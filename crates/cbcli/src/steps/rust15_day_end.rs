@@ -7,7 +7,7 @@ use super::{
     business_hidden, lock_beside, out, plan_locks, plan_with, work_day_run, Ctx, Opts, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust28c::{daylog, wall_now};
+use crate::steps::rust28c::daylog;
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::Outcome;
 use careerbrew_career::py::Re;
@@ -368,6 +368,35 @@ pub(super) fn plugin_ladders_ok() -> bool {
     })
 }
 
+/// The PM draft reads one object per nonblank line. Check the whole history
+/// before claiming the day, refreshing a calendar or showing the draft.
+pub(super) fn pm_edit_stop(root: &Path) -> Option<Option<Outcome>> {
+    use careerbrew_day::pm_learn::HISTORY;
+    use careerbrew_policy::text::{splitlines, strip};
+    use careerbrew_vault::{damaged, json_yaml};
+
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let stop = |line: usize, problem: &str| {
+        Some(Some(crate::steps::rust28c::damaged_stop(damaged::message(
+            HISTORY,
+            &format!("line {line}"),
+            problem,
+            "restore the PM edit history from a backup",
+        ))))
+    };
+    let history = match vault.store().read_text(&root.join(HISTORY), None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Some(None),
+        Err(_) => return stop(1, "cannot read the PM edit history"),
+    };
+    for (index, line) in splitlines(&history).into_iter().enumerate() {
+        if !strip(line).is_empty() && !matches!(json_yaml::json_read(line), Ok(Canon::Map(_))) {
+            return stop(index + 1, "a PM edit must be a JSON object");
+        }
+    }
+    Some(None)
+}
+
 /// `taken` is set when another run claimed the end after this one looked: the
 /// caller then answers as for an ended day.
 pub(super) fn first_end(
@@ -413,6 +442,9 @@ pub(in crate::steps) fn clock_end_ready(
     schedule: careerbrew_workexec::end::Schedule,
     links: Links,
 ) -> Option<Outcome> {
+    if let Some(stop) = pm_edit_stop(&ctx.root)? {
+        return Some(stop);
+    }
     run_end(ctx, pages, false, EndBy::Check(schedule), links)
 }
 
@@ -429,7 +461,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     let by_clock = !matches!(by, EndBy::Owner(_));
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
-    let wall = wall_now(ctx)?;
+    let wall = crate::steps::rust28c::report_wall(root)?;
     if !by_clock {
         // `local_now` cannot read the pin `day end` may have set; `wall` can.
         let day = crate::steps::rust28c::wall_day(wall);
@@ -523,8 +555,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     crate::steps::rust30::counts_readable(ctx)?;
     // Python reads `_now()` once: the day, the stamp and the page come from
     // the one read the day log is built on.
-    let now = match by {
-        EndBy::Clock(schedule, _) | EndBy::Check(schedule) => schedule.at,
+    let now = match (&by, careerbrew_vault::clock::aware()) {
+        (EndBy::Clock(schedule, _) | EndBy::Check(schedule), _) => schedule.at,
+        (_, Some(at)) => at,
         _ => chrono::DateTime::from_timestamp_micros(wall)?
             .naive_utc()
             .and_local_timezone(careerbrew_tutor::local_zone(root))
@@ -621,7 +654,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     let file_ok = |rel: &str| {
         end_file_ok(rel)
             || configured_file(rel)
-            || (by_clock && clock_loop_file(rel))
+            || (by_clock && (clock_loop_file(rel) || rel == "day/work-history.json"))
             || (!by_clock
                 && (crate::steps::rust15::other_record(root, rel)
                     || crate::steps::rust15::used_day_file(rel)))

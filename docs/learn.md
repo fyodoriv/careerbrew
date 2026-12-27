@@ -41,7 +41,9 @@ untouched section, then the weakest section's next concept whose prerequisites a
 and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them
 pass, and `learn replay check` grades it. The PR title is the brief; the diff stays hidden.
-Replay uses the Careerbrew checkout's interpreter when available, then looks for `python3` on PATH.
+Replay uses the Careerbrew checkout's interpreter when available, then tries each `python3` on PATH until one can run pytest.
+Automatic selection skips the learned project's `.venv` and recognizes pytest installed with `pip install --user`.
+If no interpreter qualifies, replay stops before cloning and shows an example path.
 Use `--python PATH` to select an interpreter with pytest and the project's test dependencies.
 Use an interpreter that imports code from the replay clone. An editable install
 of the original checkout can make the tests pass without your changes.

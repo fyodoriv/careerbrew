@@ -236,6 +236,7 @@ Run the built `target/debug/offline-doctor` from the root without a
 toolchain override. It checks installed tools and the locked Serde and
 hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
 Rustup auto-install stays off. Setup still runs the shell bootstrap.
+The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case supplies a stub for `uv` and checks the launcher repair calls.
 
 - **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
@@ -966,6 +967,11 @@ only in the scratch checkout. The web, YAML and policy recorders keep the
 separate historical pins that own their fixture formats. The driver job
 also checks the frozen web fixture, replays the Rust fixture tests with
 process tracing and runs the archive suite through the normal step recorder.
+
+The work-lane walks use a Rust fixture runner for the catalog solutions.
+They still check the web route, course order and saved progress. The web-action
+census dispatches the exercise check against an empty catalog. Tests of
+learner-code execution cover the practice interpreter separately.
 
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints

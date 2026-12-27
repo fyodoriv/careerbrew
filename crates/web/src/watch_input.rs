@@ -340,8 +340,39 @@ pub fn evidence_time(at: &str) -> bool {
     at.is_empty() || careerbrew_vault::clock::parse(&at.replace('Z', "+00:00")).is_ok()
 }
 
+/// A saved schedule can supply a suggestion even when the planner cannot
+/// build a new plan. Check the local setting before starting collection.
+pub fn saved_plan_start(store: &Store, root: &Path, today: &str) -> Option<String> {
+    use careerbrew_day::watch::python_hour;
+    if !root.join(format!("day/plan-{today}.json")).is_file() {
+        return None;
+    }
+    let file = Record::read(store, root, "settings.yaml")?;
+    let settings = file.yaml()?;
+    // Python reads the two fields with int(), including Unicode digits.
+    let usable = |value: &Canon| {
+        let Canon::Str(time) = value else {
+            return false;
+        };
+        python_hour(time).is_some()
+    };
+    if usable(get(&settings, "work_start")?) || !get(&settings, "work_end").is_none_or(usable) {
+        return None;
+    }
+    Some(file.invalid(
+        &["work_start"],
+        0,
+        "work_start",
+        "work_start is not a time",
+        "set work_start to a quoted time such as '09:00'",
+    ))
+}
+
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
+    if let Some(problem) = plugin_lock(store, root) {
+        return Some(problem);
+    }
     if let Some(problem) =
         saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
     {
@@ -382,6 +413,29 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Check the lock before the watcher reads team hours or redaction terms.
+pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
+    let file = Record::read(store, root, "plugins.lock.json")?;
+    let Some(data) = file.json() else {
+        return Some(file.invalid(&[], 0, "record", "cannot read the JSON file", RESTORE));
+    };
+    if let Some(Canon::Map(entries)) = get(&data, "plugins") {
+        if entries
+            .iter()
+            .all(|(_, entry)| matches!(entry, Canon::Map(_)))
+        {
+            return None;
+        }
+    }
+    Some(file.invalid(
+        &["plugins"],
+        0,
+        "plugins",
+        "plugins must map names to objects",
+        RESTORE,
+    ))
 }
 
 fn valid_authors(value: &Canon) -> bool {
