@@ -304,6 +304,9 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
     reset(home);
     let all = universe(home, case);
     common::observe_configured(home, &words(&argv), &Side::Python, |cmd| {
+        if case.name == "checkup" {
+            cmd.current_dir(&home.home);
+        }
         let path = format!("{}:{}", common::model_guard(), folder.path().display());
         cmd.env("PYTHONPATH", path).env("CAREERBREW_READ_LOG", &log);
     });
@@ -325,7 +328,14 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         })
         .cloned()
         .collect();
-    let good = common::observe(home, &words(&argv), &Side::Native);
+    let probe = || {
+        common::observe_configured(home, &words(&argv), &Side::Native, |cmd| {
+            if case.name == "checkup" {
+                cmd.current_dir(&home.home);
+            }
+        })
+    };
+    let good = probe();
     println!("{}: the good home gives Rust {:?}", case.name, good.code);
     assert_served(case, &good);
     out.extend(all.into_iter().filter(|rel| {
@@ -334,7 +344,7 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         }
         reset(home);
         apply(home, &live(home).join(rel), &Damage::NoRead, false);
-        let got = common::observe_current(home, &words(&argv), &Side::Native);
+        let got = probe();
         (got.code, got.stdout) != (good.code, good.stdout.clone())
     }));
     out.sort();
@@ -675,6 +685,33 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
     )
 }
 
+/// Day end saves the actual write minute of the PM edit or the day log.
+/// Replace it only when the saved field agrees with that file's mtime.
+fn end_record(home: &Home, text: &str) -> String {
+    let raw = text.strip_prefix("sealed ").unwrap_or(text);
+    let Ok(record) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return text.into();
+    };
+    let pm = &record["end"]["pm"];
+    let file = if pm["edited"] == true {
+        "day/pm-2026-12-03.md"
+    } else {
+        "day/log-2026-12-03.md"
+    };
+    let Ok(stamp) =
+        careerbrew_day::log_parts::written_at(&home.data.join(file), chrono_tz::America::New_York)
+    else {
+        return text.into();
+    };
+    if stamp.is_empty() || pm["updated_at"] != stamp {
+        return text.into();
+    }
+    text.replace(
+        &format!(r#""updated_at": "{stamp}""#),
+        r#""updated_at": "<mtime>""#,
+    )
+}
+
 /// Compare the changes, including deletions and the seal marker, against
 /// each run's own restored home. The synthetic key and Git metadata vary.
 fn changes(
@@ -700,6 +737,11 @@ fn changes(
             Some(Node::Unreadable) => "unreadable".into(),
             Some(Node::Folder) => unreachable!(),
             Some(Node::File(bytes)) => match std::str::from_utf8(bytes) {
+                Ok(text)
+                    if home.fixture == "day.end" && name == "records/day/work-2026-12-03.json" =>
+                {
+                    digest(home, &end_record(home, text))
+                }
                 Ok(text) => digest(home, text),
                 Err(_) => careerbrew_day::sha256_hex(&format!("{bytes:?}")),
             },

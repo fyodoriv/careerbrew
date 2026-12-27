@@ -94,7 +94,12 @@ const CASES: &[Case] = &[
     Case {
         name: "checkup",
         args: &["checkup"],
-        files: &[],
+        // Evidence cache keys include the Git source path. Resolve the
+        // same fixture from the command's working directory in every run.
+        files: &[(
+            "work/sources.yaml",
+            "sources:\n- {kind: git, path: sample-repo, authors: [sample@example.invalid]}\n",
+        )],
         only: "",
     },
     Case {
@@ -320,6 +325,11 @@ const PLAIN: &[&str] = &["day.check goal date", "changes", "work.live.status rec
 fn home_of(case: &Case) -> Home {
     let mut h = home_with(case.files, !PLAIN.contains(&case.name));
     h.fixture = case.name.into();
+    if case.name == "checkup" {
+        // Scan the synthetic Git index, with no web build, as in the archive.
+        let repo = h.home.join("sample-repo");
+        common::with_env(&mut h, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
+    }
     if case.name == "changes" {
         // An empty snapshot makes every ladder new, and that hands over.
         let done = common::observe(&h, &["changes"], &common::Side::Native);
