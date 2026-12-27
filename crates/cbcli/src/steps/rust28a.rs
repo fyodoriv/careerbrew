@@ -1390,7 +1390,7 @@ fn program_gone() -> Option<String> {
     let program = careerbrew_vault::checkout::exe()?;
     (!front_named() && !program.is_file()).then(|| {
         format!(
-            "the careerbrew program is not at {} any more, so no web server can start (fix: install careerbrew again, then run careerbrew open)",
+            "the careerbrew program is not at {} any more, so no web server can start (fix: run the command again; if that fails, install careerbrew again)",
             program.display()
         )
     })

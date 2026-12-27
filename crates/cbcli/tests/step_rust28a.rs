@@ -3178,7 +3178,8 @@ fn open_names_the_path_when_the_program_is_gone() {
     let said = format!("the careerbrew program is not at {}", program.display());
     assert!(out.stdout.contains(&said), "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout.contains("install careerbrew again"),
+        out.stdout
+            .contains("run the command again; if that fails, install careerbrew again"),
         "{}",
         out.stdout
     );
