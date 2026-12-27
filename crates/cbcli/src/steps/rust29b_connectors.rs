@@ -703,11 +703,11 @@ impl Conn {
                 ("Content-Type", "application/json".to_owned()),
             ]
         };
+        let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+        careerbrew_sources::http::check_host(&url, allowed.as_deref())
+            .map_err(|error| Fail::Reason(error.message))?;
         let token = match get(cfg, "auth") {
             Some(Canon::Str(auth)) if auth == "device" => {
-                let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
-                careerbrew_sources::http::check_host(&url, allowed.as_deref())
-                    .map_err(|error| Fail::Reason(error.message))?;
                 let transport = Transport::from_env().within(Duration::from_secs(TIMEOUT_SECONDS));
                 // A refresh can update the reconnect record or the stored
                 // reference. The caller must not replay this collection.

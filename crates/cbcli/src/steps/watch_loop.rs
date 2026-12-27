@@ -490,9 +490,9 @@ fn work_turn(
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
-        crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed)?;
+        crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed, None)?;
     }
-    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
@@ -515,10 +515,17 @@ fn work_turn(
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
     // The evidence source may have added a matching note since preflight.
     let promo_failed = crate::steps::rust28c::watch_promo_fails(&store, root);
-    if !planned && !promo_failed && plan_work(ctx, &store, today, &learned, notify).is_none() {
+    let Ok(snapshot) = cycle.calendar_snapshot(ctx, &store) else {
+        log("watcher: the calendar step failed; the next turn tries again");
+        return Some(stats.added as u64);
+    };
+    if !planned
+        && !promo_failed
+        && plan_work(ctx, &store, today, &learned, snapshot, notify).is_none()
+    {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned, notify, promo_failed).is_none() {
+    if suggest(ctx, &store, &learned, notify, promo_failed, snapshot).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -531,10 +538,11 @@ fn plan_work(
     store: &Store<'_>,
     today: &str,
     extra: &dyn Fn(&str) -> bool,
+    snapshot: Option<&careerbrew_day::meetings::Calendar>,
     notify: SuggestionNotifier<'_>,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let built = crate::steps::rust28c::watch_plan(ctx, today, extra)?;
+    let built = crate::steps::rust28c::watch_plan(ctx, today, extra, snapshot)?;
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {
@@ -558,10 +566,16 @@ fn suggest(
     extra: &dyn Fn(&str) -> bool,
     notify: SuggestionNotifier<'_>,
     promo_failed: bool,
+    snapshot: Option<&careerbrew_day::meetings::Calendar>,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) =
-        crate::steps::rust28c::next_step(ctx, extra, CalendarRead::WatchPlan, promo_failed)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(
+        ctx,
+        extra,
+        CalendarRead::WatchPlan,
+        promo_failed,
+        snapshot,
+    )?;
     let Some(nudge) = nudge else {
         return Some(());
     };
@@ -701,9 +715,9 @@ fn prepare_cycle(
     })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, true, extra, None);
+        return refresh::plan_work(ctx, &store, vault, false, extra, None);
     }
-    let cycle = refresh::plan(ctx, &store, vault, false, true)?;
+    let cycle = refresh::plan(ctx, &store, vault, false)?;
     if cycle.calendar_error.is_none() {
         crate::steps::rust28c::prepare_save(ctx, true, extra)?;
     }
@@ -712,10 +726,14 @@ fn prepare_cycle(
 
 /// A home with work, or with a source that the turn collects evidence from.
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
+    use crate::steps::rust28c::{watch_source, WatchSource};
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
         holds_work(&ctx.root, &today)
-            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?,
+            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?
+            // A calendar or mailbox can create the first result in an empty home.
+            || matches!(watch_source(store, &ctx.root, "calendar"), Some(WatchSource::Linked | WatchSource::Local))
+            || matches!(watch_source(store, &ctx.root, "mail"), Some(WatchSource::Mail)),
     )
 }
 

@@ -44,8 +44,9 @@ pub enum CalendarRead {
     #[default]
     Plan,
     Check,
-    /// A watcher rebuilding its plan or log after preflight.
+    /// A committed startup or watcher building its plan or log after preflight.
     WatchPlan,
+    /// The turn snapshot includes the first day’s organizer and recurrence facts.
     Facts,
 }
 
@@ -62,7 +63,7 @@ pub struct Calendar {
 }
 
 impl Calendar {
-    /// The watcher requests one day. Preserve its errors in source order.
+    /// Only the first day supplies watcher results. Keep its errors in source order.
     pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
         (
             self.events,
@@ -589,7 +590,7 @@ enum Source {
     Link(String, bool, Vec<String>),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
-    Graph(Fields),
+    Graph(Fields, String),
 }
 
 /// The note `events_for` adds when the sign-in gives no token. `msauth` turns a
@@ -644,22 +645,25 @@ pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
-fn graph_config(row: &Fields, network: &Transport, allowed: Option<&[String]>) -> Option<()> {
-    match field(row, "api") {
-        None => {}
-        Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
+fn graph_api(row: &Fields) -> Option<(String, String)> {
+    let api = match field(row, "api") {
+        None => GRAPH_API,
+        // Python and the native transport can map a Unicode host differently.
+        Some(Canon::Str(api)) if api.is_ascii() => api.trim_end_matches('/'),
         _ => return None,
-    }
-    let Some(Canon::Str(_)) = field(row, "token") else {
-        return None;
     };
-    if !device(row) {
-        return Some(());
-    }
-    if network.proxied("login.microsoftonline.com") {
+    let parsed = careerbrew_sources::http::parse_url(api).ok()?;
+    if api.contains(['?', '#'])
+        || careerbrew_sources::http::rewritten(api)
+        || (parsed.scheme != "https"
+            && !matches!(
+                careerbrew_sources::http::policy_host(&parsed.host),
+                "127.0.0.1" | "localhost" | "::1"
+            ))
+    {
         return None;
     }
-    careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).ok()
+    Some((api.to_owned(), parsed.host))
 }
 
 fn device(row: &Fields) -> bool {
@@ -822,6 +826,18 @@ pub fn load(
         return Some(out);
     }
     let zone = calendar::zone(zone).ok()?;
+    // Even a proxy check can start a command. Validate the entire list,
+    // including plugin calendars, before processing the first source.
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let address = match field(&row, "kind") {
+                Some(Canon::Str(kind)) if kind == "graph" => Some(graph_api(&row)?),
+                _ => None,
+            };
+            Some((row, address))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let mut network = Transport::from_env().within(Duration::from_secs(30));
     let parses = |zones: &mut calendar::ZoneBlocks, text: &str, date| {
         zones.parse(text, date, zone, &[]).is_ok()
@@ -830,7 +846,7 @@ pub fn load(
     let mut allowed_hosts = None;
     let committed = matches!(mode, CalendarRead::Facts | CalendarRead::WatchPlan);
     let facts = matches!(mode, CalendarRead::Check | CalendarRead::Facts);
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, (row, address)) in rows.into_iter().enumerate() {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
@@ -862,6 +878,11 @@ pub fn load(
                     .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
                 sources.push(match located {
                     Located::Link(url) => Source::Link(url, kept, me),
+                    Located::Read(Ok(text))
+                        if committed && damage::component_problem(&text, FILE).is_some() =>
+                    {
+                        Source::Note(UNREAD.into())
+                    }
                     Located::Read(Ok(text)) => {
                         feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
                     }
@@ -890,18 +911,31 @@ pub fn load(
                 }
             }
             "graph" if remote => {
+                let (api, host) = address?;
                 if allowed_hosts.is_none() {
-                    let allowed = careerbrew_sources::allowed_hosts().ok()?;
-                    careerbrew_sources::http::check_host(GRAPH_API, allowed.as_deref()).ok()?;
-                    if network.proxied("graph.microsoft.com") {
-                        return None;
-                    }
-                    allowed_hosts = Some(allowed);
+                    allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
-                graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
                 out.linked = true;
+                // Cache the policy, but check each source before resolving its token.
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                let mut hosts = std::iter::once(api.as_str())
+                    .chain(device(&row).then_some("login.microsoftonline.com"));
+                if let Err(error) =
+                    hosts.try_for_each(|host| careerbrew_sources::http::check_host(host, allowed))
+                {
+                    let note = graph_error(error);
+                    out.errors.push(note.clone());
+                    sources.push(Source::Note(note));
+                    continue;
+                }
+                if !matches!(field(&row, "token"), Some(Canon::Str(_)))
+                    || network.proxied(&host)
+                    || (device(&row) && network.proxied("login.microsoftonline.com"))
+                {
+                    return None;
+                }
                 if mode != CalendarRead::Check {
-                    sources.push(Source::Graph(row));
+                    sources.push(Source::Graph(row, api));
                 }
             }
             _ => return None,
@@ -915,7 +949,7 @@ pub fn load(
         return Some(out);
     }
     if fetch == Fetch::Skip {
-        sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(_)));
+        sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(..)));
     }
     let mut linked = Vec::new();
     for index in 0..sources.len() {
@@ -930,6 +964,9 @@ pub fn load(
         let allowed = allowed_hosts.as_ref()?.as_deref();
         // From here None ends the command: see `LINK_STOP`.
         let source = match fetched(url, &network, allowed) {
+            Ok(text) if committed && damage::component_problem(&text, FILE).is_some() => {
+                Source::Note(UNREAD.into())
+            }
             Ok(text) => {
                 if !kept && fetch == Fetch::Tolerant {
                     damage::subscription(&text, index)?;
@@ -962,7 +999,12 @@ pub fn load(
     enum CalendarFeed {
         Ics(String, Vec<String>),
         Note(String),
-        Graph { token: String, device: bool },
+        Graph {
+            token: String,
+            device: bool,
+            api: String,
+        },
+        Window(calendar::GraphWindow),
     }
     let mut calendars = Vec::new();
     for source in sources {
@@ -970,7 +1012,7 @@ pub fn load(
             Source::Ics(text, me) => calendars.push(CalendarFeed::Ics(text, me)),
             Source::Link(..) => return None,
             Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
-            Source::Graph(row) => {
+            Source::Graph(row, api) => {
                 let device = device(&row);
                 if device {
                     // A refresh can rotate the credential before the calendar
@@ -983,7 +1025,27 @@ pub fn load(
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 match transport::outlook_bearer(&network, &cfg, allowed) {
-                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
+                    Ok(token) if committed => {
+                        let headers = graph_headers(&token);
+                        let mut request = |url: &str| network.get_json(url, &headers, allowed);
+                        match calendar::graph_calendar_window(
+                            date_of(days.start)?,
+                            date_of(days.end)?,
+                            zone,
+                            &api,
+                            &mut request,
+                        ) {
+                            Ok(events) => calendars.push(CalendarFeed::Window(events)),
+                            Err(error) => {
+                                let note = graph_error(error);
+                                if device && !out.errors.contains(&note) {
+                                    out.errors.push(note.clone());
+                                }
+                                calendars.push(CalendarFeed::Note(note));
+                            }
+                        }
+                    }
+                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device, api }),
                     Err(error) => {
                         let note = token_failure(&cfg, &error);
                         out.errors.push(note.clone());
@@ -1017,14 +1079,30 @@ pub fn load(
                     errors.push(note.clone());
                     continue;
                 }
-                CalendarFeed::Graph { token, device } => {
-                    let headers = [
-                        ("Authorization", format!("Bearer {token}")),
-                        ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
-                    ];
+                CalendarFeed::Window(window) => {
+                    if window.invalid_days.contains(&date) {
+                        errors.push("graph: ValueError".to_owned());
+                        continue;
+                    }
+                    if day == first_day && window.undated_error {
+                        errors.push("graph: ValueError".to_owned());
+                    }
+                    // The API returns overlaps, including events that began yesterday.
+                    let start = date.and_hms_opt(0, 0, 0)?;
+                    let end = date.succ_opt()?.and_hms_opt(0, 0, 0)?;
+                    window
+                        .events
+                        .iter()
+                        .filter(|e| e.start.naive_local() < end && e.end.naive_local() > start)
+                        .take(100)
+                        .cloned()
+                        .collect()
+                }
+                CalendarFeed::Graph { token, device, api } => {
+                    let headers = graph_headers(token);
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
-                    match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
+                    match calendar::graph_calendar(date, zone, api, &mut fetch) {
                         Ok(events) => events,
                         Err(error) => {
                             let error = graph_error(error);
@@ -1041,7 +1119,7 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
-                if facts {
+                if facts && day == first_day {
                     out.events.push(event.clone());
                 }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
@@ -1066,6 +1144,13 @@ pub fn load(
 /// The date `day` days after 1970-01-01.
 fn date_of(day: i64) -> Option<chrono::NaiveDate> {
     chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?.checked_add_signed(chrono::Duration::days(day))
+}
+
+fn graph_headers(token: &str) -> [(&'static str, String); 2] {
+    [
+        ("Authorization", format!("Bearer {token}")),
+        ("Prefer", r#"outlook.timezone="UTC""#.to_owned()),
+    ]
 }
 
 fn graph_error(error: careerbrew_sources::SourceError) -> String {

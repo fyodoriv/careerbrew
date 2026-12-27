@@ -2326,22 +2326,30 @@ pub(super) mod hunt {
 
     // ---- mail scan ----
 
-    pub(super) fn mail_scan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let days = args.int("days")?;
-        let vault = vault()?;
-        let store = vault.store();
-        let root = &ctx.root;
-        use careerbrew_sources::{mail, transport::Transport};
-        use serde_json::{json, Value};
-        use std::collections::BTreeSet;
-        use std::time::Duration;
+    use careerbrew_sources::{mail, transport::Transport};
+    use serde_json::{json, Value};
+    use std::collections::BTreeSet;
+    use std::time::Duration;
 
+    pub(crate) struct MailPlan {
+        invalid: Vec<bool>,
+        accounts: Vec<Value>,
+        corporate: bool,
+        allowed_hosts: Option<Vec<String>>,
+        transport: Transport,
+    }
+    struct MailRead {
+        messages: Vec<mail::Message>,
+        cuts: Vec<String>,
+        errors: Vec<String>,
+    }
+    pub(crate) fn plan_mail(root: &Path, store: &Store, watching: bool) -> Option<MailPlan> {
         let data = super::super::rust18::peek_map_yaml(&root.join("mail.yaml"))?;
         let configured = match data.get("accounts") {
             None => &[][..],
             Some(accounts) => accounts.as_array()?.as_slice(),
         };
-        let corporate = corporate(&store, root)?;
+        let corporate = corporate(store, root)?;
         let policy = careerbrew_setup::plugins::effective_policy().ok()?;
         let mut outlook = Vec::new();
         let allowed = policy.get("allowed_connectors")?;
@@ -2358,7 +2366,7 @@ pub(super) mod hunt {
                 ("work/sources.yaml", "sources"),
                 ("work/connectors.yaml", "connectors"),
             ] {
-                let data = read_map_yaml(&store, &root.join(file))?;
+                let data = read_map_yaml(store, &root.join(file))?;
                 match get(&data, key) {
                     None => {}
                     Some(Canon::List(rows)) => {
@@ -2368,7 +2376,7 @@ pub(super) mod hunt {
                 }
             }
             entries.extend(super::super::rust28b2_collect::plugin_sources(
-                &store, &plugins,
+                store, &plugins,
             )?);
             for (origin, row) in entries {
                 let cfg = careerbrew_setup::value::from_canon(&row);
@@ -2435,8 +2443,25 @@ pub(super) mod hunt {
             accounts.retain(|cfg| matches!(cfg["machine"].as_str(), Some("corporate" | "any")));
         }
 
+        // mail.py converts the port with int() before connecting. Keep
+        // invalid values for the per-account failure check below.
+        for cfg in &mut accounts {
+            if cfg["kind"] == "imap" {
+                let port = &cfg["port"];
+                let number = match port {
+                    Value::String(text) => careerbrew_web::token::py_int(text),
+                    Value::Bool(value) => Some(i64::from(*value)),
+                    Value::Number(n) if n.is_f64() => n.as_f64().map(|n| n as i64),
+                    _ => None,
+                };
+                if let Some(port) = number {
+                    cfg["port"] = port.into();
+                }
+            }
+        }
+
         // Validate every account before starting any request.
-        if accounts.iter().any(|cfg| {
+        let invalid = |cfg: &Value| {
             let valid = match cfg["kind"].as_str() {
                 Some("graph" | "jmap") => cfg["token"].is_string(),
                 Some("imap") => {
@@ -2458,72 +2483,194 @@ pub(super) mod hunt {
                     !me.as_array()
                         .is_some_and(|rows| rows.iter().all(Value::is_string))
                 })
-        }) {
+        };
+        let invalid: Vec<bool> = accounts.iter().map(invalid).collect();
+        if !watching && invalid.contains(&true) {
             return None;
         }
-        let now = careerbrew_feed::now_utc();
-        let cutoff = now.checked_sub_signed(chrono::TimeDelta::try_days(days)?)?;
-        let since = cutoff.format("%Y-%m-%dT%H:%M:%SZ").to_string();
-        let imap_since = cutoff.format("%d-%b-%Y").to_string();
         let allowed_hosts = careerbrew_sources::allowed_hosts().ok()?;
         let transport = Transport::from_env();
-        if accounts.iter().any(|account| account["kind"] != "imap")
+        if accounts
+            .iter()
+            .zip(&invalid)
+            .any(|(account, bad)| !bad && account["kind"] != "imap")
             && transport.requires_proxy_handoff()
         {
             return None;
         }
-        let mut messages = Vec::new();
-        let mut cuts = Vec::new();
-        let mut errors = Vec::new();
-        for account in &accounts {
-            let kind = account["kind"].as_str().unwrap_or_default();
-            let name = account["name"].as_str().unwrap_or(kind);
-            let bounded = transport.within(Duration::from_secs(60));
-            let read = match kind {
-                "graph" => mail::scan_graph(account, &since, &bounded, allowed_hosts.as_deref()),
-                "jmap" => mail::scan_jmap(account, &since, &bounded, allowed_hosts.as_deref()),
-                "imap" => mail::scan_imap(account, &imap_since, allowed_hosts.as_deref()),
-                _ => unreachable!("mail account kind was validated"),
-            };
-            match read {
-                Ok(read) => {
-                    let me = account["me"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_lowercase)
-                        .collect::<BTreeSet<_>>();
-                    messages.extend(
-                        read.messages
+        Some(MailPlan {
+            invalid,
+            accounts,
+            corporate,
+            allowed_hosts,
+            transport,
+        })
+    }
+    impl MailPlan {
+        /// Poll only at the mail step. A partial scan still contributes healthy
+        /// accounts' messages, but must not advance the last successful check.
+        pub(crate) fn poll(
+            &self,
+            ctx: &Ctx,
+            store: &Store,
+            days: i64,
+            day: chrono::NaiveDate,
+        ) -> Result<(usize, bool), &'static str> {
+            if self.accounts.is_empty() {
+                return Ok((0, false));
+            }
+            let read = self.fetch(ctx, days).ok_or("ValueError")?;
+            let partial = !read.errors.is_empty() || !read.cuts.is_empty();
+            if self.corporate {
+                return Ok((0, partial));
+            }
+            let rows = interview_rows(&read.messages);
+            if rows.is_empty() {
+                return Ok((0, partial));
+            }
+            let path = ctx.root.join("jobs/inbox.jsonl");
+            let held = store
+                .read_jsonl(&path, false)
+                .map_err(|e| super::super::unowned::store_error_name(&e))?;
+            let seen = held
+                .iter()
+                .filter_map(|row| careerbrew_day::inbox::cstr(row, "id"))
+                .collect::<BTreeSet<_>>();
+            let mut results = Vec::new();
+            for row in &rows {
+                let id = crate::steps::rust14::get(row, "id").ok_or("KeyError")?;
+                if matches!(id,Canon::Str(text) if seen.contains(text.as_str())) {
+                    continue;
+                }
+                let digest = careerbrew_vault::helpers::digest(std::slice::from_ref(id))
+                    .map_err(|_| "ValueError")?;
+                let row = careerbrew_setup::value::from_canon(row);
+                results.push(json!({"id":format!("mail:{}", &digest[..16]), "at":row["received"],"kind":"mail-interview","title":row["subject"],"source":"mail","origin":"user"}));
+            }
+            store
+                .upsert_jsonl(&path, &rows, &["sender_domain", "subject", "received"])
+                .map_err(|e| super::super::unowned::store_error_name(&e))?;
+            let added =
+                careerbrew_day::results::append(&ctx.root, &results, day).map_err(|_| "OSError")?;
+            Ok((added, partial))
+        }
+
+        fn fetch(&self, ctx: &Ctx, days: i64) -> Option<MailRead> {
+            let Self {
+                accounts,
+                transport,
+                allowed_hosts,
+                invalid,
+                ..
+            } = self;
+            let now = careerbrew_feed::now_utc();
+            let cutoff = now.checked_sub_signed(chrono::TimeDelta::try_days(days)?)?;
+            let since = cutoff.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let imap_since = cutoff.format("%d-%b-%Y").to_string();
+            let mut messages = Vec::new();
+            let mut cuts = Vec::new();
+            let mut errors = Vec::new();
+            for (account, invalid) in accounts.iter().zip(invalid) {
+                let kind = account["kind"].as_str().unwrap_or_default();
+                let name = account["name"].as_str().unwrap_or(kind);
+                let bounded = transport.within(Duration::from_secs(60));
+                let read = if *invalid {
+                    Err(careerbrew_sources::SourceError::new(
+                        "KeyError",
+                        "invalid mail account",
+                    ))
+                } else {
+                    match kind {
+                        "graph" => {
+                            mail::scan_graph(account, &since, &bounded, allowed_hosts.as_deref())
+                        }
+                        "jmap" => {
+                            mail::scan_jmap(account, &since, &bounded, allowed_hosts.as_deref())
+                        }
+                        "imap" => mail::scan_imap(account, &imap_since, allowed_hosts.as_deref()),
+                        _ => unreachable!("mail account kind was validated"),
+                    }
+                };
+                match read {
+                    Ok(read) => {
+                        let me = account["me"]
+                            .as_array()
                             .into_iter()
-                            .filter(|message| !me.contains(&message.sender)),
-                    );
-                    if let Some(cut) = read.cut_at {
-                        cuts.push(format!("  {name} (cut at {cut})\n"));
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .map(str::to_lowercase)
+                            .collect::<BTreeSet<_>>();
+                        messages.extend(
+                            read.messages
+                                .into_iter()
+                                .filter(|message| !me.contains(&message.sender)),
+                        );
+                        if let Some(cut) = read.cut_at {
+                            cuts.push(format!("  {name} (cut at {cut})\n"));
+                        }
+                    }
+                    Err(error) => {
+                        emit(
+                            ctx,
+                            "mail.error",
+                            &[
+                                ("source_kind", quote(kind)),
+                                ("error", quote(&error.class.to_ascii_lowercase())),
+                            ],
+                        );
+                        let detail = if error.status == Some(401)
+                            && kind == "graph"
+                            && account["auth"] != "device"
+                        {
+                            "Graph rejected the static token (HTTP 401). Fix: run `careerbrew connect outlook`"
+                        } else {
+                            error.class
+                        };
+                        errors.push(format!("  account error {name}: {detail}\n"));
                     }
                 }
-                Err(error) => {
-                    emit(
-                        ctx,
-                        "mail.error",
-                        &[
-                            ("source_kind", quote(kind)),
-                            ("error", quote(&error.class.to_ascii_lowercase())),
-                        ],
-                    );
-                    let detail = if error.status == Some(401)
-                        && kind == "graph"
-                        && account["auth"] != "device"
-                    {
-                        "Graph rejected the static token (HTTP 401). Fix: run `careerbrew connect outlook`"
-                    } else {
-                        error.class
-                    };
-                    errors.push(format!("  account error {name}: {detail}\n"));
-                }
             }
+            let partial = !errors.is_empty() || !cuts.is_empty();
+            emit(
+                ctx,
+                "mail.fetch",
+                &[
+                    ("messages", messages.len().to_string()),
+                    ("status", quote(if partial { "partial" } else { "ok" })),
+                ],
+            );
+            Some(MailRead {
+                messages,
+                cuts,
+                errors,
+            })
         }
+    }
+    fn interview_rows(messages: &[mail::Message]) -> Vec<Canon> {
+        messages
+            .iter()
+            .filter(|message| mail::interview_message(message))
+            .map(|message| {
+                careerbrew_setup::value::to_canon(&json!({
+                    "id": message.id, "sender_domain": message.sender.rsplit('@').next(),
+                    "subject": message.subject, "received": message.received,
+                }))
+            })
+            .collect::<Vec<_>>()
+    }
+    pub(super) fn mail_scan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        let days = args.int("days")?;
+        let vault = vault()?;
+        let store = vault.store();
+        let root = &ctx.root;
+        let plan = plan_mail(root, &store, false)?;
+        let corporate = plan.corporate;
+        let accounts = &plan.accounts;
+        let MailRead {
+            messages,
+            cuts,
+            errors,
+        } = plan.fetch(ctx, days)?;
         let partial = !errors.is_empty() || !cuts.is_empty();
         let groups = mail::classify(&messages);
         let count = |key: &str| groups[key].as_array().map(Vec::len).unwrap_or_default();
@@ -2535,27 +2682,10 @@ pub(super) mod hunt {
         for cut in cuts {
             out.push_str(&cut);
         }
-        emit(
-            ctx,
-            "mail.fetch",
-            &[
-                ("messages", messages.len().to_string()),
-                ("status", quote(if partial { "partial" } else { "ok" })),
-            ],
-        );
         if corporate {
             out.push_str("corporate machine: job-hunt mail is not processed here\n");
         } else if count("interview") > 0 {
-            let rows = messages
-                .iter()
-                .filter(|message| mail::interview_message(message))
-                .map(|message| {
-                    careerbrew_setup::value::to_canon(&json!({
-                        "id": message.id, "sender_domain": message.sender.rsplit('@').next(),
-                        "subject": message.subject, "received": message.received,
-                    }))
-                })
-                .collect::<Vec<_>>();
+            let rows = interview_rows(&messages);
             if store
                 .upsert_jsonl(
                     &root.join("jobs/inbox.jsonl"),

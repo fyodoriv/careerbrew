@@ -152,6 +152,9 @@ The watcher checks the calendar configuration before it resolves a subscription
 or requests Graph events. When the calendar step runs, it keeps the original
 meeting reference, organizer, recurrence and privacy flags for busy meetings
 that ended today. The daily plan still uses busy times.
+The refresh owns one calendar snapshot per start or watcher turn. Preflight uses `Check` without credentials or requests.
+After startup commits, `Facts` collects the planning window. Only the first day supplies results.
+`WatchPlan` uses the snapshot for the log, plan and suggestion. Standalone commands use `Plan`.
 The linked calendar case in `step_rust29f_changes` checks both sources in one
 turn. If a proxy may apply, the watcher hands over before reading the
 subscription URL from the keychain. A due linked calendar can add meetings
@@ -14624,11 +14627,22 @@ Every repository's cache entry is read before the first `git log`, so a bad entr
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
-A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
-Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
+Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
+Startup checks plugin Outlook sources even when `day/calendars.yaml` is empty or missing.
+The host policy and proxy check use the configured Graph API address. Only a missing API setting selects the default.
+Before checking proxies, looking up credentials or reading subscriptions, native validates all Graph addresses.
+It hands over non-ASCII addresses because the two URL parsers can choose different hosts.
+A denied Graph host produces a `calendar.error` before any Graph token lookup or request.
+Other calendars still supply meetings in either source order.
+Each start or watcher turn fetches each subscription once and shares its events or error with the log, plan and suggestion.
+Graph requests one planning window. A bad timestamp affects only the local day identified by the other timestamp.
+If neither timestamp identifies a day, the turn reports the error and keeps the other meetings.
+Only meetings that ended today become results.
+The next turn resolves credentials again. IMAP ports may be quoted numbers.
+A missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
-An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work and no source still uses Python.
-So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
+A linked calendar can create the first result in a home with no tasks. The watcher checks the input files before it resolves the subscription link.
+Python may still read a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
 ## Four saved inputs (#1835, #1995)
 
@@ -15956,8 +15970,8 @@ The numbers identify related work, including drafts that CE does not yet contain
 | unedited cannot read a saved example | Sealed profile.yaml written by data encrypt | Vault read before collection |
 | unedited rejects a schedule | work_days set to a word by hand | Stop with the line and repair |
 | unedited rejects source kinds | work/sources.yaml edited by hand | Git, gh and command in #2770, broken rows in #2771 |
-| watch_source sees a configured mailbox | mail.yaml edited by hand | Only when due, remote polling still open |
-| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Local ICS served, subscribed ICS and Graph collection still open |
+| watch_source sees a configured mailbox | mail.yaml edited by hand | Poll only when due. Keep the previous successful check on a partial scan. |
+| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Read subscribed ICS and Graph after checking local files. An unavailable feed produces a note and the other sources continue. |
 | save_for_watch cannot use the selected ladder | ladders/sample.yaml written by ladder import | Use the day end settings reader |
 | save_for_watch rejects a nonpersonal machine | machine.yaml written by machine set | #2711 |
 | save_for_watch cannot read the machine | machine.yaml cut during a write | Stop before startup |
@@ -16203,3 +16217,11 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Success**: 0 handovers on damaged records and 0 changed files. The oldest bad question in the window is named first.
 - **Pivot**: 1 wrong file, changed byte or refusal after repair means revisit the read order and window boundaries.
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+### Startup with mail and subscribed calendars (#1835)
+
+- **Hypothesis**: Sharing the watcher readers keeps startup native when a mail account or calendar subscription is due, fresh or unavailable.
+- **Measurement**: Run the hosted `step_rust29f_used` comparisons against the pinned Python revision. Check daily rows, mail inbox, cursors, events and the startup report.
+- **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
+- **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1835

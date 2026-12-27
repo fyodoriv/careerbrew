@@ -332,23 +332,21 @@ fn requests(path: &str) -> usize {
     COUNTS.lock().unwrap().iter().filter(|p| *p == path).count()
 }
 
-/// A calendar server on this machine; it lives as long as the test process.
-/// The port is fixed: the link is part of each recorded case's inputs. So the
-/// tests of one process share one server, and a test in another process waits.
+// The recorded inputs use this authority. Each nextest process needs its own
+// listener because a slow subscription can outlive another test's timeout.
+const RECORDED_BASE: &str = "http://127.0.0.1:47371";
+
 fn serve() -> String {
     static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ADDRESS.get_or_init(listen).clone()
 }
 
 fn listen() -> String {
-    let started = std::time::Instant::now();
     let listener = loop {
-        match TcpListener::bind(("127.0.0.1", 47_371)) {
-            Ok(listener) => break listener,
-            Err(error) if started.elapsed() > std::time::Duration::from_secs(60) => {
-                panic!("the calendar server port stays busy: {error}")
-            }
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        // The refused-link case expects no listener on this port.
+        if socket.local_addr().unwrap().port() != 47_372 {
+            break socket;
         }
     };
     let address = listener.local_addr().unwrap();
@@ -393,6 +391,7 @@ fn put(home: &Home, name: &str, content: Option<&[u8]>) {
 fn linked(name: &str, address: &str) -> Home {
     let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
     let mut home = home(format!("calendar-link-{name}"), calendars, &[]);
+    home.aliases.push((serve(), RECORDED_BASE));
     with_env(&mut home, "SYNTHETIC_ICS", address);
     home
 }
@@ -484,7 +483,7 @@ fn a_subscribed_link_is_like_python() {
         }
     }
     // A link typed into the file as plain text is never fetched.
-    let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
+    let calendars = format!("calendars:\n- {{kind: ics, url: '{RECORDED_BASE}/words.ics'}}\n");
     let h = home("calendar-link-literal".to_owned(), calendars, &[]);
     compare_live(&h, &["day", "plan"], true, "link literal");
     // A link with a query right after its host, with a meeting on this day.
@@ -588,6 +587,7 @@ fn a_day_end_with_a_subscribed_calendar_is_like_python() {
     ] {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-end-{name}"), calendars, &[]);
+        h.aliases.push((base.clone(), RECORDED_BASE));
         with_env(&mut h, "SYNTHETIC_ICS", &link);
         let start = oracle::start(&h, &["day", "end"]);
         let want = oracle::answer(&format!("end-{name}"), start, || {
