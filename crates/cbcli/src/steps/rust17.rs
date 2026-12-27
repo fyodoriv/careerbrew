@@ -1538,7 +1538,7 @@ mod learnw {
     use crate::{events, Outcome};
     use careerbrew_learn::project as lp;
     use std::io::{ErrorKind, Write};
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::{Component, Path, PathBuf};
 
     const BLOOM: &[&str] = &[
@@ -2092,23 +2092,41 @@ mod learnw {
         Some(std::fs::canonicalize(folder).ok()?.join(path.file_name()?))
     }
 
+    /// Device, inode and link count of the file `path` names. A link is
+    /// itself.
+    fn identity(path: &Path) -> Option<(u64, u64, u64)> {
+        let meta = std::fs::symlink_metadata(path).ok()?;
+        Some((meta.dev(), meta.ino(), meta.nlink()))
+    }
+
+    /// True when two names with these identities are one folder entry, so
+    /// that two spellings (letter case on a Mac volume) count as one. None
+    /// for one file with several links: a second spelling and a second link
+    /// look the same.
+    fn one_entry(at: (u64, u64, u64), gone: (u64, u64, u64)) -> Option<bool> {
+        if (at.0, at.1) != (gone.0, gone.1) {
+            return Some(false);
+        }
+        (gone.2 == 1).then_some(true)
+    }
+
     /// True when `--consume` of the entry `gone` leaves no file at `path`:
-    /// `path` is that entry, or a link that leads through it.
-    fn removed_by(path: &str, gone: &str) -> bool {
-        let Some(gone) = entry(Path::new(gone)) else {
-            return false;
-        };
+    /// `path` is that entry, or a link that leads through it. None when the
+    /// identity of the files cannot tell.
+    fn removed_by(path: &str, gone: &str) -> Option<bool> {
+        let gone = Path::new(gone);
+        let (name, kept) = (entry(gone)?, identity(gone)?);
         let mut at = PathBuf::from(path);
         for _ in 0..40 {
-            if entry(&at).is_some_and(|found| found == gone) {
-                return true;
+            if entry(&at).is_some_and(|found| found == name) || one_entry(identity(&at)?, kept)? {
+                return Some(true);
             }
             let (Ok(next), Some(up)) = (std::fs::read_link(&at), at.parent()) else {
-                return false;
+                return Some(false);
             };
             at = up.join(next);
         }
-        false
+        Some(false)
     }
 
     fn start(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -2151,7 +2169,12 @@ mod learnw {
                         _ => return None,
                     },
                 };
-                let consumed = consume && specs.iter().any(|e| removed_by(&path, &e.src));
+                let mut consumed = false;
+                if consume && is_file {
+                    for earlier in &specs {
+                        consumed |= removed_by(&path, &earlier.src)?;
+                    }
+                }
                 if !is_file || consumed {
                     missing = Some(format!("no file {path} for --{kind} {label}"));
                     break 'sources;
@@ -2986,6 +3009,32 @@ mod learnw {
             )]),
             i32::from(!passed),
         )
+    }
+
+    #[cfg(test)]
+    mod identity_tests {
+        use super::{identity, one_entry, removed_by};
+
+        #[test]
+        fn a_source_is_known_by_its_file_identity() {
+            let dir = tempfile::tempdir().unwrap();
+            let at = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+            std::fs::write(at("n.md"), "a").unwrap();
+            std::fs::write(at("other.md"), "a").unwrap();
+            std::os::unix::fs::symlink("n.md", at("link.md")).unwrap();
+            let one = identity(at("n.md").as_ref()).unwrap();
+            // A second spelling of a file with one link, as on a Mac volume.
+            assert_eq!(one_entry(one, one), Some(true));
+            assert_eq!(removed_by(&at("n.md"), &at("n.md")), Some(true));
+            assert_eq!(removed_by(&at("link.md"), &at("n.md")), Some(true));
+            assert_eq!(removed_by(&at("other.md"), &at("n.md")), Some(false));
+            // Only where the volume ignores letter case.
+            if std::path::Path::new(&at("N.md")).exists() {
+                assert_eq!(removed_by(&at("N.md"), &at("n.md")), Some(true));
+            }
+            std::fs::hard_link(at("n.md"), at("hard.md")).unwrap();
+            assert_eq!(removed_by(&at("hard.md"), &at("n.md")), None);
+        }
     }
 }
 /// `2026W47`, `2026-W47` or either with a day: the ISO week forms.

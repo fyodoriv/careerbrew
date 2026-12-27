@@ -22,6 +22,7 @@ use crate::args::Parsed;
 use crate::registry::Json;
 use crate::{events, Outcome};
 use careerbrew_learn::project as lp;
+use careerbrew_policy::approvals::py_repr;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1749,24 +1750,6 @@ fn tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
         "no tour {name} in {project}; add one with `careerbrew learn tour add {project} {name} FILE`"
     );
     cli_error(ctx, "keyerror", &py_repr(&message))
-}
-
-/// `repr` of a text of printable characters.
-fn py_repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::from(quote);
-    for c in text.chars() {
-        if c == '\\' || c == quote {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out.push(quote);
-    out
 }
 
 /// A tour as `tour add` writes it: the staged repository it names, a title,
