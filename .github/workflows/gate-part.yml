@@ -125,6 +125,7 @@ jobs:
         run: scripts/e2e.sh check "$STORIES"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: inputs.rust_group != 'broken-inputs'
         with:
           # The replay part runs no setup, so it must not save a half-empty cache under the shared key.
           enable-cache: ${{ !inputs.cold && inputs.rust_group != 'cli-replay' }}
@@ -135,7 +136,7 @@ jobs:
 
       # The offline Rust bootstrap asks uv for its cache with a cleared environment.
       - name: Expose the restored cache at the default uv path
-        if: ${{ !inputs.cold && inputs.rust_group != 'cli-replay' }}
+        if: ${{ !inputs.cold && inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' }}
         run: |
           default="$(env -i HOME="$HOME" PATH="$PATH" uv --no-config cache dir)"
           mkdir -p "$UV_CACHE_DIR" "$(dirname "$default")"
@@ -313,8 +314,13 @@ jobs:
         continue-on-error: true
         run: scripts/yaml-oracle.sh replay
 
+      - name: Build web assets for damaged inputs
+        if: inputs.rust_group == 'broken-inputs'
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+
       - name: Setup (scripts/setup.sh)
-        if: inputs.rust_group != 'cli-replay'
+        if: inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor

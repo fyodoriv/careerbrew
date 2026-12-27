@@ -126,6 +126,12 @@ fn commands() -> Cases {
         // The census pings the port it chose.
         ("serve", &["serve"]),
         ("privacy.scan", &["privacy", "scan", "--file", "sample"]),
+        // A new short step fixture must not make the census run a solution.
+        ("exercises.check", &["exercises", "check"]),
+        (
+            "exercises.submit",
+            &["exercises", "submit", "two-sum", "no-such-answer.py"],
+        ),
         // The `watcher` row measures a whole cycle. This row asks for status,
         // also when a step test runs `day watch once`.
         ("day.watch", &["day", "watch", "status"]),
@@ -865,10 +871,19 @@ fn successful_parent_cannot_hide_python() {
 }
 
 #[test]
-fn only_a_learners_exercise_run_may_use_python() {
+fn the_census_never_executes_a_catalog_solution_or_review() {
     let h = home::snapshot(false);
     for (name, script, want) in [
-        ("exercises.check", "exec python3 -I -c 'pass'", "ok"),
+        (
+            "exercises.check",
+            "exec python3 -I -c 'pass'",
+            "python-exec",
+        ),
+        (
+            "exercises.submit",
+            "python3 -I -m ruff; exit 0",
+            "python-exec",
+        ),
         (
             "exercises.check",
             "python3 -m careerbrew; exit 0",

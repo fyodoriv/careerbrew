@@ -1,4 +1,4 @@
-//! Damaged copies of one input file, run through live Python and Rust (#2073).
+//! Damaged copies of one input file, checked against recorded Python (#2073).
 //! The rule: Rust hands over (exit 64) or refuses by name with nothing
 //! written, or it gives Python's exit code, output, events and saved files.
 use crate::common::{self, Home, Observed, Side};
@@ -22,31 +22,6 @@ const SHARD: &str = "1/32";
 /// `checkup` takes about a minute, so it gets this many copies, spread
 /// over the files it reads.
 const CHECKUP_COPIES: usize = 24;
-
-/// Python writes each path it opens or asks about to `CAREERBREW_READ_LOG`.
-/// `path.exists()` is a `stat`, which no audit event reports.
-const READ_LOG: &str = r#"import os, sys
-_path = os.environ.get("CAREERBREW_READ_LOG")
-if _path:
-    _log = os.open(_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-
-    def _note(path):
-        if isinstance(path, (str, os.PathLike)):
-            os.write(_log, (os.fsdecode(path) + "\n").encode("utf-8", "replace"))
-
-    def _hook(event, args):
-        if event == "open":
-            _note(args[0])
-
-    def _wrap(real):
-        def _stat(path, *args, **kwargs):
-            _note(path)
-            return real(path, *args, **kwargs)
-        return _stat
-
-    os.stat, os.lstat = _wrap(os.stat), _wrap(os.lstat)
-    sys.addaudithook(_hook)
-"#;
 
 pub enum Damage {
     /// A text, sealed when the app seals the file.
@@ -234,7 +209,7 @@ fn opened(key: &str, tree: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
 }
 
 /// The first paths that the two trees hold differently.
-fn apart(left: &BTreeMap<String, Node>, right: &BTreeMap<String, Node>) -> String {
+fn apart<T: PartialEq>(left: &BTreeMap<String, T>, right: &BTreeMap<String, T>) -> String {
     let names: BTreeSet<String> = left
         .keys()
         .chain(right.keys())
@@ -265,15 +240,6 @@ fn universe(home: &Home, case: &Case) -> BTreeSet<PathBuf> {
     files
 }
 
-fn data_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| ["json", "jsonl", "yaml", "yml", "md", "txt"].contains(&e))
-}
-
-/// The files either side reads: those Python opens or asks about, also when
-/// the good home does not hold them, and those whose loss changes what Rust
-/// answers.
 /// The cases whose good home ends with another exit code than 0 by design.
 // `checkup`: the used home holds a stale project source, so 1 of its checks
 // fails. Every check still runs and reads its files.
@@ -296,38 +262,22 @@ fn assert_served(case: &Case, good: &common::Observed) {
     );
 }
 
+/// The pinned run combined Python's open/stat log with native probes.
+/// Keep probing the other files so a new native dependency cannot silently
+/// narrow the matrix. A new dependency needs a new recording.
 fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
+    let files: Vec<PathBuf> =
+        serde_json::from_value(recorded(&format!("reads:{}", case.name)).clone()).unwrap();
+    assert!(
+        files.iter().all(|path| {
+            (path.starts_with("home") || path.starts_with("records"))
+                && path
+                    .components()
+                    .all(|p| matches!(p, std::path::Component::Normal(_)))
+        }),
+        "invalid recorded input path"
+    );
     let argv = args(home, case);
-    let folder = tempfile::tempdir().unwrap();
-    fs::write(folder.path().join("sitecustomize.py"), READ_LOG).unwrap();
-    let log = folder.path().join("opened");
-    reset(home);
-    let all = universe(home, case);
-    common::observe_configured(home, &words(&argv), &Side::Python, |cmd| {
-        if case.name == "checkup" {
-            cmd.current_dir(&home.home);
-        }
-        let path = format!("{}:{}", common::model_guard(), folder.path().display());
-        cmd.env("PYTHONPATH", path).env("CAREERBREW_READ_LOG", &log);
-    });
-    let data = home.data.strip_prefix(live(home)).unwrap();
-    let asked: BTreeSet<PathBuf> = fs::read_to_string(&log)
-        .expect("the read log is empty")
-        .lines()
-        .filter_map(|line| Path::new(line).strip_prefix(live(home)).ok())
-        .map(Path::to_owned)
-        .collect();
-    reset(home);
-    let mut out: Vec<PathBuf> = asked
-        .iter()
-        .filter(|rel| {
-            rel.starts_with(data)
-                && !rel.starts_with(data.join("logs"))
-                && data_file(rel)
-                && !live(home).join(rel).exists()
-        })
-        .cloned()
-        .collect();
     let probe = || {
         common::observe_configured(home, &words(&argv), &Side::Native, |cmd| {
             if case.name == "checkup" {
@@ -335,23 +285,27 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
             }
         })
     };
+    reset(home);
+    let all = universe(home, case);
     let good = probe();
-    println!("{}: the good home gives Rust {:?}", case.name, good.code);
     assert_served(case, &good);
-    out.extend(all.into_iter().filter(|rel| {
-        if asked.contains(rel) {
-            return true;
+    for rel in all {
+        if files.contains(&rel) {
+            continue;
         }
         reset(home);
-        apply(home, &live(home).join(rel), &Damage::NoRead, false);
+        apply(home, &live(home).join(&rel), &Damage::NoRead, false);
         let got = probe();
-        (got.code, got.stdout) != (good.code, good.stdout.clone())
-    }));
-    out.sort();
-    if recording() {
-        record(&format!("reads:{}", case.name), serde_json::json!(out));
+        assert_eq!(
+            (got.code, digest(home, &got.stdout)),
+            (good.code, digest(home, &good.stdout)),
+            "{}: unrecorded input {}",
+            case.name,
+            rel.display()
+        );
     }
-    out
+    // The sample check also accepts files that the good run creates.
+    files
 }
 
 fn value(json: &str) -> Canon {
@@ -632,21 +586,6 @@ fn events(got: &Observed) -> Vec<String> {
     got.events.iter().map(|row| masked(row)).collect()
 }
 
-/// Runs one damaged copy on both sides. `None` means they keep the rule.
-/// Returns the outcome, Python's answer and Rust's answer.
-/// Runs the command from the made-up home folder, not from the checkout.
-fn away(home: &Home, cmd: &mut std::process::Command) {
-    // Python runs in the made-up home: a file there is not a module.
-    cmd.current_dir(&home.home)
-        .env("PYTHONSAFEPATH", "1")
-        .env("PYTHONNOUSERSITE", "1")
-        // Python asks the binary for its due-check lines.
-        .env(
-            "CAREERBREW_NATIVE_BIN",
-            env!("CARGO_BIN_EXE_careerbrew-native"),
-        );
-}
-
 fn digest(home: &Home, text: &str) -> String {
     let text = masked(text)
         .replace(live(home).to_str().unwrap(), "<live>")
@@ -768,28 +707,26 @@ fn answer(
     )
 }
 
-fn recording() -> bool {
-    std::env::var("CAREERBREW_STEP_RECORD").as_deref()
-        == Ok("58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1")
-        && std::env::var_os("DAMAGE_OUTPUT").is_some()
-}
-
-fn record(name: &str, result: serde_json::Value) {
-    use std::io::Write;
-    static LOCK: Mutex<()> = Mutex::new(());
-    let _guard = LOCK.lock().unwrap();
-    let path = std::env::var_os("DAMAGE_OUTPUT").unwrap();
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .unwrap();
-    writeln!(
-        file,
-        "{}",
-        serde_json::json!({"key": name, "value": result})
-    )
-    .unwrap();
+/// Only the pinned hosted recorder can supply a reference. Fail before
+/// running the command if the input is new, even when Rust would refuse it.
+fn recorded(name: &str) -> &'static serde_json::Value {
+    static SUITE: LazyLock<serde_json::Value> = LazyLock::new(|| {
+        let path = common::repo().join("crates/cbcli/tests/broken_inputs/answers.json");
+        let suite: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(
+            suite["revision"],
+            "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+        );
+        suite
+    });
+    // Many different damaged inputs produce exactly the same answer.
+    let index = SUITE["cases"]
+        .get(name)
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or_else(|| panic!("unrecorded damaged input: {name}"));
+    SUITE["answers"]
+        .get(index as usize)
+        .expect("invalid answer index")
 }
 
 fn differs(
@@ -799,27 +736,18 @@ fn differs(
     damage: &Damage,
     seal: bool,
 ) -> Option<(String, String, String)> {
-    let prepare = || {
-        reset(home);
-        apply(home, path, damage, seal);
-    };
-    prepare();
+    let want = recorded(&input(home, argv, path, damage, seal));
+    reset(home);
+    apply(home, path, damage, seal);
     let key = key(home);
     let before = tree(home);
-    if recording() {
-        let python = common::observe_configured(home, argv, &Side::Python, |cmd| away(home, cmd));
-        record(
-            &input(home, argv, path, damage, seal),
-            serde_json::json!(answer(home, &python, &key, before, tree(home))),
-        );
-        return None;
-    }
     // Observed keeps stdout only. Check the new stderr contract before
     // converting to the legacy comparison shape.
     let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
     cmd.args(argv);
     common::base(&mut cmd, home);
-    away(home, &mut cmd);
+    cmd.current_dir(&home.home)
+        .env("CAREERBREW_NATIVE_BIN", common::BIN);
     let output = cmd.output().unwrap();
     let message = String::from_utf8_lossy(&output.stderr);
     let named = output.status.code() == Some(1)
@@ -849,90 +777,44 @@ fn differs(
     if (work_day || common::named_refusal(&rust) || (named && quiet)) && unwritten {
         return None;
     }
-    let saved = opened(&key, after);
-    prepare();
-    let python = common::observe_configured(home, argv, &Side::Python, |cmd| away(home, cmd));
+    let (expected, stdout, logs, files): Answer = serde_json::from_value(want.clone()).unwrap();
     let mut what = Vec::new();
     let mut detail = String::new();
     if rust.code == Some(64) {
         what.push(if unwritten {
             "events".to_owned()
         } else {
-            format!("wrote[{}]", apart(&opened(&key, before), &saved))
+            format!(
+                "wrote[{}]",
+                apart(&opened(&key, before), &opened(&key, after))
+            )
         });
     } else {
-        if python.code != rust.code || masked(&python.stdout) != masked(&rust.stdout) {
-            what.push("output".to_owned());
+        let (exit, out, rows, saved) = answer(home, &rust, &key, before, after);
+        if expected != exit || stdout != out {
+            what.push("output".into());
         }
-        if events(&python) != events(&rust) {
-            what.push("events".to_owned());
+        if logs != rows {
+            what.push("events".into());
         }
-        // An empty folder holds nothing: only the files count here.
-        let files = |mut tree: BTreeMap<String, Node>| {
-            tree.retain(|_, node| *node != Node::Folder);
-            tree
-        };
-        let saved = files(saved);
-        let other = files(opened(&key, tree(home)));
-        if other != saved {
-            what.push(format!("files[{}]", apart(&other, &saved)));
+        if files != saved {
+            what.push(format!("files[{}]", apart(&files, &saved)));
         }
         if matches!(damage, Damage::Nothing) && !what.is_empty() {
-            detail = control(&python, &rust, &other, &saved);
-        }
-        if what.is_empty() {
-            return None;
+            let actual = (exit, out, rows, saved);
+            detail = format!(" detail={:016x}", fnv(&format!("{want}|{actual:?}")));
         }
     }
-    let mut outcome = format!(
-        "py={} rust={} {}",
-        code(&python),
+    if what.is_empty() {
+        return None;
+    }
+    let status = expected.map_or("signal".into(), |c| c.to_string());
+    let outcome = format!(
+        "py={status} rust={} {}{detail}",
         code(&rust),
         what.join("+")
     );
-    outcome.push_str(&detail);
-    Some((outcome, short(&python), short(&rust)))
-}
-
-/// A difference of the good home hides every other one: print it whole, and
-/// give a hash of what differs, so a known row fails when the details change.
-fn control(
-    python: &common::Observed,
-    rust: &common::Observed,
-    python_files: &BTreeMap<String, Node>,
-    rust_files: &BTreeMap<String, Node>,
-) -> String {
-    println!(
-        "control Python:\n{}control Rust:\n{}",
-        python.stdout, rust.stdout
-    );
-    let (left, right) = (masked(&python.stdout), masked(&rust.stdout));
-    let only = |one: &str, other: &str| -> String {
-        let other: BTreeSet<&str> = other.lines().collect();
-        one.lines().filter(|line| !other.contains(line)).collect()
-    };
-    let mut apart = format!("{}|{}", only(&left, &right), only(&right, &left));
-    let text = |node: Option<&Node>| match node {
-        Some(Node::File(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
-        Some(_) => "(folder or unreadable)".into(),
-        None => "(absent)".into(),
-    };
-    for name in python_files
-        .keys()
-        .chain(rust_files.keys())
-        .collect::<BTreeSet<_>>()
-    {
-        let (was, is) = (python_files.get(name), rust_files.get(name));
-        if was != is {
-            println!(
-                "control {name}\n Python: {}\n Rust: {}",
-                text(was),
-                text(is)
-            );
-            apart.push_str(&format!("|{}|{}", text(was), text(is)));
-        }
-    }
-    format!(" detail={:016x}", fnv(&apart))
+    Some((outcome, format!("{status} stdout={stdout}"), short(&rust)))
 }
 
 /// A small valid copy of each file the commands read that the used home
@@ -1164,20 +1046,15 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
         .find(|(label, _)| label == damage)
         .unwrap_or_else(|| panic!("{file}: no damage named {damage}"));
     let real = differs(home, &argv, &path, &copy, seal);
-    reset(home);
-    apply(home, &path, &copy, seal);
-    let python = common::observe_current(home, &argv, &Side::Python);
-    if recording() {
-        record(
-            &format!("fault:{}", input(home, &argv, &path, &copy, seal)),
-            serde_json::json!([python.code, digest(home, &python.stdout)]),
-        );
-    }
+    let (exit, stdout): (Option<i32>, String) = serde_json::from_value(
+        recorded(&format!("fault:{}", input(home, &argv, &path, &copy, seal))).clone(),
+    )
+    .unwrap();
     println!(
         "known fault {} {file} [{damage}]: real Rust {}; Python exit {:?}, the double answers exit {:?}",
         case.name,
         real.as_ref().map_or("keeps the rule", |(o, _, _)| o.as_str()),
-        python.code,
+        exit,
         good.code,
     );
     reset(home);
@@ -1186,6 +1063,6 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
     if good.code != Some(0) {
         return Some(format!("{name}: the good home does not succeed"));
     }
-    ((python.code, masked(&python.stdout)) == (good.code, masked(&good.stdout)))
+    ((exit, stdout) == (good.code, digest(home, &good.stdout)))
         .then(|| format!("{name}: {SAME_AS_GOOD}"))
 }

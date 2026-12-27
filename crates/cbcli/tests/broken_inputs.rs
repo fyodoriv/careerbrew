@@ -1,4 +1,4 @@
-//! Live Python and Rust on damaged copies of each input file (#2073).
+//! Rust against recorded Python on damaged copies of each input file (#2073).
 //! One test per command, so nextest runs the commands side by side.
 //! The command tests are ignored: only the `broken-inputs` jobs run them, on
 //! Linux, because `known.csv` holds Linux results.
@@ -394,11 +394,6 @@ fn check(command: &str) {
         found.len(),
         started.elapsed().as_secs_f64()
     );
-    if std::env::var_os("DAMAGE_OUTPUT").is_some()
-        && std::env::var_os("CAREERBREW_STEP_RECORD").is_some()
-    {
-        return;
-    }
     let known: Vec<&str> = KNOWN
         .lines()
         .skip(1)

@@ -403,6 +403,7 @@ __pycache__/
 !/crates/cbcli/tests/broken_inputs.rs
 !/crates/cbcli/tests/broken_inputs/
 /crates/cbcli/tests/broken_inputs/*
+!/crates/cbcli/tests/broken_inputs/answers.json
 !/crates/cbcli/tests/broken_inputs/known.csv
 !/crates/cbcli/tests/broken_inputs/samples.json
 !/crates/cbcli/tests/web_backend.rs
