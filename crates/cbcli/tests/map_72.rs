@@ -486,66 +486,95 @@ fn a_private_calendar_entry_is_personal_and_busy() {
     assert!(events[0].personal && events[0].busy);
 }
 
-#[test]
-fn the_log_and_pm_draft_keep_work_and_hide_private_and_marked_results() {
-    let rules = "rules:\n- {name: private-time, when: {source: outlook, text: [dentist]}, personal: true}\n";
-    let mut h = home(
-        false,
-        &[
-            ("work/feed-rules.yaml", rules),
-            (
-                "day/calendars.yaml",
-                "calendars:\n- {kind: graph, token: 'env:CB_TEST_TOKEN'}\n",
-            ),
-            (
-                "settings.yaml",
-                "timezone: America/Toronto\nrun_pages: false\n",
-            ),
-        ],
-    );
+fn collected_feed_day(rules: &[(&str, &str)]) -> Home {
+    let mut files = vec![
+        (
+            "day/calendars.yaml",
+            "calendars:\n- {kind: graph, token: 'env:CB_TEST_TOKEN'}\n",
+        ),
+        (
+            "settings.yaml",
+            "timezone: America/Toronto\nrun_pages: false\n",
+        ),
+    ];
+    files.extend_from_slice(rules);
+    let mut h = home(false, &files);
     native_checkout(&mut h);
-    let fixtures = fixture_copy(&mut h);
-    let graph = fixtures.join("graph.microsoft.com/v1.0_me_calendarView.json");
-    let mut response: Value = serde_json::from_str(&fs::read_to_string(&graph).unwrap()).unwrap();
-    let private = response["value"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|row| row["id"] == "EVB")
-        .unwrap();
-    assert_eq!(private["sensitivity"], "private");
-    private["sensitivity"] = "normal".into();
-    fs::write(graph, response.to_string()).unwrap();
-
     ok(&h, &["work", "feed", "pull"]);
     ok(&h, &["day", "watch", "once"]);
-    let private = event(&h, "outlook:EVB");
-    assert_eq!(private["personal_by"], "rule:private-time");
+    h
+}
+
+fn workday_report(h: &Home) -> Value {
+    let out = ok(h, &["__web-daylog"]);
+    serde_json::from_str(&out.stdout).unwrap()
+}
+
+#[test]
+fn collection_keeps_personal_time_busy_and_out_of_evidence_and_pm() {
+    let rules = concat!(
+        "rules:\n",
+        "- {name: family, when: {source: slack, text: [dentist]}, personal: true}\n",
+        "- {name: personal-time, when: {source: outlook, text: ['Sprint planning']}, personal: true}\n",
+    );
+    let h = collected_feed_day(&[("work/feed-rules.yaml", rules)]);
+    assert_eq!(event(&h, PERSONAL)["personal_by"], "rule:family");
+    assert_eq!(
+        event(&h, "outlook:EVC")["personal_by"],
+        "rule:personal-time"
+    );
+    assert_eq!(event(&h, "outlook:EVB")["personal_by"], "source");
     let results = rows(&h, "day/2026-10-21.jsonl");
-    let row = results
-        .iter()
-        .find(|row| row["ref"] == "outlook:EVB")
-        .unwrap();
-    assert_eq!(row["personal"], true, "{row}");
-    assert!(!evidence_ids(&h).iter().any(|id| id == "outlook:EVB"));
-    assert!(evidence_ids(&h).iter().any(|id| id == "pagerduty:R1ACK"));
+    for id in ["outlook:EVC", "outlook:EVB"] {
+        let row = results.iter().find(|row| row["ref"] == id).unwrap();
+        assert_eq!(row["personal"], true, "{row}");
+    }
+
+    let evidence = evidence_ids(&h);
+    for id in ["slack:1792596000.000500", PERSONAL, "outlook:EVB"] {
+        assert!(!evidence.iter().any(|found| found == id), "{evidence:?}");
+    }
+    assert!(evidence.iter().any(|id| id == "pagerduty:R1ACK"));
 
     ok(&h, &["day", "plan", "--date", "2026-10-21"]);
     let plan: Value = serde_json::from_str(&text(&h, "day/plan-2026-10-21.json")).unwrap();
-    let private_slot = plan["meetings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["title"] == "Dentist")
-        .unwrap();
-    assert_eq!(&private_slot["start"].as_str().unwrap()[11..16], "14:30");
-    assert_eq!(&private_slot["end"].as_str().unwrap()[11..16], "15:30");
+    for (title, start, end) in [
+        ("Sprint planning", "10:00", "11:00"),
+        ("Dentist", "14:30", "15:30"),
+    ] {
+        let slot = plan["meetings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["title"] == title)
+            .unwrap();
+        assert_eq!(&slot["start"].as_str().unwrap()[11..16], start);
+        assert_eq!(&slot["end"].as_str().unwrap()[11..16], end);
+    }
 
-    let draft = || {
-        let out = ok(&h, &["__web-daylog"]);
-        serde_json::from_str::<Value>(&out.stdout).unwrap()
-    };
-    let before = draft();
+    let report = workday_report(&h);
+    let pm = report["pm"]["body"].as_str().unwrap().to_lowercase();
+    assert!(pm.contains("acknowledged page: checkout latency"), "{pm}");
+    assert!(pm.contains("led design review"), "{pm}");
+    assert!(
+        !pm.contains("dentist") && !pm.contains("sprint planning"),
+        "{pm}"
+    );
+    assert_eq!(
+        report["log"]["done"]["Meetings"],
+        serde_json::json!(["Design review"])
+    );
+    let markdown = report["markdown"].as_str().unwrap();
+    assert!(
+        !markdown.contains("Dentist") && !markdown.contains("Sprint planning"),
+        "{markdown}"
+    );
+}
+
+#[test]
+fn the_log_and_pm_draft_keep_work_and_hide_private_and_marked_results() {
+    let h = collected_feed_day(&[]);
+    let before = workday_report(&h);
     let pm = before["pm"]["body"].as_str().unwrap().to_lowercase();
     assert!(pm.contains("led design review"), "{pm}");
     assert!(pm.contains("1 meeting"), "{pm}");
@@ -559,7 +588,7 @@ fn the_log_and_pm_draft_keep_work_and_hide_private_and_marked_results() {
 
     ok(&h, &["work", "feed", "mark", PERSONAL, "personal"]);
     ok(&h, &["work", "feed", "mark", "outlook:EVC", "personal"]);
-    let after = draft();
+    let after = workday_report(&h);
     let pm = after["pm"]["body"].as_str().unwrap().to_lowercase();
     assert!(pm.contains("led design review"), "{pm}");
     assert!(pm.contains("3 shout-outs in slack"), "{pm}");
