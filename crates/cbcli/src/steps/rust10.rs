@@ -1045,7 +1045,7 @@ pub(crate) mod work {
     }
 
     /// `sessions.resource(value)`: the resource, or the `SessionError` text.
-    fn resource(raw: &str) -> Result<String, String> {
+    pub(in crate::steps) fn resource(raw: &str) -> Result<String, String> {
         use careerbrew_policy::text::is_space;
         let value = raw.trim_matches(is_space);
         let short = value.chars().count() <= 200;

@@ -9,6 +9,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use wait_timeout::ChildExt;
+#[path = "../common/web_peer.rs"]
+mod web_peer;
 
 /// The census submits no learner code. Even an isolated catalog check
 /// runs the app's reference solutions, so no exercise bypasses the trap.
@@ -280,11 +282,25 @@ fn pings(h: &Home, port: &u16) -> bool {
 
 /// A start of the web app needs a built one, and a port no other program
 /// holds: a start stops a careerbrew server on its port.
-fn web_app(h: &Home, cmd: &mut Command, name: &str) -> u16 {
+fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> u16 {
     let checkout = h._dir.path().join("web-checkout");
     fs::create_dir_all(checkout.join("web/dist")).unwrap();
     fs::write(checkout.join("web/dist/index.html"), "<!doctype html>").unwrap();
     cmd.env("CAREERBREW_NATIVE_REPO", checkout);
+    if kind == "odd" && name != "serve" {
+        // Reuse an answering server. The preferred port stays exactly as typed.
+        static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+        let port = *PORT.get_or_init(web_peer::fake_web);
+        let day = h.data.join("day");
+        fs::create_dir_all(&day).unwrap();
+        fs::write(day.join("web-token.json"), web_peer::TOKEN).unwrap();
+        fs::write(
+            day.join("web.json"),
+            format!(r#"{{"pid":1,"port":{port},"kind":"native"}}"#),
+        )
+        .unwrap();
+        return port;
+    }
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
         .local_addr()
@@ -402,7 +418,8 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             text
         })
     });
-    let free = matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name));
+    let free =
+        matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name, kind));
     let port = cmd
         .get_args()
         .skip_while(|arg| *arg != "--port")

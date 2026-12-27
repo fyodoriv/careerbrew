@@ -197,6 +197,29 @@ fn a_scalar_checkout_cannot_refresh_one_directory_per_letter() {
     }
 }
 
+#[test]
+fn settings_unused_by_the_selected_mode_do_not_stop_the_command() {
+    strict("2026-12-03T10:00:00");
+    let h = oracle::prepare_setup(&Setup {
+        id: "settings-by-mode",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "work_start: 480\nwork_session_cap: yes\nproject_priority: 3\nnotify_events: false\n"),
+            ("day/log-2026-12-02.md", "saved\n"),
+        ],
+    });
+    for args in [
+        &["day", "log", "--list"][..],
+        &["day", "log", "--date", "2026-12-02"],
+        &["work", "session", "list"],
+        &["notify", "check"],
+    ] {
+        let got = observe(&h, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{args:?}: {}", got.stdout);
+    }
+}
+
 // Each row runs the actual consumer, not config show. A zero in a clock
 // field and a zero in a window field need not have the same meaning.
 const READERS: &[(&str, &str)] = &[
@@ -506,5 +529,281 @@ fn saved_setting_reader_table() {
         rows
     });
 
-    assert!(table.is_object());
+    let mut differences = vec![];
+    let mut controls = 0;
+    let mut insensitive = 0;
+    for &(command, keys) in READERS {
+        let args = command.split_whitespace().collect::<Vec<_>>();
+        for key in keys.split_whitespace() {
+            let entry = &table[command][key];
+            let answers = &entry["answers"];
+            let (conversion, normal, reason) = rule(command, key);
+            assert_eq!(entry["conversion"], conversion);
+            assert_eq!(entry["normal"], normal);
+            let different = answers
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|row| row != &answers[normal]);
+            if key == "standup_days" {
+                assert_eq!(answers[r#""01234""#], answers[normal]);
+            }
+            if key == "work_signin_probe" {
+                assert_eq!(answers[normal]["code"], 0);
+                if command == "day start --json" {
+                    assert_ne!(answers[normal]["output"], answers["0"]["output"]);
+                } else {
+                    assert_eq!(answers["3"], answers[normal]);
+                }
+            }
+            if matches!(key, "start_web" | "start_watch") {
+                assert_eq!(answers[normal]["code"], 0);
+                assert_ne!(answers[normal]["output"], answers["false"]["output"]);
+            }
+            if key == "work_claim_minutes" {
+                assert_eq!(answers[normal]["code"], 0);
+                assert_eq!(answers["1"]["code"], 0);
+                assert_ne!(answers[normal]["output"], answers["1"]["output"]);
+            }
+            if different {
+                controls += 1;
+            } else {
+                assert!(!reason.is_empty(), "no reader control for {command} {key}");
+                assert_eq!(entry["reason"], reason);
+                println!("No observable difference for {command} {key}: {reason}");
+                insensitive += 1;
+            }
+            for value in cases(command, key) {
+                let row = &answers[value];
+                let _lock = set_one(&h, command, key, value, port);
+                let case = format!("{command} {key}={value}");
+                let count = conversion == "int(x)";
+                // The default timeout is displayed verbatim. Only counts
+                // that actually undergo int() reject a boolean as nonsense.
+                let unsafe_value = count && matches!(value, "yes" | "false")
+                    || key == "work_checkouts" && matches!(value, r#""sample""# | r#""01234""#);
+                let conversion_error = row["code"] == 2
+                    && (count && value.parse::<i64>().is_err()
+                        || matches!(
+                            key,
+                            "work_start"
+                                | "work_end"
+                                | "standup_time"
+                                | "standup_tz"
+                                | "timezone"
+                                | "notify_quiet_hours"
+                        )
+                        || key == "standup_days" && value == r#""sample""#);
+                if row["traceback"] == true || unsafe_value || conversion_error {
+                    assert_damage(&h, &args, &diagnostic(key));
+                    continue;
+                }
+                let native = observe_current(&h, &args, &Side::Native);
+                if json!(native.code) != row["code"]
+                    || row["output"]
+                        .as_str()
+                        .is_some_and(|digest| output_digest(key, &native.stdout) != digest)
+                {
+                    differences.push(format!(
+                        "{case}: expected {}, got {:?}, output {}",
+                        row["code"],
+                        native.code,
+                        output_digest(key, &native.stdout)
+                    ));
+                }
+            }
+        }
+    }
+    println!("Reader controls {controls}, inconclusive {insensitive}");
+    assert!(controls > 0);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+fn diagnostic(key: &str) -> String {
+    let line = if matches!(key, "serve_port" | "work_signin_probe") {
+        2
+    } else {
+        1
+    };
+    let (wrong, repair) = match key {
+        "work_start" | "work_end" | "standup_time" => ("HH:MM, for example 09:00", r#""08:00""#),
+        "standup_days" | "work_days" => (
+            "weekday numbers 0-6 (Monday=0), comma-separated, for example 0,1,2,3,4",
+            "0,1,2,3,4",
+        ),
+        "standup_tz" | "timezone" => ("an IANA time zone such as Europe/Berlin", "Europe/Berlin"),
+        "ladder" => ("a ladder name", "generic-swe"),
+        "notify_quiet_hours" => ("HH:MM-HH:MM, for example 19:00-08:00", "19:00-08:00"),
+        "standup_me" | "project_priority" => ("a comma-separated list", "sample"),
+        "feed_tool_sources" => (
+            "glob=source, for example mcp__chat__*=chat",
+            "'mcp__chat__*=chat'",
+        ),
+        "work_checkouts" => (
+            "a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes",
+            "careerbrew",
+        ),
+        "work_signin_probe" => ("a command on one line", "''"),
+        "work_wrap_minutes" => ("a whole number from 0 to 240", "30"),
+        "work_claim_minutes" => ("a whole number from 1 to 480", "30"),
+        "work_slow_percent" => ("a whole number from 110 to 1000", "200"),
+        "work_session_cap" => ("a whole number from 1 to 20", "3"),
+        "agent_keep_days" => ("a whole number from 1 to 90", "7"),
+        "agent_quiet_minutes" | "standup_proof_minutes" => ("a whole number from 1 to 1440", "60"),
+        "notify_min_priority" => ("a whole number from 1 to 5", "4"),
+        "notify_daily_cap" => ("a whole number from 0 to 50", "6"),
+        "notify_batch_minutes" => ("a whole number from 0 to 240", "10"),
+        "notify_snooze_minutes" => ("a whole number from 5 to 1440", "60"),
+        "standup_minutes" => ("a whole number from 1 to 240", "15"),
+        "questions_per_day" => ("a whole number from 0 to 50", "5"),
+        "inbox_group_min" => ("a whole number from 2 to 100", "3"),
+        "serve_port" => ("a whole number from 1024 to 65535", "8765"),
+        _ => panic!("unexpected conversion failure for {key}"),
+    };
+    format!("error: settings.yaml, line {line}: {key} must be {wrong} (fix: careerbrew config set {key} {repair}). Nothing was changed.")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn slack_checks_the_destination_before_requesting_a_reply() {
+    use std::{fs, time::SystemTime};
+    strict("2026-12-03T10:00:00");
+    let h = oracle::prepare_setup(&Setup {
+        id: "slack-empty-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+            ),
+        ],
+    });
+    let replies = h._dir.path().join("replies");
+    fs::create_dir_all(replies.join("slack.com")).unwrap();
+    let reply = replies.join("slack.com/api_chat.postMessage.json");
+    fs::write(
+        &reply,
+        r#"{"ok":true,"channel":"C0SYNTH01","ts":"1700000000.000100"}"#,
+    )
+    .unwrap();
+    for target in ["0", "false", "''", "[]", "{}", "null", "'#sample'"] {
+        set_one(&h, "day send", "pm_slack", target, 0);
+        fs::File::options()
+            .write(true)
+            .open(&reply)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))
+            .unwrap();
+        let result = observe_configured(&h, &["day", "send", "--yes"], &Side::Native, |cmd| {
+            cmd.env("CAREERBREW_HTTP_FIXTURES", &replies)
+                .env("CB_SYNTH_SLACK", "synthetic");
+        });
+        let sent = target == "'#sample'";
+        let requested = fs::metadata(&reply).unwrap().accessed().unwrap() != SystemTime::UNIX_EPOCH;
+        assert_eq!(requested, sent, "{target}: {}", result.stdout);
+        assert_eq!(
+            result.code,
+            Some(if sent { 0 } else { 2 }),
+            "{}",
+            result.stdout
+        );
+        if !sent {
+            assert!(
+                result.stdout.contains("no Slack destination"),
+                "{}",
+                result.stdout
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_second_start_log_keeps_a_calendar_error() {
+    use std::{
+        fs,
+        process::{Command, Stdio},
+    };
+    strict("2026-12-03T10:00:00");
+    let h = refresh::home(
+        Setup {
+            id: "late-calendar",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        false,
+    );
+    restore(&h);
+    let day = h.data.join("day");
+    fs::create_dir_all(&day).unwrap();
+    let source = h.home.join("local.ics");
+    fs::write(&source, "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n").unwrap();
+    // The first log takes the day directory lock to save its new plan.
+    // Change the calendar after that read, before startup computes the log again.
+    let inbox = fs::File::create(day.join("inbox.lock")).unwrap();
+    inbox.lock().unwrap();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &h);
+    let child = cmd
+        .args(["start", "--no-watch", "--no-web"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let refreshing = waiting_on_lock(&child, &day.join("inbox.lock"));
+    let lock = fs::File::open(&day).unwrap();
+    lock.lock().unwrap();
+    inbox.unlock().unwrap();
+    // A directory walk also opens day. Wait for the actual lock request.
+    use std::os::unix::fs::MetadataExt;
+    let inode = format!(":{}", lock.metadata().unwrap().ino());
+    let pid = child.id().to_string();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let blocked = refreshing
+        && loop {
+            if fs::read_to_string("/proc/locks")
+                .unwrap()
+                .lines()
+                .any(|line| {
+                    let mut fields = line.split_whitespace();
+                    fields.nth(1) == Some("->")
+                        && fields.nth(3) == Some(pid.as_str())
+                        && fields.next().is_some_and(|field| field.ends_with(&inode))
+                })
+            {
+                break true;
+            }
+            if std::time::Instant::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+    if blocked {
+        fs::write(
+            day.join("calendars.yaml"),
+            "calendars:\n- kind: ics\n  path: ~/local.ics\n",
+        )
+        .unwrap();
+        fs::remove_file(source).unwrap();
+    }
+    lock.unlock().unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(blocked && out.status.success(), "{out:?}");
+    let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events
+            .lines()
+            .any(|line| line.contains("calendar.error") && line.contains("filenotfounderror")),
+        "{events}"
+    );
+    assert!(day.join("log-2026-12-03.md").is_file());
+    assert_eq!(
+        events
+            .lines()
+            .filter(|line| line.contains("\"day.log\""))
+            .count(),
+        2,
+        "{events}"
+    );
 }

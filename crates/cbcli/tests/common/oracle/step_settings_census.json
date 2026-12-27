@@ -272,6 +272,11 @@
                 "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
                 "traceback": false
               },
+              "\"01234\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
               "\"sample\"": {
                 "code": 0,
                 "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
@@ -593,6 +598,10 @@
                 "code": 1,
                 "traceback": true
               },
+              "\"01234\"": {
+                "code": 1,
+                "traceback": true
+              },
               "\"sample\"": {
                 "code": 1,
                 "traceback": true
@@ -766,6 +775,11 @@
           "work_checkouts": {
             "answers": {
               "\"\"": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "\"01234\"": {
                 "code": 0,
                 "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
                 "traceback": false
@@ -1289,73 +1303,138 @@
             "reason": ""
           }
         },
-        "day start --json": {
+        "day start": {
           "work_signin_probe": {
             "answers": {
               "\"\"": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "\"sample\"": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "'true'": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "0": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "1": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "17": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "3": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "[]": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "false": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "null": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "yes": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               },
               "{}": {
                 "code": 0,
-                "output": "2dde9cfa2a61dcaddcc33411c88c58ac023ce9a77caaf82312668a7bb19d2199",
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
                 "traceback": false
               }
             },
             "conversion": "x or ''",
             "normal": "'true'",
             "reason": "No browser step needs a sign-in probe in this home."
+          }
+        },
+        "day start --json": {
+          "work_signin_probe": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "dabd35ae51c3e90716e840722a5cc81d67be09e0a8be6687b13594f94d9f71cc",
+                "traceback": false
+              },
+              "'true'": {
+                "code": 0,
+                "output": "72afb00b8b76807b03670ec25f9699845ad778bff2f4f25d4cb0b9d1cd31985f",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              }
+            },
+            "conversion": "shlex.split(x) if x else no probe",
+            "normal": "'true'",
+            "reason": ""
           }
         },
         "day wrap": {
@@ -2285,6 +2364,78 @@
             "conversion": "int(x)",
             "normal": "5",
             "reason": ""
+          },
+          "project_priority": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "[demo]": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              }
+            },
+            "conversion": "not read",
+            "normal": "[demo]",
+            "reason": "Notification status only reads notification settings."
           }
         },
         "ops status": {
@@ -2999,6 +3150,10 @@
                 "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
                 "traceback": false
               },
+              "\"01234\"": {
+                "code": 1,
+                "traceback": true
+              },
               "\"sample\"": {
                 "code": 1,
                 "traceback": true
@@ -3183,6 +3338,11 @@
                 "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
                 "traceback": false
               },
+              "\"01234\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
               "\"sample\"": {
                 "code": 2,
                 "output": "e3be23e8728cf05e67ac7d4b321d9e050d770c5bf7dc99d8f2e35126d9bdb1ce",
@@ -3242,6 +3402,11 @@
           "standup_me": {
             "answers": {
               "\"\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "\"01234\"": {
                 "code": 0,
                 "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
                 "traceback": false
@@ -3633,7 +3798,7 @@
           }
         }
       },
-      "start": "6db651ce036c233372846aff60d70485d29f61251f7e16bde9b3e07b44e4c1d7"
+      "start": "907a8d7f0e46d913dab6c0316072ca6141c3129bf71d059b0f8df1fae85fde52"
     },
     "settings_have_command_specific_effects#0": {
       "args": [

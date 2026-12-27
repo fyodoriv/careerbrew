@@ -1,4 +1,5 @@
 crates/cbcli/tests/python_need/settings.rs,keep-native,rust-00,Registry census for hand-edited YAML
+crates/cbcli/tests/common/web_peer.rs,keep-native,rust-00,Loopback ping responder shared by startup and the settings census
 crates/cbcli/tests/step_settings_census.rs,keep-native,rust-00,Recorded settings and extra work key cases
 crates/cbcli/tests/common/oracle/step_settings_census.json,keep-native,rust-00,Pinned answers for the settings census
 crates/cbcli/src/steps/saved_settings.rs,keep-native,rust-00,Shared validation of saved command settings

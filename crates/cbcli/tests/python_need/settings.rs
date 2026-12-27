@@ -57,6 +57,13 @@ pub(super) fn check(mut commands: Cases) {
         }
         let read =
             fs::metadata(path).and_then(|m| m.accessed()).ok() != Some(SystemTime::UNIX_EPOCH);
+        if matches!(name, "open" | "notify.open" | "serve") && file == "settings.yaml" {
+            assert_eq!(
+                fs::read_to_string(h.data.join(file)).unwrap(),
+                format!("{text}\n"),
+                "{name} changed the case"
+            );
+        }
         (matches!(result, "exit-64" | "python-exec"), read)
     };
     for (name, args) in [
@@ -123,6 +130,8 @@ pub(super) fn check(mut commands: Cases) {
     assert_eq!(skipped.len(), 31, "skipped forms {skipped:?}");
     for name in [
         "serve",
+        "open",
+        "notify.open",
         "day.plan",
         "day.send",
         "day.run",

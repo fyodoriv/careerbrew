@@ -16274,9 +16274,16 @@ Each row names the conversion and a normal input. Rows without an observable dif
 The claim control uses a live session in a saved project. Startup reuses a test server and a held watcher lock.
 If a calendar disappears during refresh, startup records the calendar error and finishes the second log save.
 The registry census starts `serve` on a free port, checks its authenticated ping and stops it for every variation.
+For `open` and `notify open`, a loopback server answers on the port in the server record.
+The census checks that all three commands leave the tested settings unchanged.
 It reports and counts command forms that never read settings.
 
 The planner requires text hours. The wrap clock also reads `17` as 17:00 and `"1730"` as 17:30.
+Standup converts each item to an integer. For example, `standup_days: "01234"` selects Monday through Friday.
+The planner checks membership directly, so keep `work_days` as a list of integers.
+Notification status skips project rankings. A notification check reads rankings only when notifications are enabled.
+Day start checks the sign-in command only when a declared step uses a browser.
+The session list displays the saved cap as text. Only its JSON output requires an integer.
 Wrap minutes use integer conversion, so `3.0` means three minutes.
 An empty Slack destination, including a saved zero, stops the send before a request.
 Empty quiet hours disable the quiet period. An empty standup zone uses local time and an empty window uses the previous day.

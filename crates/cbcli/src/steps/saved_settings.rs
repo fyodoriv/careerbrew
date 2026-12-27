@@ -9,51 +9,71 @@ const STEPS: &str = "selected_team work_steps work_step_timeout work_slow_percen
 const WRAP: &str = "work_end work_wrap_minutes";
 const REPORT: &str = "pm_send_via pm_email pm_slack pm_report_title";
 const INBOX: &str = "selected_team ladder target_level project_priority questions_per_day inbox_group_min inbox_expire_done";
-const NOTIFY: &str = "notify_events notify_min_priority notify_quiet_hours notify_daily_cap notify_batch_minutes notify_snooze_minutes notify_backend project_priority";
-const SESSIONS: &str = "agent_keep_days agent_quiet_minutes work_session_cap";
+const NOTIFY: &str = "selected_team notify_events notify_min_priority notify_quiet_hours notify_daily_cap notify_batch_minutes notify_snooze_minutes notify_backend";
+const AGENTS: &str = "agent_keep_days agent_quiet_minutes";
 const LIVE: &str = "feed_tool_sources live_source_max_age_minutes";
 
 // Declare inputs by operation. The parser and repair for a key are shared.
-fn inputs(name: &str, args: &Parsed) -> &'static [&'static str] {
+fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
     match name {
         "day.plan" | "day.next" | "work.focus" => &[PLAN],
-        "day.log" | "day.pm-grade" | "day.send" => &[PLAN, REPORT],
+        // A requested log is rebuilt only if there is no saved copy.
+        "day.log"
+            if args.flag("list")
+                || args
+                    .text("date")
+                    .and_then(super::rust16::iso_date)
+                    .is_some_and(|date| ctx.root.join(format!("day/log-{date}.md")).exists()) =>
+        {
+            &[]
+        }
+        "day.log" => &[PLAN],
+        "day.pm-grade" | "day.send" => &[PLAN, REPORT],
         "day.inbox" => &[INBOX],
-        "day.history" => &[STEPS],
+        "day.history" => &[STEPS, WRAP, "work_checkouts"],
         "day.question.add" => &["work_steps work_step_timeout work_slow_percent", WRAP, "work_checkouts"],
         "day.question.check-text" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
-        "day.end" => &[STEPS, WRAP, PLAN, REPORT, SESSIONS],
+        "day.end" => &[STEPS, WRAP, PLAN, REPORT, "agent_keep_days work_checkouts"],
+        "day.loop" if args.text("action") == Some("end") => &["agent_keep_days"],
         "day.start" if args.flag("fix") || args.flag("force") && !args.flag("update_only") => &[],
         "day.start" if args.flag("update_only") => &["work_checkouts work_steps"],
-        "day.start" => &[STEPS, WRAP, "work_checkouts work_signin_probe run_pages"],
+        "day.start" if ctx.root.join("work/sessions.json").exists() => &[STEPS, WRAP, AGENTS, "work_checkouts work_signin_probe"],
+        "day.start" => &[STEPS, WRAP, "work_checkouts work_signin_probe"],
         "day.run" | "day.check" | "day.render" | "day.update" => &[STEPS, WRAP, "work_checkouts run_pages"],
         "day.wrap" => &[WRAP],
         "day.watch" if args.text("action") == Some("once") => &[PLAN, INBOX, NOTIFY, REPORT, "jobs_scan_daily metrics_share project_memory_sync"],
-        "start" if args.flag("no_refresh") => &["run_pages start_watch start_web serve_port web_server"],
+        "start" if args.flag("no_refresh") => &[PLAN, "start_watch start_web serve_port"],
         "start" => &[
             PLAN,
             INBOX,
             NOTIFY,
             REPORT,
-            "start_watch start_web serve_port web_server jobs_scan_daily metrics_share project_memory_sync",
+            "start_watch start_web serve_port jobs_scan_daily metrics_share project_memory_sync",
         ],
-        "notify.check" | "notify.status" | "notify.list" => &[NOTIFY],
+        "notify.status" => &[NOTIFY],
+        "notify.check" | "notify.list" => &[NOTIFY, "project_priority"],
         "ops.status" => &["jobs_scan_daily"],
         "work.standup" => &["selected_team project_priority standup_days standup_time standup_tz standup_window standup_minutes standup_proof_minutes standup_me"],
         "work.priority.set" | "work.priority.show" | "work.priority.remove" | "work.team.feed" => &["selected_team project_priority"],
-        "work.agent.show" => &["agent_keep_days agent_quiet_minutes"],
-        "work.session.list" => &[SESSIONS],
-        "work.claim.take" => &["agent_keep_days work_claim_minutes"],
-        "work.claim.list" | "work.agent.event" | "draft.replace" | "day.loop" => &["agent_keep_days"],
+        "work.agent.show" => &[AGENTS],
+        "work.session.list" if args.flag("json") => &[AGENTS, "work_session_cap"],
+        "work.session.list" => &[AGENTS],
+        "work.claim.take" if args.text("resource").is_some_and(|r| super::rust10::work::resource(r).is_err()) => &[],
+        "work.claim.take" | "draft.replace" if args.text("session").is_some_and(|s| !s.is_empty()) => &["agent_keep_days work_claim_minutes"],
+        "work.claim.list" | "work.agent.event" => &["agent_keep_days"],
         "work.collect" => &["run_pages project_memory_sync"],
         "work.project.sync" => &["project_memory_sync"],
         "work.live.status" | "work.feed.cycle" => &[LIVE],
-        "work.gaps" | "work.plan" | "work.promo" | "ladder.levels" => &["selected_team ladder target_level project_priority pro_data_url"],
+        "work.gaps" | "ladder.levels" => &["selected_team ladder target_level"],
+        "work.plan" => &["selected_team ladder target_level project_priority"],
+        "work.promo" => &["selected_team ladder target_level pro_data_url"],
         "indie.run" => &["run_pages work_session_cap indie_roots indie_repos indie_session_model indie_session_effort"],
-        "indie.review" => &["selected_team run_pages indie_agent_time_command"],
+        "indie.review" => &["run_pages indie_agent_time_command"],
         "interview" => &["pro_data_url"],
-        "jobs.plan" | "jobs.profession" | "jobs.week" | "machine.ready" | "plugin.new" => &["selected_team run_pages ladder target_level"],
-        "checklist" | "jobs.strategy" | "drill.next" | "drill.progress" | "drill.session" => &["selected_team target_level"],
+        "machine.ready" => &["selected_team run_pages ladder target_level"],
+        "jobs.plan" | "jobs.profession" | "jobs.week" | "plugin.new" => &["run_pages"],
+        "drill.next" | "drill.session" => &["selected_team target_level"],
+        "checklist" | "jobs.strategy" | "drill.progress" => &["run_pages"],
         "config.show" | "checkup" => &["run_pages"],
         _ => &[],
     }
@@ -125,10 +145,60 @@ fn quiet_range(value: &Canon) -> bool {
     })
 }
 
+fn standup_days(value: &Canon) -> Option<Canon> {
+    let Canon::List(days) = sequence(value)? else {
+        return None;
+    };
+    days.iter()
+        .map(integer)
+        .collect::<Option<Vec<_>>>()
+        .map(Canon::List)
+}
+
+// Use the same normalized steps and first-declaration rule as the day plan.
+// When discovery fails, leave the error to the step reader.
+fn declared(ctx: &Ctx, pairs: &[(Canon, Canon)]) -> Option<Vec<serde_json::Value>> {
+    let configured = pairs
+        .iter()
+        .find_map(|(k, v)| {
+            matches!(k, Canon::Str(key) if key == "work_steps")
+                .then(|| careerbrew_setup::value::from_canon(v))
+        })
+        .unwrap_or_default();
+    let plugins = super::rust15::plugin_steps(&super::rust15::plan_plugins(ctx)?);
+    // Null distinguishes a missing timeout from a step's own limit.
+    careerbrew_workday::steps::declared(&ctx.root, &configured, &plugins, serde_json::Value::Null)
+        .ok()
+}
+
+fn browser_step(steps: &[serde_json::Value]) -> bool {
+    steps.iter().any(|step| {
+        step["uses"].as_array().is_some_and(|uses| {
+            uses.iter()
+                .any(|u| u.as_str().is_some_and(|s| s.starts_with("browser:")))
+        })
+    })
+}
+
+fn compares_timeout(ctx: &Ctx, steps: &[serde_json::Value]) -> bool {
+    let names = steps
+        .iter()
+        .filter(|s| s["long_running"] != true && s["timeout"].is_null())
+        .filter_map(|s| s["step"].as_str().map(str::to_owned))
+        .collect::<Vec<_>>();
+    careerbrew_workday::status::rows(&ctx.root, &names, careerbrew_workday::today()).is_ok_and(
+        |rows| {
+            rows.iter().any(|row| {
+                row["status"] == "running" && row["started"].as_str().is_some_and(|s| !s.is_empty())
+            })
+        },
+    )
+}
+
 /// Make a temporary read view only when YAML changed a value's type.
 /// Editors still compare and rewrite the original mapping under lock.
 pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<View>, Outcome> {
-    let groups = inputs(name, args);
+    let groups = inputs(ctx, name, args);
     if groups.is_empty() {
         return Ok(None);
     }
@@ -156,13 +226,23 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             && !pairs
                 .iter()
                 .any(|(k, v)| matches!(k,Canon::Str(s) if s=="start_web") && !truthy(v)));
-    let has_steps = || {
+    let enabled = |key: &str| {
         pairs
             .iter()
-            .any(|(k, v)| matches!(k,Canon::Str(s) if s=="work_steps") && truthy(v))
-            || ctx.plugins_present()
+            .any(|(k, v)| matches!(k, Canon::Str(s) if s == key) && truthy(v))
     };
-    let needs_probe = name != "day.start" || !updating && has_steps();
+    let steps = std::cell::LazyCell::new(|| declared(ctx, &pairs).unwrap_or_default());
+    let needs_probe =
+        name == "day.start" && !updating && enabled("work_signin_probe") && browser_step(&steps);
+    let skip_timeout = reads("work_step_timeout")
+        && name != "day.run"
+        && pairs.iter().any(|(k, v)| {
+            matches!(k, Canon::Str(s) if s == "work_step_timeout") && !matches!(v, Canon::Int(_))
+        })
+        && !compares_timeout(ctx, &steps);
+    drop(steps);
+    let enabled_notifications = enabled("notify_events");
+    let ranks = reads("project_priority") && (name != "notify.check" || enabled_notifications);
     let mut changed = false;
     let mut values = Vec::with_capacity(pairs.len());
     for (index, (field, value)) in pairs.into_iter().enumerate() {
@@ -183,18 +263,19 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             }
             continue;
         }
-        if (key == "work_signin_probe" && !needs_probe)
+        if (key == "work_signin_probe" && !needs_probe && name == "day.start")
+            || (key == "project_priority" && !ranks && name.starts_with("notify."))
+            || (key == "notify_quiet_hours" && name == "notify.check" && !enabled_notifications)
+            || (key == "ladder"
+                && matches!(name, "work.gaps" | "work.promo" | "work.plan")
+                && args.text("ladder").is_some_and(|v| !v.is_empty()))
+            || (key == "agent_keep_days"
+                && matches!(name, "draft.replace" | "work.claim.take")
+                && !ctx.root.join("work/sessions.json").exists())
             || (name == "start" && key == "start_watch" && args.flag("no_watch"))
             || (name == "work.claim.take"
                 && key == "work_claim_minutes"
-                && (args.int("minutes").is_some()
-                    || args
-                        .text("resource")
-                        .is_some_and(|resource| !resource.contains(':'))))
-            || (name == "work.session.list"
-                && key == "work_session_cap"
-                && !args.flag("json")
-                && !ctx.root.join("work/sessions.json").exists())
+                && args.int("minutes").is_some())
             || (name == "work.live.status"
                 && key == "live_source_max_age_minutes"
                 && !ctx.root.join("work/live").exists()
@@ -224,6 +305,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         let kind = careerbrew_purevec::setting_type(key);
         let new = match (key.as_str(), kind, &value) {
             ("work_step_timeout", _, _) if name == "day.run" => Some(value.clone()),
+            ("work_step_timeout", _, _) if skip_timeout => None,
+            ("work_session_cap", _, _) if name == "work.session.list" && !args.flag("json") => Some(value.clone()),
+            ("work_signin_probe", _, v) if name == "day.run" && !matches!(v, Canon::Str(_)) => text(v, Some("")),
             ("web_server", _, _) if name == "start" => None,
             ("indie_agent_time_command" | "pm_slack" | "pro_data_url", _, v) if used => text(v, Some("")),
             ("standup_window", _, v) if used => text(v, Some("previous-day")),
@@ -233,6 +317,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 text(v, None)
             }
             ("timezone" | "standup_tz", _, v) if used => Some(zone(v).ok_or_else(|| invalid("an IANA time zone such as Europe/Berlin", "Europe/Berlin"))?),
+            ("ladder", _, v) if matches!(name, "ladder.levels" | "machine.ready") => text(v, None),
             ("ladder", _, Canon::Map(_) | Canon::List(_)) if used => return Err(invalid("a ladder name", "generic-swe")),
             ("ladder", _, v) if used => text(v, None),
             ("standup_days", _, v) if used && !truthy(v) => {
@@ -242,6 +327,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                     code: 2,
                     emit_event: false,
                 })
+            }
+            ("standup_days", _, v) if used => {
+                Some(standup_days(v).ok_or_else(|| invalid("weekday numbers 0-6 (Monday=0), comma-separated, for example 0,1,2,3,4", "0,1,2,3,4"))?)
             }
             ("work_days", _, Canon::Map(m)) if used && m.is_empty() => Some(Canon::List(vec![])),
             ("work_start" | "work_end" | "standup_time", _, v) if used => {
@@ -298,7 +386,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("timezone" | "pm_email" | "stt_command", _, Canon::Null) => Some(Canon::Str(String::new())),
             ("pm_send_via", _, v) if used && !matches!(v,Canon::Str(s) if s=="email") => Some(Canon::Str("slack".into())),
             ("work_signin_probe" | "notify_quiet_hours", _, v) if used && !truthy(v) => text(v, Some("")),
-            ("work_signin_probe", _, Canon::Int(_)) if used => return Err(invalid("a command on one line", "''")),
+            ("work_signin_probe", _, v) if used && !matches!(v, Canon::Str(_)) => return Err(invalid("a command on one line", "''")),
             ("notify_quiet_hours", _, v) if used && !quiet_range(v) => return Err(invalid("HH:MM-HH:MM, for example 19:00-08:00", "19:00-08:00")),
             ("web_server", _, Canon::Int(_)) => None,
             (_, Some(Text), Canon::Int(n)) if used => Some(Canon::Str(n.to_string())),
