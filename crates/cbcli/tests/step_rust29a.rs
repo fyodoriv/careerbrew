@@ -374,3 +374,47 @@ fn work_collect_follows_the_plugin_business_policy() {
     install_from(&h, "plugin-two", &strict_plugin, false);
     assert_same(&h, &["work", "collect"], true, "collect policy strictest");
 }
+
+#[test]
+fn team_coverage_and_scan_failures_match_python() {
+    strict(NOW);
+    const NOTE: (&str,&str) = ("work/evidence.jsonl", "{\"at\":\"2026-11-27T10:00:00+00:00\",\"id\":\"note:0a1b2c3d4e5f\",\"impact\":\"\",\"kind\":\"note\",\"origin\":\"user\",\"tags\":[\"delivery\"],\"title\":\"Synthetic launch\"}\n");
+    const HOMES: [Setup; 2] = [
+        Setup {
+            id: "team-goals",
+            cli: &[],
+            files: &[PLAIN, ZONE, NOTE, ("goals.yaml", "long_term: []\n")],
+        },
+        Setup {
+            id: "team-projects",
+            cli: &[],
+            files: &[PLAIN, ZONE, NOTE, ("work/projects.yaml", "projects: {}\n")],
+        },
+    ];
+    for Setup { id, files, .. } in HOMES {
+        let h = home(id, files);
+        let mut plugin = plugin_files("sources: []\n", "team_settings: teams.yaml\n");
+        plugin[0].1 = plugin[0].1.replace(
+            "settings_defaults:\n",
+            "settings_defaults:\n  target_level: mid\n",
+        );
+        plugin[1].1 = plugin[1].1.replace("mid: 15,", "mid: 1,");
+        plugin.push(("teams.yaml".into(), "{}\n".into()));
+        install(&h, &plugin, false);
+        assert_same(&h, &["checkup", "--offline"], true, id);
+    }
+    let mut h = home("checkup-unicode", &[PLAIN]);
+    let data = h.data.with_file_name("café");
+    std::fs::rename(&h.data, &data).unwrap();
+    h.data = data;
+    with_env(&mut h, "TZ", "Not/AZone");
+    let mut plugin = plugin_files("sources: []\n", "");
+    plugin[3].1 = "metrics.weekly\n".into();
+    install(&h, &plugin, false);
+    assert_same(&h, &["checkup", "--offline"], true, "scan and UTC");
+    let report =
+        std::fs::read_to_string(h.data.join("out/reports/checkup-20261130-090000.html")).unwrap();
+    assert!(report.contains("privacy scan 1 finding(s)"));
+    assert!(report.contains("careerbrew privacy scan"));
+    assert!(report.contains("promo coverage"));
+}

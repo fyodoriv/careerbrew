@@ -972,14 +972,7 @@ fn grade_saved_day(
     // on a replacement ladder. Decide whether we can handle it before a lock.
     let level_error = match careerbrew_career::ladder_grade::levels(&ladder, &level) {
         Ok(_) => None,
-        Err(error)
-            if ladder == "generic-swe"
-                && error.class == "LadderError"
-                && error.message.starts_with("level ")
-                && ladder_replaced()? =>
-        {
-            Some(error.message)
-        }
+        Err(error) if error.class == "LadderError" => Some(error.message),
         Err(_) => return None,
     };
     let failure = |message| {
@@ -1031,6 +1024,7 @@ fn grade_saved_day(
         return failure("could not keep the draft for grading");
     }
     if let Some(message) = level_error {
+        args.accept(&["json"]);
         return failure(&message);
     }
     let grade = &pm.answer["ladder"];
@@ -3613,7 +3607,15 @@ fn save_log(
     let day = day_plan.day;
     // `feed.personal_ids` reads the feed under its lock.
     touch(&ctx.root.join("work/feed/.lock"))?;
-    save_core(ctx, store, day_plan, parts, log, &mut "")?;
+    save_core(
+        ctx,
+        store,
+        day_plan,
+        parts,
+        log,
+        &meetings::Calendar::default(),
+        &mut "",
+    )?;
     // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
     let prior = log.prior;
     touch(&ctx.root.join(format!("day/.pm-sent-{prior}.lock")))?;
@@ -3637,15 +3639,15 @@ fn save_core(
     day_plan: &DayPlan,
     parts: &focus::Build,
     log: &DayLog,
+    calendar: &meetings::Calendar,
     why: &mut &'static str,
 ) -> Option<()> {
-    // The day log's homes hold no calendar file (`home`).
     let mut focus_failed = "";
     let focused = focus_writes(
         ctx,
         store,
         day_plan,
-        &meetings::Calendar::default(),
+        calendar,
         parts,
         false,
         true,
@@ -3675,6 +3677,7 @@ fn save_core(
 /// `day send` refuses, except the files `extra` accepts (the caller checks
 /// those), and `write` does the writes.
 pub(crate) struct SavedLog {
+    calendar: meetings::Calendar,
     day_plan: DayPlan,
     parts: focus::Build,
     log: DayLog,
@@ -3712,6 +3715,7 @@ impl SavedLog {
             &self.day_plan,
             &self.parts,
             &self.log,
+            &self.calendar,
             why,
         )
     }
@@ -3734,7 +3738,8 @@ pub(crate) fn prepare_save(
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let cfg = if !ctx.team_defaults_present() {
-        settings(&store, &ctx.root, false)?
+        // A turn has already checked the delivery settings for sent drafts.
+        settings(&store, &ctx.root, watched)?
     } else if watched {
         planner_settings(ctx, &store, false)?
     } else {
@@ -3752,13 +3757,10 @@ pub(crate) fn prepare_save(
     )?;
     home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
-    // Only the full startup log emits the error events for each calendar read.
-    if !watched && !planner.inputs.calendar.errors.is_empty() {
-        return None;
-    }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
     let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     Some(SavedLog {
+        calendar: planner.inputs.calendar,
         day_plan,
         parts,
         log,

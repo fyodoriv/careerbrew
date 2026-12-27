@@ -4533,14 +4533,19 @@ fn day_next_matches_python() {
 fn day_next_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "day.next";
-    for setup in [
-        &REDACTION,
-        &PLAN_SCHEDULED,
-        &PLAN_OTHER_SETTING,
-        &PLAN_SEXAGESIMAL,
-    ] {
+    for setup in [&REDACTION, &PLAN_SCHEDULED] {
         refuses(&prepare_setup(setup), &["day", "next"], label);
     }
+    let args = ["day", "next"];
+    assert_same(&prepare_setup(&PLAN_OTHER_SETTING), &args, true, label);
+    let home = prepare_setup(&PLAN_SEXAGESIMAL);
+    oracle::native_stop(&home, &args, label);
+    restore(&home);
+    assert_damage(
+        &home,
+        &args,
+        r#"error: settings.yaml, line 1: work_end must be HH:MM, for example 09:00 (fix: careerbrew config set work_end "08:00"). Nothing was changed."#,
+    );
     assert_same(&prepare_setup(&PLAN_SEALED), &["day", "next"], true, label);
 }
 
@@ -4838,7 +4843,12 @@ fn day_plan_refuses_what_it_cannot_match() {
     // Run pages on (the default): the native run writes the same page.
     assert_same(&prepare_setup(&PLAIN), &["day", "plan"], true, label);
     assert_same(&prepare_setup(&PLAN_SEALED), &["day", "plan"], true, label);
-    refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
+    assert_same(
+        &prepare_setup(&PLAN_OTHER_SETTING),
+        &["day", "plan"],
+        true,
+        label,
+    );
     // An impossible day raises in Python.
     let utc = prepare_setup(&PLAN_PAGES_OFF);
     native_refuses(&utc, &["day", "plan", "--date", "2026-02-30"], label);

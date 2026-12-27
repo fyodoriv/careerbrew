@@ -7,6 +7,39 @@ use crate::store::Store;
 use num_bigint::BigInt;
 use std::path::{Path, PathBuf};
 
+/// Command readers share a typed view of one settings document. Never use it
+/// for read-modify-write: edits read the original text under the settings lock.
+pub struct View {
+    pub path: PathBuf,
+    pub original: String,
+    pub values: Canon,
+}
+
+thread_local! {
+    static CURRENT: std::cell::RefCell<Option<View>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Limit the view to this call, including nested invocations and unwinding.
+pub fn with_view<T>(view: Option<View>, run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<View>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            CURRENT.set(self.0.take());
+        }
+    }
+    let _restore = Restore(CURRENT.replace(view));
+    run()
+}
+
+pub(crate) fn view(path: &Path, text: &str) -> Option<Canon> {
+    CURRENT.with_borrow(|active| {
+        active
+            .as_ref()
+            .filter(|v| v.path == path && v.original == text)
+            .map(|v| v.values.clone())
+    })
+}
+
 pub fn settings_path(root: &Path) -> PathBuf {
     root.join("settings.yaml")
 }

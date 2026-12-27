@@ -1402,10 +1402,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
     if absent(&path) {
-        if !absent(&root.join("work/projects.yaml"))
-            || settings.contains_key("project_priority")
-            || settings.contains_key("selected_team")
-        {
+        if !absent(&root.join("work/projects.yaml")) {
             return None;
         }
         make_dirs(root, &["work", "feed"])?;
@@ -2921,50 +2918,6 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
     inbox::load(store, path.parent()?.parent()?).ok()
 }
 
-/// The settings keys this handler reads as Python does, and keys the inbox
-/// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 39] = [
-    "notify_backend",
-    "notify_quiet_hours",
-    "notify_batch_minutes",
-    "inbox_expire_done",
-    "inbox_group_min",
-    "backup_targets",
-    "feed_tool_sources",
-    "ladder",
-    "notify_events",
-    "notify_min_priority",
-    "pm_email",
-    "pm_report_title",
-    "pm_send_via",
-    "pm_slack",
-    "project_priority",
-    "questions_per_day",
-    "run_pages",
-    "selected_team",
-    "stt_command",
-    "target_level",
-    "telemetry_consent",
-    "timezone",
-    "work_end",
-    "work_start",
-    "work_steps",
-    // Read by the web server, the /work day or a notice, never by the inbox.
-    "serve_port",
-    "web_server",
-    "web_cache_seconds",
-    "web_tab_cache",
-    "start_watch",
-    "first_run_checklist",
-    "live_open_links",
-    "metrics_share",
-    "notify_daily_cap",
-    "jobs_scan_daily",
-    "work_checkouts",
-    "work_signin_probe",
-    "work_step_timeout",
-    "work_wrap_minutes",
-];
 const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
 const NOT_A_COUNT: &str = "questions_per_day in settings.yaml is not a whole number, so run careerbrew config set questions_per_day 5.";
 
@@ -3247,7 +3200,7 @@ pub(super) type Gap = (String, String, f64);
 
 /// A refresh reads its promotion settings and leaves unrelated keys alone.
 pub(super) fn top_gap_with(ctx: &Ctx, at: &careerbrew_career::when::At) -> Option<Option<Gap>> {
-    top_gap(ctx, at, None, None)
+    top_gap(ctx, at, None)
 }
 
 /// The top promotion gap as `inbox.candidates` reads it:
@@ -3257,14 +3210,10 @@ pub(super) fn top_gap_with(ctx: &Ctx, at: &careerbrew_career::when::At) -> Optio
 fn top_gap(
     ctx: &Ctx,
     at: &careerbrew_career::when::At,
-    keys: Option<&[&str]>,
     evidence: Option<&[Value]>,
 ) -> Option<Option<Gap>> {
     use careerbrew_career::promo;
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if keys.is_some_and(|keys| settings.keys().any(|key| !keys.contains(&key.as_str()))) {
-        return None;
-    }
     let team = ctx.team_layers()?;
     let setting = |key: &str, default: &str| -> Option<String> {
         match settings.get(key) {
@@ -3279,7 +3228,10 @@ fn top_gap(
     let ladder = setting("ladder", "generic-swe")?;
     let level = setting("target_level", "senior")?;
     let lads = promo::ladders().ok()?;
-    let lad = lads.get(&ladder)?;
+    // inbox.candidates catches LadderError and makes no goal proposal.
+    let Some(lad) = lads.get(&ladder) else {
+        return Some(None);
+    };
     let levels: Vec<&str> = lad
         .get("levels")?
         .as_array()?
@@ -3287,7 +3239,7 @@ fn top_gap(
         .map(|v| v.as_str())
         .collect::<Option<_>>()?;
     if !levels.contains(&level.as_str()) {
-        return None;
+        return Some(None);
     }
     if lad
         .get("window_months")
@@ -3830,7 +3782,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // The assigned tickets go here, before the project sources.
     let tickets_at = fresh.len();
     fresh.extend(proposed_sources);
-    let gap = top_gap(ctx, &at, Some(&INBOX_SETTINGS), Some(&evidence))?;
+    let gap = top_gap(ctx, &at, Some(&evidence))?;
     if let (Some(passed), Some(gap)) = (goals, gap) {
         let (id, text, mut why, data) = goal_item(gap, when.to_string())?;
         if passed {

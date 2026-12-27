@@ -4,6 +4,8 @@ mod common;
 mod home;
 #[path = "python_need/seeded.rs"]
 mod seeded;
+#[path = "python_need/settings.rs"]
+mod settings;
 #[path = "python_need/used.rs"]
 mod used;
 #[path = "python_need/writers.rs"]
@@ -694,6 +696,12 @@ fn census(kind: &str) {
 #[test]
 fn census_init() {
     census("init");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn census_settings() {
+    settings::check(commands());
 }
 
 #[test]

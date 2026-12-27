@@ -1156,7 +1156,11 @@ fn resolve_setting(text: &str, allow_float: bool) -> Result<Canon, String> {
         Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => {
             Err("ambiguous settings scalar".into())
         }
-        Canon::Int(n) if n.to_string() != text => Err("nondecimal settings integer".into()),
+        // PyYAML resolves an unquoted hour such as 8:00 to 480. Its
+        // decimal spelling preserves that value when another key is edited.
+        Canon::Int(n) if n.to_string() != text && !text.contains(':') => {
+            Err("nondecimal settings integer".into())
+        }
         value => Ok(value),
     }
 }

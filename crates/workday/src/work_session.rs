@@ -561,7 +561,7 @@ pub fn list_cli(root: &Path, include_ended: bool, as_json: bool, show: bool) -> 
     invocation_text(0, listing_text(&rows, cap, show))
 }
 
-pub fn listing_text(rows: &[Value], cap: i64, show: bool) -> String {
+pub fn listing_text(rows: &[Value], cap: impl std::fmt::Display, show: bool) -> String {
     if rows.is_empty() {
         return "no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>\n".into();
     }

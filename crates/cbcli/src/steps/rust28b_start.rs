@@ -589,9 +589,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         match plan {
             Some(plan) => plan.steps,
             None => {
-                let Some(steps @ Canon::List(_)) = get(&settings, "work_steps") else {
-                    return None;
-                };
+                let steps = get(&settings, "work_steps")?;
                 let steps = careerbrew_setup::value::from_canon(steps);
                 careerbrew_setup::plugins::work_step_error(Some(&steps), "settings.yaml")?;
                 discovery_ok = false;

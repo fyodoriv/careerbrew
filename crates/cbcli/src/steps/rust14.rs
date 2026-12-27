@@ -404,8 +404,7 @@ fn notify_settings_ok(settings: &Canon) -> bool {
     }
     match get(settings, "notify_backend") {
         None => {}
-        Some(Canon::Str(name))
-            if ["auto", "alerter", "terminal-notifier", "osascript"].contains(&name.as_str()) => {}
+        Some(Canon::Str(_)) => {}
         Some(_) => return false,
     }
     match get(settings, "project_priority") {
@@ -2245,7 +2244,6 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let settings = read_yaml(root, "settings.yaml")?;
-    let cap = int_setting(&settings, "work_session_cap", 3)?;
     let keep_days = int_setting(&settings, "agent_keep_days", 7)?;
     int_setting(&settings, "agent_quiet_minutes", 60)?;
     let store = if root.join("work/sessions.json").exists() {
@@ -2320,11 +2318,19 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
-    let stdout = if args.flag("json") && show {
-        owner_session_json(cap, &rows)?
-    } else if args.flag("json") {
-        session_json(cap, &rows)?
+    let stdout = if args.flag("json") {
+        let cap = int_setting(&settings, "work_session_cap", 3)?;
+        if show {
+            owner_session_json(cap, &rows)?
+        } else {
+            session_json(cap, &rows)?
+        }
     } else {
+        // Only the JSON form converts the cap to an integer.
+        let cap = match get(&settings, "work_session_cap") {
+            Some(value) if !rows.is_empty() => careerbrew_day::py_str_ordered(value)?,
+            _ => "3".to_owned(),
+        };
         careerbrew_workday::work_session::listing_text(&rows, cap, show)
     };
     Some(Outcome {

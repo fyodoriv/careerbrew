@@ -316,7 +316,6 @@ fn planner_settings(
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
-    let team = layers.is_some();
     for (key, (value, _)) in layers.into_iter().flatten() {
         if key == "work_wrap_minutes"
             || ((web || day_end)
@@ -347,8 +346,17 @@ fn planner_settings(
             Canon::Str(s) => Some(s.as_str()),
             _ => None,
         };
+        // These fields go through str() in the report or ladder reader.
+        let display = || match value {
+            Canon::Str(s) => Some(s.clone()),
+            Canon::Int(n) => Some(n.to_string()),
+            Canon::Float(n) => Some(careerbrew_projects::python_float(*n)),
+            Canon::Bool(b) => Some(if *b { "True" } else { "False" }.to_owned()),
+            Canon::Null => Some("None".to_owned()),
+            _ => None,
+        };
         match key.as_str() {
-            "selected_team" if team && matches!(value, Canon::Str(_) | Canon::Null) => {}
+            "selected_team" if matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
             "work_days" => {
@@ -363,16 +371,12 @@ fn planner_settings(
                     let n: usize = n.to_string().parse().ok()?;
                     *days.get_mut(n)? = true;
                 }
-                if !days.contains(&true) {
-                    return None;
-                }
+                // An explicit empty schedule has no working days.
                 cfg.inputs.days = days;
             }
-            "ladder" if web || day_end => cfg.ladder = text()?.to_owned(),
-            "ladder" if text()? == "generic-swe" => {}
-            "target_level" if grading || web => cfg.level = text()?.to_owned(),
-            "target_level" if text()? == "senior" => {}
-            "pm_report_title" => cfg.title = text()?.to_string(),
+            "ladder" => cfg.ladder = display()?,
+            "target_level" => cfg.level = display()?,
+            "pm_report_title" => cfg.title = display()?,
             "pm_send_via" => {
                 cfg.via = match text()? {
                     "slack" => "slack",
@@ -380,39 +384,43 @@ fn planner_settings(
                     _ => return None,
                 }
             }
-            "pm_email" => cfg.email = text()?.to_string(),
-            "pm_slack" | "timezone" if text()?.is_empty() => {}
+            "pm_email" => cfg.email = display()?,
+            "timezone" if matches!(value, Canon::Null) => {}
+            "pm_slack" | "timezone" if text() == Some("") => {}
             // A non-owner run never prints `pm_slack`; the zone is read
             // alike by `calendar.local_tz()` and the native clock.
-            "pm_slack" if wide => cfg.slack = text()?.to_string(),
+            "pm_slack" if wide => cfg.slack = display()?,
             "timezone" if wide && zone_ok(text()?) => {}
             "project_priority" => {
-                let Canon::List(items) = value else {
-                    return None;
+                use serde_json::Value;
+                // entries() iterates a scalar string one character at a time.
+                let items = match value {
+                    Canon::Str(s) => {
+                        Value::Array(s.chars().map(|c| Value::String(c.to_string())).collect())
+                    }
+                    Canon::Null => Value::Array(Vec::new()),
+                    Canon::List(items)
+                        if items.iter().all(
+                            |item| matches!(item, Canon::Str(s) if !s.contains(['\n', '\r'])),
+                        ) =>
+                    {
+                        careerbrew_setup::value::from_canon(value)
+                    }
+                    _ => return None,
                 };
-                if !items
-                    .iter()
-                    .all(|item| matches!(item, Canon::Str(text) if !text.contains(['\n', '\r'])))
-                {
-                    return None;
-                }
-                use careerbrew_projects::project_priority;
-                let entries =
-                    project_priority::entries_from(&careerbrew_setup::value::from_canon(value));
-                if !project_priority::patterns_supported(&entries) {
+                let entries = careerbrew_projects::project_priority::entries_from(&items);
+                if !careerbrew_projects::project_priority::patterns_supported(&entries) {
                     return None;
                 }
                 cfg.inputs.project_priority = entries;
             }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
-            // A log or plan reads only its own settings. Keep the guards above
-            // for recognized keys whose values did not pass validation.
             "selected_team" | "timezone" | "pm_slack" => return None,
-            _ if web => {}
-            _ => return None,
+            // workflow_settings keeps extra keys. Only readers of a key interpret it.
+            _ => {}
         }
     }
-    if web || day_end {
+    if web || day_end || cfg.ladder != "generic-swe" || cfg.level != "senior" {
         cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
     }
     Some(cfg)
