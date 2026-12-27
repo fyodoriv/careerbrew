@@ -15776,3 +15776,4 @@ For focus and PM commands, a note that matches no ladder competency needs no tim
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
 
 Focus skips the kept plan after work. Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
+Focus, PM grading and sending read links on closed tasks too. A damaged links field stops the command before a write.
