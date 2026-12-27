@@ -25,10 +25,11 @@ start() {
   trap finish EXIT
   stub="$report/stand-in"
   {
-    printf '#!/bin/bash\nreport=%q\n' "$report"
+    printf '#!/bin/bash\nreport=%q\nworkspace=%q\n' "$report" "$PWD"
     cat scripts/no-python-call.sh
   } > "$stub"
   chmod +x "$stub"
+  git ls-files 'tests/e2e/us-*.sh' > "$report/stories"
 
   # Cover absolute paths and cleared environments. Mount over the canonical
   # file once, so aliases also fail. Unmount before setup or cache cleanup.
@@ -54,10 +55,19 @@ start() {
     done
   fi
   # A successful parent must not hide a blocked child. Exclude these controls.
+  cp /bin/bash "$report/probe-0123456789abcdef"
   printf '%s\n' '/usr/bin/env -i /usr/bin/python3 --version || :' > "$report/control"
-  (exec -a probe-0123456789abcdef /bin/bash "$report/control" --exact logs_case)
+  "$report/probe-0123456789abcdef" "$report/control" --exact logs_case
   grep -q $'\tprobe::logs_case\t' "$report/calls"
   echo "no-python: attributed a blocked child of a passing test"
+  : > "$report/calls"
+  # A caller can choose argv[0], a script name and values that look like commands.
+  printf '%s\n' '"$1" --token privatevalue --token=joinedvalue positional file.py --unknownflag || :' > "$report/privatecaller.sh"
+  cp "$stub" "$report/privateprogram"
+  (exec -a privatecaller /bin/bash "$report/privatecaller.sh" "$report/privateprogram")
+  grep -q $'\tother --token _ --token=_ _ _ _$' "$report/calls"
+  if grep -Eq 'private|joinedvalue|positional|file\.py|unknownflag' "$report/calls"; then exit 1; fi
+  echo "no-python: masked positional values, both flag forms and unknown programs"
   : > "$report/calls"
   for file in python python3 uv uvx .venv/bin/python; do
     command -v "$file" >/dev/null || continue
@@ -69,20 +79,37 @@ start() {
   done
 }
 
+measure_steps() {
+  local step status first=0
+  for step in ${CHECK_STEPS:?}; do
+    echo "$step" > "$report/step"
+    status=0
+    CHECK_STEPS="$step" "$@" || status=$?
+    echo "no-python: $step exit $status"
+    if (( first == 0 )); then first=$status; fi
+  done
+  return "$first"
+}
+
+synthetic_step() { return "$CHECK_STEPS"; }
+
+check_status() {
+  local result=0
+  CHECK_STEPS='0 17 23 0' measure_steps synthetic_step > "$report/status" || result=$?
+  [[ $result == 17 && $(wc -l < "$report/status") == 4 && $(<"$report/step") == 0 ]]
+}
+
 case $1 in
   start) start; trap - EXIT ;;
   finish) finish ;;
   gate)
     start
+    check_status
+    echo "no-python: kept exit 17 across four steps"
     # Run the same named steps independently. A missing tool in one step
     # must not suppress the next measurement.
     export NO_CACHE=1 NEXTEST_STATUS_LEVEL=pass CARGO_TERM_COLOR=never
-    for step in ${CHECK_STEPS:?}; do
-      echo "$step" > "$report/step"
-      status=0
-      CHECK_STEPS="$step" scripts/check.sh || status=$?
-      echo "no-python: $step exit $status"
-    done
+    measure_steps scripts/check.sh
     ;;
   *) exit 2 ;;
 esac

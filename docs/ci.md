@@ -465,14 +465,19 @@ Before replay and again after setup, the rehearsal masks interpreter and uv exec
 in PATH and the runner tool caches. It replaces the checkout's virtual environment
 with failing commands. Replay keeps its clean checkout and its trace checks.
 Each stand-in exits 127 and records the step, story or Rust test, caller chain and
-argument shapes. Inline code and payloads are omitted. A trailing `...` marks a
+argument shapes. Only known program names, command prefixes and flags appear.
+Values and unknown arguments become `_`. Unknown programs appear as `other`.
+A synthetic check covers positional values, separate and joined flag values,
+and caller names supplied through arguments. A trailing `...` marks a
 Linux thread name shortened to 15 bytes. Resolve it only if the log has one match.
 Before counting calls, a control verifies that a successful parent with a bare
 test binary name still gets credit for a blocked child with an empty environment.
 
 Read the `blocked` lines even for passing cases. Count only passes without a
 blocked call or a recorded handover. Missing cases are unmeasured.
-The report continues after a failed gate step and prints each exit code.
+The report continues after a failed gate step, prints each exit code and
+returns the first nonzero code after the final step. A control runs four
+synthetic steps with exits 0, 17, 23 and 0 and requires exit 17.
 Replay failures still fail the job. This run cannot satisfy `local-gate`.
 
 - **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
