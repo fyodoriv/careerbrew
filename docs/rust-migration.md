@@ -5794,15 +5794,15 @@ Keep the Python cases if any confirmation fails that check.
   - **Success:** 9/9 validate with no problem; the wrong-class control gets
     exactly one complexity problem; learner code and unknown functions are
     refused.
-- **AI exercise content replay (#2767):** the hosted recorder reads the
-  pinned learner harness and saves the case verdicts for the catalog solutions,
-  empty answers and constant answers. The Rust suite checks the current
-  exercise fields and requires a recording for the exact exercise and
-  answers. The corporate CLI check uses a local fixture for the learner
-  process and checks both acceptance and rejection. Explicit learner practice
-  still runs with its installed interpreter.
   - **Pivot:** a reference that cannot pass without changing its YAML file
     stays on Python, and its exercise moves to a later slice.
+- **AI exercise content replay (#2767):** the hosted recorder reads the
+  pinned learner harness and saves the case verdicts for the catalog solutions,
+  empty answers and constant answers. The Rust suite uses the catalog's AI
+  patterns to select exercises and requires a recording for each exact
+  exercise and its answers. The corporate CLI check uses a fixture for the learner
+  process and checks both acceptance and rejection. Explicit learner practice
+  still runs with its installed interpreter.
 - **Native references, slice 2 (#297, 2026-12-15).** At `b22bfec81`,
   9 of 151 references run natively and 0 of 9 design exercises can run.
   This component covers exercises 001–027 and every design exercise.

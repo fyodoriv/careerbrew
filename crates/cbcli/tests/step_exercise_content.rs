@@ -52,12 +52,12 @@ fn ai_exercises_accept_the_reference_and_reject_vacuous_answers() {
     let exercises = catalog::load(&common::repo().join("knowledge/exercises")).unwrap();
     let mut orders = Vec::new();
     let mut functions = 0;
-    for ex in exercises {
-        let order = ex["order"].as_i64().unwrap();
-        if !(201..=252).contains(&order) {
-            continue;
-        }
-        orders.push(order);
+    for ex in exercises.into_iter().filter(|ex| {
+        ex["pattern"]
+            .as_str()
+            .is_some_and(|pattern| decide::AI_PATTERNS.contains(&pattern))
+    }) {
+        orders.push(ex["order"].as_i64().unwrap());
         let id = ex["id"].as_str().unwrap();
         assert_eq!(decide::structure(&ex), Ok(vec![]), "{id}");
         assert!(ex.get("scale").is_none(), "{id}: add a scaling proof");
