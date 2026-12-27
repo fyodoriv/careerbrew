@@ -47,6 +47,7 @@ the selected team. Connector checks still run in the source readers.
 A plugin that sets only `policy.allowed_hosts` also runs natively.
 The watcher saves the reason a link went unread when business reading is off.
 The `checkup_refresh` suite checks that reason for a host containing `~`.
+The day log uses the same reader policy to omit an unlisted host containing `_`.
 A damaged plugin lock stops the turn and identifies the plugins key.
 Restore the lock from a backup before retrying.
 
