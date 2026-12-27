@@ -55,7 +55,8 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
         let typed = match name.as_str() {
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
-            "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
+            "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
+            "watch_interval_s" => matches!(value, Canon::Int(_)),
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
@@ -353,7 +354,7 @@ fn native_turn(ctx: &Ctx, notify: SuggestionNotifier<'_>) -> Option<u64> {
             return Some(0);
         }
     };
-    if maybe_plan(ctx, &store, &today, &plan).is_none() {
+    if cycle.calendar_error.is_none() && maybe_plan(ctx, &store, &today, &plan).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -410,13 +411,6 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         _ => true,
     };
 
-    // The mail source parses the time of its last good check.
-    let cursors = store
-        .read_json(&root.join("day/cursors.json"), Canon::Null, false)
-        .ok()?;
-    let checked_read =
-        refresh::mail_last_good(&cursors).is_none_or(|at| refresh::mail_time_error(at).is_some());
-
     // Python walks the long-term goals; an empty `long_term:` stops it too.
     let goals = store
         .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
@@ -438,13 +432,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
 
     let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
 
-    (results_read
-        && originals_read
-        && tasks_read
-        && goals_read
-        && checked_read
-        && plan_read
-        && scan_read)
+    (results_read && originals_read && tasks_read && goals_read && plan_read && scan_read)
         .then_some(())?;
     records_read(ctx, store)?;
     crate::steps::rust14::watch_notify_readable(&ctx.root).then_some(())?;
@@ -610,7 +598,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, false, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -623,11 +611,16 @@ fn work_turn(
     // Every refusal of the plan and the next step comes before the first
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
-    if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
-        crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
-        refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
+    if crate::steps::rust28c::watch_source(&store, root, "calendar")?
+        .failure()
+        .is_none()
+    {
+        if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
+            crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
+            refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
+        }
+        crate::steps::rust28c::next_step(ctx, &extra, false)?;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false)?;
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
@@ -645,6 +638,9 @@ fn work_turn(
             return Some(0);
         }
     };
+    if cycle.calendar_error.is_some() {
+        return Some(stats.added as u64);
+    }
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
@@ -828,13 +824,18 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, false, |_| {
+        turn_settings(&store)
+    })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra);
     }
-    crate::steps::rust28c::prepare_save(ctx, true, extra)?;
-    refresh::plan(ctx, &store, vault, false, true)
+    let cycle = refresh::plan(ctx, &store, vault, false, true)?;
+    if cycle.calendar_error.is_none() {
+        crate::steps::rust28c::prepare_save(ctx, true, extra)?;
+    }
+    Some(cycle)
 }
 
 /// A home with work, or with a source that the turn collects evidence from.
