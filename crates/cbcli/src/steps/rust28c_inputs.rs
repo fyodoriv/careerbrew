@@ -122,9 +122,7 @@ pub(super) fn damage(
                 }
                 continue;
             }
-            if !links_are_text(row)
-                && (!matches!(page, Some(Page::Grade | Page::Send)) || !links_read(row))
-            {
+            if !links_are_text(row) {
                 return bad("links");
             }
             if !get(row, "id").is_some_and(is_text) {
