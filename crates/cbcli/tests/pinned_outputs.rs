@@ -521,7 +521,7 @@ fn review_and_the_promotion_case_count_from_the_pinned_time() {
 }
 
 /// A company change since the saved snapshot makes a pivot result on the
-/// pinned day. It marks no prep stale: the kind is spelled `companie`.
+/// pinned day and marks interview prep stale.
 #[test]
 fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let mut home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
@@ -553,17 +553,34 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let companies = snapshot["companies"].as_object_mut().unwrap();
     let id = companies.keys().next().unwrap().clone();
     companies.insert(id, json!("0000000000000000"));
+    snapshot["pages"] = json!({"synthetic-source": "previous-hash"});
     home.write("changes/snapshot.json", &snapshot.to_string());
     // The watcher reads the company data again an hour of real time later, so
     // the record of its last read goes.
     fs::remove_file(home.data.join("day/cursors.json")).unwrap();
-    home.now = "2026-01-05T11:00:00".to_owned();
+    home.now = "2026-01-05T11:00:00+00:00".to_owned();
     let out = watch(&home);
-    let results = texts(&home.data.join("day"));
-    assert!(
-        results.contains("2026-01-05T11:00") && results.contains("pivot:companie:"),
-        "{out} {results}"
-    );
+    let saved: Value = serde_json::from_str(&home.read("changes/snapshot.json")).unwrap();
+    assert_eq!(saved["pages"], snapshot["pages"]);
+    let results = home.read("day/2026-01-05.jsonl");
+    let pivot = results
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| {
+            row["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("pivot:company:"))
+        })
+        .unwrap_or_else(|| panic!("missing company pivot: {out} {results}"));
+    assert_eq!(pivot["at"], "2026-01-05T11:00:00+00:00", "{pivot}");
+    let stale = home.read("prep/stale.json");
+    assert!(!stale.is_empty(), "changed company has no stale prep mark");
+    let marks: Value = serde_json::from_str(&stale).unwrap();
+    let marks = marks.as_object().unwrap();
+    assert_eq!(marks.len(), 1);
+    let mark = marks.values().next().unwrap();
+    assert_eq!(mark["reason"], "company changed");
+    assert_eq!(mark["at"], "2026-01-05");
 }
 
 /// A GitHub fetch asks for the days before the pinned day.
@@ -1115,16 +1132,63 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     home.ok(&["changes"]);
     let path = "changes/snapshot.json";
     let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
-    // Only a page change marks prep stale: a saved page that is gone now.
+    // The fetch finds no source for this saved page.
     let amazon = fs::read_to_string(repo().join("knowledge/companies/amazon.yaml")).unwrap();
     let amazon: Value = careerbrew_setup::value::yaml_read(&amazon).unwrap();
     let id = amazon["remote_policy"]["sources"][0].as_str().unwrap();
     snapshot["pages"] = json!({id: "0000000000000000"});
     home.write(path, &snapshot.to_string());
-    let output = home.ok(&["changes"]);
+    let output = home.ok(&["changes", "--fetch"]);
     assert!(output.contains("prep marked stale for Amazon"), "{output}");
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");
+}
+
+/// A bound adapter receipt still uses the safe age when settings are oversized.
+#[test]
+fn live_status_uses_the_default_for_an_oversized_age_limit() {
+    let mut home = Home::new("2026-01-05T09:00:00", "Etc/UTC");
+    let source = json!({
+        "name": "synthetic",
+        "kind": "chat",
+        "adapter": "connector",
+        "connector": "synthetic",
+        "required": true
+    });
+    home.write(
+        "work/live-sources.yaml",
+        &json!({"sources": [source]}).to_string(),
+    );
+    home.write(
+        "settings.yaml",
+        &format!("live_source_max_age_minutes: {}\n", i64::MAX),
+    );
+    let mut bound = careerbrew_live::live::check_source(&source, "synthetic source").unwrap();
+    bound["origin"] = json!("user");
+    bound["max_age_minutes"] = json!(i64::MAX);
+    let identity = careerbrew_live::json_digest(&bound).unwrap();
+    home.write(
+        "work/live/state.json",
+        &json!({
+            "running": true,
+            "checked_at": "2026-01-05T09:00:00+00:00",
+            "validated": {
+                "synthetic": {"identity": identity, "acquired_at": "2026-01-05T08:59:00+00:00"}
+            }
+        })
+        .to_string(),
+    );
+    let out = home.ok(&["work", "live", "status"]);
+    assert!(
+        out.contains("source health: healthy; 1 of 1 required"),
+        "{out}"
+    );
+    home.now = "2026-01-05T09:14:01".to_owned();
+    let out = home.ok(&["work", "live", "status"]);
+    assert!(
+        out.contains("source health: stale; 0 of 1 required"),
+        "{out}"
+    );
 }
 
 /// A UTC pin with `+00:00` is the same moment as the plain pin in a UTC home,

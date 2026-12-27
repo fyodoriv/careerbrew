@@ -1365,19 +1365,46 @@ pub(super) mod populated {
         ready_with_plugins(ctx, false, false, true)
     }
 
-    /// `ready` for `work feed add`: Python keeps the events when the project
-    /// file cannot be loaded, and logs a `work.promise` error.
-    /// Two cases stay with Python, before the first write: YAML that this
-    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
-    /// terminal a file that cannot be opened and is no folder.
-    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
+    /// Check the project record once, before ingestion. With sync off, a
+    /// failed promise lookup does not prevent the feed from saving events.
+    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<std::result::Result<bool, Outcome>> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
-        match context.store().read_yaml(&path, Canon::Null, false) {
-            Err(StoreError::Codec(_)) => None,
-            Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
-            _ => Some(allowed),
+        let (problem, fix) = match context.store().read_text(&path, None, false) {
+            Ok(text) => {
+                // A readable file may use YAML forms only PyYAML understands (#2381).
+                if let Some(text) = text {
+                    careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+                }
+                return Some(Ok(allowed));
+            }
+            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => (
+                "no permission to read it",
+                "run chmod u+r work/projects.yaml in the data folder",
+            ),
+            Err(StoreError::NoKey | StoreError::Vault) => (
+                "cannot open the sealed project record",
+                "restore the file and its matching key from a backup",
+            ),
+            Err(_) => (
+                "cannot read the project file",
+                "restore the file from a backup",
+            ),
+        };
+        if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
+            return Some(Ok(allowed));
+        }
+        Some(Err(closed_projects(problem, fix)))
+    }
+
+    fn closed_projects(problem: &str, fix: &str) -> Outcome {
+        let message = careerbrew_vault::damaged::file_message("work/projects.yaml", problem, fix);
+        Outcome {
+            stdout: String::new(),
+            stderr: format!("{message}\n"),
+            code: 1,
+            emit_event: false,
         }
     }
 
@@ -1390,16 +1417,11 @@ pub(super) mod populated {
             return None;
         }
         let path = ctx.root.join("work/projects.yaml");
-        let class = if path.is_dir() {
-            "isadirectoryerror"
-        } else {
-            let context = careerbrew_feed::context().ok()?;
-            let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
-            if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
-                return None;
-            }
-            "attributeerror"
-        };
+        let context = careerbrew_feed::context().ok()?;
+        let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+        if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
+            return None;
+        }
         // Python forgets the personal notes before it reads the file.
         let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);
         if removed > 0 {
@@ -1409,7 +1431,7 @@ pub(super) mod populated {
                 &[("dropped", removed.to_string()), ("status", quote("ok"))],
             );
         }
-        Some(class)
+        Some("attributeerror")
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {

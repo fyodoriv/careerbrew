@@ -179,7 +179,7 @@ pub(super) fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
         .and_then(|name| name.as_str())
         .filter(|s| !s.is_empty())
     else {
-        let note = format!("no project name in {}", project_home(tree));
+        let note = format!("no project name in {}", careerbrew_xtask::project::ROOT);
         return Ok(("error", 0, note));
     };
     let link = regex::bytes::Regex::new(&format!(r"{}/(pull|issues)/[0-9]+", regex::escape(name)))
@@ -195,11 +195,6 @@ pub(super) fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
 fn manifest(tree: &Tree, path: &str) -> Option<String> {
     let file = tree.files.get(path)?;
     Some(String::from_utf8_lossy(&file.bytes).into_owned())
-}
-
-/// The file that holds the project values of this tree.
-pub(super) fn project_home(tree: &Tree) -> &'static str {
-    careerbrew_xtask::project::home(|path| manifest(tree, path))
 }
 
 pub(super) fn project_table(tree: &Tree) -> toml::Table {

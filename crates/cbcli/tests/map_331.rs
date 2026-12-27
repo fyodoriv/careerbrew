@@ -1,4 +1,4 @@
-//! `tests/unit/test_issue_331.py` in native form (#2088 Part A): the Tomorrow
+//! Next-workday promises (#331). The Tomorrow
 //! bullets of a sent PM update stay visible as next-workday promises. The
 //! expected values are the ones the Python tests assert. Synthetic data only.
 use careerbrew_day::pm_report;
@@ -700,7 +700,16 @@ fn distinct_url_targets_stay_distinct_promises() {
         let titles = [first, second].map(|t| format!("Review <https://tracker.example.test{t}>"));
         fx.tomorrow(&[&titles[0], &titles[1]]);
         assert_eq!(fx.open_titles(), titles.iter().cloned().collect());
-        assert_eq!(fx.items().len(), 2);
+        let items = fx.items();
+        assert_eq!(items.len(), 2);
+        assert_ne!(items[0]["promise"], items[1]["promise"]);
+        assert_eq!(
+            items
+                .iter()
+                .map(|r| text(&r["title"]))
+                .collect::<BTreeSet<_>>(),
+            fx.open_titles()
+        );
         let draft = fx.draft(None);
         assert!(titles.iter().all(|t| draft.contains(t)), "{draft}");
         assert_eq!(draft.matches("Yesterday's promise:").count(), 2, "{draft}");
@@ -997,6 +1006,7 @@ fn a_future_section_heading_starts_the_promises_once() {
             (&row["name"], &json!(true))
         );
         assert_eq!(items[0]["title"], "Ship the sample", "{heading}");
+        assert_eq!(items[0]["due"], "2026-11-02", "{heading}");
         assert!(fx.draft(None).contains("Ship the sample"), "{heading}");
     }
 }

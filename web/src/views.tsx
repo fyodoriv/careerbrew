@@ -239,7 +239,7 @@ export function DashboardView() {
 // Issue #147: the first steps for a new user, each ticked from data careerbrew has (`careerbrew checklist`), until all
 // are done or the owner hides the list (the `first_run_checklist` setting). While it first loads it shows nothing, so a
 // user who finished it never sees it flash. It is not live: the watcher step reads `day/watch.json`, which the change
-// version skips (test_watch_idle.py), so the list refreshes when Dashboard opens.
+// version skips (rows_watch_idle.rs), so the list refreshes when Dashboard opens.
 function FirstRun() {
   const q = useData(api.checklist, []);
   const act = useAct();

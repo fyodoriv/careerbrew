@@ -3,7 +3,7 @@
 //!
 //! Embedded code: an interpreter call with inline code (`python3 -c`,
 //! `node -e`, `bash -c`, a `<<'PY'` heredoc, an inline `<script>`) on one
-//! line of an executed file. Entry points: pyproject console scripts,
+//! line of an executed file. Entry points: native CLI binaries, Python scripts,
 //! package.json `bin` and `scripts`, Agentfile commands and hooks, git hooks
 //! and lefthook `run` lines. A site's key is its trimmed line or its name.
 
@@ -135,7 +135,8 @@ fn executed(path: &str) -> bool {
 }
 
 fn entry_file(path: &str) -> bool {
-    path == "pyproject.toml"
+    path == "crates/cbcli/Cargo.toml"
+        || path == "pyproject.toml"
         || path == "Agentfile.yaml"
         || (path.ends_with("package.json") && !path.contains("node_modules/"))
 }
@@ -164,8 +165,28 @@ pub fn discover(files: &[(String, Vec<u8>)]) -> Result<BTreeSet<Site>, &'static 
                 }
             }
         }
+        if path == "crates/cbcli/Cargo.toml" {
+            cargo_bins(path, text, &mut found)?;
+        }
         if path == "pyproject.toml" {
-            pyproject_scripts(path, text, &mut found);
+            let bad = "unreadable project scripts";
+            let manifest: toml::Table = toml::from_str(text).map_err(|_| bad)?;
+            let project = manifest
+                .get("project")
+                .and_then(toml::Value::as_table)
+                .ok_or(bad)?;
+            let mut scripts = Vec::new();
+            for field in ["scripts", "gui-scripts"] {
+                scripts.extend(project.get(field));
+            }
+            if let Some(groups) = project.get("entry-points") {
+                scripts.extend(groups.as_table().ok_or(bad)?.values());
+            }
+            for table in scripts {
+                for name in table.as_table().ok_or(bad)?.keys() {
+                    found.add("pyproject-script", path, name);
+                }
+            }
         }
         if path.ends_with("package.json") && !path.contains("node_modules/") {
             package_entries(path, text, &mut found)?;
@@ -268,19 +289,23 @@ fn agent_dirs(texts: &[(&str, &str)]) -> Result<(Vec<String>, Vec<String>), &'st
     Ok((commands, skills))
 }
 
-fn pyproject_scripts(path: &str, text: &str, found: &mut Found) {
-    let mut inside = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            inside = line == "[project.scripts]"
-                || line == "[project.gui-scripts]"
-                || line.starts_with("[project.entry-points.");
-        } else if inside {
-            if let Some((name, _)) = line.split_once('=') {
-                found.add("pyproject-script", path, name.trim().trim_matches('"'));
-            }
-        }
+fn cargo_bins(path: &str, text: &str, found: &mut Found) -> Result<(), &'static str> {
+    let bad = "unreadable CLI binaries";
+    let manifest: toml::Table = toml::from_str(text).map_err(|_| bad)?;
+    let bins = manifest
+        .get("bin")
+        .and_then(toml::Value::as_array)
+        .filter(|b| !b.is_empty())
+        .ok_or(bad)?;
+    for bin in bins {
+        let name = bin
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .filter(|n| !n.is_empty())
+            .ok_or(bad)?;
+        found.add("cargo-bin", path, name);
     }
+    Ok(())
 }
 
 fn package_entries(path: &str, text: &str, found: &mut Found) -> Result<(), &'static str> {
@@ -301,7 +326,11 @@ fn package_entries(path: &str, text: &str, found: &mut Found) -> Result<(), &'st
     Ok(())
 }
 
-pub fn verify_sites(found: &BTreeSet<Site>, manifest: &str) -> Result<usize, &'static str> {
+fn verify_assignments(
+    found: &BTreeSet<Site>,
+    manifest: &str,
+    has_python_manifest: bool,
+) -> Result<usize, &'static str> {
     let mut lines = manifest.lines();
     if lines.next() != Some(HEADER) {
         return Err("invalid site inventory header");
@@ -318,6 +347,9 @@ pub fn verify_sites(found: &BTreeSet<Site>, manifest: &str) -> Result<usize, &'s
             || !crate::inventory::migration_task(task)
         {
             return Err("invalid site assignment");
+        }
+        if !has_python_manifest && kind == "pyproject-script" && path == "pyproject.toml" {
+            continue;
         }
         if !assigned.insert((kind.clone(), path.clone(), key.clone())) {
             return Err("duplicate site assignment");
@@ -351,7 +383,7 @@ fn staged_files() -> Result<Vec<(String, Vec<u8>)>, &'static str> {
         let mut parts = metadata.split(' ');
         let mode = parts.next().ok_or("invalid Git index entry")?;
         let oid = parts.next().ok_or("invalid Git index entry")?;
-        if mode.starts_with("100") {
+        if mode.starts_with("100") && path != "uv.lock" {
             entries.push((path.to_owned(), oid.to_owned()));
         }
     }
@@ -408,8 +440,14 @@ fn manifest() -> Result<String, &'static str> {
     String::from_utf8(output.stdout).map_err(|_| "site inventory is not UTF-8")
 }
 
+fn check_files(files: &[(String, Vec<u8>)], rows: &str) -> Result<usize, &'static str> {
+    // The index decides, even when the working copy differs.
+    let has_python_manifest = files.iter().any(|(path, _)| path == "pyproject.toml");
+    verify_assignments(&discover(files)?, rows, has_python_manifest)
+}
+
 pub fn check() -> Result<usize, &'static str> {
-    verify_sites(&discover(&staged_files()?)?, &manifest()?)
+    check_files(&staged_files()?, &manifest()?)
 }
 
 /// Discovered sites as manifest rows; the task comes from the current

@@ -146,11 +146,11 @@ sys.exit(int(any(row[0] != 'pass' for row in out.values())))
         },
     );
     let mut rust = command(root, Path::new(TOOL));
-    rust.args(["--owner-guards", "--tree", revision]);
+    rust.arg("--owner-guards");
     if override_list {
         rust.env("DOTFILES_PUBLIC_PUSH_ALLOWLIST", root.join("alternate"));
     }
-    let actual = rust.output().unwrap();
+    let actual = reference::cargo_tree(root, revision, &mut rust);
     assert_eq!(
         expected.status.code(),
         Some(code),
