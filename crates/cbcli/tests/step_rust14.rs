@@ -2051,11 +2051,14 @@ fn multiline_ticket_with_nan_is_a_document_before_it_is_json_lines() {
     });
     let file = home.data.join("reply.json");
     let args = ["work", "feed", "add", file.to_str().unwrap()];
-    let (want, served) = compare_live(&home, &args, false, "ticket with NaN");
+    let want = control(&home, &args);
     assert_eq!(want.code, Some(0), "{want:?}");
     assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
-    if !served {
+    let native = observe(&home, &args, &Side::Native);
+    if native.code == Some(64) {
         assert_refused_unwritten(&home, &args, "ticket with NaN");
+    } else {
+        assert_eq!(native, want);
     }
 }
 
