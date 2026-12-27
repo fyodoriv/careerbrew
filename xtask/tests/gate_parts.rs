@@ -1401,7 +1401,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         (
             &steps[rust],
             cli_only,
-            r#"scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}"#,
+            r#"bash scripts/no-python.sh replay scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}"#,
         ),
         (
             &steps[yaml],
@@ -1590,6 +1590,24 @@ fn linux_runs_the_python_guard_by_default() {
     );
     assert_eq!(text(&gate["env"]["REHEARSE"]), "${{ inputs.rehearse }}");
     assert!(text(&gate["run"]).contains("exec bash scripts/no-python.sh gate"));
+    let steps = list(&part["jobs"]["part"]["steps"]);
+    let guarded: Vec<_> = steps
+        .iter()
+        .filter(|step| {
+            step["if"].as_str().is_some_and(|condition| {
+                condition.contains("xtask-nextest")
+                    && condition.starts_with("inputs.rust_group == 'xtask' ")
+            }) || step["id"].as_str() == Some("yaml-replay")
+        })
+        .collect();
+    assert_eq!(guarded.len(), 5);
+    for step in guarded {
+        assert_eq!(
+            text(&step["shell"]),
+            "bash scripts/no-python.sh replay bash -e {0}"
+        );
+        assert_eq!(text(&step["env"]["REHEARSE"]), "${{ inputs.rehearse }}");
+    }
 }
 
 #[test]

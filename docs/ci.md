@@ -470,7 +470,7 @@ The checks part still needs the Python linters until the package is removed.
 Use `-f part=checks -f rehearse=true` to measure that remaining dependency.
 
 The runner still installs dependencies and builds as usual.
-After setup the gate uses a private Linux mount namespace. The guard covers
+Each replay command and the gate after setup use private Linux mount namespaces. The guard covers
 children with a cleared environment and excludes unrelated host services.
 Before replay and again after setup, the rehearsal masks interpreter and uv executables
 in PATH and the runner tool caches. It replaces the checkout's virtual environment

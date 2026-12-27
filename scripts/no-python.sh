@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # rust-tooling: enforce the hosted Python boundary after setup.
 set -euo pipefail
+# Non-Linux jobs and draft-only replay keep their normal command.
+if [[ $1 == replay && ${REHEARSE:-} == false ]]; then
+  shift
+  exec "$@"
+fi
 [[ ${GITHUB_ACTIONS:-} == true && ${REHEARSAL_RUNNER:-} == github-hosted &&
    ${RUNNER_OS:-} == Linux ]] || exit 2
 report="$RUNNER_TEMP/no-python"
@@ -147,9 +152,7 @@ check_status() {
 }
 
 case $1 in
-  start) start; trap - EXIT ;;
-  finish) finish ;;
-  gate)
+  gate|replay)
     # Keep host services outside the gate's mounts. Drop privileges before
     # starting this script again. All gate descendants inherit the mounts,
     # even when they clear the environment or detach from the test.
@@ -157,11 +160,18 @@ case $1 in
     exec sudo -n -E /usr/bin/unshare --mount --propagation private \
       --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
       HOME="$HOME" PATH="$PATH" USER="$USER" LOGNAME="$USER" \
-      /bin/bash "$0" isolated "$outer"
+      /bin/bash "$0" isolated "$outer" "$@"
     ;;
   isolated)
     [[ $EUID != 0 && $(readlink /proc/self/ns/mnt) != "$2" ]]
+    shift 2
     start
+    if [[ $1 == replay ]]; then
+      shift
+      export REHEARSAL_TEST_RUNNER="$report/runner"
+      "$@"
+      exit 0
+    fi
     check_status
     echo "no-python: kept exit 17 across four steps"
     # Run the same named steps independently. A missing tool in one step
