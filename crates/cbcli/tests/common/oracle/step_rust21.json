@@ -666,6 +666,51 @@
       "served": true,
       "start": "6ccf551356db1c9c63e98817a6d7cbe5e63447343a79c1da843170a02394f162"
     },
+    "goals_answer_an_unknown_zone_as_python#0": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show unknown zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.show\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "settings.yaml 28 f203fbf4f75d2dec"
+        ],
+        "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
+      },
+      "served": true,
+      "start": "cad456a51b1419eeab28090dc1a5579fe64eb40c6e0d11897fcc95a0537e1785"
+    },
+    "goals_answer_an_unknown_zone_as_python#1": {
+      "args": [
+        "goals",
+        "set",
+        "Ship it",
+        "--kind",
+        "custom"
+      ],
+      "label": "goals.set unknown zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.set\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "settings.yaml 28 f203fbf4f75d2dec"
+        ],
+        "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
+      },
+      "served": true,
+      "start": "62267081453892834aca829accc8a5f9227a695c727c387470b8d6981669bc4d"
+    },
     "goals_read_hand_edited_values_as_python#0": {
       "args": [
         "goals",
@@ -841,7 +886,31 @@
         "stdout": "error: 'No time zone found with key europe/berlin'\n"
       },
       "served": true,
-      "start": "d1efac3a901880bd7509806345f35a8adb6dbc976d2649ff18bf53b065a65dbb"
+      "start": "b78aabe165e07856e6d625273fdc237220f743ab407aa6fe4fab18c2b4d647ab"
+    },
+    "goals_show_answers_a_lower_case_zone_as_python#1": {
+      "args": [
+        "goals",
+        "set",
+        "Ship it",
+        "--kind",
+        "custom"
+      ],
+      "label": "goals.set lower-case zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.set\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "settings.yaml 24 9229a1b82375151f"
+        ],
+        "stdout": "error: 'No time zone found with key europe/berlin'\n"
+      },
+      "served": true,
+      "start": "381598faed6a01f23f641f176e9f3412250e4e506abf012922fbc591cdf62dda"
     },
     "goals_show_matches_python#0": {
       "args": [
@@ -918,26 +987,6 @@
       "start": "9517ce3530fab8ee43732364b33a2d64850841ed53d5049b685b652eda0825d3"
     },
     "goals_show_matches_python#12": {
-      "args": [
-        "goals",
-        "show"
-      ],
-      "label": "show-bad-zone",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"goals.show\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "goals.yaml 499 8d3ae42f356d3f02",
-          "settings.yaml 28 f203fbf4f75d2dec"
-        ],
-        "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
-      },
-      "served": false,
-      "start": "0ac41641059550f2383a886dd149b6e5172ec6598a062366e17fd310760d2564"
-    },
-    "goals_show_matches_python#13": {
       "args": [
         "goals",
         "show"
