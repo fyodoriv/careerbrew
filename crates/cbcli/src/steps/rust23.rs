@@ -2,7 +2,7 @@
 //!
 //! `day watch on` starts the native loop (`rust28a::watch_on`, #1421).
 //!
-//! `day watch status` prints three texts through Python's `say`, which
+//! `day watch status` prints each line through the equivalent of Python's `say`, which
 //! redacts the terms of `sensitive-terms.txt` and `profile.yaml`. The
 //! handler reads those terms, and the terms of installed plugins, before it
 //! makes the probe lock and redacts each text the same way
@@ -101,9 +101,17 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => 0,
         Some(v) => v.as_u64()?,
     };
-    if careerbrew_day::truthy(state.get("reload_error")) {
-        return None;
-    }
+    // Only the watcher's own diagnostics are safe to repeat from disk.
+    let reload_error = match state.get("reload_error") {
+        value if !careerbrew_day::truthy(value) => None,
+        Some(value) => match value.as_str()? {
+            known @ ("the updated code failed its import check; still running the previous version"
+            | "the updated binary cannot run the watcher; still running the previous version"
+            | "the updated binary did not start; still running the previous version") => Some(known),
+            _ => return None,
+        },
+        None => None,
+    };
     let last = &state["last_cycle"];
     if !last.is_null() && !last.is_object() {
         return None;
@@ -150,6 +158,9 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut out = say(&format!(
         "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
     ));
+    if let Some(error) = reload_error {
+        out.push_str(&say(&format!("last update: {error}")));
+    }
     out.push_str(&say(&format!(
         "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
     )));
