@@ -3,12 +3,15 @@ mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
+#[path = "common/seed.rs"]
+mod seed;
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use common::*;
-use oracle::{assert_same, control, prepare_setup};
+use oracle::{assert_same, control};
+use seed::prepare_setup;
 
 const NOW: &str = "2026-12-03T09:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
