@@ -102,6 +102,9 @@ impl Fx {
             cmd.env(key, std::env::var_os(key).unwrap());
         }
         let done = cmd.args(args).output().unwrap();
+        if args.starts_with(&["work", "promise", "outcomes"]) {
+            assert!(done.stderr.is_empty(), "{args:?}: {done:?}");
+        }
         (
             done.status.code().unwrap(),
             String::from_utf8(done.stdout).unwrap(),

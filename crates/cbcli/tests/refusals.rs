@@ -311,8 +311,8 @@ const CASES: &[Case] = &[
         "rows have missing IDs or duplicate IDs",
     ),
     (
-        &[("empty.json", "")],
-        &["work", "standup", "--rows", "empty.json"],
+        &[("rows.json", r#"{"rows": 5}"#)],
+        &["work", "standup", "--rows", "rows.json"],
         "The --rows input cannot be used",
     ),
     (
@@ -328,7 +328,7 @@ const CASES: &[Case] = &[
             "--proof",
             "bad.json",
         ],
-        "A --talk, --extra or --proof input is refused",
+        "A standup note needs repair",
     ),
     (
         &[

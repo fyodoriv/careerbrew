@@ -515,6 +515,21 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "notices nested deeper than Rust reads",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    format!(
+                        "{{\"items\": [], \"popups\": [], \"x\": {}{}}}",
+                        "[".repeat(130),
+                        "]".repeat(130)
+                    ),
+                ),
+            ],
+        ),
+        (
             "a work start that is not a time",
             vec![
                 ("work/tasks.yaml", open.clone()),
@@ -1352,6 +1367,37 @@ fn sigterm_during_a_python_turn_lets_the_turn_end() {
     assert!(watcher.0.wait().unwrap().success());
     assert!(home.dir.path().join("done.log").exists());
     assert_eq!(home.state()["pid"], Value::Null);
+}
+
+#[test]
+fn a_damaged_day_retries_in_the_same_watcher() {
+    let home = Home::new();
+    let log = home.dir.path().join("watcher.log");
+    let file = "work/tasks.yaml";
+    let damaged = "tasks:\n- id: 7\n  title: Private\n";
+    let message = "error: work/tasks.yaml, line 2: id must be nonempty text (fix: give the task a unique text id). Nothing was changed.";
+    home.write(file, damaged);
+    let mut watcher = start_logged(&home, &log);
+    until("the first refusal", || said(&log, message) >= 1);
+    let status = home.run(&["day", "watch", "status"]);
+    assert_eq!(status.status.code(), Some(1));
+    assert_eq!(status.stderr, format!("{message}\n").as_bytes());
+    let state = home.state();
+    watcher.signal("-USR1");
+    until("the second refusal", || said(&log, message) >= 2);
+    assert_eq!(home.state(), state);
+    assert_eq!(home.cycles(), 0);
+    assert_eq!(fs::read_to_string(home.data().join(file)).unwrap(), damaged);
+    home.write(file, "tasks:\n- id: t001\n  title: Example\n  due: 20261208\n  status: open\n  estimate_h: 1.0\n");
+    watcher.signal("-USR1");
+    until("the repaired home runs", || home.cycles() > 0);
+    assert_eq!(said(&log, message), 2);
+    assert!(home.python_starts().is_empty());
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]
@@ -2324,7 +2370,7 @@ fn a_sealed_turn_waits_for_the_key_before_handing_over() {
     assert!(!data.join("day/log-2026-12-03.md").exists());
 }
 
-/// test_hot_reload.py: stored results and a pause survive a code reload. A
+/// Stored results and a pause survive a code reload. A
 /// note written while paused is stored only after resume, each once (#2088).
 #[test]
 fn a_reloaded_paused_watcher_collects_only_after_resume() {
@@ -2396,7 +2442,7 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
     });
 }
 
-/// test_hot_reload.py: a reload signal off hours reloads and runs no cycle.
+/// A reload signal off hours reloads and runs no cycle.
 #[test]
 fn a_reload_signal_off_hours_runs_no_cycle() {
     let home = Home::new();
@@ -2427,7 +2473,7 @@ fn reloaded(home: &Home) -> bool {
         .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
 }
 
-/// test_issue_238.py: a turn learns the sent PM update once, from the
+/// A turn learns the sent PM update once, from the
 /// owner's message in the work feed (#2088).
 #[test]
 fn a_turn_learns_the_sent_update_once() {
@@ -2840,7 +2886,7 @@ fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() 
         "work/tasks.yaml",
         "tasks:\n- id: t1\n  title: Check the parser\n  status: open\n  est: 1\n  source: user\n",
     );
-    let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00"}],"meetings":[]}"#;
+    let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00","reason":"scheduled"}],"meetings":[]}"#;
     let name = "day/plan-2026-12-03.json";
     home.write(name, plan);
     let output = home

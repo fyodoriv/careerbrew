@@ -214,8 +214,6 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
-    /// A granted refresh would read a source.
-    due: bool,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -573,19 +571,14 @@ pub(super) fn plan_work(
     watch_on: bool,
     watched: bool,
     also: &dyn Fn(&str) -> bool,
+    expected_day: Option<&str>,
 ) -> Option<Refresh> {
-    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false)?;
-    let day = &cycle.day;
-    // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
-    // rows are not known yet, so its turn gets these checks too.
-    if cycle.added > 0
-        || cycle.evidence.collects()
-        || absent(&ctx.root.join(format!("day/log-{day}.md")))
-    {
+    // The checks of the rebuild: the log and the inbox of `day`.
+    let checked = |day: &str| -> Option<Work> {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
-        if logged.date_naive().to_string() != cycle.day {
+        if logged.date_naive().to_string() != day {
             return None;
         }
         if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
@@ -595,12 +588,29 @@ pub(super) fn plan_work(
         if pops_up() && which("osascript").is_none() {
             return None;
         }
-        cycle.work = Some(Work {
+        Some(Work {
             inbox,
             wall,
             invalid_hour: false,
-        });
+        })
+    };
+    // A source can add rows, and its plan starts `git`: check before that.
+    let mut work = None;
+    let mut early = |day: &str| {
+        if expected_day.is_some_and(|expected| day != expected) {
+            return None;
+        }
+        work = Some(checked(day)?);
+        Some(())
+    };
+    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false, &mut early)?;
+    // As `_rebuild`: a missing log, or a row the cycle adds.
+    if work.is_none()
+        && (cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{}.md", cycle.day))))
+    {
+        work = Some(checked(&cycle.day)?);
     }
+    cycle.work = work;
     Some(cycle)
 }
 
@@ -611,11 +621,20 @@ pub(super) fn interval_cycle(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Refresh> {
-    let mut cycle = plan_as(ctx, store, vault, false, true, false)?;
     let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+    if pops_up() && which("osascript").is_none() {
+        return None;
+    }
+    let wall = crate::steps::rust28c::wall_now(ctx)?;
+    let day = chrono::DateTime::from_timestamp_micros(wall)?
+        .date_naive()
+        .to_string();
+    let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date| {
+        (date == day).then_some(())
+    })?;
     cycle.work = Some(Work {
         inbox,
-        wall: crate::steps::rust28c::wall_now(ctx)?,
+        wall,
         invalid_hour: true,
     });
     Some(cycle)
@@ -688,7 +707,7 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
         return Some(false);
     }
     crate::steps::rust13::project_names(store, root)?;
-    crate::steps::rust28a::refresh_unread(ctx, false)?;
+    crate::steps::rust28a::watch_refresh(ctx, false)?;
     notes_served(ctx, root)?;
     Some(true)
 }
@@ -803,7 +822,15 @@ pub(super) fn plan(
     watch_on: bool,
     watched: bool,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, watched, true)
+    plan_as(
+        ctx,
+        store,
+        vault,
+        watch_on,
+        watched,
+        true,
+        &mut |_| Some(()),
+    )
 }
 
 /// `calendar.events_for(day)` for calendars that are local `.ics` files.
@@ -839,9 +866,7 @@ fn meetings(
         return Some((Vec::new(), notes));
     }
     // A team roster adds its own matches to the feed rules.
-    if !absent(&root.join("work/team.yaml")) {
-        return None;
-    }
+    let roster = careerbrew_feed::feed::roster(root).ok()?;
     let rules = careerbrew_feed::feed::rules(root).ok()?;
     // The owner's marks on feed events, by event id.
     let marks: Vec<serde_json::Value> = store
@@ -879,7 +904,7 @@ fn meetings(
             None => None,
         };
         let probe = careerbrew_feed::feed::clean(&probe, "event").ok()?;
-        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &[]);
+        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &roster);
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",
             "title": event.title, "source": "calendar", "origin": "user",
@@ -902,6 +927,7 @@ fn meetings(
 }
 
 /// `quiet`: the rebuild and the page's goal of a home with no work.
+/// `early`: the caller's checks, run before a configured source starts `git`.
 fn plan_as(
     ctx: &Ctx,
     store: &Store<'_>,
@@ -909,6 +935,7 @@ fn plan_as(
     watch_on: bool,
     watched: bool,
     quiet: bool,
+    early: &mut dyn FnMut(&str) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
     // A terms-only plugin supplies no source, policy, team or planner input;
@@ -918,6 +945,24 @@ fn plan_as(
             return None;
         }
         for plugin in careerbrew_setup::redaction::installed()? {
+            let mut plugin = plugin;
+            // The collector validates the original source files and execution
+            // grant. Only unrelated manifest settings can change this plan.
+            let manifest = plugin.manifest.as_object_mut()?;
+            if manifest
+                .get("provides")
+                .and_then(serde_json::Value::as_object)
+                .is_some_and(|items| items.len() == 1 && items.contains_key("evidence_sources"))
+            {
+                manifest.remove("provides");
+                manifest.remove("description");
+                manifest.remove("requires");
+            }
+            if !watched && careerbrew_setup::redaction::watch_served(&plugin) {
+                // A start now runs the same granted project refresh. Team settings
+                // still need the watcher-specific validation below.
+                plugin.manifest.as_object_mut()?.remove("policy");
+            }
             let takes = if watched {
                 careerbrew_setup::redaction::watch_served
             } else {
@@ -935,10 +980,6 @@ fn plan_as(
     }
     // A home with no work collects no source.
     if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
-        return None;
-    }
-    // A home with no work builds its plan without reading a calendar.
-    if quiet && careerbrew_day::meetings::any_configured(store, root)? {
         return None;
     }
     let at = crate::steps::rust18::py_now(ctx)?;
@@ -1008,14 +1049,8 @@ fn plan_as(
     } else {
         (Vec::new(), Vec::new())
     };
-    // A home with no work and saved evidence or a feed hands over.
-    let evidence = if !quiet && runs.contains(&"evidence") {
-        evidence::plan(ctx, store, day)?
-    } else {
-        evidence::Evidence::default()
-    };
     let mut notice = None;
-    let mut added = evidence.added;
+    let mut added = 0;
     if !meetings.0.is_empty() {
         let held = careerbrew_day::results::load(root, day).ok()?;
         for row in &meetings.0 {
@@ -1082,20 +1117,19 @@ fn plan_as(
         (None, stored_goal(store, root)?)
     };
     let projects = projects_ready(ctx, store, root)?;
-    // With the read grant Python's `_rebuild` reads the due sources, notes
-    // imported by this turn included. This turn's refresh reads none.
-    let due = projects
-        && crate::steps::rust28a::read_due(ctx, || {
-            records(&careerbrew_memory::memory_sync::preview_in(root).ok()?)
-        })?;
-    let rebuilds = added > 0
-        || evidence.collects()
-        || !meetings.0.is_empty()
-        || pivots.is_some()
-        || absent(&root.join(format!("day/log-{day}.md")));
-    if due && rebuilds {
-        return None;
+    let backend = backend(store)?;
+    // A home with no work and saved evidence or a feed hands over.
+    let sourced = !quiet && runs.contains(&"evidence");
+    if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
+        // The evidence plan starts `git`: what can hand over comes first.
+        early(&day.to_string())?;
     }
+    let evidence = if sourced {
+        evidence::plan(ctx, store, day)?
+    } else {
+        evidence::Evidence::default()
+    };
+    added += evidence.added;
     Some(Refresh {
         day: day.to_string(),
         evidence,
@@ -1110,8 +1144,7 @@ fn plan_as(
         rebuild,
         work: None,
         projects,
-        due,
-        backend: backend(store)?,
+        backend,
         goal,
     })
 }
@@ -1427,14 +1460,9 @@ impl Refresh {
         };
         let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
-            // A row saved while the turn planned: the due sources stay due
-            // for the next refresh.
-            if self.due {
-                return Ok(());
-            }
             // The refresh logs its own row.
             if self.projects {
-                crate::steps::rust28a::refresh_unread(ctx, true).ok_or("research")?;
+                crate::steps::rust28a::watch_refresh(ctx, true).ok_or("research")?;
                 return Ok(());
             }
             emit_fields(
@@ -1473,7 +1501,11 @@ impl Refresh {
                 }
             };
             let written = match inbox {
-                Some(inbox) => inbox.write(ctx, store),
+                // The plan already knows that Python's inbox step fails.
+                Some(inbox) => match inbox.failed {
+                    Some(class) => Err(class),
+                    None => inbox.write(ctx, store),
+                },
                 None => Err("ValueError"),
             };
             let (p, q) = match written {
@@ -1556,11 +1588,17 @@ impl Refresh {
                 ],
             );
         } else if let Err(error) = crate::steps::rust14::watch_notify(ctx) {
+            // Python's reader fails on broken notices with its JSON error.
+            let class = if crate::steps::rust13::watch::broken_notices(store, root) {
+                "JSONDecodeError"
+            } else {
+                error.class
+            };
             emit_fields(
                 root,
                 "day.source.error",
                 &[
-                    ("error", Canon::Str(error.class.to_ascii_lowercase())),
+                    ("error", Canon::Str(class.to_ascii_lowercase())),
                     ("source_kind", key("notify")),
                     ("story", key("us-62")),
                 ],

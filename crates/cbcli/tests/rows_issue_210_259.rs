@@ -1,4 +1,4 @@
-//! Cases of `tests/unit/test_issue_210.py` and `test_issue_259.py` (#2088):
+//! Cases of handoff and `test_issue_259.py` (#2088):
 //! the handoff line of a start and the next action of a failed row.
 //! Synthetic data only.
 

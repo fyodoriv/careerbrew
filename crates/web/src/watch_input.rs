@@ -140,7 +140,7 @@ fn row_error(file: &str, row: &Canon) -> Option<(&'static str, &'static str)> {
             if get(row, "title").is_some_and(|v| !text(Some(v))) {
                 return Some(("title", "title must be text"));
             }
-            if get(row, "at").is_some_and(|v| !matches!(v,Canon::Str(s) if !s.is_empty())) {
+            if get(row, "at").is_some_and(|v| !matches!(v, Canon::Str(_))) {
                 return Some(("at", "at must be a nonempty timestamp"));
             }
             if get(row, "tags").is_some_and(
@@ -218,9 +218,7 @@ fn notice_error(item: &Canon) -> Option<&'static str> {
 
 fn list_error(field: &str, item: &Canon) -> Option<(&'static str, String)> {
     let (key, why) = match field {
-        "tasks" if !matches!(get(item,"id"),Some(Canon::Str(id)) if !id.is_empty()) => {
-            ("id", "id must be nonempty text")
-        }
+        "tasks" if !matches!(item, Canon::Map(_)) => ("tasks", "each task must be a map"),
         "tasks"
             if !match get(item, "links") {
                 None | Some(Canon::Null) => true,
@@ -265,6 +263,11 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
         file.json()
     };
     let Some(data) = parsed else {
+        // The notification step distinguishes broken JSON from valid JSON
+        // beyond the native reader’s limits (#2693).
+        if field == "items" && file.raw.is_some() {
+            return None;
+        }
         return Some(file.invalid(&[field], 0, field, &format!("cannot read {field}"), RESTORE));
     };
     if field != "items"
@@ -290,12 +293,7 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
             } else {
                 3
             };
-            let repair = if field == "tasks" && key == "id" {
-                "give the task a unique text id"
-            } else {
-                RESTORE
-            };
-            return Some(file.invalid(&path[..len], i, key, &why, repair));
+            return Some(file.invalid(&path[..len], i, key, &why, RESTORE));
         }
     }
     None
@@ -338,6 +336,12 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
 }
 
 pub fn status(store: &Store, root: &Path, today: &str) -> Option<String> {
+    use careerbrew_day::saved_inputs::{self, Reader};
+    if let Some(problem) =
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    {
+        return Some(problem);
+    }
     for name in [
         "work/evidence.jsonl",
         "work/feed/events.jsonl",

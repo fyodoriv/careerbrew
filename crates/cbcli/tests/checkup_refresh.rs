@@ -545,6 +545,30 @@ fn synced_home() -> Home {
     home
 }
 
+#[test]
+fn a_restricted_pull_request_stamps_only_the_reference() {
+    let home = Home::new(&[SETTINGS]);
+    let memory = "work/billing-notes.md";
+    memory_project(&home, "billing", memory);
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", "tracker", "PROJ-1"],
+    );
+    let url = "https://github.com/acme/billing/pull/41";
+    let out = home.ok(NOW, &["work", "project", "absorb", "billing", url]);
+    assert!(
+        out.contains("reading business data is off here: stored the ref and date only"),
+        "{out}"
+    );
+    let rows = sources(&home, "billing");
+    let mut matching = rows.iter().filter(|row| row["ref"] == url);
+    let saved = matching.next().unwrap();
+    assert!(matching.next().is_none(), "{rows:?}");
+    assert_eq!(saved["kind"], "url");
+    assert_eq!(saved["checked_at"], "2026-10-20T09:00:00+00:00");
+    assert!(!home.data.join(memory).try_exists().unwrap());
+}
+
 fn outside(dir: &tempfile::TempDir, name: &str, text: &str) -> String {
     let file = dir.path().canonicalize().unwrap().join(name);
     std::fs::write(&file, text).unwrap();
@@ -779,7 +803,7 @@ fn a_ref_a_later_sync_run_holds_is_counted() {
     a_ref_imported_after_its_read_is_counted(true);
 }
 
-/// `test_project_research.py`: the memory file and the tracker refresh, the
+/// The memory file and the tracker refresh, the
 /// address with no answer stays stale, and child issues are only proposed.
 #[test]
 fn a_refresh_reads_each_stale_source_and_proposes_children() {
@@ -814,15 +838,30 @@ fn a_refresh_reads_each_stale_source_and_proposes_children() {
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
-    assert!(out.contains("1 stale;"), "{out}{err}");
+    assert!(
+        out.contains(&format!("1 stale; stalest: billing url {url}")),
+        "{out}{err}"
+    );
     assert!(out.contains("refreshed 2, proposed"), "{out}{err}");
     let rows = sources(&home, "billing");
-    let bad = rows.iter().find(|row| row["kind"] == "url").unwrap();
-    assert!(bad["stale_reason"].is_string(), "{rows:?}");
+    let bad = rows
+        .iter()
+        .find(|row| row["kind"] == "url" && row["ref"] == url)
+        .unwrap();
+    assert!(
+        bad["stale_reason"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty()),
+        "{rows:?}"
+    );
     assert!(rows.iter().all(|row| row["ref"] != "PROJ-101"), "{rows:?}");
-    let saved = home.read(LEDGER);
-    let proposed = saved.split("proposed:").nth(1).unwrap();
-    assert!(proposed.contains("ref: PROJ-101"), "{saved}");
+    let canon = careerbrew_vault::json_yaml::yaml_read(&home.read(LEDGER)).unwrap();
+    let saved = careerbrew_setup::value::from_canon(&canon);
+    let proposed = saved["projects"]["billing"]["proposed"].as_array().unwrap();
+    assert!(
+        proposed.iter().any(|row| row["ref"] == "PROJ-101"),
+        "{saved}"
+    );
 }
 
 fn jira(home: &Home, address: &str) {
@@ -914,16 +953,71 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// What only Python can send is handed over before any request: Python reads
-/// the digits of this port.
+/// Check the entire home, including empty folders and lock files.
+fn tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    for item in std::fs::read_dir(root).unwrap() {
+        let path = item.unwrap().path();
+        if path.is_dir() {
+            files.extend(tree(&path));
+            files.insert(path, vec![]);
+        } else {
+            files.insert(path.clone(), std::fs::read(path).unwrap());
+        }
+    }
+    files
+}
+
+#[cfg(unix)]
 #[test]
-fn a_shape_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+fn invalid_proxy_settings_stop_before_refresh_and_collect() {
+    use std::os::unix::ffi::OsStrExt;
+    let (address, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
-    let env = [("http_proxy", "http://127.0.0.1:\u{668}\u{660}")];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+    let before = tree(&home.data);
+    for (bad, why, fix) in [
+        (
+            "http://example.invalid:٨٠".as_bytes(),
+            "the proxy port contains non-ASCII digits",
+            "write the port with digits 0 to 9",
+        ),
+        (
+            &b"http://example.invalid:\xff"[..],
+            "the proxy setting is not UTF-8",
+            "write the setting as UTF-8",
+        ),
+    ] {
+        let out = std::process::Command::new(port_home::BIN)
+            .arg("checkup")
+            .env_clear()
+            .env("HOME", &home.base)
+            .env("CAREERBREW_HOME", &home.data)
+            .env("CAREERBREW_NOW", NOW)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .env("DO_NOT_TRACK", "1")
+            .env("http_proxy", &address)
+            .env("HTTPS_PROXY", std::ffi::OsStr::from_bytes(bad))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            format!(
+                "error: proxy settings, HTTPS_PROXY: {why} (fix: {fix}). Nothing was changed.\n"
+            )
+        );
+        assert!(asked.lock().unwrap().is_empty());
+        assert_eq!(tree(&home.data), before);
+    }
+    assert_eq!(
+        said(
+            &home,
+            &[("http_proxy", &address), ("HTTPS_PROXY", &address)]
+        ),
+        "refreshed: 3 note(s)"
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
 /// An address `ureq` would change is sent as `urllib` sends it: straight to
@@ -1001,16 +1095,32 @@ fn an_https_address_ureq_would_change_asks_for_a_tunnel() {
 
 /// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
 #[test]
-fn a_tls_proxy_behind_another_proxy_hands_over_before_any_request() {
-    let (address, asked) = proxy(|_| PAGE);
-    let home = with_source("url", "http://pages.example.net/plan");
-    let env = [
-        ("http_proxy", "https://proxy.example.net"),
-        ("HTTPS_PROXY", address.as_str()),
-    ];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+fn a_tls_proxy_behind_another_proxy_tunnels_before_the_get() {
+    tls_proxy(true, true);
+}
+
+/// An unrelated HTTP proxy cannot prevent a device refresh over HTTPS.
+/// The failed tunnel is one source error. The form stays inside TLS.
+#[test]
+fn outlook_uses_only_the_sign_in_proxy_once() {
+    let (server, asked) = head_proxy(&["HTTP/1.1 502 Bad Gateway\r\n\r\n"]);
+    let home=Home::new(&[SETTINGS,("work/connectors.yaml","connectors:\n- {kind: outlook, token: 'env:SAMPLE_TOKEN', auth: device, client_id: demo}\n")]);
+    let setting = format!("http://{server}");
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("http_proxy", "https://proxy.example.net"),
+            ("HTTPS_PROXY", &setting),
+            ("SAMPLE_TOKEN", "sample"),
+        ],
+        &["checkup"],
+    );
+    assert!(matches!(code, 0 | 1), "{code} {out}{err}");
+    assert!(out.contains("1 source error(s)"), "{out}{err}");
+    let heads = asked.lock().unwrap();
+    assert_eq!(heads.len(), 1);
+    assert!(heads[0].starts_with("connect login.microsoftonline.com:443 "));
+    assert!(!heads[0].contains("sample"));
 }
 
 /// The proxy's password is not carried to another host by a redirect.
@@ -1034,21 +1144,6 @@ fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
         )
     );
     assert_eq!(asked.lock().unwrap().len(), 1);
-}
-
-/// A changed address whose host `urllib` would decode stays with Python.
-#[test]
-fn a_changed_address_with_an_encoded_host_hands_over_before_any_request() {
-    for address in [
-        "http://%70ages.example.net/{plan}",
-        "http://b\u{fc}cher.example.net/{plan}",
-    ] {
-        let (server, asked) = proxy(|_| PAGE);
-        let home = with_saved("url", "http://pages.example.net/added", address);
-        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &server)], &["checkup"]);
-        assert_eq!(code, 64, "{address}: {out}{err}");
-        assert!(asked.lock().unwrap().is_empty(), "{address}");
-    }
 }
 
 /// A connector's changed address is sent as written too.
@@ -1109,19 +1204,20 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
     assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
 }
 
-/// A collect whose connector needs Python hands over before the refresh
+/// A bad proxy setting stops a collection before the refresh
 /// sends anything.
 #[test]
-fn a_connector_only_python_sends_hands_over_before_any_request() {
+fn invalid_proxy_port_stops_a_connector_before_any_request() {
     let (_, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
     jira(&home, "http://jira.example.invalid");
     let env = [
-        ("http_proxy", "http://127.0.0.1:\u{668}\u{660}"),
+        ("http_proxy", "http://127.0.0.1:٨٠"),
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(err,"error: proxy settings, http_proxy: the proxy port contains non-ASCII digits (fix: write the port with digits 0 to 9). Nothing was changed.\n");
     assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
 }
 
@@ -1469,6 +1565,27 @@ fn one_host(allowed: &str, link: &str) -> Home {
     home
 }
 
+/// The two GitHub hosts are compared in small letters, so the saved reason is
+/// the unset token and not the host.
+#[test]
+fn github_hosts_are_compared_in_small_letters() {
+    let link = "https://github.acme.example/team/repo/pull/7";
+    let home = one_host("github.acme.example", link);
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  api: https://github.ACME.example/api/v3\n  token: env:SYNTH_TOKEN\n",
+    );
+    checkup(&home, &["checkup"]);
+    let reason = sources(&home, "billing")[0]["stale_reason"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        reason.starts_with("secret env reference did not resolve"),
+        "{reason}"
+    );
+}
+
 /// `_` in an `allowed_hosts` entry is that character only.
 #[test]
 fn a_look_alike_host_is_not_the_allowed_one() {
@@ -1505,18 +1622,22 @@ fn a_marked_host_over_a_plain_proxy_is_read_as_python_does() {
     );
 }
 
-/// A reading refresh of a host outside ASCII goes to Python before any
-/// request or write.
+/// An entry outside ASCII allows its host, written in capitals, and the
+/// reading refresh tunnels to the IDNA name.
 #[test]
-fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
+fn a_reading_refresh_of_an_allowed_host_outside_ascii_is_sent() {
+    let (address, asked) = proxy(|_| "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
     let home = one_host(
         "b\u{fc}cher.example",
         "https://docs.B\u{dc}cher.example/plan",
     );
-    let saved = home.read(LEDGER);
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
+    let (code, out, err) = home.run_with(NOW, &[("https_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(
+        asked.lock().unwrap().as_slice(),
+        ["CONNECT docs.xn--bcher-kva.example:443 HTTP/1.1"],
+        "{out}{err}"
+    );
 }
 
 /// The whole host is made small, after `%` too, and an entry is not.
@@ -1632,16 +1753,16 @@ fn an_https_address_with_a_user_name_only_asks_for_a_tunnel() {
 /// certificate is checked against the system's roots.
 #[test]
 fn a_tls_proxy_reads_a_plain_address() {
-    tls_proxy(true);
+    tls_proxy(true, false);
 }
 
 /// A certificate the system does not trust gets no request.
 #[test]
 fn a_tls_proxy_with_an_untrusted_certificate_gets_no_request() {
-    tls_proxy(false);
+    tls_proxy(false, false);
 }
 
-fn tls_proxy(trusted: bool) {
+fn tls_proxy(trusted: bool, nested: bool) {
     use std::io::{BufRead, BufReader, Write};
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
@@ -1698,7 +1819,17 @@ fn tls_proxy(trusted: bool) {
     let asked = Asked::default();
     let seen = std::sync::Arc::clone(&asked);
     std::thread::spawn(move || {
-        let (link, _) = server.accept().unwrap();
+        let (mut link, _) = server.accept().unwrap();
+        if nested {
+            let head: Vec<_> = BufReader::new(&link)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            assert_eq!(head[0], "CONNECT 127.0.0.1:4443 HTTP/1.1");
+            link.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+        }
         let session = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
         let mut link = BufReader::new(rustls::StreamOwned::new(session, link));
         let mut first = String::new();
@@ -1717,8 +1848,12 @@ fn tls_proxy(trusted: bool) {
         let _ = link.flush();
     });
     let home = with_source("url", "http://pages.example.net/plan");
-    let setting = format!("https://127.0.0.1:{port}");
+    let setting = format!("https://127.0.0.1:{}", if nested { 4443 } else { port });
+    let outer = format!("http://127.0.0.1:{port}");
     let mut env = vec![("http_proxy", setting.as_str())];
+    if nested {
+        env.push(("HTTPS_PROXY", outer.as_str()));
+    }
     if trusted {
         env.push(("SSL_CERT_FILE", cert.as_str()));
     }

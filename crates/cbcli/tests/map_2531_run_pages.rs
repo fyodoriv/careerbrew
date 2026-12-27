@@ -335,6 +335,12 @@ impl Checkup {
             ("native.sh", format!("exec '{BIN}' \"$@\"")),
             ("open-prs.sh", OPEN_PRS.to_owned()),
             (
+                "check.sh",
+                r#"touch "$HOME/local-gate-ran"
+echo 'check.sh: docs cached (inputs unchanged)'
+echo 'check.sh: full gate passed'"#.to_owned(),
+            ),
+            (
                 "doctor.sh",
                 "echo 'ok    git installed'\necho 'FAIL  gitleaks missing -> fix: brew install gitleaks'\nexit 1"
                     .to_owned(),
@@ -348,6 +354,10 @@ impl Checkup {
         ] {
             script(&root.join("scripts").join(name), &body);
         }
+        script(
+            &root.join("target/release/careerbrew-native"),
+            &format!("exec '{BIN}' \"$@\""),
+        );
         let bin = home.base.join("stub-bin");
         script(
             &bin.join("gh"),
@@ -451,6 +461,10 @@ fn checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line() {
         "{page}"
     );
     assert!(!page.contains("check.sh: full gate passed"), "{page}");
+    assert!(
+        !checkup.home.base.join("local-gate-ran").exists(),
+        "the hosted checkup invoked the local gate"
+    );
     let copy = checkup.home.base.join("repo/.metrics/checkup.html");
     assert_eq!(std::fs::read_to_string(copy).unwrap(), page);
 
@@ -832,24 +846,23 @@ fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
     assert!(!page.contains("odd-output"), "{page}");
 }
 
-/// The line of an existing `.venv` follows the rule of the built program.
-///
-/// The `.venv` files here are shell stand-ins. No test starts Python, so the
-/// paths are joined in two parts for the live Python check of the test map.
+/// Protect the page even with a legacy native summary.
 #[test]
-fn checkup_sh_takes_the_host_and_an_odd_day_off_the_python_line() {
+fn checkup_sh_takes_the_host_and_an_odd_day_off_the_native_line() {
     // The second value ends as a good one does: the whole value counts.
     for odd in ["odd.example.com", "internal.example last send: never"] {
         let checkup = Checkup::new();
         script(
-            &checkup.home.base.join("repo/.venv/bin").join("python"),
+            &checkup.home.base.join("repo/scripts/native.sh"),
             &format!(
-                "case \"$*\" in\n'-c '*) printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: {odd}\\n' ;;\n*) exit 1 ;;\nesac"
+                "case \"$*\" in\n'__telemetry-brief') printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: {odd}\\n' ;;\n*) exec '{BIN}' \"$@\" ;;\nesac"
             ),
         );
         let (_, out, err) = checkup.run(&[]);
         let want = "telemetry: off (the plugin policy allowed_hosts does not list the telemetry host); answer: yes; pending: 0 event(s); last send: unknown";
-        assert!(out.contains(want), "{out}{err}");
+        let page = checkup.home.read("out/reports/latest.html");
+        assert!(page.contains(want), "{out}{err}{page}");
+        assert!(!page.contains(".example"), "{page}");
         assert!(!out.contains(".example"), "{out}");
     }
 }

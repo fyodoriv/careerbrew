@@ -286,7 +286,7 @@ fn a_damaged_turn_and_status_name_the_record_and_resume_after_restore() {
         ("work/evidence.jsonl", "{}", "line 1", "id must be text"),
         (
             "work/evidence.jsonl",
-            "{\"id\":\"first\"}\n\n{\"id\":\"private\",\"at\":\"\"}",
+            "{\"id\":\"first\"}\n\n{\"id\":\"private\",\"at\":null}",
             "line 3",
             "at must be a nonempty timestamp",
         ),

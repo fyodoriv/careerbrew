@@ -1,5 +1,5 @@
-//! Recorded scenarios for `tests/unit/test_project_import.py`,
-//! `test_issue_263.py`, `test_issue_268.py` and `test_notion_import.py`.
+//! Recorded scenarios for project imports,
+//! work-day timing (#263), `test_issue_268.py` and `test_notion_import.py`.
 //! Project records hold a random
 //! `incarnation_id`, so a chain compares its output, events, file names and
 //! the project records without that field.
@@ -518,6 +518,10 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
             .expect("an action of this server")
     };
     let source = repo().join(SHEET);
+    let (status, message) =
+        action("work.project.import", json!({"values":{"source":source}})).unwrap_err();
+    assert!(status == 400 && message.contains("confirm"), "{message}");
+    assert!(!h.data.join("work/projects.yaml").exists());
     let values = json!({"source": source.to_str().unwrap(), "dry_run": true});
     let (status, message) = action("work.project.import", json!({"values": values})).unwrap_err();
     assert!(status == 400 && message.contains("confirm"), "{message}");
@@ -527,7 +531,9 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
     );
     let dry = careerbrew_web::json::dumps(&dry.unwrap());
     assert!(
-        dry.contains("6 row(s): 6 added") && dry.contains("nothing written"),
+        serde_json::from_str::<Value>(&dry).unwrap()["exit"] == 0
+            && dry.contains("6 row(s): 6 added")
+            && dry.contains("nothing written"),
         "{dry}"
     );
     assert!(!h.data.join("work/projects.yaml").exists());
@@ -696,6 +702,23 @@ fn step_times_build_a_history_that_flags_a_slow_run() {
         ],
     ));
     chain(&h, &commands);
+    let path = h.data.join("day/work-history.json");
+    let mut history: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let deploy = &history["days"]["2026-10-27"]["/deploy"];
+    assert_eq!(deploy, &json!({"seconds":720, "status":"done"}));
+    // The recorded week ties on failures. Put the alphabetically later step first.
+    history["days"]["2026-10-26"]["/standup"] = json!({"seconds":240,"status":"failed"});
+    fs::write(path, history.to_string()).unwrap();
+    let got = observe_current(
+        &h,
+        &["day", "history", "--json", "--days", "7"],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let report: Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(report["steps"][0]["step"], "/standup");
+    assert_eq!(report["steps"][0]["failed"], 2);
+    assert_eq!(report["steps"][1]["failed"], 1);
 }
 
 #[test]
@@ -750,6 +773,18 @@ fn a_step_that_never_ran_or_timed_out_or_has_little_history_is_kept_so() {
     let raw = fs::read(h.data.join("day/work-history.json")).unwrap();
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(!raw.windows(5).any(|part| part == b"/slow"));
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let saved = careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .read_text(&h.data.join("day/work-history.json"), None, false)
+        .unwrap()
+        .unwrap();
+    let history: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        history["days"]["2026-10-28"]["/slow"],
+        json!({"seconds":360,"status":"failed"})
+    );
 }
 
 #[test]
@@ -858,7 +893,10 @@ fn a_damaged_history_is_set_aside_and_an_old_day_is_dropped() {
         serde_json::from_str(&fs::read_to_string(h.data.join(HISTORY)).unwrap()).unwrap();
     let kept = saved["days"].as_object().unwrap();
     assert_eq!(kept.len(), 120);
-    assert!(kept.contains_key("2026-10-28") && !kept.contains_key("2026-05-24"));
+    let mut newest = days.keys().rev().take(119).collect::<Vec<_>>();
+    newest.reverse();
+    assert_eq!(kept.keys().take(119).collect::<Vec<_>>(), newest);
+    assert!(kept.contains_key("2026-10-28"));
 
     // Python writes over a day that is not a mapping. Native refuses (ledger).
     fs::write(h.data.join(HISTORY), r#"{"days": {"2026-10-27": "junk"}}"#).unwrap();
