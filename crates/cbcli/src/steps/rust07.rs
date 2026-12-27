@@ -285,10 +285,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let root_text = ctx.root.to_str()?;
-    if !root_text.starts_with('/') || !plain_path(root_text) {
-        return None;
-    }
+    let root_text = super::pathlib_str(ctx.root.to_str()?);
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
@@ -408,6 +405,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(Some(text)) => text,
         _ => return failed(),
     };
+    let text = super::saved_yaml(&text)?.replace("\r\n", "\n");
     let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
         Canon::Map(items) => items,
         value if !super::rust24::truthy(&value) => Vec::new(),
