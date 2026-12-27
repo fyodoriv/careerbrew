@@ -345,7 +345,7 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
       },
-      "served": false,
+      "served": true,
       "start": "c2ee75d0a2f2ef8b143056dc5cd4f9db1422209f6698b755b5ef02c5de2c1872"
     },
     "a_subscribed_link_is_like_python#11": {
@@ -369,7 +369,7 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
       },
-      "served": false,
+      "served": true,
       "start": "35803fcaa6c89cf2337331c143949cadeb0d78d8b6908b0ce298a4cdc94d5a54"
     },
     "a_subscribed_link_is_like_python#12": {
@@ -466,7 +466,7 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
       },
-      "served": false,
+      "served": true,
       "start": "fa0bd10b83fb6c489fc1585e120c6930641e8adf41432c4fc2185dffca739e77"
     },
     "a_subscribed_link_is_like_python#16": {
@@ -562,7 +562,7 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
       },
-      "served": false,
+      "served": true,
       "start": "f9ddb09833a03cfe93851ef7d0914156d83c00c5c701727d70a7031dda779a59"
     },
     "a_subscribed_link_is_like_python#2": {
@@ -792,50 +792,50 @@
         "day",
         "plan"
       ],
-      "label": "link refused",
+      "label": "link denied-stall",
       "python": {
         "code": 0,
         "events": [
-          "error\": \"urlerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 226 c808b7f1eff8ab1a",
+          "day/plan-2026-11-30.json 227 f7db41ea48f472c3",
           "settings.yaml 35 b9d1fc057ec69422",
           "work/tasks.yaml 66 998482bec88a8454"
         ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: URLError\n"
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: HTTPError\n"
       },
       "served": true,
-      "start": "8f4ce971f21f3248470ba0cf1bcacf9c0ee05af4d23a7735a9951b2d6f26b9ce"
+      "start": "b3957f9b33a94294df0feee9ef0a91bbbcb6435a5d0a409c0cce9fdb726e1e66"
     },
     "a_subscribed_link_is_like_python#29": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "link token",
+      "label": "link moved-stall",
       "python": {
         "code": 0,
         "events": [
-          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"timeouterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "day/plan-2026-11-30.json 230 7c50546dae4859e8",
           "settings.yaml 35 b9d1fc057ec69422",
           "work/tasks.yaml 66 998482bec88a8454"
         ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: TimeoutError\n"
       },
       "served": true,
-      "start": "0a57bfd9e0d264d49e875e8714484387cf2b29986edea196e35ac752daa1d75e"
+      "start": "79f9183f57cef9795184e8b38c29d6d5766ab3881f993b47ddda38d42e43ca7a"
     },
     "a_subscribed_link_is_like_python#3": {
       "args": [
@@ -865,6 +865,56 @@
     "a_subscribed_link_is_like_python#30": {
       "args": [
         "day",
+        "plan"
+      ],
+      "label": "link refused",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"urlerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 226 c808b7f1eff8ab1a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: URLError\n"
+      },
+      "served": true,
+      "start": "8f4ce971f21f3248470ba0cf1bcacf9c0ee05af4d23a7735a9951b2d6f26b9ce"
+    },
+    "a_subscribed_link_is_like_python#31": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link token",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
+      },
+      "served": true,
+      "start": "0a57bfd9e0d264d49e875e8714484387cf2b29986edea196e35ac752daa1d75e"
+    },
+    "a_subscribed_link_is_like_python#32": {
+      "args": [
+        "day",
         "next"
       ],
       "label": "link words next",
@@ -888,7 +938,7 @@
       "served": true,
       "start": "be58c5aa8c1fa4db9d1fd09dc93b3d06e8263ff2612b5641b6afd510a11d13ce"
     },
-    "a_subscribed_link_is_like_python#31": {
+    "a_subscribed_link_is_like_python#33": {
       "args": [
         "day",
         "next"
@@ -912,7 +962,7 @@
       "served": true,
       "start": "239dafb406d5088c847dd0baa82c506cd8c8e684386a25b97440df188426875f"
     },
-    "a_subscribed_link_is_like_python#32": {
+    "a_subscribed_link_is_like_python#34": {
       "args": [
         "work",
         "focus"
@@ -948,7 +998,7 @@
       "served": true,
       "start": "2e4d5ece460ce23f2006860bcb1e6423470de4da38355a9e35507a1adc3438eb"
     },
-    "a_subscribed_link_is_like_python#33": {
+    "a_subscribed_link_is_like_python#35": {
       "args": [
         "work",
         "focus"
@@ -974,7 +1024,7 @@
       "served": true,
       "start": "1aee18a1b0491df2267aaa1d60102edd910719c8a042f801a4edea295bcf948c"
     },
-    "a_subscribed_link_is_like_python#34": {
+    "a_subscribed_link_is_like_python#36": {
       "args": [
         "day",
         "plan"
@@ -998,6 +1048,30 @@
       },
       "served": true,
       "start": "3d8fdefd2cb5462d7e977e726e7146c73a78c257d69d175a4682cfacc8f7a68b"
+    },
+    "a_subscribed_link_is_like_python#37": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link query",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 3daefa9df26cba35",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "e612b98534d8dc718be3b25b20478812858c909f98f3b7d25cbe9381d22a27f7"
     },
     "a_subscribed_link_is_like_python#4": {
       "args": [
