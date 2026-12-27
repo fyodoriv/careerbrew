@@ -15529,3 +15529,10 @@ In a snapshot object or list, a lone surrogate stays a JSON escape such as
 - **Success**: 33 functions accounted for, 3 suites retired and 0 failing tests.
 - **Pivot**: Keep a suite if 1 visible behavior lacks proof or 1 focused check fails.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: A missing document resolves once with damaged project memory. Replacing a question during the reply still uses one credential and one request. Edit fields must contain text.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="map_c_worker2 step_map_c6_recheck wrong_answers_1812c"`
+- **Success**: 1 canonical row, 1 secret lookup and 1 request and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
