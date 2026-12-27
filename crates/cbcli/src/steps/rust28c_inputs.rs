@@ -64,9 +64,16 @@ pub(super) fn damage(
         if !path.exists() {
             continue;
         }
-        let Ok(file @ Canon::Map(_)) = store.read_yaml(&path, Canon::Null, false) else {
+        let Ok(file) = store.read_yaml(&path, Canon::Null, false) else {
             return Some(problem(rel, &[key], 1, key));
         };
+        // Python reads an empty file as a file with no entries.
+        if falsy(&file) {
+            continue;
+        }
+        if !matches!(file, Canon::Map(_)) {
+            return Some(problem(rel, &[key], 1, key));
+        }
         if key == "long_term" {
             if !when_present(
                 &file,
@@ -161,7 +168,8 @@ pub(super) fn damage(
                     "title" => is_text(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
                     _ => {
-                        matches!(value,Canon::Str(text) if careerbrew_vault::clock::aware_at(text).is_some())
+                        // Python reads an empty time as no time.
+                        matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
                     }
                 };
                 if !ok {
