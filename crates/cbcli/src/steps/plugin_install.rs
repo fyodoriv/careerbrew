@@ -627,7 +627,7 @@ impl Prepared {
             super::rust05::edit_setting(&ctx.root, store, &saved, "telemetry_consent", None)?;
         }
         let path = ctx.root.join("telemetry.json");
-        let mut state = super::rust24::json_map(store, &path)?;
+        let mut state = super::rust24::telemetry_state(store, &path)?;
         if super::rust24::get(&state, "telemetry_consent_time").is_some() {
             state.retain(|(key, _)| key != &s("telemetry_consent_time"));
             store
