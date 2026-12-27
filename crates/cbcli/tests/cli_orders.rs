@@ -119,7 +119,7 @@ fn record(home: &common::Home, cases: &[Vec<&str>]) -> Value {
     for chunk in cases.chunks(256) {
         let mut cmd = Command::new(root.join(".venv/bin/python"));
         common::base(&mut cmd, home);
-        cmd.args(["-I", "-B", "-c", probe]);
+        cmd.args(["-P", "-s", "-B", "-c", probe]);
         for args in chunk {
             cmd.arg(args.join(".")).arg("syntheticseparator");
         }
