@@ -303,6 +303,12 @@ fn unfold(text: &str) -> String {
         .replace("\n\t", "")
 }
 
+/// Python compares the saved kind directly to the supported names. An
+/// empty or non-text value matches neither and does not read the path.
+pub fn ignored_kind(kind: Option<&Canon>) -> bool {
+    kind.is_some_and(|k| !matches!(k, Canon::Str(s) if !s.is_empty()))
+}
+
 /// The local file of a calendar, which Python reads before a `url`.
 fn path(row: &Fields) -> Option<&str> {
     match field(row, "path") {
@@ -313,13 +319,24 @@ fn path(row: &Fields) -> Option<&str> {
 
 /// The secret link of a subscribed calendar. None for a row with a `path`.
 fn link(row: &Fields) -> Option<&str> {
-    let empty = |v: &Canon| matches!(v, Canon::Null) || matches!(v, Canon::Str(s) if s.is_empty());
-    if field(row, "path").is_some_and(|path| !empty(path)) {
+    if careerbrew_projects::views::truthy(field(row, "path")) {
         return None;
     }
     match field(row, "url") {
         Some(Canon::Str(url)) => Some(url),
         _ => None,
+    }
+}
+
+/// A false path falls through to cfg["url"]. A missing key is a
+/// per-calendar error, so the other sources can still contribute meetings.
+fn local_ics(row: &Fields, home: &Path) -> Option<Read> {
+    if !careerbrew_projects::views::truthy(field(row, "path")) && field(row, "url").is_none() {
+        return Some(Err("KeyError"));
+    }
+    match path_text(path(row)?, home)? {
+        Ok(text) => calendar_text(text),
+        Err(class) => Some(Err(class)),
     }
 }
 
@@ -732,15 +749,14 @@ pub fn local_events(
     let mut zones = calendar::ZoneBlocks::default();
     let mut notes = Vec::new();
     for row in rows {
+        if ignored_kind(field(&row, "kind")) {
+            continue;
+        }
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
             return None;
         }
         let me = me_addresses(field(&row, "me"))?;
-        let read = match path_text(path(&row)?, home)? {
-            Ok(text) => calendar_text(text)?,
-            Err(class) => Err(class),
-        };
-        match read {
+        match local_ics(&row, home)? {
             Ok(text) => match zones.parse(&text, day, zone, &me).ok()? {
                 Some(loaded) => events.extend(loaded),
                 None => notes.push("ics: ValueError".into()),
@@ -847,6 +863,9 @@ pub fn load(
     let committed = matches!(mode, CalendarRead::Facts | CalendarRead::WatchPlan);
     let facts = matches!(mode, CalendarRead::Check | CalendarRead::Facts);
     for (index, (row, address)) in rows.into_iter().enumerate() {
+        if ignored_kind(field(&row, "kind")) {
+            continue;
+        }
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
@@ -889,27 +908,21 @@ pub fn load(
                     Located::Read(Err(class)) => Source::Note(format!("ics: {class}")),
                 });
             }
-            "ics" => {
-                let read = match path_text(path(&row)?, home)? {
-                    Ok(text) => calendar_text(text)?,
-                    Err(class) => Err(class),
-                };
-                match read {
-                    Ok(text) => {
-                        let me = if facts {
-                            me_addresses(field(&row, "me"))?
-                        } else {
-                            vec![]
-                        };
-                        sources.push(Source::Ics(text, me));
-                    }
-                    Err(class) => {
-                        let note = format!("ics: {class}");
-                        out.errors.push(note.clone());
-                        sources.push(Source::Note(note));
-                    }
+            "ics" => match local_ics(&row, home)? {
+                Ok(text) => {
+                    let me = if facts {
+                        me_addresses(field(&row, "me"))?
+                    } else {
+                        vec![]
+                    };
+                    sources.push(Source::Ics(text, me));
                 }
-            }
+                Err(class) => {
+                    let note = format!("ics: {class}");
+                    out.errors.push(note.clone());
+                    sources.push(Source::Note(note));
+                }
+            },
             "graph" if remote => {
                 let (api, host) = address?;
                 if allowed_hosts.is_none() {

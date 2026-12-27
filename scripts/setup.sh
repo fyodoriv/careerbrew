@@ -81,11 +81,7 @@ if [ -f lefthook.yml ] && command -v lefthook >/dev/null 2>&1; then
 fi
 
 step "Install the careerbrew command"
-if [ "$legacy_python" = 0 ]; then
-  scripts/install-launcher.sh --native
-else
-  scripts/install-launcher.sh
-fi
+scripts/install-launcher.sh
 
 step "Health check"
 scripts/doctor.sh

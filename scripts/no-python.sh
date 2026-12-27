@@ -1,20 +1,41 @@
 #!/usr/bin/env bash
-# rust-tooling: measure hosted gate dependencies after the runner build.
+# rust-tooling: enforce the hosted Python boundary after setup.
 set -euo pipefail
+# Non-Linux jobs and draft-only replay keep their normal command.
+if [[ $1 == replay && ${REHEARSE:-} == false ]]; then
+  shift
+  exec "$@"
+fi
 [[ ${GITHUB_ACTIONS:-} == true && ${REHEARSAL_RUNNER:-} == github-hosted &&
-   ${RUNNER_OS:-} == Linux && ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || exit 2
+   ${RUNNER_OS:-} == Linux ]] || exit 2
 report="$RUNNER_TEMP/no-python"
 finish() {
-  [[ -d $report ]] || return 0
+  local status=$1 failed=0 target
   if [[ -d $report/venv ]]; then
-    mv .venv "$report/stubs"
-    mv "$report/venv" .venv
+    rm -f "$report/venv/bin/learner-python" || failed=1
+    if [[ -e .venv ]] && ! mv -T .venv "$report/stubs"; then
+      failed=1
+    elif ! mv -T "$report/venv" .venv; then
+      failed=1
+    fi
+    if [[ -d $report/venv ]]; then
+      echo "no-python: restore failed. Saved environment at $report/venv" >&2
+      failed=1
+    fi
   fi
-  while read -r target; do sudo -n umount "$target"; done < "$report/mounts"
+  while read -r target; do
+    sudo -n umount "$target" || failed=1
+  done < "$report/mounts" || failed=1
   echo "no-python: blocked calls (count, step, suite or story, test thread)"
-  sort "$report/calls" | uniq -c | sed 's/^/blocked /'
-  echo "no-python: total $(wc -l < "$report/calls")"
-  rm -rf "$report"
+  sort "$report/calls" | uniq -c | sed 's/^/blocked /' || failed=1
+  wc -l < "$report/calls" | sed 's/^/no-python: total /' || failed=1
+  sort "$report/allowed" | uniq -c | sed 's/^/learner /' || failed=1
+  if [[ ! -e $report/venv && $failed == 0 ]]; then
+    if [[ -s $report/calls ]]; then failed=1; fi
+    rm -rf "$report" || failed=1
+  fi
+  if (( status != 0 )); then exit "$status"; fi
+  exit "$failed"
 }
 
 start() {
@@ -26,12 +47,14 @@ start() {
   mkdir "$report/suites"
   : > "$report/mounts"
   : > "$report/calls"
+  : > "$report/allowed"
+  cp crates/exercises/src/harness.txt "$report/harness"
   echo replay > "$report/step"
-  trap finish EXIT
+  trap 'finish "$?"' EXIT
   stub="$report/stand-in"
   for role in stand-in runner; do
     {
-      printf '#!/bin/bash\nreport=%q\ntarget=%q\nrole=%q\n' "$report" "$cargo_target" "$role"
+      printf '#!/bin/bash\nreport=%q\ntarget=%q\nrole=%q\ncheckout=%q\n' "$report" "$cargo_target" "$role" "$(pwd -P)"
       cat scripts/no-python-call.sh
     } > "$report/$role"
     chmod +x "$report/$role"
@@ -41,6 +64,12 @@ start() {
   runner_var=CARGO_TARGET_${host^^}_RUNNER
   runner_var=${runner_var//-/_}
   git ls-files 'tests/e2e/us-*.sh' > "$report/stories"
+
+  # Retain the exercise interpreter and its installed grader in the moved
+  # environment. Only the exact practice commands in the shim may use it.
+  if [[ -x .venv/bin/python ]]; then
+    cp -L .venv/bin/python "$report/learner-python"
+  fi
 
   # Cover absolute paths and cleared environments. Mount over the canonical
   # file once, so aliases also fail. Unmount before setup or cache cleanup.
@@ -61,6 +90,7 @@ start() {
   if [[ -d .venv ]]; then
     mv .venv "$report/venv"
     mkdir -p .venv/bin
+    if [[ -x $report/learner-python ]]; then mv "$report/learner-python" "$report/venv/bin/learner-python"; fi
     for file in "$report"/venv/bin/* python python3 uv uvx careerbrew; do
       cp "$stub" ".venv/bin/${file##*/}"
     done
@@ -82,15 +112,29 @@ start() {
   : > "$report/calls"
   LC_ALL=C.UTF-8 "$probe" "$report/control"
   rm -f "$probe"
-  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  [[ $(<"$report/calls") == $'replay\tunknown\t'*-python ]]
   : > "$report/calls"
   (export LC_ALL=C.UTF-8; exec -a rehearsal_probe /bin/bash "$report/control")
-  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  [[ $(<"$report/calls") == $'replay\tunknown\tbash-python' ]]
   echo "no-python: counted one blocked call with and without a named caller"
   echo "no-python: preserved the test locale"
   echo "no-python: attributed a blocked child of a passing test"
   echo "no-python: wrote only step and caller names"
   : > "$report/calls"
+  # A foreign script claims both a reviewed basename and its environment.
+  echo e2e > "$report/step"
+  printf '%s\n' 'export E2E_STORY=us-46-exercises' \
+    '/usr/bin/python3 -I -m ruff check --no-cache --select E,F,B,SIM,C4 --ignore E501 --output-format json - </dev/null' \
+    'exit $?' > "$report/us-46-exercises.sh"
+  status=0
+  bash "$report/us-46-exercises.sh" || status=$?
+  [[ $status == 127 && $(<"$report/calls") == $'e2e\tunknown\tbash-python' ]]
+  : > "$report/calls"
+  status=0
+  E2E_STORY=us-46-exercises /usr/bin/python3 -I -c '' || status=$?
+  [[ $status == 127 && $(<"$report/calls") == $'e2e\tunknown\t'*-python ]]
+  : > "$report/calls"
+  echo replay > "$report/step"
   for file in python python3 uv uvx .venv/bin/python; do
     command -v "$file" >/dev/null || continue
     status=0
@@ -125,11 +169,53 @@ check_status() {
   [[ $result == 17 && $(wc -l < "$report/status") == 4 && $(<"$report/step") == 0 ]]
 }
 
+# A blocked call must not hide the original exit code. Use only scratch
+# files here, including when a conflicting path prevents the restore.
+check_finish() {
+  local report="$report/control-report" result original
+  for original in 0 17; do
+    mkdir "$report"
+    : > "$report/mounts"
+    : > "$report/allowed"
+    echo unexpected > "$report/calls"
+    result=0
+    (finish "$original") > "$report.log" || result=$?
+    [[ $result == "$((original == 0 ? 1 : original))" ]]
+    grep -q 'blocked .*unexpected' "$report.log"
+  done
+  mkdir -p "$report/venv" "$report/.venv" "$report/stubs"
+  : > "$report/mounts"
+  : > "$report/allowed"
+  : > "$report/calls"
+  touch "$report/stubs/busy" "$report/venv/saved"
+  result=0
+  (cd "$report" && finish 0) > "$report.log" 2>&1 || result=$?
+  [[ $result == 1 && -f $report/venv/saved ]]
+  grep -Fq "$report/venv" "$report.log"
+}
+
 case $1 in
-  start) start; trap - EXIT ;;
-  finish) finish ;;
-  gate)
+  gate|replay)
+    # Keep host services outside the gate's mounts. Drop privileges before
+    # starting this script again. All gate descendants inherit the mounts,
+    # even when they clear the environment or detach from the test.
+    outer=$(readlink /proc/self/ns/mnt)
+    exec sudo -n -E /usr/bin/unshare --mount --propagation private \
+      --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
+      HOME="$HOME" PATH="$PATH" USER="$USER" LOGNAME="$USER" \
+      /bin/bash "$0" isolated "$outer" "$@"
+    ;;
+  isolated)
+    [[ $EUID != 0 && $(readlink /proc/self/ns/mnt) != "$2" ]]
+    shift 2
     start
+    if [[ $1 == replay ]]; then
+      shift
+      export REHEARSAL_TEST_RUNNER="$report/runner"
+      "$@"
+      exit 0
+    fi
+    check_finish
     check_status
     echo "no-python: kept exit 17 across four steps"
     # Run the same named steps independently. A missing tool in one step

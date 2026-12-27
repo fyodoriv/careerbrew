@@ -857,10 +857,9 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
     );
 }
 
-// #2245: an update of a launcher from before the two modes keeps Python and
-// marks it as not chosen, so a later default can move it; an asked mode stays.
+// #2245: only an explicit choice overrides the new default.
 #[test]
-fn an_update_keeps_python_and_remembers_who_chose_the_mode() {
+fn an_update_preserves_explicit_choices_only() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
     let app = home.join("app");
@@ -896,13 +895,22 @@ fn an_update_keeps_python_and_remembers_who_chose_the_mode() {
             line.unwrap_or_default().to_owned()
         })
     };
-    assert_eq!(switch(&[]), ["mode=python", "chosen=no"]);
-    assert_eq!(switch(&[]), ["mode=python", "chosen=no"]);
+    // Nobody chose: the launcher takes the default, and a rerun chooses nothing.
+    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
+    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
     assert_eq!(switch(&["--native"]), ["mode=native", "chosen=yes"]);
     assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
     assert_eq!(switch(&["--python"]), ["mode=python", "chosen=yes"]);
+    // A new default does not move a chosen `--python`.
     assert_eq!(switch(&[]), ["mode=python", "chosen=yes"]);
-    // A native launcher from before the mark was asked for too.
+    // A Python launcher that nobody chose moves to the default.
+    fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=no\n",
+    )
+    .unwrap();
+    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
+    // A native launcher from before the mark was asked for.
     fs::write(
         &launcher,
         "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=native\n",
