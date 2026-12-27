@@ -2116,6 +2116,18 @@ fn damaged_pm_edits_stop_day_end_before_the_first_write() {
             assert_damage(&home, args, &expected);
         }
     }
+    // An ended day never reads the edits, so they cannot stop it.
+    let home = prepare_setup(&Setup {
+        id: "damaged-pm-edits",
+        cli: &[],
+        files: ENDED,
+    });
+    std::fs::write(home.data.join("day/pm-edits.jsonl"), "[1]\n").unwrap();
+    let mut command = std::process::Command::new(BIN);
+    common::base(&mut command, &home);
+    let output = command.args(["day", "end"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("already ended at"));
 }
 
 #[test]
