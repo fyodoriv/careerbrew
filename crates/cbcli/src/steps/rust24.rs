@@ -200,6 +200,21 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Serialize the initial read with imports and other updates. When no
+    // lock exists, keep the preflight that refuses without creating one.
+    let lock = ctx.root.join("work/.projects.yaml.lock");
+    let _held = if (name == "work.project.update"
+        || (name == "work.project.check" && !args.flag("since")))
+        && lock.is_file()
+        && !careerbrew_vault::lock::held_here(&lock)
+    {
+        if !super::record_state::usable(&ctx.root, &lock) {
+            return None;
+        }
+        Some(careerbrew_vault::lock::hold_exact(&lock).ok()?)
+    } else {
+        None
+    };
     match name {
         "work.project.deactivate"
         | "work.project.activate"
@@ -584,6 +599,9 @@ fn unknown(every: &[(String, Canon)], name: &str) -> Option<String> {
 pub(super) fn under_lock<T>(ctx: &Ctx, f: impl FnOnce() -> T) -> Option<T> {
     make_dirs(&ctx.root, &["work"])?;
     let lock = ctx.root.join("work").join(".projects.yaml.lock");
+    if careerbrew_vault::lock::held_here(&lock) {
+        return Some(f());
+    }
     careerbrew_vault::lock::with_exact_lock(&lock, f).ok()
 }
 

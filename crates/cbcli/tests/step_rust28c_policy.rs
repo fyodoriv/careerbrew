@@ -993,6 +993,17 @@ fn outlook_device_sign_in_on_a_terminal_matches_python() {
     let saved = std::fs::read_to_string(home.data.join("work/connectors.yaml")).unwrap();
     assert!(saved.contains("keychain:careerbrew.outlook.refresh"));
     assert!(!saved.contains("synthetic-refresh"));
+    restore(&home);
+    mark_test_owner(&home.data);
+    keep(&home);
+    home.oracle_inputs
+        .push(home._dir.path().join("snap/.data.careerbrew-test-owner"));
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let (got, _) = compare_live(&home, &args, true, "US-81 marked fixture pipe");
+    assert_eq!(got.code, Some(0));
+    assert!(got.stdout.contains("DEMO-2026"));
+    assert!(!got.stdout.contains("synthetic-refresh"));
+    assert!(!got.stdout.contains("synthetic-device-private"));
 }
 
 #[test]

@@ -134,6 +134,9 @@ pub fn migrate_link(task: &mut Value) {
     else {
         return;
     };
+    if !crate::truthy(Some(&old)) {
+        return;
+    }
     let old = text(Some(&old));
     let old = old
         .split(careerbrew_setup::redaction::py_space)

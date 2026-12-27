@@ -808,6 +808,35 @@ const GAP: (&str, &str) = (
 );
 
 #[test]
+fn owner_date_error_leaves_the_current_goal_alone() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "owner-date-error",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "upcoming: {title: Review, kind: learn, id: review}\n",
+            ),
+        ],
+    });
+    common::mark_test_owner(&home.data);
+    common::keep(&home);
+    home.oracle_inputs
+        .push(home._dir.path().join("snap/.data.careerbrew-test-owner"));
+    common::with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let (got, _) = oracle::compare_live(
+        &home,
+        &["goals", "set", "x", "--kind", "learn", "--date", "tomorrow"],
+        true,
+        "US-47 invalid owner date",
+    );
+    assert_eq!(got.code, Some(1));
+    assert_eq!(got.stdout, "date must be a date like 2026-11-05\n");
+}
+
+#[test]
 fn goals_set_matches_python() {
     strict(NOW);
     // Route key: "goals.set". With no terminal this is the agent's refusal.

@@ -1107,6 +1107,33 @@
       "served": true,
       "start": "0a1a25d6f37d587eed0e2e5efface094b582a871307a7e368a1a04aa867a8955"
     },
+    "false_and_zero_adapters_save_file_sources#0": {
+      "args": [
+        "work",
+        "live",
+        "start",
+        "--sources",
+        "<root>/live/data/sources.yaml"
+      ],
+      "label": "empty adapters default to file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.live.start\";required\": 0;sources\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "sources.yaml 162 1a73a42af5fd36a1",
+          "work/live-sources.yaml 256 334afc1c28740572",
+          "work/live/state.json 162 bb9214e80845d42d"
+        ],
+        "stdout": "live feed running: 2 source(s), 0 required; each cycle: careerbrew work live cycle\n  chat       chat     optional  inbox /nonexistent/chat.json; since the start  (user)\n  tickets    tickets  optional  inbox /nonexistent/tickets.json; since the start  (user)\n"
+      },
+      "served": true,
+      "start": "8014307cd167444284b18e4c0e29165cc593ec4dde8d97bea39dd0b6ba58a9e1"
+    },
     "feed_rules_redact_a_phrase_across_a_rule_line_break#0": {
       "args": [
         "work",
