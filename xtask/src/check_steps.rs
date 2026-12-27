@@ -260,21 +260,7 @@ impl Gate {
                 ],
             )?;
             if Path::new("xtask/tests/gate_parts.rs").is_file() {
-                self.cmd(
-                    "gate-tests",
-                    "cargo",
-                    &[
-                        "test",
-                        "--quiet",
-                        "--locked",
-                        "-p",
-                        "careerbrew-xtask",
-                        "--test",
-                        "gate_inputs",
-                        "--test",
-                        "gate_parts",
-                    ],
-                )?;
+                self.step("gate-tests", gate_tests)?;
             }
             self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
             self.cmd(
@@ -403,6 +389,52 @@ fn native_evals() -> io::Result<ExitCode> {
     Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
 }
 
+// Python program still ships, goes with step 12. Mirror scripts/check.sh.
+const PACKAGE_TESTS: &[(&str, &str)] = &[
+    (
+        "browser_fixtures",
+        "server_is_ready_only_when_listening_even_if_web_build_is_missing",
+    ),
+    (
+        "browser_fixtures",
+        "occupied_port_never_announces_readiness",
+    ),
+    ("gen_registry", "the_policy_tables_keep_the_recorded_bytes"),
+    (
+        "repo_controls",
+        "feedback_destination_matches_the_live_package_and_author",
+    ),
+    (
+        "rust_layout",
+        "the_console_script_prints_its_checkout_from_another_directory",
+    ),
+];
+
+fn gate_tests() -> bool {
+    let mut args = vec!["test", "--locked", "-p", "careerbrew-xtask"];
+    for &(suite, _) in PACKAGE_TESTS {
+        if !args.contains(&suite) {
+            args.extend(["--test", suite]);
+        }
+    }
+    args.extend(["--", "--exact"]);
+    args.extend(PACKAGE_TESTS.iter().map(|&(_, name)| name));
+    run(
+        "cargo",
+        &[
+            "test",
+            "--quiet",
+            "--locked",
+            "-p",
+            "careerbrew-xtask",
+            "--test",
+            "gate_inputs",
+            "--test",
+            "gate_parts",
+        ],
+    ) && run("cargo", &args)
+}
+
 fn rust_tests() -> bool {
     rust_group(&env::var("RUST_TEST_GROUP").unwrap_or_default())
 }
@@ -412,17 +444,37 @@ fn rust_group(group: &str) -> bool {
         "xtask-new-user" => rust_group("xtask") && rust_group("new-user"),
         "" => run("cargo", &["test", "--all"]),
         "xtask" => {
-            run("cargo", &["build", "--workspace", "--bins"])
-                && run(
-                    "cargo",
-                    &["test", "-p", "careerbrew-xtask", "--no-fail-fast"],
-                )
+            let mut args = vec![
+                "test",
+                "-p",
+                "careerbrew-xtask",
+                "--no-fail-fast",
+                "--",
+                "--exact",
+            ];
+            for &(_, name) in PACKAGE_TESTS {
+                args.extend(["--skip", name]);
+            }
+            run("cargo", &["build", "--workspace", "--bins"]) && run("cargo", &args)
         }
         "xtask-nextest" => {
+            let excluded = PACKAGE_TESTS
+                .iter()
+                .map(|(suite, name)| format!("(binary(={suite}) and test(={name}))"))
+                .collect::<Vec<_>>()
+                .join(" or ");
             run("cargo", &["build", "--workspace", "--bins"])
                 && run(
                     "cargo",
-                    &["nextest", "run", "-p", "careerbrew-xtask", "--no-fail-fast"],
+                    &[
+                        "nextest",
+                        "run",
+                        "-p",
+                        "careerbrew-xtask",
+                        "--no-fail-fast",
+                        "-E",
+                        &format!("not ({excluded})"),
+                    ],
                 )
                 && run("cargo", &["test", "--doc", "-p", "careerbrew-xtask"])
         }
