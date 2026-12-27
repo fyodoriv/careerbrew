@@ -21,6 +21,56 @@ use common::*;
 use oracle::{assert_same, compare_live};
 use terminal::assert_same_tty;
 
+/// A home with no `project_priority` and one more file.
+fn home_with(id: &'static str, file: (&'static str, &'static str)) -> Home {
+    const SETTINGS: &str = "timezone: Etc/UTC\npm_email: owner@example.com\n";
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(Box::new([
+            (".plaintext", ""),
+            ("settings.yaml", SETTINGS),
+            file,
+        ])),
+    })
+}
+
+/// A user ladder that replaces `generic-swe` and has no `senior` level gives
+/// no grade and no grade row (#2391).
+#[test]
+fn a_replaced_ladder_with_no_senior_level_matches_python() {
+    const LADDER: &str = "id: generic-swe\nlevels: [junior, staff]\ncompetencies:\n\
+        - id: delivery\n  name: Delivery\n  weight: 1\n  signals: {keywords: [shipped]}\n  \
+        expect: {junior: 1, staff: 2}\n";
+    strict("2026-11-30T10:00:00");
+    for (id, args) in [
+        (
+            "send-replaced-ladder",
+            &["day", "send", "--via", "email"][..],
+        ),
+        ("grade-replaced-ladder", &["day", "pm-grade"][..]),
+    ] {
+        let home = home_with(id, ("ladders/generic-swe.yaml", LADDER));
+        assert!(assert_same(&home, args, true, id));
+    }
+}
+
+/// The file an expired Outlook sign-in leaves does not stop either command.
+#[test]
+fn an_expired_outlook_sign_in_stops_no_send_and_no_grade() {
+    strict("2026-11-30T10:00:00");
+    for (id, args) in [
+        (
+            "send-expired-sign-in",
+            &["day", "send", "--via", "email"][..],
+        ),
+        ("grade-expired-sign-in", &["day", "pm-grade"][..]),
+    ] {
+        let home = home_with(id, ("work/outlook-auth.json", r#"{"reconnect":true}"#));
+        assert!(assert_same(&home, args, true, id));
+    }
+}
+
 fn prepare_setup(setup: &Setup) -> Home {
     let mut home = oracle::prepare_setup(setup);
     native_checkout(&mut home);

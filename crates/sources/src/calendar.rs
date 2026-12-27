@@ -4,7 +4,7 @@
 use crate::windows_zones::WINDOWS_ZONES;
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
-use icalendar::parser::{read_calendar, unfold, Calendar, Component, Property};
+use icalendar::parser::{read_calendar, Calendar, Component, Parameter, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +54,21 @@ fn windows_zone(name: &str) -> Option<&'static str> {
 
 /// The zone of a `TZID`: an IANA name, else a Windows zone name.
 fn tzid_zone(name: &str) -> Result<Tz> {
-    zone(name).or_else(|error| windows_zone(name).map_or(Err(error), zone))
+    let clean = block_name(name);
+    zone(clean).or_else(|error| {
+        windows_zone(clean)
+            .and_then(|id| zone(id).ok())
+            .or_else(|| {
+                name.starts_with('/')
+                    .then(|| {
+                        clean
+                            .match_indices('/')
+                            .find_map(|(at, _)| zone(&clean[at + 1..]).ok())
+                    })
+                    .flatten()
+            })
+            .ok_or(error)
+    })
 }
 
 /// Seconds east of UTC. Older zone definitions can include seconds.
@@ -248,9 +262,10 @@ impl ZoneBlocks {
         tz: Tz,
         me: &[String],
     ) -> Result<Option<Vec<Event>>> {
-        let unfolded = upper_names(&unfold(source));
+        let unfolded = upper_names(&python_lines(source));
         let mut calendar =
             read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+        in_calendar_zone(&mut calendar);
         let components = std::mem::take(&mut calendar.components);
         walk_calendar(components, &mut calendar.components);
         if !self.blocks_hold(&calendar) {
@@ -495,8 +510,192 @@ fn prop<'a>(event: &'a Component, name: &str) -> Option<&'a Property<'a>> {
         .find(|property| property.name.as_str().eq_ignore_ascii_case(name))
 }
 
+/// A lone CR, which stays in its value, as `python_lines` holds it.
+const LONE_CR: char = '\u{fdd0}';
+
 fn property_text(event: &Component, name: &str) -> Option<String> {
-    prop(event, name).map(|property| property.val.as_str().to_owned())
+    prop(event, name).map(|property| property.val.as_str().replace(LONE_CR, "\r"))
+}
+
+/// Python's text mode, which reads every calendar file: CR LF and a lone CR
+/// each end a line.
+pub fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The lines as `icalendar` reads them, joined with CR LF. A line ends at LF
+/// or CR LF only, and a blank one counts for nothing, so a fold joins across
+/// it. The reader skips a bare line inside an event.
+pub fn python_lines(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 2);
+    let mut open = Vec::new();
+    for (_, line) in numbered_lines(source) {
+        if !line.contains(':') && open.last().is_some_and(|name| name == "VEVENT") {
+            continue;
+        }
+        track(&mut open, &line);
+        out.push_str(&line);
+        out.push_str("\r\n");
+    }
+    out
+}
+
+/// Keep physical line numbers for damage reports before parsing the event.
+pub fn numbered_lines(source: &str) -> impl Iterator<Item = (usize, String)> {
+    let mut lines: Vec<(usize, String)> = Vec::new();
+    for (i, raw) in source.split_inclusive('\n').enumerate() {
+        let line = raw
+            .strip_suffix('\n')
+            .map_or(raw, |line| line.strip_suffix('\r').unwrap_or(line))
+            .replace('\r', "\u{fdd0}");
+        if line.is_empty() {
+            continue;
+        }
+        match (line.strip_prefix([' ', '\t']), lines.last_mut()) {
+            (Some(rest), Some((_, last))) => last.push_str(rest),
+            (Some(rest), None) => lines.push((i + 1, rest.into())),
+            (None, _) => lines.push((i + 1, line)),
+        }
+    }
+    lines.into_iter().map(|(n, line)| (n, content_line(line)))
+}
+
+/// The components open after `line`.
+fn track(open: &mut Vec<String>, line: &str) {
+    if let Some((word, name)) = line.split_once(':') {
+        if word.eq_ignore_ascii_case("BEGIN") {
+            open.push(name.to_ascii_uppercase());
+        } else if word.eq_ignore_ascii_case("END") {
+            open.pop();
+        }
+    }
+}
+
+/// A line with no `:` outside the parts of a calendar, which `icalendar`
+/// refuses. `lines` come from `python_lines`.
+pub fn bare_line(lines: &str) -> bool {
+    let mut open = Vec::new();
+    lines.lines().any(|line| {
+        track(&mut open, line);
+        !line.contains(':') && open.last().is_none_or(|name| name == "VCALENDAR")
+    })
+}
+
+/// The line as `icalendar` splits it: `BEGIN:VALUE` for an opening or closing
+/// line, `name;a=1:` for a property with parameters and no value, and a line
+/// with no `:` for one it refuses.
+fn content_line(line: String) -> String {
+    let (cuts, colon) = unquoted(&line, ';', Some(':'));
+    let head = &line[..colon.unwrap_or(line.len())];
+    let name = &head[..cuts.first().copied().unwrap_or(head.len())];
+    let word = name.trim_end().to_ascii_uppercase();
+    let marker = matches!(word.as_str(), "BEGIN" | "END");
+    let valid = !name.is_empty()
+        && cuts.iter().enumerate().all(|(n, &cut)| {
+            let end = cuts.get(n + 1).copied().unwrap_or(head.len());
+            is_parameter(&head[cut + 1..end])
+        });
+    match colon {
+        Some(colon) if marker && valid => format!("{word}:{}", &line[colon + 1..]),
+        Some(_) if marker => "REFUSED".into(),
+        None if valid && !marker && !cuts.is_empty() => line + ":",
+        _ => line,
+    }
+}
+
+/// The places of `mark` outside quotes and escapes, up to the first `stop`.
+fn unquoted(text: &str, mark: char, stop: Option<char>) -> (Vec<usize>, Option<usize>) {
+    let (mut marks, mut quoted, mut escaped) = (Vec::new(), false, false);
+    for (at, c) in text.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && Some(c) == stop {
+            return (marks, Some(at));
+        } else if !quoted && c == mark {
+            marks.push(at);
+        }
+    }
+    (marks, None)
+}
+
+/// `key=value`, where a quote may only hold a whole item of the value.
+fn is_parameter(text: &str) -> bool {
+    let Some((key, value)) = text.split_once('=') else {
+        return false;
+    };
+    let key = key.trim();
+    let mut start = 0;
+    let mut ends = unquoted(value, ',', None).0;
+    ends.push(value.len());
+    !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        && ends.into_iter().all(|end| {
+            let item = &value[start..end];
+            start = end + 1;
+            !item.contains('"')
+                || item
+                    .strip_prefix('"')
+                    .and_then(|item| item.strip_suffix('"'))
+                    .is_some_and(|inner| !inner.contains('"'))
+        })
+}
+
+/// With `X-WR-TIMEZONE`, Python reads the UTC and zone-less times of the
+/// calendar's own events in that zone. Nested events keep theirs.
+fn in_calendar_zone(calendar: &mut Calendar) {
+    let Some(zone) = calendar
+        .properties
+        .iter()
+        .find(|property| property.name.as_str() == "X-WR-TIMEZONE")
+        .and_then(|property| property.val.as_str().parse::<chrono_tz::Tz>().ok())
+    else {
+        return;
+    };
+    let local = |time: &str| {
+        let naive = NaiveDateTime::parse_from_str(time, "%Y%m%dT%H%M%S").ok()?;
+        let at = Utc.from_utc_datetime(&naive).with_timezone(&zone);
+        Some(at.format("%Y%m%dT%H%M%S").to_string())
+    };
+    let events = calendar.components.iter_mut();
+    for event in events.filter(|component| component.name.as_str() == "VEVENT") {
+        for property in &mut event.properties {
+            let timed = ["DTSTART", "DTEND", "RDATE", "EXDATE", "RECURRENCE-ID"]
+                .contains(&property.name.as_str());
+            let tzid = property
+                .params
+                .iter()
+                .find(|param| param.key.as_str().eq_ignore_ascii_case("TZID"))
+                .map(|param| param.val.as_ref().map_or("", |value| value.as_str()));
+            let utc = matches!(tzid, Some("UTC" | "Etc/UTC"));
+            if !timed || (tzid.is_some() && !utc) {
+                continue;
+            }
+            let value = property
+                .val
+                .as_str()
+                .split_inclusive([',', '/'])
+                .map(|part| {
+                    let (time, mark) = part.split_at(part.trim_end_matches([',', '/']).len());
+                    let time_utc = time.strip_suffix('Z').or(utc.then_some(time));
+                    let moved = time_utc.and_then(&local);
+                    moved.unwrap_or_else(|| time.to_owned()) + mark
+                });
+            property.val = value.collect::<String>().into();
+            property
+                .params
+                .retain(|param| !param.key.as_str().eq_ignore_ascii_case("TZID"));
+            property.params.push(Parameter {
+                key: "TZID".into(),
+                val: Some(zone.name().to_owned().into()),
+            });
+        }
+    }
 }
 
 fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
@@ -523,7 +722,8 @@ fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
             let naive = NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S")
                 .map_err(|_| SourceError::value("bad calendar time"))?;
             let zone = match tzid.as_deref() {
-                Some(name) => tzid_zone(name)?,
+                // An unregistered TZID is a floating value.
+                Some(name) => tzid_zone(name).unwrap_or(tz),
                 None => tz,
             };
             zone.from_local_datetime(&naive)
@@ -872,11 +1072,11 @@ pub fn ics_text(
 ) -> Result<String> {
     let path = text(field(cfg, "path"));
     if !path.is_empty() {
-        return Ok(std::fs::read_to_string(path)?);
+        return Ok(universal_newlines(&std::fs::read_to_string(path)?));
     }
     let url = resolve(&text(field(cfg, "url")))?;
     if let Some(path) = url.strip_prefix("file://") {
-        return Ok(std::fs::read_to_string(path)?);
+        return Ok(universal_newlines(&std::fs::read_to_string(path)?));
     }
     let url = url.replacen("webcal://", "https://", 1);
     let bytes = crate::http::get_bytes(fixture_root, &url, allowed)?;
@@ -904,7 +1104,7 @@ pub fn upper_names(unfolded: &str) -> String {
 /// `source` is a calendar that both readers parse. Python walks a calendar's
 /// `me` only after this; an empty, HTML or broken file is an error it catches.
 pub fn is_calendar(source: &str) -> bool {
-    let unfolded = upper_names(&unfold(source));
+    let unfolded = upper_names(&python_lines(source));
     unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
 }
 
@@ -1065,6 +1265,16 @@ fn object_field<'a>(value: &'a Value, key: &str) -> &'a Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_calendar_zone_applies_to_floating_times_but_keeps_utc_instants() {
+        let text = "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:local\r\nDTSTART:20261130T100000\r\nDTEND:20261130T160000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let events = parse_ics(text, day, Tz::UTC, &[]).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].start.format("%H:%M").to_string(), "15:00");
+        assert_eq!(events[0].end.format("%H:%M").to_string(), "16:00");
+    }
 
     #[test]
     fn recurrence_exdate_and_private_organizer_survive() {

@@ -279,6 +279,7 @@ name = "careerbrew-depvec"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-sources",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",

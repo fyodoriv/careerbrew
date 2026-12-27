@@ -214,6 +214,9 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         ),
         "/good.ics" => (ok, EVENT.as_bytes().to_vec()),
         "/partial.ics" => (ok, EVENT.replace("END:VCALENDAR\r\n", "END:V").into_bytes()),
+        "/weekly.ics" => (ok, weekly().into_bytes()),
+        "/unknown.ics" => (ok, zoned("Synthetic/Nowhere").into_bytes()),
+        "/deep.ics" => (ok, nested().into_bytes()),
         "/zone.ics" => (ok, zoned("Eastern Standard Time").into_bytes()),
         "/outlook.ics" => (ok, outlook("-0500").into_bytes()),
         "/other-block.ics" => (ok, outlook("+0300").into_bytes()),
@@ -232,6 +235,34 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         "/card.ics" => (ok, b"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n".to_vec()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
+}
+
+fn weekly() -> String {
+    let rule = |name: &str, month: &str, week: &str, from: &str, to: &str| {
+        format!(
+            "BEGIN:{name}\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\nRRULE:FREQ=YEARLY;BYDAY={week}SU;BYMONTH={month}\r\nEND:{name}\r\n"
+        )
+    };
+    let zone = "Eastern Standard Time";
+    format!(
+        "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{}{}END:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:weekly\r\nDTSTART;TZID={zone}:20261026T090000\r\nDTEND;TZID={zone}:20261026T093000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Synthetic weekly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        rule("STANDARD", "11", "1", "-0400", "-0500"),
+        rule("DAYLIGHT", "3", "2", "-0500", "-0400"),
+    )
+}
+
+fn nested() -> String {
+    let event = |uid: &str, hour: &str| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261130T{hour}0000Z\r\nDTEND:20261130T{hour}3000Z\r\nSUMMARY:Synthetic {uid}\r\nEND:VEVENT\r\n"
+        )
+    };
+    let calendar = |body: String| format!("BEGIN:VCALENDAR\r\n{body}END:VCALENDAR\r\n");
+    let inner = calendar(event("inner", "15") + &calendar(event("deep", "16")));
+    calendar(format!(
+        "X-WR-TIMEZONE:America/Toronto\r\n{}{inner}",
+        event("outer", "14")
+    ))
 }
 
 fn reply(mut stream: std::net::TcpStream) {
@@ -460,6 +491,34 @@ fn a_subscribed_link_is_like_python() {
     let h = linked("query", &format!("{base}?feed=work"));
     compare_live(&h, &["day", "plan"], true, "link query");
     assert!(requests("/?feed=work") > 0);
+    for name in ["weekly", "unknown"] {
+        let h = linked(name, &format!("{base}/{name}.ics"));
+        compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
+    }
+    // A local file listed after a subscription is read after the fetch.
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n- {kind: ics, path: '~/cal.ics'}\n";
+    let mut h = home(
+        "calendar-link-then-file".to_owned(),
+        calendars.to_owned(),
+        &[],
+    );
+    with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/empty.ics"));
+    put(&h, "cal.ics", Some(EVENT.as_bytes()));
+    compare_live(&h, &["day", "plan"], true, "link then file");
+
+    // A nested component in a subscription is damage before a day is claimed.
+    let h = linked("deep", &format!("{base}/deep.ics"));
+    common::restore(&h);
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &h);
+    let before = requests("/deep.ics");
+    let out = cmd.args(["day", "plan"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(requests("/deep.ics"), before + 1);
+    assert_eq!(String::from_utf8(out.stderr).unwrap(),
+        "error: day/calendars.yaml, item 1, line 9: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.\n");
+    assert!(!h.data.join("day/plan-2026-11-30.json").exists());
 }
 
 /// A day end claims the day and then reads its calendars, so it stays native

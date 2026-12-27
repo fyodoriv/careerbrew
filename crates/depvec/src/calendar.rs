@@ -13,8 +13,9 @@
 //! The parser is `icalendar`, the expansion `rrule`, the zones `chrono-tz`.
 //! This file only reads properties and joins the three. Not covered yet:
 //! RECURRENCE-ID overrides, DURATION, and floating (zone-less) times.
+use careerbrew_sources::calendar::python_lines;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
-use icalendar::parser::{read_calendar, unfold, Component};
+use icalendar::parser::{read_calendar, Component};
 use rrule::{RRule, Tz, Unvalidated};
 use serde_json::{json, Value};
 
@@ -65,7 +66,7 @@ fn day(ics: &str, day: &str, tz: &str) -> Result<Value, String> {
     let day = NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| "bad day")?;
     let from = at_midnight(day, tz)?;
     let to = at_midnight(day + Duration::days(1), tz)?;
-    let unfolded = unfold(ics);
+    let unfolded = python_lines(ics);
     let cal = read_calendar(&unfolded).map_err(|_| "bad calendar")?;
     let vevents: Vec<&Component> = cal
         .components

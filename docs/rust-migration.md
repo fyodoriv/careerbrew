@@ -15415,9 +15415,19 @@ The hosted `step_calendar_blocks` and `step_calendar_notes` suites compare the c
 ## Odd calendar `me` values (#1995)
 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
+An owner value of `0.0` gives no addresses.
+Calendar files accept a carriage return as a line ending. A subscription keeps it inside a value.
+Folded properties can cross a blank line, and component markers can have parameters.
+Damage reports use the original line numbers. A zone name with no mapping or definition uses local time.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
 Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
+
+## A replacement promotion ladder (#2391)
+
+`day send` and `day pm-grade` read the installed ladder even if it has the built-in name.
+When the replacement omits the target level, sending skips the grade event.
+Grading saves the draft and reports which levels the ladder offers.
 
 ## A feed import next to an odd project file (#2496)
 

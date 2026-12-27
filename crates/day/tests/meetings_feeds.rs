@@ -106,7 +106,13 @@ fn a_refused_feed_hands_over_before_a_token_refresh() {
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_some());
     assert!(started.load(Ordering::Relaxed));
+    // An unknown name is floating. An invalid time still stops before refresh.
     write("Synthetic Standard Time");
+    let started = AtomicBool::new(false);
+    assert!(read("refused", &calendars, &started).is_some());
+    assert!(started.load(Ordering::Relaxed));
+    let text = std::fs::read_to_string(&feed).unwrap();
+    std::fs::write(&feed, text.replace("T100000", "T250000")).unwrap();
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_none());
     assert!(!started.load(Ordering::Relaxed));
