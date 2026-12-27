@@ -81,7 +81,11 @@ fn a_zone_block_of_one_file_counts_for_the_next() {
         assert!(read(&home, &rows(&[alone]), &AtomicBool::new(false)).is_some());
     }
     let both = rows(&["block.ics", "uses.ics"]);
-    assert!(read("block-of-another", &both, &AtomicBool::new(false)).is_none());
+    let loaded = read("block-of-another", &both, &AtomicBool::new(false)).unwrap();
+    assert_eq!(loaded.day(20787)[0].start_text, "2026-11-30T07:00+00:00");
+    let reversed = rows(&["uses.ics", "block.ics"]);
+    let loaded = read("uses-first", &reversed, &AtomicBool::new(false)).unwrap();
+    assert_eq!(loaded.day(20787)[0].start_text, "2026-11-30T15:00+00:00");
 }
 
 #[test]

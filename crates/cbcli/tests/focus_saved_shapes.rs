@@ -1,6 +1,6 @@
 //! `work focus`, `day pm-grade` and `day send` on saved files of an odd shape
 //! (#2073): where Python reads the file, native gives the same page; where
-//! Python stops, native stops by name with the same code and writes nothing.
+//! Python stops, native names the file and writes nothing.
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
@@ -55,6 +55,26 @@ fn saved_home(now: &str) -> Home {
 
 fn probe(args: &[&str], chunk: usize) {
     probe_at(NOW, args, chunk);
+}
+
+const BAD_OWNER: &str = "error: day/calendars.yaml, item 1, key me: key me needs addresses (fix: write me as a list of email addresses). Nothing was changed.";
+
+fn repair(rel: &str, case: &str, args: &[&str]) -> String {
+    let key = match rel {
+        "goals.yaml" => "long_term",
+        "day/calendars.yaml" if args[1] == "focus" => return BAD_OWNER.into(),
+        "day/calendars.yaml" => "me",
+        "work/projects.yaml" if case.starts_with("promise") => "promise",
+        "work/projects.yaml" => "sources",
+        "work/tasks.yaml" if case.starts_with("folder") => "tasks",
+        "work/tasks.yaml" => "links",
+        "work/evidence.jsonl" => case.split_whitespace().next().unwrap(),
+        "day/work-2026-12-03.json" => "work",
+        "day/plan-2026-12-03.json" if case.starts_with("goal") => "title",
+        "day/plan-2026-12-03.json" => "schedule",
+        _ => panic!("unexpected damaged file: {rel}"),
+    };
+    format!("error: {rel}, item 1, key {key}: invalid {key} (fix: restore it from a backup). Nothing was changed.")
 }
 
 fn probe_at(now: &str, args: &[&str], chunk: usize) {
@@ -225,11 +245,30 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
         put(&h, rel, text.as_deref());
         let python = observe_current(&h, args, &Side::Python);
         put(&h, rel, text.as_deref());
+        if matches!(
+            name.as_str(),
+            "long_term null"
+                | "long_term 7"
+                | "long_term true"
+                | "long_term x"
+                | "done task links 7"
+        ) {
+            assert_eq!(python.code, Some(1), "{name} {args:?}");
+            assert_damage(&h, args, &repair(rel, name, args));
+            continue;
+        }
         let before = data(&h);
+        let original = data_tree(&h.data);
         let native = observe_current(&h, args, &Side::Native);
         let said = format!("{args:?} {name}: {:?} {}", native.code, native.stdout);
         if native.code == Some(64) {
             assert_eq!(data(&h), before, "{said}: a hand-over wrote");
+            continue;
+        }
+        if native.code == Some(1) && native.stdout.is_empty() {
+            assert_ne!(python.code, Some(0), "Python reads {said}");
+            assert_eq!(data_tree(&h.data), original, "{said}");
+            assert_damage(&h, args, &repair(rel, name, args));
             continue;
         }
         assert_eq!(native.code, python.code, "{said}");
@@ -332,25 +371,24 @@ fn late_focus_3() {
     probe_at(LATE, &["work", "focus"], 3);
 }
 
-/// Python fetches a calendar address before it reads its owner, and its focus
-/// page reads the links of a closed task. Both runs are Python's.
+/// A bad owner stops before a remote fetch. Focus reads closed tasks too.
 #[test]
-fn a_record_python_may_read_goes_to_python_before_a_write() {
+fn focus_checks_the_owner_and_closed_task_links_before_a_write() {
     let h = saved_home(NOW);
+    let args = &["work", "focus"];
+    put(
+        &h,
+        "day/calendars.yaml",
+        Some("calendars:\n- {kind: ics, url: 'https://example.invalid/c.ics', me: 7}\n"),
+    );
+    assert_damage(&h, args, BAD_OWNER);
     let done = "tasks:\n- id: t001\n  title: Sample\n  status: done\n  links: 7\n";
-    for (rel, text) in [
-        (
-            "day/calendars.yaml",
-            "calendars:\n- {kind: ics, url: 'https://example.invalid/c.ics', me: 7}\n",
-        ),
-        ("work/tasks.yaml", done),
-    ] {
-        put(&h, rel, Some(text));
-        let before = data(&h);
-        let native = observe_current(&h, &["work", "focus"], &Side::Native);
-        assert_eq!(native.code, Some(64), "{rel}: {}", native.stdout);
-        assert_eq!(data(&h), before, "{rel}");
-    }
+    put(&h, "work/tasks.yaml", Some(done));
+    assert_damage(
+        &h,
+        args,
+        &repair("work/tasks.yaml", "done task links", args),
+    );
 }
 
 /// Python follows a day log that is a link.
