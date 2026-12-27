@@ -3,6 +3,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "common/oracle.rs"]
+mod oracle;
 #[path = "python_need/used.rs"]
 mod used;
 
@@ -100,7 +102,9 @@ fn pm_grade_and_send_stop_on_an_edit_history_row_that_is_no_mapping() {
     let h = damaged("day/pm-edits.jsonl", "100000000000000000000\n");
     for args in [&["day", "pm-grade"][..], &["day", "send"]] {
         restore(&h);
-        assert_ne!(observe(&h, args, &Side::Python).code, Some(0), "{args:?}");
+        let reference =
+            oracle::reference_current(&h, args, serde_json::json!(oracle::start(&h, args)));
+        assert_ne!(reference.code, Some(0), "{args:?}");
         restore(&h);
         stops_unwritten(&h, args, 1, "day/pm-edits.jsonl");
     }
@@ -120,10 +124,9 @@ fn day_history_stops_on_a_folder_for_the_sent_update() {
         std::fs::remove_file(at.join("day/pm-sent-2026-12-02.md")).unwrap();
         std::fs::create_dir(at.join("day/pm-sent-2026-12-02.md")).unwrap();
     }
-    assert_ne!(
-        observe(&h, &["day", "history"], &Side::Python).code,
-        Some(0)
-    );
+    let args = &["day", "history"];
+    let reference = oracle::reference_current(&h, args, serde_json::json!(oracle::start(&h, args)));
+    assert_ne!(reference.code, Some(0));
     restore(&h);
     let got = observe(&h, &["day", "history"], &Side::Native);
     assert_eq!(got.code, Some(1), "{}", got.stdout);
