@@ -984,14 +984,7 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
 
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
-    // Python's `astimezone()` reads the file a `TZ` path names.
-    let tz = std::env::var("TZ").unwrap_or_default();
-    let zone = if tz.trim_start_matches(':') == LOCALTIME {
-        careerbrew_projects::zone::machine_zone()
-    } else {
-        careerbrew_tutor::system_zone()
-    };
-    let local = now.with_timezone(&zone);
+    let local = now.with_timezone(&careerbrew_tutor::astimezone_zone());
     let today = local.date_naive();
     let offset = (local.naive_local() - now.naive_utc()).num_seconds();
     let end_of_day = today

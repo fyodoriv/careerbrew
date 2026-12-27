@@ -6,28 +6,31 @@ use std::path::Path;
 /// datetime.astimezone() used by card statistics.
 pub fn system_zone() -> chrono_tz::Tz {
     let system = std::env::var("TZ").unwrap_or_default();
-    resolve_system_zone(&system, || {
-        // A test may choose the localtime link only with a pinned clock.
-        let path = careerbrew_vault::clock::text()
-            .and_then(|_| std::env::var_os("CAREERBREW_TEST_LOCALTIME"))
-            .unwrap_or_else(|| "/etc/localtime".into());
-        localtime_name(Path::new(&path))
-    })
+    resolve_system_zone(&system, localtime_file)
 }
 
-/// The zone of the machine's own file, without `TZ`.
-pub fn machine_zone() -> chrono_tz::Tz {
-    resolve_system_zone("", || localtime_name(Path::new("/etc/localtime")))
+/// The zone of Python's `astimezone()`: as `system_zone`, but a `TZ` that
+/// names the machine's zone file reads that file. `ZoneInfo` takes no path,
+/// so `system_zone`, like Python's `system_tz()`, uses UTC for it.
+pub fn astimezone_zone() -> chrono_tz::Tz {
+    let system = std::env::var("TZ").unwrap_or_default();
+    if system.trim_start_matches(':') == "/etc/localtime" {
+        machine_zone()
+    } else {
+        system_zone()
+    }
 }
 
-/// A zone by name, in any case, as a Mac finds its file.
-fn named_zone(name: &str) -> Option<chrono_tz::Tz> {
-    name.parse().ok().or_else(|| {
-        chrono_tz::TZ_VARIANTS
-            .iter()
-            .copied()
-            .find(|zone| zone.name().eq_ignore_ascii_case(name))
-    })
+fn machine_zone() -> chrono_tz::Tz {
+    resolve_system_zone("", localtime_file)
+}
+
+fn localtime_file() -> String {
+    // A test may choose the localtime link only with a pinned clock.
+    let path = careerbrew_vault::clock::text()
+        .and_then(|_| std::env::var_os("CAREERBREW_TEST_LOCALTIME"))
+        .unwrap_or_else(|| "/etc/localtime".into());
+    localtime_name(Path::new(&path))
 }
 
 fn localtime_name(path: &Path) -> String {
@@ -54,7 +57,15 @@ fn resolve_system_zone(system: &str, machine: impl FnOnce() -> String) -> chrono
     if name.eq_ignore_ascii_case("posixrules") {
         return chrono_tz::America::New_York;
     }
-    named_zone(&name).unwrap_or_else(zone_fallback)
+    name.parse()
+        .ok()
+        .or_else(|| {
+            chrono_tz::TZ_VARIANTS
+                .iter()
+                .copied()
+                .find(|zone| zone.name().eq_ignore_ascii_case(&name))
+        })
+        .unwrap_or_else(zone_fallback)
 }
 
 // Python warns once per process, even when both the clock and the
@@ -67,13 +78,27 @@ fn zone_fallback() -> chrono_tz::Tz {
     chrono_tz::UTC
 }
 
+/// A setting in the wrong case, where the disk ignores case: `ZoneInfo`
+/// opens the zone file there, so this resolves it too.
+fn zone_on_disk(zones: &Path, name: &str) -> Option<chrono_tz::Tz> {
+    let found = zones.join(name).is_file();
+    chrono_tz::TZ_VARIANTS
+        .iter()
+        .copied()
+        .find(|zone| found && zone.name().eq_ignore_ascii_case(name))
+}
+
 pub fn local_zone(root: &Path) -> chrono_tz::Tz {
     let settings = crate::read_yaml(root, "settings.yaml", json!({})).unwrap_or_else(|_| json!({}));
     let configured = crate::text(crate::field(&settings, "timezone"));
     if configured.is_empty() {
         system_zone()
     } else {
-        named_zone(&configured).unwrap_or_else(zone_fallback)
+        configured
+            .parse()
+            .ok()
+            .or_else(|| zone_on_disk(Path::new("/usr/share/zoneinfo"), &configured))
+            .unwrap_or_else(zone_fallback)
     }
 }
 

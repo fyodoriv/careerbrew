@@ -2296,28 +2296,73 @@ fn cards_and_drill_read_hand_made_inputs_as_python() {
     assert_same(&locked, &["cards", "next"], true, "cards.next lock link");
     assert_same(&locked, &["cards", "stats"], true, "cards.stats lock link");
 
-    // Python finds a zone file in any case on a Mac, where the name is typed,
-    // and fails on Linux. So the answer is checked against the exact name's.
+    // A `TZ` that names the zone file takes the card's day from that file. The
+    // machine is Berlin here, and the review was after its midnight, not UTC's.
+    let mut berlin = prepare_setup(&Setup {
+        id: "berlin-midnight",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "cards_new_per_day: 1\n"),
+            ("tutor/decks/mine.yaml", MANY_TOPICS),
+            ("tutor/card-reviews.jsonl", LATE_REVIEW),
+            ("tutor/card-state.json", LATE_STATE),
+        ],
+    });
+    common::with_env(&mut berlin, "TZ", "Europe/Berlin");
+    let cases: [&[&str]; 2] = [&["cards", "next"], &["cards", "stats"]];
+    let want = cases.map(|args| {
+        assert_same(&berlin, args, true, "cards in Berlin");
+        common::observe(&berlin, args, &common::Side::Native).stdout
+    });
+    common::with_env(&mut berlin, "TZ", "UTC");
+    let utc = cases.map(|args| common::observe(&berlin, args, &common::Side::Native).stdout);
+    common::with_env(&mut berlin, "TZ", ":/etc/localtime");
+    let zone = "/usr/share/zoneinfo/Europe/Berlin";
+    common::with_env(&mut berlin, "CAREERBREW_TEST_LOCALTIME", zone);
+    for (at, args) in cases.into_iter().enumerate() {
+        let got = common::observe(&berlin, args, &common::Side::Native);
+        assert_ne!(want[at], utc[at], "{args:?} cannot see the zone");
+        assert_eq!((got.code, &got.stdout), (Some(0), &want[at]), "{args:?}");
+    }
+
+    // `ZoneInfo` finds a zone file in another case only on a disk that ignores
+    // case. On Linux it fails, so the command goes to Python; on a Mac the
+    // answer is the exact name's. The recorded answer is Linux's.
+    let exact = std::path::Path::new("/usr/share/zoneinfo/europe/berlin").is_file();
     let saved = prepare_setup(&Setup {
         id: "zone-case",
         cli: &[],
         files: &[
             PLAIN,
-            ("settings.yaml", "timezone: Europe/Berlin\n"),
+            ("settings.yaml", "timezone: europe/berlin\n"),
             ("tutor/decks/mine.yaml", MANY_TOPICS),
             ("tutor/card-reviews.jsonl", REVIEWS),
             ("tutor/card-state.json", STATES),
         ],
     });
     let args = ["cards", "stats"];
-    assert_same(&saved, &args, true, "cards.stats named zone");
-    let want = common::observe(&saved, &args, &common::Side::Native);
-    std::fs::write(
-        saved.data.join("settings.yaml"),
-        "timezone: europe/berlin\n",
-    )
-    .unwrap();
-    common::keep(&saved);
-    let got = common::observe(&saved, &args, &common::Side::Native);
-    assert_eq!((got.code, got.stdout), (Some(0), want.stdout));
+    if exact {
+        let lower = common::observe(&saved, &args, &common::Side::Native);
+        std::fs::write(
+            saved.data.join("settings.yaml"),
+            "timezone: Europe/Berlin\n",
+        )
+        .unwrap();
+        common::keep(&saved);
+        let want = common::observe(&saved, &args, &common::Side::Native);
+        assert_eq!((lower.code, lower.stdout), (Some(0), want.stdout));
+    } else {
+        assert!(!assert_same(
+            &saved,
+            &args,
+            false,
+            "cards.stats lower-case zone"
+        ));
+    }
 }
+
+const LATE_REVIEW: &str = r#"{"at": "2026-11-19T23:30:00+00:00", "card": "m-1", "rating": "good", "topic": "zeta", "first": true}
+"#;
+const LATE_STATE: &str = r#"{"m-1": {"card_id": 1, "state": 2, "step": null, "stability": 9.0, "difficulty": 4.0, "due": "2026-12-20T20:00:00+00:00", "last_review": "2026-11-19T23:30:00+00:00"}}
+"#;

@@ -1157,7 +1157,7 @@ fn card_and_drill_views_read_hand_written_values_as_python() {
     const DECK: &str = "cards:\n- {id: d-1, question: q1, answer: a, topic: heaps}\n- {id: d-2, question: q2, answer: a, topic: heaps}\n";
     const NUMBERED: &str = "cards:\n- {id: 1, question: q1, answer: a, topic: heaps}\n";
     const MAPPED: &str = "items:\n- id: arrays-two-pointers-1\n  topic: data structures\n  round: coding\n  rubric: coding\n  prompt: A synthetic prompt\n  notes: {zeta: 1, alpha: [b, {d: 2, c: 3}]}\n  last: yes\n";
-    let rows: [(&str, &str, &str, &str, &str); 3] = [
+    let rows: [(&str, &str, &str, &str, &str); 4] = [
         (
             "limit-as-text",
             "/api/cards",
@@ -1179,6 +1179,13 @@ fn card_and_drill_views_read_hand_written_values_as_python() {
             MAPPED,
             "",
         ),
+        (
+            "editor-lock-link",
+            "/api/cards",
+            "tutor/decks/mine.yaml",
+            DECK,
+            "",
+        ),
     ];
     let mut wrong = Vec::new();
     for (name, path, file, text, setting) in rows {
@@ -1188,6 +1195,10 @@ fn card_and_drill_views_read_hand_written_values_as_python() {
             let settings = format!("timezone: UTC\nweb_cache_seconds: 0\n{setting}");
             put(&home.data, "settings.yaml", &settings);
             put(&home.data, file, text);
+            if name == "editor-lock-link" {
+                let lock = home.data.join("tutor/decks/.#mine.yaml");
+                std::os::unix::fs::symlink("writer@host.123:1700000000", lock).unwrap();
+            }
             home
         };
         let case = signed("GET", path, "");
