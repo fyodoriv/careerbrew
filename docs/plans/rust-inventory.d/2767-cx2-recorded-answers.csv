@@ -1,0 +1,4 @@
+crates/cbcli/tests/common/oracle/day_hand_over_writes.json,keep-native,rust-00,Pinned error and no-write comparisons for damaged day input (#2767)
+crates/cbcli/tests/common/oracle/day_start_live.json,keep-native,rust-00,Pinned workflow preflight and sealed update comparisons (#2767)
+crates/cbcli/tests/common/oracle/focus_saved_shapes.json,keep-native,rust-00,Pinned focus and grade comparisons for saved inputs (#2767)
+crates/cbcli/tests/common/oracle/rust16_live.json,keep-native,rust-00,Pinned growth comparisons at day end (#2767)

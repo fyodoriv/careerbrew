@@ -40,12 +40,14 @@ pub fn parse_url(url: &str) -> Result<Url> {
     if scheme != "http" && scheme != "https" {
         return Err(SourceError::value("unsupported URL scheme"));
     }
-    let split = rest.find('/').unwrap_or(rest.len());
-    let authority = &rest[..split];
-    let path = if split == rest.len() {
-        "/"
-    } else {
-        &rest[split..]
+    // `urllib` never sends the part after `#`.
+    let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
+    // A query can follow the host with no slash, and `urllib` then asks `/?…`.
+    let split = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(split);
+    let path = match tail.starts_with('/') {
+        true => tail.to_owned(),
+        false => format!("/{tail}"),
     };
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) if !host.contains(']') && port.chars().all(|c| c.is_ascii_digit()) => (
@@ -60,14 +62,14 @@ pub fn parse_url(url: &str) -> Result<Url> {
         }
         _ => (authority, if scheme == "https" { 443 } else { 80 }),
     };
-    if host.is_empty() || authority.contains('@') || authority.contains(['?', '#']) {
+    if host.is_empty() || authority.contains('@') {
         return Err(SourceError::value("invalid URL authority"));
     }
     Ok(Url {
         scheme,
         host: host.to_lowercase(),
         port,
-        path: path.to_owned(),
+        path,
     })
 }
 
@@ -323,6 +325,26 @@ mod tests {
             "https://api.example.com/\u{7}",
         ] {
             assert!(parse_url(url).is_err(), "{url:?}");
+        }
+    }
+
+    #[test]
+    fn a_query_right_after_the_host_asks_the_root_path() {
+        let url = parse_url("https://calendar.example.com?feed=work").unwrap();
+        assert_eq!(url.host, "calendar.example.com");
+        assert_eq!(url.path, "/?feed=work");
+    }
+
+    #[test]
+    fn the_part_after_a_hash_is_not_part_of_the_address() {
+        for (url, path) in [
+            ("https://calendar.example.com#part", "/"),
+            ("https://calendar.example.com/a?x=1#part", "/a?x=1"),
+            ("https://calendar.example.com#@other.example.com", "/"),
+        ] {
+            let url = parse_url(url).unwrap();
+            assert_eq!(url.host, "calendar.example.com");
+            assert_eq!(url.path, path);
         }
     }
 

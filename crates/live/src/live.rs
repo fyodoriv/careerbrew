@@ -76,13 +76,11 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
             KINDS.join(", ")
         )));
     }
-    let adapter = {
-        let value = text(field(value, "adapter"));
-        if value.is_empty() {
-            "file".into()
-        } else {
-            value
-        }
+    let adapter = field(value, "adapter");
+    let adapter = if truthy(adapter) {
+        text(adapter)
+    } else {
+        "file".into()
     };
     if !ADAPTERS.contains(&adapter.as_str()) {
         return Err(live_error(format!(
@@ -293,7 +291,15 @@ pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
 }
 
 pub fn state(root: &Path) -> Result<Value> {
-    let mut state = read_json(root, "work/live/state.json", json!({}))?;
+    state_with_record(root).map(|(state, _)| state)
+}
+
+fn state_with_record(root: &Path) -> Result<(Value, Canon)> {
+    let record =
+        crate::context()?
+            .store()
+            .read_json(&state_path(root), Canon::Map(Vec::new()), true)?;
+    let mut state = careerbrew_setup::value::from_canon(&record);
     // Python's `or {}`: a stored `[]`, `null` or `0` is an empty state.
     if !truthy(Some(&state)) {
         state = json!({});
@@ -311,7 +317,7 @@ pub fn state(root: &Path) -> Result<Value> {
             state[key] = value;
         }
     }
-    Ok(state)
+    Ok((state, record))
 }
 
 pub fn save_state(root: &Path, state: &Value) -> Result<()> {
@@ -446,7 +452,7 @@ pub(crate) fn mark_odd_pulls(root: &Path, rows: &mut [Value]) -> Result<Vec<(Str
     Ok(pulls)
 }
 
-fn canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+pub(crate) fn canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
     let Canon::Map(pairs) = value else {
         return None;
     };
@@ -1357,7 +1363,12 @@ pub fn cycle_with_publish(
 }
 
 pub fn status(root: &Path) -> Result<Value> {
-    let state = state(root)?;
+    status_with_record(root).map(|(status, _)| status)
+}
+
+/// Keep the original key order for the text view. Value sorts object keys.
+pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
+    let (state, record) = state_with_record(root)?;
     let sources = sources(root)?;
     let last = read_jsonl(root, "work/live/cycles.jsonl")?
         .last()
@@ -1369,18 +1380,19 @@ pub fn status(root: &Path) -> Result<Value> {
     let cursors = field(&state, "cursors")
         .cloned()
         .unwrap_or_else(|| json!({}));
-    Ok(json!({
+    let status = json!({
         "running": state["running"].clone(),
-        "started_at": text(field(&state, "started_at")),
+        "started_at": field(&state, "started_at").cloned().unwrap_or_else(|| json!("")),
         "cycles": state["cycles"].clone(),
-        "last": field(&state, "last").cloned().unwrap_or_else(|| json!({})),
+        "last": field(&state, "last").filter(|last| truthy(Some(last))).cloned().unwrap_or_else(|| json!({})),
         "actions": field(&last, "actions").cloned().unwrap_or_else(|| json!([])),
         "health": health::snapshot(root)?,
         "sources": sources.into_iter().map(|source| {
             let name = text(field(&source, "name"));
-            json!({"name": name.clone(), "kind": field(&source, "kind").cloned().unwrap_or(Value::Null), "required": field(&source, "required").cloned().unwrap_or(Value::Null), "adapter": field(&source, "adapter").cloned().unwrap_or(Value::Null), "origin": field(&source, "origin").cloned().unwrap_or(Value::Null), "since": text(cursors.get(&name)), "last_stored": truthy(per.get(&name).and_then(|row| field(row, "stored")))})
+            json!({"name": name.clone(), "kind": field(&source, "kind").cloned().unwrap_or(Value::Null), "required": field(&source, "required").cloned().unwrap_or(Value::Null), "adapter": field(&source, "adapter").cloned().unwrap_or(Value::Null), "origin": field(&source, "origin").cloned().unwrap_or(Value::Null), "since": cursors.get(&name).cloned().unwrap_or_else(|| json!("")), "last_stored": truthy(per.get(&name).and_then(|row| field(row, "stored")))})
         }).collect::<Vec<_>>(),
-    }))
+    });
+    Ok((status, record))
 }
 
 pub fn cycle_text(rec: &Value) -> Result<String> {

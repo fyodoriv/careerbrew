@@ -226,10 +226,8 @@ if [ -f pyproject.toml ]; then
   step lint uv run ruff check .
   # The probe starts uv, so a filtered run without `types` skips it.
   if [[ -z "$steps_filter" || "$only" == *" types "* ]] && uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
-  # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
-  step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
 fi
-# #304 removed the Python code, and these four checked only it. The names stay
+# #304 removed the Python code, and these three checked only it. The names stay
 # because the workflows ask for them: a named step that does not run is refused.
 # A half-done delete (no pyproject.toml, Python files left) fails these steps.
 if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
@@ -244,7 +242,6 @@ if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
   step format python_retired
   step lint python_retired
   step types python_retired
-  step unit python_retired
 fi
 # These two read no Python, so they stay when pyproject.toml goes (#2462).
 if [ -f crates/cbcli/Cargo.toml ] || [ -d crates/cbcli/registry ]; then

@@ -587,8 +587,7 @@ const LESSON_FIRST: &[(&str, &str)] = &[
     ("goals.yaml", SHORT_GOAL),
 ];
 
-/// The native job has no Python. `tests/unit/test_teach_drills.py` pins the
-/// same codes and lines for Python.
+/// Check the exit codes, output and writes of teach complete.
 #[test]
 fn teach_complete_answers_like_python() {
     strict(NOW);
@@ -807,6 +806,35 @@ const GAP: (&str, &str) = (
     "tutor/gap-items.yaml",
     "items:\n- id: gap-synthetic-skill-1\n  topic: synthetic skill\n  round: skill\n  rubric: skill\n  prompt: Explain the synthetic skill.\n",
 );
+
+#[test]
+fn owner_date_error_leaves_the_current_goal_alone() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "owner-date-error",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "upcoming: {title: Review, kind: learn, id: review}\n",
+            ),
+        ],
+    });
+    common::mark_test_owner(&home.data);
+    common::keep(&home);
+    home.oracle_inputs
+        .push(home._dir.path().join("snap/.data.careerbrew-test-owner"));
+    common::with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let (got, _) = oracle::compare_live(
+        &home,
+        &["goals", "set", "x", "--kind", "learn", "--date", "tomorrow"],
+        true,
+        "US-47 invalid owner date",
+    );
+    assert_eq!(got.code, Some(1));
+    assert_eq!(got.stdout, "date must be a date like 2026-11-05\n");
+}
 
 #[test]
 fn goals_set_matches_python() {

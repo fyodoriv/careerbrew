@@ -88,6 +88,8 @@ pub struct Refusal {
     /// False when Python had read no request version yet: it then sends the
     /// page alone, with no status line or headers (HTTP/0.9).
     pub head: bool,
+    /// True for `HEAD`: Python sends the headers alone.
+    pub bodyless: bool,
 }
 
 /// `html.escape(text, quote=False)`.
@@ -104,6 +106,17 @@ impl Refusal {
             message: message.into(),
             explain: explain.to_owned(),
             head,
+            bodyless: false,
+        }
+    }
+
+    /// `BaseHTTPRequestHandler` has no `do_` method for this one.
+    pub fn unsupported(method: &str) -> Self {
+        let message = format!("Unsupported method ({})", py_repr(method));
+        let explain = "Server does not support this operation";
+        Self {
+            bodyless: method == "HEAD",
+            ..Self::new(501, message, explain, true)
         }
     }
 
@@ -134,7 +147,9 @@ impl Refusal {
             )
             .as_bytes(),
         );
-        out.extend(body);
+        if !self.bodyless {
+            out.extend(body);
+        }
         out
     }
 }

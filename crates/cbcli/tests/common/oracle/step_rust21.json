@@ -663,7 +663,7 @@
         ],
         "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
       },
-      "served": false,
+      "served": true,
       "start": "6ccf551356db1c9c63e98817a6d7cbe5e63447343a79c1da843170a02394f162"
     },
     "goals_set_matches_python#0": {
@@ -1361,6 +1361,31 @@
       },
       "served": true,
       "start": "3aff4f2aa2905d3402c0805db4efaa0a6c59253208024fd2aebba14fc5a3524c"
+    },
+    "owner_date_error_leaves_the_current_goal_alone#0": {
+      "args": [
+        "goals",
+        "set",
+        "x",
+        "--kind",
+        "learn",
+        "--date",
+        "tomorrow"
+      ],
+      "label": "US-47 invalid owner date",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 51 9d5c3d2c3cd82a94"
+        ],
+        "stdout": "date must be a date like 2026-11-05\n"
+      },
+      "served": true,
+      "start": "a3579ab0b8368a41cc098844294b4896c1d9e71857cfd12b7aa78812509fc05f"
     },
     "plugin/full-plugin": {
       "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
@@ -2156,5 +2181,5 @@
       "start": "c76f6861660b2085f1584b1cface10555bb56a1439ae5838a0d8a37b6bc91f4a"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

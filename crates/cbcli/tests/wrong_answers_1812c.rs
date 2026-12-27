@@ -196,26 +196,35 @@ fn the_pm_draft_names_led_work_and_ranks_small_work_and_reviews_last() {
 
 #[test]
 fn a_kept_promise_keeps_its_chore_in_a_crowded_line() {
-    let h = home("2026-10-21T17:00:00+00:00", "timezone: Etc/UTC\n");
+    let now = "2026-10-21T17:00:00";
     let url = "https://github.example.com/acme/billing/pull/9";
-    let mut shipped = (1..9)
-        .map(|i| {
-            pr(
-                &format!("Deliver billing feature {i}"),
-                "acme/billing",
-                "billing",
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut chore = pr("chore: update build config", "acme/billing", "billing");
-    chore["url"] = json!(url);
-    shipped.push(chore);
+    let result = |i: usize, title: &str| {
+        json!({"id":format!("pr:acme/billing#{i}"), "at":"2026-10-21T09:00",
+            "kind":"pr", "title":title, "source":"evidence", "origin":"user"})
+    };
+    let mut shipped: Vec<_> = (1..9)
+        .map(|i| result(i, &format!("Deliver billing feature {i}")))
+        .collect();
+    shipped.push(result(9, "chore: update build config"));
     for (closed, archived, suffix, visible) in [
         ("done", true, "", true),
         ("dropped", true, "", false),
         ("", false, "", false),
         ("done", true, "0", false),
     ] {
+        let h = home(now, "timezone: Etc/UTC\nrun_pages: false\nproject_priority:\n- billing=acme/billing|*billing*\n");
+        // Only the evidence record links the result ID to the promise URL.
+        put(
+            &h,
+            "work/evidence.jsonl",
+            &format!("{}\n", json!({"id":"pr:acme/billing#9","url":url})),
+        );
+        careerbrew_day::results::append(
+            &h.data,
+            &shipped,
+            NaiveDate::from_ymd_opt(2026, 10, 21).unwrap(),
+        )
+        .unwrap();
         let archived = if archived {
             "    archived_at: '2026-10-21T10:00:00+00:00'\n"
         } else {
@@ -226,13 +235,41 @@ fn a_kept_promise_keeps_its_chore_in_a_crowded_line() {
             "work/projects.yaml",
             &format!("projects:\n  update-build:\n    kind: promise\n{archived}    promise: {{closed: '{closed}'}}\n    sources: [{{kind: url, ref: '{url}{suffix}'}}]\n"),
         );
-        let got = lines(&h, &day(&shipped, &[], json!({})), "billing=acme/billing");
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .arg("__web-daylog")
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("CAREERBREW_LLM", "off")
+            .env("HOME", h._dir.path())
+            .env("CAREERBREW_HOME", &h.data)
+            .env("CAREERBREW_KEY_FILE", h._dir.path().join("backup.key"))
+            .env("CAREERBREW_NOW", now)
+            .env("CAREERBREW_NATIVE_PYTHON", "off")
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", "Etc/UTC")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let view: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let details = view["log"]["details"]["done"]["Shipped"]
+            .as_array()
+            .unwrap();
+        let chore = details
+            .iter()
+            .find(|r| r["title"] == "chore: update build config")
+            .unwrap();
+        assert_eq!(chore["url"], url);
+        let got = view["pm"]["body"].as_str().unwrap();
+        assert_eq!(got.lines().count(), 1, "{got}");
         assert_eq!(
-            got[0].contains("update build config"),
+            got.contains("update build config"),
             visible,
             "{closed}{suffix}: {got:?}"
         );
-        assert!(got[0].contains("1 more"), "{got:?}");
+        assert!(got.contains("1 more"), "{got:?}");
     }
 }
 
@@ -433,9 +470,9 @@ fn pm_checks_need_facts_and_each_edited_line_gets_a_rule() {
         "billing: Build dashboard. In draft\nhiring: Shared interview tool",
     );
     assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got
+    assert!(got.iter().all(|r| ["rule", "before", "after"]
         .iter()
-        .all(|r| r["rule"] != "" && r["before"] != "" && r["after"] != ""));
+        .all(|key| r[*key].as_str().is_some_and(|text| !text.is_empty()))));
     assert!(got
         .iter()
         .any(|r| r["rule"].as_str().unwrap().contains("draft")));

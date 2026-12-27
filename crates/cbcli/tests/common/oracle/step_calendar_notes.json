@@ -353,6 +353,54 @@
         "day",
         "plan"
       ],
+      "label": "link mixed-zones",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 590 38ce73bf18223bb9",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 3 meeting(s), 270 free min, 216 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "261bee63d16d3e086ad4895cd638e7f0abe0f19ceff9a03165a3ef9a90b66336"
+    },
+    "a_subscribed_link_is_like_python#12": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link repeated-hour",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 1cddb487a4a6dfb2",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 240 free min, 192 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "171acdd2f8bb1c7483f8e0f411c1d4b4a3eb1c68cb365812dd74a2fe05fb40fe"
+    },
+    "a_subscribed_link_is_like_python#13": {
+      "args": [
+        "day",
+        "plan"
+      ],
       "label": "link slash-block",
       "python": {
         "code": 0,
@@ -372,7 +420,7 @@
       "served": true,
       "start": "35803fcaa6c89cf2337331c143949cadeb0d78d8b6908b0ce298a4cdc94d5a54"
     },
-    "a_subscribed_link_is_like_python#12": {
+    "a_subscribed_link_is_like_python#14": {
       "args": [
         "day",
         "plan"
@@ -396,7 +444,7 @@
       "served": true,
       "start": "78273f5fb7470168b20d808773c0afb95d3ebdc49e6cddaf3ec11e7769a7bd75"
     },
-    "a_subscribed_link_is_like_python#13": {
+    "a_subscribed_link_is_like_python#15": {
       "args": [
         "day",
         "plan"
@@ -420,7 +468,7 @@
       "served": true,
       "start": "cc537d3e7f3c4178bf1e26098f3a946969368349b71c730c49b49aac5462cfff"
     },
-    "a_subscribed_link_is_like_python#14": {
+    "a_subscribed_link_is_like_python#16": {
       "args": [
         "day",
         "plan"
@@ -444,7 +492,7 @@
       "served": true,
       "start": "57452263dcf41b6dd79d101ac9c5b078fae2215e16b94a544abcea4ed19ef186"
     },
-    "a_subscribed_link_is_like_python#15": {
+    "a_subscribed_link_is_like_python#17": {
       "args": [
         "day",
         "plan"
@@ -469,7 +517,7 @@
       "served": true,
       "start": "fa0bd10b83fb6c489fc1585e120c6930641e8adf41432c4fc2185dffca739e77"
     },
-    "a_subscribed_link_is_like_python#16": {
+    "a_subscribed_link_is_like_python#18": {
       "args": [
         "day",
         "plan"
@@ -493,7 +541,7 @@
       "served": true,
       "start": "077d2a8548f2686e64a2d5274a176be74c73a11c0a527ec930be1e4faa07c15a"
     },
-    "a_subscribed_link_is_like_python#17": {
+    "a_subscribed_link_is_like_python#19": {
       "args": [
         "day",
         "plan"
@@ -516,54 +564,6 @@
       },
       "served": true,
       "start": "c59e93dc228b97005774a8578ff2d8550388fee5a61e869ff30b1b0481cfd375"
-    },
-    "a_subscribed_link_is_like_python#18": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "link exdate",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 203 6cfc3a8d575fbbb2",
-          "settings.yaml 35 b9d1fc057ec69422",
-          "work/tasks.yaml 66 998482bec88a8454"
-        ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
-      },
-      "served": true,
-      "start": "4a48cfeec9434e361dfd1761040bea12337602640f57fea4fce1a7db3c34be8d"
-    },
-    "a_subscribed_link_is_like_python#19": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "link card",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 203 6cfc3a8d575fbbb2",
-          "settings.yaml 35 b9d1fc057ec69422",
-          "work/tasks.yaml 66 998482bec88a8454"
-        ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
-      },
-      "served": true,
-      "start": "f9ddb09833a03cfe93851ef7d0914156d83c00c5c701727d70a7031dda779a59"
     },
     "a_subscribed_link_is_like_python#2": {
       "args": [
@@ -595,6 +595,54 @@
         "day",
         "plan"
       ],
+      "label": "link exdate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 203 6cfc3a8d575fbbb2",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "4a48cfeec9434e361dfd1761040bea12337602640f57fea4fce1a7db3c34be8d"
+    },
+    "a_subscribed_link_is_like_python#21": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link card",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 203 6cfc3a8d575fbbb2",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "f9ddb09833a03cfe93851ef7d0914156d83c00c5c701727d70a7031dda779a59"
+    },
+    "a_subscribed_link_is_like_python#22": {
+      "args": [
+        "day",
+        "plan"
+      ],
       "label": "link gone",
       "python": {
         "code": 0,
@@ -615,7 +663,7 @@
       "served": true,
       "start": "575ac9d3dd031cf9595174af637dbc158d0fba6477d4570235e30ad4a7d315e0"
     },
-    "a_subscribed_link_is_like_python#21": {
+    "a_subscribed_link_is_like_python#23": {
       "args": [
         "day",
         "plan"
@@ -639,7 +687,7 @@
       "served": true,
       "start": "a2c047f6715e6637f3d9e731b6d40f062f4fa36e1237264cecc1169fd28c3ccc"
     },
-    "a_subscribed_link_is_like_python#22": {
+    "a_subscribed_link_is_like_python#24": {
       "args": [
         "day",
         "plan"
@@ -664,7 +712,7 @@
       "served": true,
       "start": "fbfa0354493336ccb98949383313e34adaf76f5ee9215526480bd6a9b10d2641"
     },
-    "a_subscribed_link_is_like_python#23": {
+    "a_subscribed_link_is_like_python#25": {
       "args": [
         "day",
         "plan"
@@ -689,7 +737,7 @@
       "served": true,
       "start": "afeccc96e1882156d0a4a14d44741d58050bc09d4e6414e4c0f1736d47933976"
     },
-    "a_subscribed_link_is_like_python#24": {
+    "a_subscribed_link_is_like_python#26": {
       "args": [
         "day",
         "plan"
@@ -714,7 +762,7 @@
       "served": true,
       "start": "8b34eedc4c6f073f167ca4a1e3c81e4fcc620b592eefb092d6d9b370dc2a49d3"
     },
-    "a_subscribed_link_is_like_python#25": {
+    "a_subscribed_link_is_like_python#27": {
       "args": [
         "day",
         "plan"
@@ -738,7 +786,7 @@
       "served": true,
       "start": "87d1d0fe07fd30f5d9158b46d973c68e19c9b2b4ba0852e548179bc73654391e"
     },
-    "a_subscribed_link_is_like_python#26": {
+    "a_subscribed_link_is_like_python#28": {
       "args": [
         "day",
         "plan"
@@ -762,7 +810,7 @@
       "served": true,
       "start": "efb5e5767b3fab5f7a2c28cf7a88deaf2a5fc8681199766e06827339207932d4"
     },
-    "a_subscribed_link_is_like_python#27": {
+    "a_subscribed_link_is_like_python#29": {
       "args": [
         "day",
         "plan"
@@ -786,56 +834,6 @@
       },
       "served": true,
       "start": "25bb33245faeb0f4ab58fa82aba057f9e30b4df6f8b61eecf1406f4b1a0f40fa"
-    },
-    "a_subscribed_link_is_like_python#28": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "link denied-stall",
-      "python": {
-        "code": 0,
-        "events": [
-          "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 227 f7db41ea48f472c3",
-          "settings.yaml 35 b9d1fc057ec69422",
-          "work/tasks.yaml 66 998482bec88a8454"
-        ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: HTTPError\n"
-      },
-      "served": true,
-      "start": "b3957f9b33a94294df0feee9ef0a91bbbcb6435a5d0a409c0cce9fdb726e1e66"
-    },
-    "a_subscribed_link_is_like_python#29": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "link moved-stall",
-      "python": {
-        "code": 0,
-        "events": [
-          "error\": \"timeouterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 230 7c50546dae4859e8",
-          "settings.yaml 35 b9d1fc057ec69422",
-          "work/tasks.yaml 66 998482bec88a8454"
-        ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: TimeoutError\n"
-      },
-      "served": true,
-      "start": "79f9183f57cef9795184e8b38c29d6d5766ab3881f993b47ddda38d42e43ca7a"
     },
     "a_subscribed_link_is_like_python#3": {
       "args": [
@@ -867,6 +865,56 @@
         "day",
         "plan"
       ],
+      "label": "link denied-stall",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"httperror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 227 f7db41ea48f472c3",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: HTTPError\n"
+      },
+      "served": true,
+      "start": "b3957f9b33a94294df0feee9ef0a91bbbcb6435a5d0a409c0cce9fdb726e1e66"
+    },
+    "a_subscribed_link_is_like_python#31": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link moved-stall",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"timeouterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 230 7c50546dae4859e8",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  calendar error ics: TimeoutError\n"
+      },
+      "served": true,
+      "start": "79f9183f57cef9795184e8b38c29d6d5766ab3881f993b47ddda38d42e43ca7a"
+    },
+    "a_subscribed_link_is_like_python#32": {
+      "args": [
+        "day",
+        "plan"
+      ],
       "label": "link refused",
       "python": {
         "code": 0,
@@ -887,7 +935,7 @@
       "served": true,
       "start": "8f4ce971f21f3248470ba0cf1bcacf9c0ee05af4d23a7735a9951b2d6f26b9ce"
     },
-    "a_subscribed_link_is_like_python#31": {
+    "a_subscribed_link_is_like_python#33": {
       "args": [
         "day",
         "plan"
@@ -912,7 +960,7 @@
       "served": true,
       "start": "0a57bfd9e0d264d49e875e8714484387cf2b29986edea196e35ac752daa1d75e"
     },
-    "a_subscribed_link_is_like_python#32": {
+    "a_subscribed_link_is_like_python#34": {
       "args": [
         "day",
         "next"
@@ -938,7 +986,7 @@
       "served": true,
       "start": "be58c5aa8c1fa4db9d1fd09dc93b3d06e8263ff2612b5641b6afd510a11d13ce"
     },
-    "a_subscribed_link_is_like_python#33": {
+    "a_subscribed_link_is_like_python#35": {
       "args": [
         "day",
         "next"
@@ -962,7 +1010,7 @@
       "served": true,
       "start": "239dafb406d5088c847dd0baa82c506cd8c8e684386a25b97440df188426875f"
     },
-    "a_subscribed_link_is_like_python#34": {
+    "a_subscribed_link_is_like_python#36": {
       "args": [
         "work",
         "focus"
@@ -998,7 +1046,7 @@
       "served": true,
       "start": "2e4d5ece460ce23f2006860bcb1e6423470de4da38355a9e35507a1adc3438eb"
     },
-    "a_subscribed_link_is_like_python#35": {
+    "a_subscribed_link_is_like_python#37": {
       "args": [
         "work",
         "focus"
@@ -1024,7 +1072,7 @@
       "served": true,
       "start": "1aee18a1b0491df2267aaa1d60102edd910719c8a042f801a4edea295bcf948c"
     },
-    "a_subscribed_link_is_like_python#36": {
+    "a_subscribed_link_is_like_python#38": {
       "args": [
         "day",
         "plan"
@@ -1048,6 +1096,30 @@
       },
       "served": true,
       "start": "3d8fdefd2cb5462d7e977e726e7146c73a78c257d69d175a4682cfacc8f7a68b"
+    },
+    "a_subscribed_link_is_like_python#39": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link query",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 3daefa9df26cba35",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "e612b98534d8dc718be3b25b20478812858c909f98f3b7d25cbe9381d22a27f7"
     },
     "a_subscribed_link_is_like_python#4": {
       "args": [
@@ -1073,6 +1145,103 @@
       },
       "served": true,
       "start": "a379380bed660364f78230c0d9459286641a695ffc24dee04182924bfea21fea"
+    },
+    "a_subscribed_link_is_like_python#40": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link weekly",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 871736002a16bcda",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 420 free min, 336 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "5c9f6412ec6f6ebd5c11a918d95e51dfe0af1644d6e3e5b2eac3aad3e2848244"
+    },
+    "a_subscribed_link_is_like_python#41": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 1ce7cbb37b38a2c3",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "fc0078bc280bc2ec093a7a7b12797110398bd9b0a1e6e93fbf60c4e3e5af08dd"
+    },
+    "a_subscribed_link_is_like_python#42": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link then file",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 84 2629a3447a85dda0",
+          "day/plan-2026-11-30.json 357 3c7a8391e1cd35cd",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  calendar error ics: ValueError\n"
+      },
+      "served": true,
+      "start": "74c7e767750f0731f2ca3111d565d9041cc2b0c0fb73565ba0a4a609bcec9a7f"
+    },
+    "a_subscribed_link_is_like_python#43": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "nested calendar",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 582 244c6e2e36ebe27d",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 3 meeting(s), 360 free min, 288 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "0ccbd5236abdf2c91aee4025b4a40c3a6e42d4d4e3aa75cbdec25eb1d9489712"
     },
     "a_subscribed_link_is_like_python#5": {
       "args": [
@@ -1194,6 +1363,196 @@
       },
       "served": true,
       "start": "b20549379a26813d25bec0ff11389004e374ecddc0330d6944f7366970f50079"
+    },
+    "end-nested": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/handoff-2026-11-30.json 40 b595af7da006fd50",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/loops.json 86 207cb84b60f26ea5",
+          "day/plan-2026-11-30.json 203 6cfc3a8d575fbbb2",
+          "day/pm-shown-2026-11-30.json 72 a05f93dc807f8490",
+          "day/work-2026-11-30.json",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "work": "{\"day\":\"2026-11-30\",\"end\":{\"at\":\"2026-11-30T10:00+00:00\",\"by\":\"owner\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"loops\":{\"running\":0,\"stopped\":0},\"page\":\"\",\"pm\":{\"checks\":0,\"edited\":false,\"lines\":1,\"unlinked\":0,\"updated_at\":\"<file time>\"}},\"handled\":{},\"rows\":[],\"wrapup\":{\"at\":\"2026-11-30T10:00+00:00\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"reminded\":\"not needed\"}}"
+      },
+      "start": "07e84ab389dc21922f46778d038ecc27e0f1f8358babe933cf2120da042a619b"
+    },
+    "end-not-a-link": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"valueerror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/handoff-2026-11-30.json 40 b595af7da006fd50",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/loops.json 86 207cb84b60f26ea5",
+          "day/plan-2026-11-30.json 228 cd162c25b8828dfa",
+          "day/pm-shown-2026-11-30.json 72 a05f93dc807f8490",
+          "day/work-2026-11-30.json",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "work": "{\"day\":\"2026-11-30\",\"end\":{\"at\":\"2026-11-30T10:00+00:00\",\"by\":\"owner\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"loops\":{\"running\":0,\"stopped\":0},\"page\":\"\",\"pm\":{\"checks\":0,\"edited\":false,\"lines\":1,\"unlinked\":0,\"updated_at\":\"<file time>\"}},\"handled\":{},\"rows\":[],\"wrapup\":{\"at\":\"2026-11-30T10:00+00:00\",\"handoff\":{\"other\":0,\"prs\":0,\"questions\":0},\"reminded\":\"not needed\"}}"
+      },
+      "start": "6046db61a79466aae5a1fd22caa5cb0593b4ed904d1a6085e8c3d7cabfe3b5b5"
+    },
+    "fold/toronto": {
+      "answer": {
+        "plan": {
+          "calendar_connected": true,
+          "calendar_errors": [],
+          "calibration": 1.0,
+          "day": "2026-11-01",
+          "focus_minutes": 528,
+          "free_minutes": 660,
+          "meetings": [
+            {
+              "end": "2026-11-01T07:00+00:00",
+              "start": "2026-11-01T05:30+00:00",
+              "title": "Synthetic review"
+            }
+          ],
+          "schedule": [],
+          "unplaced": []
+        },
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 5d3f5ded99730e8e",
+            "day/plan-2026-11-01.json 332 ed132e6321aa762c",
+            "settings.yaml 88 0bbc68ff2f73b3db"
+          ],
+          "stdout": "plan for 2026-11-01: 1 meeting(s), 660 free min, 528 focus min, estimates x1.0\n"
+        }
+      },
+      "start": "d5cb9391320cd187678f2087d8d7a7f48f495e1cd445363faa940b7299ff37b1"
+    },
+    "fold/utc": {
+      "answer": {
+        "plan": {
+          "calendar_connected": true,
+          "calendar_errors": [],
+          "calibration": 1.0,
+          "day": "2026-11-01",
+          "focus_minutes": 576,
+          "free_minutes": 720,
+          "meetings": [
+            {
+              "end": "2026-11-01T07:00+00:00",
+              "start": "2026-11-01T06:30+00:00",
+              "title": "Synthetic review"
+            }
+          ],
+          "schedule": [],
+          "unplaced": []
+        },
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 5d3f5ded99730e8e",
+            "day/plan-2026-11-01.json 332 8a18cb4772c9d4b1",
+            "settings.yaml 88 0bbc68ff2f73b3db"
+          ],
+          "stdout": "plan for 2026-11-01: 1 meeting(s), 720 free min, 576 focus min, estimates x1.0\n"
+        }
+      },
+      "start": "558c1e7ffaad7db0c99a65a601e4beb07f5e0db8925c5e27cc53ac2e2d2b007a"
+    },
+    "fold/utc-duration": {
+      "answer": {
+        "plan": {
+          "calendar_connected": true,
+          "calendar_errors": [],
+          "calibration": 1.0,
+          "day": "2026-11-01",
+          "focus_minutes": 588,
+          "free_minutes": 735,
+          "meetings": [
+            {
+              "end": "2026-11-01T06:45+00:00",
+              "start": "2026-11-01T06:30+00:00",
+              "title": "Synthetic review"
+            }
+          ],
+          "schedule": [],
+          "unplaced": []
+        },
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 5d3f5ded99730e8e",
+            "day/plan-2026-11-01.json 332 d81d98dc1d6835d8",
+            "settings.yaml 88 0bbc68ff2f73b3db"
+          ],
+          "stdout": "plan for 2026-11-01: 1 meeting(s), 735 free min, 588 focus min, estimates x1.0\n"
+        }
+      },
+      "start": "050f3de947f71d84984cc2323caf09794833b8ca2cff1ebe46a9d7461c9d5107"
     },
     "refresh/calendar-bytes": {
       "answer": {

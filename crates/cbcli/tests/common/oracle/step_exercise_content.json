@@ -1,0 +1,2169 @@
+{
+  "cases": {
+    "agent-loop": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d1d35574ea56f0b5fe43679191d20cfac477c15f693dc3cf1ef84c96dbbd6d65"
+    },
+    "agent-memory": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "97aad0770b6dbe0bfec6d9e71f0b247ab4d6970ef6fad6b7a1dc53e1f3571ae6"
+    },
+    "allow-list-links": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "cd30e11d9031333c6b442a3972a6f644c041064b0f4648ab20e6d88be38f8d51"
+    },
+    "answer-mcp-call": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "9a7babf77f78b30abf8917d6cc0018d83da4184b075d27752489f2725b971113"
+    },
+    "apply-output-rules": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d820183a9ecfbc0daac5842c9e1a47d984c4180488d67f195d24720d54cf953d"
+    },
+    "ask-before-risky-tools": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "c2c1ffa639165b09e2510dfe95a8b8ca591a8d31e05b057e87e5a3ae8fc1f463"
+    },
+    "attention-by-hand": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "3d2d1bd2a744e333a8998e312a47cf0c2fa4d9e82d55aa210ccb3617bd313954"
+    },
+    "average-by-group": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "22fb5598d0ef31e981851d5464d8559612cbf7cd0f652348bfdbd400bfb0b615"
+    },
+    "batch-items": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d879f90d6cbae639f02bbaae6f0f1e8c9bd7b7b9d8073b4a0951f7298ec46124"
+    },
+    "beam-search": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "92555be5237e9ddd871d17a1b166db429ade00fe6d77032fe9a27a9ffc892b75"
+    },
+    "bm25-score": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "ea15ea27f7b17a21771ac086c316dca7e5a0e5c8203cc56e18bfec72f742dd69"
+    },
+    "build-messages": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "18eb473bc7a8fb287ac23b39d85e3e1ad62269e317675a3868d0054e78d576b9"
+    },
+    "cheap-model-first": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "8b3318baf56029607aadfab40ba24ec5f47b092bdc811d113ecc704744f2e4f8"
+    },
+    "check-citations": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "7fa74efb6242af9f40bc6ffd00bea78261175cd7b6b70b89429be4d51dd53858"
+    },
+    "check-reply-shape": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "error": false
+        }
+      ],
+      "start": "56fc13c4e918138504df4df8f963759aa0b3ce4bf1e95ba331387dd6cdef025e"
+    },
+    "chunk-text": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "c4ad56e179c811c4d1f1bc125874bcfcbd1e5dafab89e974769749778a4ce5db"
+    },
+    "compact-chat-history": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "a7ed76d3f7542f5a6929d4f282a75d98cfe9a09dfbef4caa7fe6629dd2330840"
+    },
+    "compare-two-prompts": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "c09010c8d6b5b372cd58f3a5d6a21a05fc011cf84213b556c622c1bf21bde23c"
+    },
+    "exact-and-f1": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "5ef3be82193a06f83092f045c06e8aa33449266a5112b4a3bd2ea83f145bf405"
+    },
+    "fill-prompt-template": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "6d5acab2189b7febcdf27a90a4a57f5b25904a0047e13a8d04dce2f4e21f2da5"
+    },
+    "find-json-in-reply": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "85ef6f51fa695426fe736e7640a8aee6bbe58a40953702ac74b5d1bf3070567f"
+    },
+    "find-regressions": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d0be4befbfcffebc9d6b42e1d5201e06e77c9be20139ad13153286357e5fd668"
+    },
+    "fit-token-budget": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "1ce23e99cfd661488d7f1dc628c9855ed03537e5cf1a76ae134c3f82c3555d55"
+    },
+    "fuse-rankings": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "362280492c04d2d616cba8731d4c5e70f1e74ad498c0a7af3a847c8dfe80f38e"
+    },
+    "join-stream-events": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "f6db1f5ad55a296d182b7add15c7a4b49a99fd0f6627f44980cbe3462c9f75fd"
+    },
+    "judge-agreement": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "f32e78f42dc93919e0f8ebd0422c90c2903970ce6835c83b3824093bef8b45b8"
+    },
+    "judge-order-bias": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "e83882b499322907ee219c93a17b1defdf3c2d766776437440ec5139ddaf310a"
+    },
+    "latency-percentiles": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "6d20f215b7b5c2b1f762a7138e1de0416a1c4c705f3e52c0aeb0eb928af1441b"
+    },
+    "loss-and-perplexity": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "be5c81ea7a65accfa3402b92dd0d0a84b9e8fe8d54cc133908400504314a43b4"
+    },
+    "mask-private-data": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "6085563b10c8c547a37cd1089449b5523586cf737bd13e19409ca68c593fccd7"
+    },
+    "merge-byte-pairs": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "4f557e67d94d83ee51c236d2637e82c0c0b47397b201a9c6f344b7c6e172492d"
+    },
+    "ndcg-at-k": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "bde3d4afa74b1c0d7413476eb8e1f25036afa0d6166c243089fd954fc21534b5"
+    },
+    "near-match-cache": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "e62b18f2901775b9196fa060b06e8c0063271c204a605e43975fd038c2272bb2"
+    },
+    "nearest-by-cosine": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "8e1267f68f30ebcebe34272e59c68bb12d0215844982c3f92c7884a3606b9ee1"
+    },
+    "order-tool-calls": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "37bcf772988c99ba8cddbb5a3531d34307f829327c18ab47da9fe8d57d1b3c68"
+    },
+    "pack-context": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "b47de52be100791214e02ee8fbd65327f78b6b1aae9618d9b2ba272cf507e5c1"
+    },
+    "parse-jsonl-log": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "1f85b476e41b7fe40219ce857fd4e75d4256a35c41643ad88d5a304afac42fc0"
+    },
+    "pass-rate-range": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "ae2e2649ebf1b6d72dafd428a203b664311b8d94be760d374cef3ee12c38bc04"
+    },
+    "pick-few-shot-examples": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "f8ab2396e5099f093bf55dc451d9f6e5ea4cadebe3e6ad10ad0d03da471d9b44"
+    },
+    "plan-retries": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d84534ce833f94ce03f72e9e4ddeadcbbee02ca59b13c595eef0b67d622872f2"
+    },
+    "price-a-call": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d2f21b94f3396d9fc840343f67ab1a8eda566cb2c49c637e4d53ff2e1f086db8"
+    },
+    "recall-and-mrr": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "d30a41b2b897e585be4f5dfe54f2d973b068dbfc90ae79a3e53e47dd79459573"
+    },
+    "run-tool-call": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "ef7f44d51d2adcf46acbad79bfaef9642d7668ee2578f90a7803b2be6bd5095f"
+    },
+    "run-with-limit": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "14ed462fb978515091a68b6e417098f5be181bc44dddf23ff0bf1a5d964940cd"
+    },
+    "score-agent-run": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "8f66d8d3b66da6ea3656d7371fd75a5aed7f9df90ea2b6ffc0166d97a24113bd"
+    },
+    "ship-or-hold": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "658e336b91138587b739975fa5f9f29d0833805e338e3c94d44e1d1c389062d1"
+    },
+    "slowest-path-in-trace": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "b08be4fa0d92b500c5991afce39d3cf7d399e620ce002476c9dd618f69effa08"
+    },
+    "softmax-with-temperature": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "aa56d82089f568155fc3f410724ca5a7d39698ce73a664267a25a31aacd7dfe3"
+    },
+    "spot-stuck-agent": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "4f979196a7650f9b0c9a7ce8a20515ca5f3984c8602db6fa36e9c525dd0c6909"
+    },
+    "token-bucket": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "dfb7e80598dc8b2561b56e5d03399a8a24c86cd740e702960e3c7d6dc90e2ef8"
+    },
+    "top-p-filter": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "e94ef1bbec05b0d5ae2cf05faed0dc134b51557b986bb90c210a255919b7af52"
+    },
+    "wrap-untrusted-text": {
+      "answer": [
+        {
+          "cases": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        },
+        {
+          "cases": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "error": false
+        }
+      ],
+      "start": "279771c7c8d8ea597006b128607df4703b725b7f4847854489aac252ec0f0406"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -1,6 +1,7 @@
 //! `meetings::load` on subscribed and refused calendar feeds. The data folder
 //! is an environment setting, so these run in their own process.
-use careerbrew_day::meetings::{load, Calendar, FILE};
+use careerbrew_day::loader::{calendar, DayPlan};
+use careerbrew_day::meetings::{load, Calendar, CalendarRead, Fetch, FILE};
 use careerbrew_vault::store::Store;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,7 +40,40 @@ fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
         20787..20788,
         Some(Vec::new()),
         Some(started),
+        Fetch::Strict,
+        false,
+        &Default::default(),
+        CalendarRead::Plan,
     )
+}
+
+#[test]
+fn outlook_without_a_truthy_token_adds_no_calendar() {
+    let root = home().join("outlook");
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    std::fs::write(
+        root.join("work/connectors.yaml"),
+        "connectors:
+- {kind: outlook, token: 0}
+- {kind: outlook, token: 0.0}
+- {kind: outlook, token: ''}
+- {kind: outlook, token: false}
+- {kind: outlook, token: null}
+- {kind: outlook, token: []}
+- {kind: outlook, token: {}}
+- {kind: outlook}
+",
+    )
+    .unwrap();
+    let keys = |_| unreachable!("plain files need no key");
+    let store = Store::new(&root, false, &keys);
+    let mut plan = DayPlan::new(0);
+    plan.remote_calendars = true;
+    plan.refresh_outlook = true;
+    let loaded = calendar(&root, &store, &plan).expect("the planner must stay native");
+    assert!(!loaded.connected);
+    assert!(loaded.day(plan.day.0).is_empty());
+    assert!(loaded.errors_on(plan.day.0).is_empty());
 }
 
 /// The planner reads a subscribed `http://` link: the host is tried and not
@@ -81,7 +115,11 @@ fn a_zone_block_of_one_file_counts_for_the_next() {
         assert!(read(&home, &rows(&[alone]), &AtomicBool::new(false)).is_some());
     }
     let both = rows(&["block.ics", "uses.ics"]);
-    assert!(read("block-of-another", &both, &AtomicBool::new(false)).is_none());
+    let loaded = read("block-of-another", &both, &AtomicBool::new(false)).unwrap();
+    assert_eq!(loaded.day(20787)[0].start_text, "2026-11-30T07:00+00:00");
+    let reversed = rows(&["uses.ics", "block.ics"]);
+    let loaded = read("uses-first", &reversed, &AtomicBool::new(false)).unwrap();
+    assert_eq!(loaded.day(20787)[0].start_text, "2026-11-30T15:00+00:00");
 }
 
 #[test]
@@ -99,7 +137,13 @@ fn a_refused_feed_hands_over_before_a_token_refresh() {
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_some());
     assert!(started.load(Ordering::Relaxed));
+    // An unknown name is floating. An invalid time still stops before refresh.
     write("Synthetic Standard Time");
+    let started = AtomicBool::new(false);
+    assert!(read("refused", &calendars, &started).is_some());
+    assert!(started.load(Ordering::Relaxed));
+    let text = std::fs::read_to_string(&feed).unwrap();
+    std::fs::write(&feed, text.replace("T100000", "T250000")).unwrap();
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_none());
     assert!(!started.load(Ordering::Relaxed));

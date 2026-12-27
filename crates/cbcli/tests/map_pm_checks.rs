@@ -1,4 +1,4 @@
-//! Cases of `tests/unit/test_issue_336.py` and the proof pack through the
+//! PM checks and the proof pack through the
 //! native command: a send off a terminal names the checks and no line, the
 //! edit history stays sealed, and the run page labels hold no row text.
 mod port_home;
@@ -89,7 +89,7 @@ fn the_proof_pack_run_page_labels_hold_no_row_text() {
     assert!(!labels.contains("Cut p99"), "{labels}");
 }
 
-/// `test_issue_336.py`: what the watcher collects from `gh` reaches the PM
+/// What the watcher collects from `gh` reaches the PM
 /// check, and the check follows the pull request out of draft.
 #[test]
 fn a_collected_draft_pull_request_reaches_the_pm_check() {
@@ -135,9 +135,17 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
         let (code, out, err) = home.run_with(NOW, &envs, &turn);
         assert_eq!(code, 0, "{state}: {out}{err}");
         let rows = home.read(&format!("day/{DAY}.jsonl"));
-        assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
-        assert!(rows.contains(&format!("\"draft\": {draft}")), "{rows}");
-        assert!(rows.contains(&format!("\"state\": \"{state}\"")), "{rows}");
+        let parsed: Vec<Value> = rows
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let matches: Vec<_> = parsed
+            .iter()
+            .filter(|row| row["id"] == "pr:example/shop#41")
+            .collect();
+        assert_eq!(matches.len(), 1, "{rows}");
+        assert_eq!(matches[0]["draft"], draft);
+        assert_eq!(matches[0]["state"], state);
         let line = ["day", "send", "--text", "shop: Build sample dashboard."];
         let (code, out, err) = home.run_with(NOW, &envs, &line);
         assert_eq!(code, 2, "{state}: {out}{err}");
@@ -150,6 +158,72 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
             line,
             format!("shop: build sample dashboard (1 PR).{note}"),
             "{state}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_api_pull_request_needs_merge_evidence_in_the_pm_update() {
+    let home=Home::new(&[
+        ("settings.yaml","timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/connectors.yaml","connectors: [{kind: github, user: synthetic, token: 'env:CB_SYNTH_ITEM'}]\n"),
+        ("work/tasks.yaml","tasks: [{id: t1, title: Sample task, status: open, impact: 4, est: 2, source: user}]\n"),
+        ("day/watch.json",r#"{"state":"on","version":2}"#)
+    ]);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let http = home.base.join("http");
+    let api = http.join("api.github.com");
+    fs::create_dir_all(&api).unwrap();
+    for (draft, state, merged) in [
+        (true, "open", false),
+        (false, "closed", false),
+        (false, "closed", true),
+    ] {
+        let stamp = merged.then_some("2026-10-30T11:00:00Z");
+        let row = json!({"id":41,"number":41,"title":"Build sample dashboard","html_url":"https://github.com/example/shop/pull/41","created_at":"2026-10-30T09:00:00Z","draft":draft,"state":state,"pull_request":{"merged_at":stamp}});
+        fs::write(
+            api.join("search_issues.json"),
+            json!({"items":[row.clone()]}).to_string(),
+        )
+        .unwrap();
+        let envs = [
+            ("CAREERBREW_NATIVE_REPO", repo.to_str().unwrap()),
+            ("CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap()),
+            ("CB_SYNTH_ITEM", "synthetic"),
+        ];
+        let (code, out, err) =
+            home.run_with(NOW, &envs, &["__day-watch", "--interval=1", "--turns=1"]);
+        assert_eq!(code, 0, "{out}{err}");
+        let line = ["day", "send", "--text", "shop: Build sample dashboard."];
+        let (code, out, err) = home.run_with(NOW, &envs, &line);
+        assert_eq!(code, 2, "{state}: {out}{err}");
+        let shown: Value =
+            serde_json::from_str(&home.read(&format!("day/pm-shown-{DAY}.json"))).unwrap();
+        let lines: Vec<_> = shown["shown"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .filter(|line| line.to_lowercase().contains("build sample dashboard"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{shown}");
+        assert_eq!(lines[0].contains("In draft"), draft);
+        assert_eq!(lines[0].contains("merge not confirmed"), !draft && !merged);
+        let mut read = |_: &str| Ok(json!({"items":[row]}));
+        let items = careerbrew_sources::connectors::github(
+            &json!({"user":"synthetic","token":"env:PATH"}),
+            "user",
+            &mut read,
+        )
+        .unwrap();
+        assert_eq!(
+            items[0]["tags"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("delivery")),
+            merged
         );
     }
 }

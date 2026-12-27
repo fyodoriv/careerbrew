@@ -58,6 +58,33 @@ fn a_start_with_an_edited_term_list_writes_python_s_text() {
 }
 
 #[test]
+fn start_redacts_the_next_command_in_both_public_outputs() {
+    strict(NOW);
+    let h = used("terms-next", &[PLAIN, ("sensitive-terms.txt", "next\n")]);
+    let result = run(
+        &h,
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+        &Side::Native,
+        false,
+    );
+    assert_eq!(result.code, Some(0));
+    assert!(
+        result.stdout.contains("careerbrew day [REDACTED]"),
+        "{}",
+        result.stdout
+    );
+    assert!(!result.stdout.contains("careerbrew day next"));
+    let reports = h.data.join("out/reports");
+    let summary: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(reports.join("latest.json")).unwrap()).unwrap();
+    assert_eq!(summary["next"][0]["command"], "careerbrew day [REDACTED]");
+    let page = reports.join(format!("{}.html", summary["id"].as_str().unwrap()));
+    assert!(std::fs::read_to_string(page)
+        .unwrap()
+        .contains("careerbrew day next"));
+}
+
+#[test]
 fn a_watch_cycle_with_an_edited_term_list_says_python_s_text() {
     strict(NOW);
     let h = used("terms-cycle", CYCLE_TERM);

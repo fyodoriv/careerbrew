@@ -96,6 +96,36 @@ fn cycled(at: &str, health: &str, running: bool) -> [(&'static str, &'static str
 }
 
 #[test]
+fn adapter_status_without_a_direct_cycle() {
+    strict(NOW);
+    let files = cycled("2026-11-20T08:57:00+00:00", "healthy", true);
+    let home = prepare_setup(&Setup {
+        id: "adapter-status",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    like_python(&home, "US-97 adapter status after a cycle");
+}
+
+#[test]
+fn invalid_kind_leaves_live_stopped() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "invalid-live-kind",
+        cli: &[],
+        files: &[(
+            "bad.yaml",
+            "sources: [{name: chat, kind: pager, adapter: file, inbox: x}]\n",
+        )],
+    });
+    let path = home.data.join("bad.yaml");
+    let args = ["work", "live", "start", "--sources", path.to_str().unwrap()];
+    let (got, _) = oracle::compare_live(&home, &args, true, "US-97 bad source kind");
+    assert_eq!(got.code, Some(2));
+    assert!(!home.data.join(SOURCES).exists());
+}
+
+#[test]
 fn saved_cycles_are_shown_like_python() {
     strict(NOW);
     for (label, at, health, running) in [
@@ -355,6 +385,125 @@ fn any_usable_age_limit_is_shown_like_python() {
     }
 }
 
+#[test]
+fn status_preserves_mapping_order_and_escapes_nested_text() {
+    strict(NOW);
+    let state = r#"{
+        "cycles": ["a\nb", {"z\nk":"x\ty","a":"b\rc"}],
+        "last": {"n": 3, "status": "failed", "at": "now",
+                 "not_stored": {"tickets": false, "chat": false}}
+    }"#;
+    let h = home(&[(STATE, state)]);
+    let got = observe(&h, &["work", "live", "status"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        got.stdout.lines().next().unwrap(),
+        r#"live feed: stopped; ['a\nb', {'z\nk': 'x\ty', 'a': 'b\rc'}] cycle(s); last 3 failed at now"#
+    );
+    assert!(
+        got.stdout
+            .lines()
+            .any(|line| line == "  not_stored: tickets, chat"),
+        "{got:?}"
+    );
+    let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(
+        output["last"]["not_stored"],
+        json!({"tickets": false, "chat": false})
+    );
+}
+
+#[test]
+fn status_reads_only_the_state_fields_it_uses() {
+    strict(NOW);
+    let samples: serde_json::Value =
+        serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    let saved = samples[STATE].as_str().unwrap();
+    for (old, new) in [
+        (r#""cursors": {}"#, r#""cursors": 0"#),
+        (r#""cycles": 1"#, r#""cycles": 100000000000000000000"#),
+        (r#""cycles": 1"#, r#""cycles": 7"#),
+        ("{", r#"{"running": true, "#),
+        ("null", "[]"),
+        (r#""running": false"#, r#""running": null"#),
+        ("false", r#""sample""#),
+        (r#""seen": {}"#, r#""seen": []"#),
+        (r#""seen": {}, "#, ""),
+        ("10:00:00", "08:54:60"),
+        ("2026-12-01T10:00:00+00:00", "sample"),
+        (r#""validated": {}"#, r#""validated": 0"#),
+        ("false", r#""no""#),
+        (r#""cycles": 1"#, r#""cycles": "2""#),
+        ("{", r#"{"checked_at": [1], "#),
+        (r#""cursors": {}"#, r#""cursors": "chat""#),
+        (r#""validated": {}"#, r#""validated": {"chat": 1}"#),
+    ] {
+        let raw = leak(saved.replacen(old, new, 1));
+        assert_ne!(raw, saved);
+        let input: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let h = prepare_setup(&Setup {
+            id: "status-state",
+            cli: &[],
+            files: vec![(".plaintext", ""), (SETTINGS, TOOLS), (STATE, raw)].leak(),
+        });
+        let got = observe(&h, &["work", "live", "status"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{raw}: {got:?}");
+        let running = if input["running"].is_null() || input["running"] == false {
+            "stopped"
+        } else {
+            "running"
+        };
+        let cycles = input["cycles"].to_string();
+        assert_eq!(
+            got.stdout.lines().next().unwrap(),
+            format!(
+                "live feed: {running}; {} cycle(s)",
+                cycles.trim_matches('"')
+            )
+        );
+        let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{raw}: {got:?}");
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        for key in ["running", "cycles", "started_at"] {
+            assert_eq!(output[key], input[key], "{raw}");
+        }
+        if input["running"].is_null() {
+            assert_eq!(output.get("running"), Some(&serde_json::Value::Null));
+        }
+        assert_eq!(output["last"], json!({}));
+    }
+    let h = home(&[(STATE, r#"{"last":{"n":4,"status":"failed","at":null}}"#)]);
+    let got = observe(&h, &["work", "live", "status"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert!(got.stdout.contains("; last 4 failed at None\n"));
+    for (key, raw) in [
+        ("last", r#"{"last":{"n":1}}"#),
+        ("last", r#"{"last":"sample"}"#),
+        ("last", r#"{"last":7}"#),
+        ("last", r#"{"last":100000000000000000000}"#),
+        ("cursors", r#"{"cursors":"chat"}"#),
+        ("validated", r#"{"validated":{"chat":1}}"#),
+    ] {
+        let h = home(&[(SOURCES, NULL_INBOX), (STATE, raw)]);
+        for args in [
+            &["work", "live", "status"][..],
+            &["work", "live", "status", "--json"][..],
+        ] {
+            if key == "last" && args.contains(&"--json") {
+                let got = observe(&h, args, &Side::Native);
+                assert_eq!(got.code, Some(0));
+                let input: serde_json::Value = serde_json::from_str(raw).unwrap();
+                let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+                assert_eq!(output["last"], input["last"]);
+                continue;
+            }
+            assert_damage(&h, args, &format!("error: work/live/state.json, item 1, key {key}: invalid live status record (fix: restore the file from a backup). Nothing was changed."));
+        }
+    }
+}
+
 /// Exit 2, one sentence that names the file and the fault, nothing written.
 #[test]
 fn a_damaged_value_is_refused_with_a_sentence() {
@@ -391,18 +540,6 @@ fn a_damaged_value_is_refused_with_a_sentence() {
             r#"{"acquired": {"chat": "2100-01-01T00:00:00Z"}}"#,
             YEAR,
         ),
-        (STATE, r#"{"running": "no"}"#, KIND),
-        (STATE, r#"{"cycles": "2"}"#, KIND),
-        (STATE, r#"{"last": null}"#, KIND),
-        (STATE, r#"{"last": {"n": 1}}"#, KIND),
-        (
-            STATE,
-            r#"{"last": {"n": 4, "status": "failed", "at": null}}"#,
-            KIND,
-        ),
-        (STATE, r#"{"cursors": "chat"}"#, KIND),
-        (STATE, r#"{"checked_at": [1]}"#, KIND),
-        (STATE, r#"{"validated": {"chat": 1}}"#, KIND),
         (STANDUP, r#"{"saved_at": 1}"#, KIND),
         (STANDUP, r#"{"saved_at": "yesterday"}"#, FORM),
         (CYCLES, "{\"n\": 1\n", LINE),

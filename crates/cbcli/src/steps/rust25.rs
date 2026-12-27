@@ -2807,7 +2807,7 @@ fn ladder_ok(data: &Canon) -> Option<()> {
 
 /// The `LadderError` of `promo.validate_ladder(data)`; None when it raises
 /// none, or for a form not checked here.
-fn ladder_error(data: &Canon) -> Option<String> {
+pub(super) fn ladder_error(data: &Canon) -> Option<String> {
     let whole = || Some("a ladder needs id, levels, and competencies".to_owned());
     if !matches!(data, Canon::Map(_)) {
         return whole();
@@ -4451,14 +4451,19 @@ pub(super) fn links_to_new_file(path: &Path) -> bool {
 enum Stop {
     /// A failed write, or the class of the exception a model reply raises.
     Model(Option<String>),
-    /// The first write failed: Python's class for that `OSError`.
-    Snapshot(&'static str),
+    /// The snapshot did not advance. The watcher can retry the source.
+    Retry(&'static str),
     Save,
 }
 
 impl From<careerbrew_vault::atomic::StoreError> for Stop {
-    fn from(_: careerbrew_vault::atomic::StoreError) -> Self {
-        Self::Save
+    fn from(error: careerbrew_vault::atomic::StoreError) -> Self {
+        match error {
+            careerbrew_vault::atomic::StoreError::Io(error) => {
+                Self::Retry(super::unowned::os_error_name(&error))
+            }
+            _ => Self::Save,
+        }
     }
 }
 
@@ -4653,16 +4658,7 @@ impl Prepared {
         };
         let mut rows = Vec::new();
         let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
-        let save_snapshot = || {
-            store
-                .write_text(&snapshot_path, snapshot)
-                .map_err(|error| match error {
-                    careerbrew_vault::atomic::StoreError::Io(error) => {
-                        Stop::Snapshot(super::unowned::os_error_name(&error))
-                    }
-                    _ => Stop::Save,
-                })
-        };
+        let save_snapshot = || store.write_text(&snapshot_path, snapshot);
         if !marks_first {
             save_snapshot()?;
         }
@@ -4703,7 +4699,10 @@ impl Prepared {
         if marks_first {
             save_snapshot()?;
         }
-        store.append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)?;
+        // The snapshot has advanced. A retry cannot recover a lost event.
+        store
+            .append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)
+            .map_err(|_| Stop::Save)?;
         emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
         Ok(())
     }
@@ -4754,8 +4753,8 @@ impl Prepared {
             .collect()
     }
 
-    /// The refresh's writes. Err holds the class Python records for the
-    /// source when the model gives no usable summary.
+    /// The refresh records the error class for a failed model summary or
+    /// a write that left the snapshot available for retry.
     pub(crate) fn apply(
         &self,
         ctx: &Ctx,
@@ -4764,7 +4763,7 @@ impl Prepared {
     ) -> Result<(), Option<String>> {
         self.write(ctx, vault, snapshot).map_err(|stop| match stop {
             Stop::Model(class) => class,
-            Stop::Snapshot(class) => Some(class.to_owned()),
+            Stop::Retry(class) => Some(class.to_owned()),
             Stop::Save => None,
         })
     }

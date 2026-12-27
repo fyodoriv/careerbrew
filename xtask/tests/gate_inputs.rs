@@ -21,7 +21,6 @@ const WALK: &str = r#"git (-C \S+ )?(ls-files|ls-tree|grep|archive|bundle|clone)
 /// A listing of the repo root itself: TASKS.md and RECURRING.md sit there.
 const ROOT_LIST: &str = r#"\b(ROOT|REPO_ROOT)\)?\.(r?glob|iterdir)\(|listdir\(\s*(str\()?(ROOT|REPO_ROOT)|"\$\{?ROOT\}?"/\*"#;
 const CD_ROOT: &str = r#"^\s*cd "?\$\{?ROOT\}?"?\s*$"#;
-const RUNS_PYTEST: &str = r#"-m pytest|\buv run [^'"]*\bpytest\b|(^|[;&|(]\s*)pytest\b"#;
 const AT_ROOT: &str =
     r#"\bROOT\b|REPO_ROOT|\$\{?ROOT\b|\$\{?root\b|\brepo\b|"\."|\s\.\s|__dirname"#;
 
@@ -92,6 +91,10 @@ const MENTIONS: &[(&str, &str)] = &[
 /// Walks over the whole repo in code that some excluding step runs, each
 /// checked by hand.
 const WALKS: &[&str] = &[
+    // Both matches are recorded CLI help text.
+    "crates/cbcli/tests/common/oracle/cli.json",
+    // Archives a pinned commit and excludes private and data folders.
+    "scripts/record-driver-fixtures.sh",
     // Archive only pinned packages and synthetic inputs, without private data.
     "scripts/setup-oracle.sh",
     "scripts/replay-source-guard.sh",
@@ -118,6 +121,7 @@ const WALKS: &[&str] = &[
     "src/careerbrew/learn/project.py",
     // Archives one pinned old commit without private data.
     "scripts/step-oracle.sh",
+    "scripts/record-driver-fixtures.sh",
     // Walks only Playwright's output of a failed run.
     "scripts/visual-pictures.sh",
     // Greps every tracked file for sensitive terms: a note never turns a clean
@@ -200,62 +204,9 @@ fn left_out(steps: &[String]) -> BTreeMap<String, BTreeSet<String>> {
     left
 }
 
-/// The unit test modules an e2e story of this repo runs.
-fn story_run_tests() -> Option<BTreeSet<String>> {
-    story_run_tests_in(&root().join("tests/e2e"), &root().join("tests/unit"))
-}
-
-/// The unit test modules a story in `e2e` runs, with conftest.py and the
-/// modules in `unit` they import; None: all of them.
-fn story_run_tests_in(e2e: &Path, unit: &Path) -> Option<BTreeSet<String>> {
-    let mut found = BTreeSet::new();
-    let named = re(r"tests/unit/(\w+)\.py");
-    for entry in fs::read_dir(e2e).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "sh") {
-            continue;
-        }
-        for line in fs::read_to_string(&path).unwrap().lines() {
-            let start = line.trim_start();
-            let printed = ["#", "printf", "echo", "expect", "refute"]
-                .iter()
-                .any(|p| start.starts_with(p));
-            if !re(RUNS_PYTEST).is_match(line) || printed {
-                continue;
-            }
-            let names: Vec<String> = named.captures_iter(line).map(|c| c[1].to_owned()).collect();
-            if names.is_empty() {
-                return None; // a whole folder
-            }
-            found.extend(names);
-            found.insert("conftest".to_owned());
-        }
-    }
-    let import =
-        re(r"(?m)^\s*(?:from (?:tests\.unit)?\.?(\w+) import|import (?:tests\.unit\.)?(\w+))");
-    let mut todo: Vec<String> = found.iter().cloned().collect();
-    while let Some(module) = todo.pop() {
-        let body = fs::read_to_string(unit.join(format!("{module}.py"))).unwrap_or_default();
-        for capture in import.captures_iter(&body) {
-            let name = capture.get(1).or_else(|| capture.get(2)).unwrap().as_str();
-            if unit.join(format!("{name}.py")).exists() && found.insert(name.to_owned()) {
-                todo.push(name.to_owned());
-            }
-        }
-    }
-    Some(found)
-}
-
 /// The gate steps that may run this file. Unknown files: every step.
-fn scope(rel: &str, steps: &[String], run: &Option<BTreeSet<String>>) -> BTreeSet<String> {
+fn scope(rel: &str, steps: &[String]) -> BTreeSet<String> {
     let only = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect();
-    if rel.starts_with("tests/unit/") {
-        let stem = Path::new(rel).file_stem().unwrap().to_str().unwrap();
-        return match run {
-            Some(run) if !run.contains(stem) => only(&["unit"]),
-            _ => only(&["unit", "e2e"]),
-        };
-    }
     if rel.starts_with("tests/e2e/")
         || rel.starts_with("web/e2e/")
         || rel.starts_with("web/visual/")
@@ -293,7 +244,7 @@ fn code_files() -> Vec<String> {
 }
 
 #[test]
-fn some_heavy_steps_leave_out_notes_and_unit_reads_everything() {
+fn some_heavy_steps_leave_out_notes() {
     let left = left_out(&steps());
     for path in ["TASKS.md", "RECURRING.md", "docs/learnings"] {
         assert!(left["e2e"].contains(path), "{left:?}");
@@ -301,20 +252,20 @@ fn some_heavy_steps_leave_out_notes_and_unit_reads_everything() {
     for step in ["exercises", "web-build", "registry"] {
         assert!(left.contains_key(step), "{left:?}");
     }
-    // Keep unit inputs complete. These steps check notes or every file.
-    for step in ["unit", "docs", "learnings", "leaks", "tasks", "secrets"] {
+    // These steps check notes or every file.
+    for step in ["docs", "learnings", "leaks", "tasks", "secrets"] {
         assert!(!left.contains_key(step), "{step} must read every file");
     }
 }
 
 #[test]
 fn no_step_reads_a_path_its_inputs_leave_out() {
-    let (steps, run) = (steps(), story_run_tests());
+    let steps = steps();
     let left = left_out(&steps);
     let mut found = Vec::new();
     for rel in code_files() {
         let body = text(&rel);
-        let excluding: Vec<(String, &BTreeSet<String>)> = scope(&rel, &steps, &run)
+        let excluding: Vec<(String, &BTreeSet<String>)> = scope(&rel, &steps)
             .into_iter()
             .filter_map(|s| left.get(&s).map(|paths| (s, paths)))
             .collect();
@@ -350,7 +301,7 @@ fn no_step_reads_a_path_its_inputs_leave_out() {
 
 #[test]
 fn no_step_walks_the_whole_repo_unless_reviewed() {
-    let (steps, run) = (steps(), story_run_tests());
+    let steps = steps();
     let left = left_out(&steps);
     let (walk, root_list, at_repo, cd, cd_root) = (
         re(WALK),
@@ -364,11 +315,7 @@ fn no_step_walks_the_whole_repo_unless_reviewed() {
         let reviewed = WALKS.contains(&rel.as_str())
             || rel == "scripts/check.sh"
             || rel == "scripts/input-key.sh";
-        if reviewed
-            || !scope(&rel, &steps, &run)
-                .iter()
-                .any(|s| left.contains_key(s))
-        {
+        if reviewed || !scope(&rel, &steps).iter().any(|s| left.contains_key(s)) {
             continue;
         }
         // scripts/e2e.sh starts each story in the repo root.
@@ -452,51 +399,10 @@ fn the_reviewed_lists_hold_no_stale_entry() {
 }
 
 #[test]
-fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
+fn the_grep_sees_a_path_built_from_parts() {
     assert!(names(r#"ROOT / "docs" / "learnings""#, "docs/learnings"));
     assert!(names(r#"cat "$ROOT/TASKS.md""#, "TASKS.md"));
     assert!(!names("scripts/learnings-table.py", "docs/learnings"));
-    let steps = ["unit".to_owned(), "e2e".to_owned()];
-    // Synthetic folders: no story of this repo has to run a unit test.
-    let folder = tempfile::tempdir().unwrap();
-    let (e2e, unit) = (folder.path().join("e2e"), folder.path().join("unit"));
-    fs::create_dir(&e2e).unwrap();
-    fs::create_dir(&unit).unwrap();
-    for (path, body) in [
-        (
-            e2e.join("us-story.sh"),
-            "# uv run pytest tests/unit/test_only_in_a_comment.py\n\
-             uv run pytest tests/unit/test_run_by_a_story.py\n",
-        ),
-        (
-            unit.join("test_run_by_a_story.py"),
-            "from tests.unit.shared_helper import home\nimport json\n",
-        ),
-        (unit.join("shared_helper.py"), ""),
-        (unit.join("test_only_in_a_comment.py"), ""),
-    ] {
-        fs::write(path, body).unwrap();
-    }
-    let run = story_run_tests_in(&e2e, &unit);
-    let expected = ["conftest", "shared_helper", "test_run_by_a_story"];
-    assert_eq!(run, Some(expected.map(str::to_owned).into()));
-    let both: BTreeSet<String> = steps.iter().cloned().collect();
-    for name in expected {
-        assert_eq!(
-            scope(&format!("tests/unit/{name}.py"), &steps, &run),
-            both,
-            "{name}"
-        );
-    }
-    assert_eq!(
-        scope("tests/unit/test_only_in_a_comment.py", &steps, &run),
-        BTreeSet::from(["unit".to_owned()])
-    );
-    fs::write(e2e.join("us-all.sh"), "uv run pytest tests/unit\n").unwrap();
-    let all = story_run_tests_in(&e2e, &unit);
-    assert_eq!(all, None);
-    let any = scope("tests/unit/test_only_in_a_comment.py", &steps, &all);
-    assert_eq!(any, both);
     let (walk, at_repo) = (re(WALK), re(AT_ROOT));
     assert!(walk.is_match(r#"tar -C "$root" -cf - ."#));
     assert!(at_repo.is_match(r#"tar -C "$root" -cf - ."#));

@@ -1,5 +1,6 @@
-//! A pinned clock with the local zone's offset answers `day plan` like the
-//! plain form, and any other offset stays with Python (#2111). Synthetic data.
+//! A pinned clock with an offset answers `day plan` like the plain form of the
+//! same instant, as long as both name the same day (#2111, #2246). Any other
+//! offset stays with Python. Synthetic data.
 
 use std::{fs, path::Path, process::Command};
 
@@ -63,12 +64,21 @@ fn an_offset_of_the_local_zone_answers_like_the_plain_pin() {
 }
 
 #[test]
-fn any_other_offset_stays_with_python_and_writes_no_plan() {
+fn another_offset_on_the_same_day_plans_from_the_same_instant() {
+    let plain = plan("America/New_York", "2026-11-20T10:00:00", None);
+    assert_eq!(plain.0, Some(0), "{plain:?}");
+    assert!(plain.1.contains("10:00-12:00  t001"), "{plain:?}");
+    // Not the zone's offset, and the summer offset in winter.
+    for pin in ["2026-11-20T15:00:00+00:00", "2026-11-20T11:00:00-04:00"] {
+        assert_eq!(plan("America/New_York", pin, None), plain, "{pin}");
+    }
+}
+
+#[test]
+fn an_offset_that_names_another_day_stays_with_python_and_writes_no_plan() {
     for (pin, date) in [
-        // Not the zone's offset.
-        ("2026-11-20T09:00:00+00:00", None),
-        // The summer offset in winter.
-        ("2026-11-20T09:00:00-04:00", None),
+        // Still the day before in the local zone.
+        ("2026-11-20T03:00:00+00:00", None),
         // A day whose offset changes.
         ("2026-11-01T09:00:00-05:00", None),
         // A requested day on the other side of a clock change.

@@ -1,0 +1,18 @@
+{
+  "cases": {
+    "an_invalid_start_has_no_python_diagnostic_before_a_saved_suggestion#0": {
+      "answer": {
+        "code": 0,
+        "last": "task:t1",
+        "stderr": "",
+        "stdout": "",
+        "suggestion": {
+          "at": "2026-12-03T09:00+00:00",
+          "task": "t1"
+        }
+      },
+      "start": "ba5925be43f564ddad05a1046b1e185ed853484805694b1b1d1649715aeb8f90"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

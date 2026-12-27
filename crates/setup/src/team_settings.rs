@@ -207,6 +207,13 @@ fn merge(into: &mut Layers, values: &Canon, source: &'static str) -> Result<(), 
     Ok(())
 }
 
+/// Report only a known schema key. Never echo the saved team or its value.
+pub(crate) fn invalid_key(values: &Canon) -> Option<&'static str> {
+    WORKFLOW_KEYS.iter().copied().find(|key| {
+        field(values, key).is_some_and(|raw| raw_text(raw).and_then(|s| parse(key, &s)).is_err())
+    })
+}
+
 /// The text Python hands to the validator: a string, a whole number, or a
 /// list of those joined with commas.
 fn raw_text(raw: &Canon) -> Result<String, LayerError> {

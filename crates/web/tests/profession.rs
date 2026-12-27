@@ -1,7 +1,7 @@
 //! `GET` and `POST /api/jobs/profession` answer as Python does: the body, the
 //! status, the cache header, the saved report and the event rows (#1280).
 //! Record `fixtures/profession.json` again:
-//! `uv run python tests/oracles/profession_web.py`. Every home is made up.
+//! `the hosted oracle-drivers recording`. Every home is made up.
 
 use careerbrew_career::profession::{self, Marked};
 use careerbrew_vault::transfer::Context;

@@ -239,7 +239,6 @@ fn collect_matches_saved_metrics_and_replaces_only_todays_history() {
             root,
             "bin/uv",
             r#"case "$*" in
-"run --quiet python -m pytest --collect-only -q -p no:xdist tests/unit") echo '17 tests collected' ;;
 "run --quiet python -m careerbrew metrics field --json")
     echo called >> field-calls
     echo prefix
@@ -283,14 +282,23 @@ esac"#,
 "#,
         )
         .unwrap();
-        fs::write(root.join("docs/proof/metrics.json"),r#"{"metrics":{"unit_tests":{"history":[{"date":"2020-01-01","value":4}]},"field_recording_since":{"value":"2025-01-01"}}}"#).unwrap();
+        fs::write(root.join("docs/proof/metrics.json"),r#"{"metrics":{"eval_cases":{"history":[{"date":"2020-01-01","value":"3/4"}]},"field_recording_since":{"value":"2025-01-01"}}}"#).unwrap();
         let actual = collect(root, field);
-        let day = actual["metrics"]["unit_tests"]["date"].as_str().unwrap();
+        let day = actual["metrics"]["eval_cases"]["date"].as_str().unwrap();
         chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
         let mut expected: Value = serde_json::from_str(
             &include_str!("fixtures/oracle/proof-collection.json").replace("TODAY", day),
         )
         .unwrap();
+        // The pinned collection predates retirement. Compare its active metrics.
+        expected["metrics"]
+            .as_object_mut()
+            .unwrap()
+            .remove("unit_tests");
+        expected["metrics"]["eval_cases"]["history"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, json!({"date":"2020-01-01","value":"3/4"}));
         if field != Some("1") {
             expected["metrics"]
                 .as_object_mut()
@@ -299,12 +307,12 @@ esac"#,
         }
         assert_eq!(actual, expected);
         let second = collect(root, field);
-        let next = second["metrics"]["unit_tests"]["date"].as_str().unwrap();
+        let next = second["metrics"]["eval_cases"]["date"].as_str().unwrap();
         if next == day {
             assert_eq!(second, expected)
         } else {
             assert_eq!(
-                second["metrics"]["unit_tests"]["history"]
+                second["metrics"]["eval_cases"]["history"]
                     .as_array()
                     .unwrap()
                     .len(),
@@ -342,7 +350,6 @@ fn empty_field_and_unavailable_counts_stay_unmeasured() {
         "field_actions_done",
         "field_success_rate",
         "field_errors_per_run",
-        "unit_tests",
         "judge_labels",
     ] {
         assert_eq!(m[name].get("value"), Some(&Value::Null), "{name}");
@@ -401,7 +408,6 @@ fn wrapper_stops_on_a_failed_stage() {
     }
 }
 
-const UV: &str = "echo '17 tests collected'";
 // The real `agreement` refuses without a data folder (run 51269193397 gave no label count).
 const EVALS: &str = r#"case "${1:-}" in agreement) [ -n "${CAREERBREW_HOME:-}" ] || exit 1; echo '0/20 labels';; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#;
 const SCAN: &str = "echo 'privacy scan: 9 file(s), 0 finding(s)'";
@@ -417,7 +423,6 @@ fn hosted() -> tempfile::TempDir {
         "bin/uname",
         r#"case "$1" in -s) echo Linux;; -m) echo fixture;; esac"#,
     );
-    stub(root, "bin/uv", UV);
     stub(root, "evals/run.sh", EVALS);
     stub(root, "scripts/leak-check.sh", SCAN);
     fs::write(
@@ -485,10 +490,6 @@ fn a_hosted_run_without_an_e2e_time_is_refused() {
 fn a_failed_command_gives_no_number() {
     let agreement_fails = r#"case "${1:-}" in agreement) echo '0/20 labels'; exit 1;; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#;
     for (file, script) in [
-        (
-            "bin/uv",
-            "echo '17 tests collected, 1 error'; exit 2".to_owned(),
-        ),
         ("evals/run.sh", format!("{EVALS}; exit 1")),
         ("evals/run.sh", agreement_fails.to_owned()),
         ("scripts/leak-check.sh", format!("{SCAN}; exit 1")),

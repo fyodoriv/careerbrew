@@ -2869,11 +2869,7 @@ mod learnw {
                 Arg::Missing => None,
                 _ => Some(args.text("python")?).filter(|python| !python.is_empty()),
             };
-            let checkout = crate::steps::rust28a::checkout_python();
-            let checkout = checkout.as_deref().and_then(std::path::Path::to_str);
-            let task = pinned(root, || {
-                replay::start(root, project, pr, supplied, python, checkout)
-            })?;
+            let task = pinned(root, || replay::start(root, project, pr, supplied, python))?;
             let task = match task {
                 Ok(task) => task,
                 Err(error) => return learn_fail(ctx, "learn.replay", error),

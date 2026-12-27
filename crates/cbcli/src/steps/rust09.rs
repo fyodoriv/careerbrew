@@ -8,8 +8,7 @@
 //!   writes for the value it reads, or a hand-written text that
 //!   `plain_document` reads to the same value (Python's rewrite formats it
 //!   anew too). The value is a mapping whose `tasks` is a
-//!   list of mappings, each with an `id`, and none with an old `link`
-//!   (which `priorities.load` would migrate);
+//!   list of mappings, each with an `id`. Migrate a legacy `link` on load;
 //! - every value they print is an int, a plain text, or a float whose
 //!   `repr` this module writes the same way (0, or 0.001 to 1e15);
 //! - every argument is printable ASCII, and the task id holds no quote
@@ -200,13 +199,20 @@ fn load(ctx: &Ctx) -> Option<Tasks> {
                     let mut out = Vec::new();
                     for item in items {
                         let Canon::Map(t) = item else { return None };
-                        if !work::keys_unique(t)
-                            || get(t, "id").is_none()
-                            || get(t, "link").is_some()
-                        {
+                        if !work::keys_unique(t) || get(t, "id").is_none() {
                             return None;
                         }
-                        out.push(t.clone());
+                        let mut task = t.clone();
+                        if get(t, "link").is_some() {
+                            use careerbrew_setup::value::{from_canon, to_canon};
+                            let mut migrated = from_canon(item);
+                            careerbrew_projects::priorities::migrate_link(&mut migrated);
+                            task.retain(|(k, _)| !matches!(k, Canon::Str(k) if k == "link"));
+                            if let Some(links) = migrated.get("links") {
+                                set(&mut task, "links", to_canon(links));
+                            }
+                        }
+                        out.push(task);
                     }
                     out
                 }
@@ -1370,15 +1376,13 @@ pub(super) mod populated {
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<std::result::Result<bool, Outcome>> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
-        let path = ctx.root.join("work/projects.yaml");
-        let (problem, fix) = match context.store().read_text(&path, None, false) {
-            Ok(text) => {
-                // A readable file may use YAML forms only PyYAML understands (#2381).
-                if let Some(text) = text {
-                    careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-                }
-                return Some(Ok(allowed));
-            }
+        let (problem, fix) = match careerbrew_projects::projects::read_document(
+            &context.store(),
+            &ctx.root,
+            false,
+        ) {
+            Ok(_) => return Some(Ok(allowed)),
+            Err(StoreError::Codec("yaml")) => return None,
             Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => (
                 "no permission to read it",
                 "run chmod u+r work/projects.yaml in the data folder",
@@ -1416,9 +1420,10 @@ pub(super) mod populated {
         if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).ok()? {
             return None;
         }
-        let path = ctx.root.join("work/projects.yaml");
         let context = careerbrew_feed::context().ok()?;
-        let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+        let value =
+            careerbrew_projects::projects::read_document(&context.store(), &ctx.root, false)
+                .ok()?;
         if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
             return None;
         }
@@ -1523,8 +1528,13 @@ pub(super) mod populated {
                 rust14::read_yaml(root, path)?;
             }
         }
-        if needs_projects {
-            rust14::read_yaml(root, "work/projects.yaml")?;
+        if needs_projects
+            && !matches!(
+                careerbrew_projects::projects::read_document(&context.store(), root, false).ok()?,
+                Canon::Map(_) | Canon::Null
+            )
+        {
+            return None;
         }
         match feed::rules(root) {
             Ok(_) => {}
@@ -1578,9 +1588,9 @@ pub(super) mod populated {
         true
     }
 
-    pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
+    /// The configured sources with a feed reader, in Python's order.
+    fn feed_sources(ctx: &Ctx) -> Option<Vec<Value>> {
         let root = &ctx.root;
-        // Resolve every source before the first request.
         let mut configs = Vec::new();
         for (file, key) in [
             ("work/sources.yaml", "sources"),
@@ -1622,15 +1632,12 @@ pub(super) mod populated {
         if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some() {
             return None;
         }
-        // Python reads only the kinds with a feed reader: a git or a command
-        // source beside them does not matter (#1995).
-        if configs.is_empty() {
-            if !super::no_sources::no_base_sources()? {
-                return None;
-            }
-            return super::no_sources::none_pulled(ctx);
-        }
-        for cfg in &configs {
+        Some(configs)
+    }
+
+    /// Check every source before the first request.
+    fn readable(configs: &[Value]) -> Option<()> {
+        for cfg in configs {
             if careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
                 || cfg.get("feed_queries").is_some_and(|queries| {
                     !queries.is_null()
@@ -1651,6 +1658,43 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
+        Some(())
+    }
+
+    /// The feed sources of a watcher turn, checked before its first write.
+    /// The turn's own `memory` step matches the project priorities.
+    pub(crate) fn turn_sources(ctx: &Ctx) -> Option<Vec<Value>> {
+        let configs = feed_sources(ctx)?;
+        if !configs.is_empty() {
+            readable(&configs)?;
+            ready_with_plugins(ctx, true, true, true)?;
+        }
+        Some(configs)
+    }
+
+    /// `feed.pull()` of a watcher turn. A source that fails is one source
+    /// error; Err names the class that stops the whole step.
+    pub(crate) fn pull_turn(
+        root: &Path,
+        configs: &[Value],
+    ) -> std::result::Result<(), &'static str> {
+        sources::pull_configured(root, configs, &Ingest(root))
+            .map(drop)
+            .map_err(|error| error.class)
+    }
+
+    pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
+        let root = &ctx.root;
+        let configs = feed_sources(ctx)?;
+        // Python reads only the kinds with a feed reader: a git or a command
+        // source beside them does not matter (#1995).
+        if configs.is_empty() {
+            if !super::no_sources::no_base_sources()? {
+                return None;
+            }
+            return super::no_sources::none_pulled(ctx);
+        }
+        readable(&configs)?;
         let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,

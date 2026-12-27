@@ -16,7 +16,7 @@ chrono = { version = "=0.4.45", default-features = false, features = ["std", "cl
 chrono-tz = "=0.10.4"
 icalendar = { version = "=0.17.17", default-features = false, features = ["parser"] }
 iso8601 = "=0.6.6"
-rrule = "=0.14.0"
+rrule = { version = "=0.14.0", features = ["exrule"] }
 regex = "=1.13.2"
 # The HTTPS client of the native connector readers (rust-29b): rustls with
 # ring, no native TLS library, no gzip. The trust roots are the system's, so a

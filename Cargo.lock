@@ -237,6 +237,7 @@ dependencies = [
  "htmlize",
  "libc",
  "proc-macro2",
+ "rand_mt",
  "regex",
  "rpassword",
  "rustls",
@@ -256,6 +257,7 @@ dependencies = [
  "careerbrew-career",
  "careerbrew-feed",
  "careerbrew-memory",
+ "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
  "careerbrew-sources",
@@ -278,6 +280,7 @@ name = "careerbrew-depvec"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-sources",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
@@ -668,6 +671,7 @@ dependencies = [
  "careerbrew-vault",
  "careerbrew-workday",
  "chrono",
+ "chrono-tz",
  "libc",
  "regex",
  "serde_json",

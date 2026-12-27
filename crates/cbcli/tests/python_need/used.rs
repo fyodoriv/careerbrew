@@ -63,6 +63,9 @@ fn repository(dir: &Path) {
             .current_dir(dir)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            // Both dates enter the commit id and the collected evidence.
+            .env("GIT_AUTHOR_DATE", "2026-01-12T12:00:00Z")
+            .env("GIT_COMMITTER_DATE", "2026-01-12T12:00:00Z")
             .args(["-c", "user.name=fixture"])
             .args(["-c", "user.email=sample@example.invalid"])
             // Background maintenance would remove its lock file while the

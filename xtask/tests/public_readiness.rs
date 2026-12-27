@@ -3003,7 +3003,8 @@ fn not_identifiers() -> Vec<String> {
 #[test]
 fn s22_scans_the_end_of_a_large_text_file() {
     let repo = fixture();
-    let mut text = "read the handbook for next steps and record a trace here\n".repeat(18_000);
+    // The recorded answers of the damaged inputs hold 5 MB in one file.
+    let mut text = "read the handbook for next steps and record a trace here\n".repeat(110_000);
     text.push_str(&format!("{}\n", ip([10, 97, 23, 1])));
     repo.write("docs/long.md", text);
     repo.commit();

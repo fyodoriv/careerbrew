@@ -2,7 +2,7 @@
 # rust-tooling: builds the command and a fake judge only to record answers (xtask/tests/rust_layout.rs).
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
-pin=58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1
+pin=$(<config/step-oracle-pin.txt)
 tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
@@ -173,8 +173,13 @@ record_us66() (
 
 mode=${1:-}
 trace_replay=false
+record_drivers=false
 case "$mode" in
     hosted)
+        if [[ ${STEP_SUITES:-} == oracle-drivers ]]; then
+            record_drivers=true
+            STEP_SUITES=step_rust06
+        fi
         if [[ ${STEP_SUITES:-} == us66 ]]; then
             record_us66
             exit 0
@@ -316,6 +321,11 @@ replay|hosted)
     fi
     if [[ $mode == hosted ]]; then
         hosted_controls
+        if [[ $record_drivers == true ]]; then
+            source scripts/record-driver-fixtures.sh
+            record_driver_fixtures "$pin" "$scratch"
+            replay_driver_fixtures "$scratch"
+        fi
         record_twice
     else
         check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
@@ -342,9 +352,13 @@ replay|hosted)
     # One suite: fail it unless it passes and uses every recorded answer.
     run_suite() {
         local suite=$1 binary used="$scratch/run/$1.used" output="$scratch/run/$1.out" status=0
+        local runner=()
+        if [[ -n ${REHEARSAL_TEST_RUNNER:-} ]]; then runner=("$REHEARSAL_TEST_RUNNER"); fi
         binary="$(jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable' "$scratch/built")" || return 1
         : > "$used"
-        without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$output" || status=$?
+        without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i \
+            CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" \
+            ${runner[@]+"${runner[@]}"} "$binary" | tee "$output" || status=$?
         if (( status != 0 )); then
             (( status != 124 && status != 137 )) || echo "$suite: stopped at the time limit of $seconds s" >&2
             return 1
@@ -370,6 +384,10 @@ replay|hosted)
     done
     (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
     if [[ $mode == hosted ]]; then
+        if [[ -f "$scratch/driver-mismatch" ]]; then
+            echo 'The standalone recordings differ from committed fixtures' >&2
+            exit 1
+        fi
         stage_answers
     fi
     ;;

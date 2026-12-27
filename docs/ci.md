@@ -162,7 +162,7 @@ the branch changes since `origin/main`: a test file, its recorded answers, or
 a step module (`src/steps/<name>.rs` gives `step_<name>*`, when no other file
 of the crate names the module). A `.rs` change under `crates/*/src` or
 `xtask/src` also adds `repository_contracts` and `step_one_reader`, which read
-the source tree. No suite reads `.gitignore` or `tests/unit/`. It prints `all`
+the source tree. No suite reads `.gitignore`. It prints `all`
 for any other code, and `none` when it finds no suite; start no run then. It guesses from file names, so a suite it leaves out can still fail in
 the whole gate.
 
@@ -236,6 +236,7 @@ Run the built `target/debug/offline-doctor` from the root without a
 toolchain override. It checks installed tools and the locked Serde and
 hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
 Rustup auto-install stays off. Setup still runs the shell bootstrap.
+The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case supplies a stub for `uv` and checks the launcher repair calls.
 
 - **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
@@ -291,11 +292,16 @@ Resource measurements wait for the hosted migration batch.
 - **Pivot**: Keep the affected Python program for 1 difference, missed failure or surviving peer.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
 
-The plugin and proxy tests launch the Rust binary through temporary links. Each pytest worker builds `synthetic-fixture` once per session. Each test owns its command links and logs. US-12, US-13 and US-128 build the same binary through `xtask_tool` and put the links on their own scratch paths.
+The plugin and proxy tests launch the Rust binary through temporary links. Each test owns its command links and logs. US-12, US-13 and US-128 build the same binary through `xtask_tool` and put the links on their own scratch paths.
 
 The ticket source prints a single synthetic record. The MCP peer replays the pinned tool list and one unrecognized write tool. Its tests compare JSON replies and normalized event logs with recorded Python results. They also verify that a crash leaves the last call unanswered and that the harness reaps a peer that ignores termination.
 
 ## What runs
+
+Careerbrew's unit tests run in Rust. The `unit-test-map` gate rejects tracked
+Python test files and fixtures. The old proof tables document the migration.
+Exercise tests still run synthetic learner submissions through the practice
+interpreter.
 
 | Check | Runner | Commands |
 |---|---|---|
@@ -453,6 +459,46 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ## Parallel parts
 
+### Rehearse without Python
+
+Use `-f rehearse=true` with one named Linux part. It defaults to false.
+Pushes, pull requests, schedules and `part=all` never use it.
+Wait for `native-cli` (three jobs) to finish before starting another part.
+Then run `native`, `xtask` and `checks` together, followed by `e2e` (two jobs).
+
+The runner still installs dependencies and builds as usual.
+Before replay and again after setup, the rehearsal masks interpreter and uv executables
+in PATH and the runner tool caches. It replaces the checkout's virtual environment
+with failing commands. Replay keeps its clean checkout and its trace checks.
+Each stand-in exits 127 and records one row with the step and caller names.
+For a story it writes the verified story filename. For a Rust test it checks
+up to six parent processes for a test binary in Cargo's canonical debug
+dependency directory. Cargo can also place tests under `target/debug/build`.
+In rehearsal the test runner opens one marker file per suite before launch,
+so the shim can attribute those binaries too. The test process holds the
+marker open while it runs. The shim includes the matching Linux thread name
+when available. Thread names can be shortened to 15 bytes.
+The report excludes arguments, environment values and machine paths.
+A synthetic control makes an identical blocked call with and without the
+suite marker. Both contribute one row.
+The model-guard check allows one isolated parser launch in the CLI recording
+adapter. The web component recorder loads the pinned guard with `-P -s`.
+
+Read the `blocked` lines even for passing cases. Count only passes without a
+blocked call or a recorded handover. Missing cases are unmeasured.
+The report continues after a failed gate step, prints each exit code and
+returns the first nonzero code after the final step. A control runs four
+synthetic steps with exits 0, 17, 23 and 0 and requires exit 17.
+Replay failures still fail the job. This run cannot satisfy `local-gate`.
+
+- **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
+- **Success**: 8 share reports, at least 95% of calls with a suite, story or named gate step, and an unchanged count in the caller control.
+- **Pivot**: Below 80% attribution, have the runner write a marker for each executing suite. Report missing shares separately.
+- **Anchor**: Python removal steps 9 to 11 (#2767).
+
+### How the parts run
+
 Before environment setup, the xtask job runs five release and leak-check
 suites plus the browser receipt and wrapper suites. They need no Python
 on PATH and no virtual environment. Each test binary runs under
@@ -477,7 +523,7 @@ rules and the native action registry without starting a Python process.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
@@ -536,7 +582,9 @@ Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
 each select one package and `workspace-libs` selects every other package. The
 `xtask` and CLI parts run their tests with pinned nextest, so test files run
 side by side, and run doctests with Cargo.
+The daily `broken-inputs` jobs build web assets without running Python setup and compare the native CLI against pinned answers.
 The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+The census exercises the missing-interpreter path for the exercise catalog. It never runs reference solutions.
 It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
@@ -766,8 +814,8 @@ The name, license and authors live in that `Cargo.toml` table. The version is th
 version of `crates/vault`, which the native program reports.
 Cargo supplies the release version. While `pyproject.toml` exists, its version must agree with Cargo (`xtask/tests/project_identity.rs`).
 The checks that need Python retire only when `pyproject.toml` and every `.py` file
-under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
-A half-done delete fails `format`, `lint`, `types` and `unit`.
+under `src/careerbrew` are gone (`xtask/src/project.rs`).
+A half-done delete fails `format`, `lint` and `types`.
 Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
@@ -904,6 +952,7 @@ repository access. It never pushes. It checks the names against the
 pinned Python recorder twice in fresh folders and compares the bytes.
 The interpreter, model guard and legacy archive writer come from that same checkout.
 A missing guard or writer stops recording before Python setup.
+The step pin lives in `config/step-oracle-pin.txt`.
 In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
@@ -913,6 +962,21 @@ trigger exit 64 with the control label. The trace stays in temporary storage.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.
+
+Use `-f suites=oracle-drivers` to verify the standalone fixture recorders.
+The job runs the drivers from the step pin and compares the generated files
+with the committed fixtures. It preserves the two inbox files' JSON layout
+and ignores the day-log response's file clock, as the Rust replay does.
+Other fixture bytes must match. It applies the jobs-search patch
+only in the scratch checkout. The web, YAML and policy recorders keep the
+separate historical pins that own their fixture formats. The driver job
+also checks the frozen web fixture, replays the Rust fixture tests with
+process tracing and runs the archive suite through the normal step recorder.
+
+The work-lane walks use a Rust fixture runner for the catalog solutions.
+They still check the web route, course order and saved progress. The web-action
+census dispatches the exercise check against an empty catalog. Tests of
+learner-code execution cover the practice interpreter separately.
 
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints
@@ -1603,7 +1667,7 @@ passed both e2e jobs. The US-72 stories took 593 and 183 seconds. The jobs
 took 15m 28s and 11m 59s, saving 51 seconds together. The longer job missed
 the 15-minute line. The story weights now reflect these measured durations.
 
-### Python unit workers experiment (#1040)
+### Historical Python unit workers experiment (#1040)
 
 - **Hypothesis** — Four pytest workers shorten the checks job on Linux. Building shared dev binaries once may also save time otherwise spent on Cargo calls inside tests.
 - **Measurement** — Run each of three arms on five fresh Linux runners using the full checks part. Use two workers, four workers, and two workers after a shared dev build. Collect the pytest time and test counts from the logs and the job and step durations from `gh run view <run-id> --json jobs`. Charge the prebuild step to its arm. Keep compiled-dependency caching off for every arm.
@@ -1796,8 +1860,7 @@ Only the temporary copy of the doctor script records those four settings
 and changes the synthetic configuration. A separate control starts Bash
 with the caller settings and must create a marker.
 
-The pytest controller still protects the Python suite. When that suite
-retires, remove the controller probe with it. Keep the native checks.
+The Python unit suite and its controller retired in #2767.
 
 #### Release tree identity check (#303)
 

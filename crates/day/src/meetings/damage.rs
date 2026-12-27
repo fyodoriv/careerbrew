@@ -8,7 +8,8 @@ pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
     // A byte-order mark belongs to the export. Check its structure here
     // and let the calendar reader report its usual parsing note.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    if !text.lines().any(|line| {
+    let lines = careerbrew_sources::calendar::numbered_lines(text).collect::<Vec<_>>();
+    if !lines.iter().any(|(_, line)| {
         line.trim_end().eq_ignore_ascii_case("END:VCALENDAR")
             || line.trim_end().eq_ignore_ascii_case("BEGIN:VCARD")
     }) {
@@ -26,16 +27,12 @@ pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
             "restore it from a backup",
         )
     };
-    for (i, raw) in text.lines().enumerate() {
-        if raw.is_empty() || raw.starts_with([' ', '\t']) {
-            continue;
-        }
-        let n = i + 1;
-        let (head, value) = raw.split_once(':').unwrap_or((raw, ""));
+    for (n, raw) in lines {
+        let (head, value) = raw.split_once(':').unwrap_or((&raw, ""));
         let key = head.split(';').next()?.trim();
         let value = value.trim().to_ascii_uppercase();
         if key.eq_ignore_ascii_case("BEGIN") {
-            if value == "VCARD" || value == "VCALENDAR" && !stack.is_empty() {
+            if value == "VCARD" {
                 return Some(bad(n, "BEGIN"));
             }
             if closed {
@@ -57,9 +54,12 @@ pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
                     if kind != "VCALENDAR" {
                         return Some(bad(line, "BEGIN"));
                     }
-                    closed = true;
-                    // Keep the reader's existing two-complete-calendar note.
-                    trailing = None;
+                    // Closing an inner calendar leaves the outer one open.
+                    if stack.is_empty() {
+                        closed = true;
+                        // Keep the reader's existing two-complete-calendar note.
+                        trailing = None;
+                    }
                 } else {
                     return Some(bad(n, "END"));
                 }
@@ -80,7 +80,7 @@ pub fn local_problem(store: &Store, root: &Path, home: &Path) -> Option<String> 
             continue;
         }
         let me = field(row, "me");
-        if !matches!(me,Some(Canon::Float(n)) if *n==0.0) && me_addresses(me).is_none() {
+        if me_addresses(me).is_none() {
             let record = crate::saved_inputs::Record::read(store, root, FILE)?;
             return Some(record.problem(
                 "calendars",

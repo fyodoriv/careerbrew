@@ -1,0 +1,900 @@
+{
+  "cases": {
+    "company_sinks_keep_native_add_and_refresh#0": {
+      "answer": {
+        "args": [
+          "plugin",
+          "add",
+          "<home>/sample-plugin"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 19 c5775611799ac76c"
+          ],
+          "stdout": "error: policy.telemetry_sink names a company log system; its delivery comes with its own pull request\n"
+        }
+      },
+      "start": "710076866313cbfee5202bd90983e8c9eaa93e8fee2cdca6444633f68b58cdac"
+    },
+    "company_sinks_keep_native_add_and_refresh#1": {
+      "answer": {
+        "args": [
+          "plugin",
+          "refresh"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 469 6ac339b986c443a3",
+            "plugins/sample/careerbrew-plugin.yaml 95 cbb9c753a4db1aaa",
+            "settings.yaml 19 c5775611799ac76c",
+            "telemetry.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "error: policy.telemetry_sink names a company log system; its delivery comes with its own pull request\n"
+        }
+      },
+      "start": "286dce7292b88641ffcb2efe76f2d0f414dd78fcb597d04334de6ab071e2c28c"
+    },
+    "company_sinks_keep_native_add_and_refresh#2": {
+      "answer": {
+        "args": [
+          "plugin",
+          "add",
+          "<home>/sample-plugin"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 19 c5775611799ac76c"
+          ],
+          "stdout": "error: policy.telemetry_sink names a company log system; its delivery comes with its own pull request\n"
+        }
+      },
+      "start": "9deac0c1c15ab05fcc2d42a54653ada33f990e289f0f75a56f404a4cfee55a51"
+    },
+    "company_sinks_keep_native_add_and_refresh#3": {
+      "answer": {
+        "args": [
+          "plugin",
+          "refresh"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 469 31355b145e00657d",
+            "plugins/sample/careerbrew-plugin.yaml 159 0b06d43986730688",
+            "settings.yaml 19 c5775611799ac76c",
+            "telemetry.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "error: policy.telemetry_sink names a company log system; its delivery comes with its own pull request\n"
+        }
+      },
+      "start": "c9a393554ec1fcb62d20c037d53e68e59a037564b5088ab5f63e849f4928688f"
+    },
+    "learn_status_hands_over_a_card_state_with_second_sixty#1": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "second 59",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 a15dc208bb4690a6",
+          "learn/alpha/srs/card-state.json 155 be293ad26eb888ee"
+        ],
+        "stdout": "alpha: 0/0 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true,
+      "start": "8c2fe3f58dbec975efe13f9c4570bac5962f719b74489a1116f93099d803fed7"
+    },
+    "learn_status_hands_over_a_card_state_with_second_sixty#2": {
+      "answer": {
+        "args": [
+          "learn",
+          "status",
+          "alpha"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"learn.status\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+            "learn/alpha/manifest.json 400 a15dc208bb4690a6",
+            "learn/alpha/srs/card-state.json 155 8d895e622bf7540e"
+          ],
+          "stdout": "error: second must be in 0..59\n"
+        }
+      },
+      "start": "f79a9b7c9687a5cd656738dc2af716843e74bcd0e0ebb7385819fa21fd30bc74"
+    },
+    "priority_edits_check_settings_before_creating_summary_folders#0": {
+      "answer": {
+        "args": [
+          "work",
+          "priority",
+          "set",
+          "beta",
+          "--rank",
+          "1"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"work.priority\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 48 5d1504e7675d486f"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "099bd075a083a0e0aaf7a122499f0617efa1fcc50857e553986782df0056376d"
+    },
+    "priority_edits_check_settings_before_creating_summary_folders#1": {
+      "answer": {
+        "args": [
+          "work",
+          "priority",
+          "remove",
+          "alpha"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"work.priority\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 48 5d1504e7675d486f"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "cb6b8a5dd654b281f3e27b77aa5176c7be380bafc03b964ba8fbf65d5d25776f"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#0": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 62 1cc9c9c3d931975a"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "b818832f18d5b9417cfdbce7d09c035cfa903cb6eee750a3a83d2a31dd46140b"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#1": {
+      "answer": {
+        "args": [
+          "time",
+          "baseline",
+          "pm_update",
+          "12"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"time.baseline\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 62 1cc9c9c3d931975a"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "7fec8ca7e7763be476b03f13995fc028294d3f59374b5a7930479ccdfa4197e9"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#10": {
+      "answer": {
+        "args": [
+          "config",
+          "unset",
+          "serve_port"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b0d204bdd1f68891"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "8c5d550fdc3130cb6dc1b8abba59be4e1b0218358fe3f5662d24a3fd9162341e"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#11": {
+      "answer": {
+        "args": [
+          "telemetry",
+          "off"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"telemetry.off\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b0d204bdd1f68891"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "aaf283d4bc2773c28d57d0275189a9f05607c93754c21da39149e52c1207abc0"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#12": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b072ccbdd1a594e5"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "b0f5c87274652576a0dabc583f4f2989a973739bfce7e99b2e56f5ee052720d2"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#13": {
+      "answer": {
+        "args": [
+          "time",
+          "baseline",
+          "pm_update",
+          "12"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"time.baseline\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b072ccbdd1a594e5"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "14575579378419fc2eafe2d43bc5dc6985177e3aa9e40b346ad1cdf1750a6a0f"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#14": {
+      "answer": {
+        "args": [
+          "config",
+          "unset",
+          "serve_port"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b072ccbdd1a594e5"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "205deba4bc0f6056b22be84c48da39bcee20469672efc1b31d396f47fcaaf484"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#15": {
+      "answer": {
+        "args": [
+          "telemetry",
+          "off"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"telemetry.off\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b072ccbdd1a594e5"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "9faf6decb55e69364018680b95eeac9fb1613596e2b5ff43b238d50483beaaae"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#16": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "trailing tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 35 a39f7602a78fcd5d"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "8516df66a9de58e623374312424baf00d4b7b8d0afc1bcda528a463309980c96"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#17": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "trailing tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "baseline pm_update: 12 min (measured)\n"
+      },
+      "served": true,
+      "start": "57954cbbf62c1463255124f851537d4a26de109b9375b7f3675f153aca5a2703"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#18": {
+      "args": [
+        "config",
+        "unset",
+        "serve_port"
+      ],
+      "label": "trailing tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 19 c5775611799ac76c"
+        ],
+        "stdout": "serve_port back to its default\n"
+      },
+      "served": true,
+      "start": "c7f6a909b3513fbc8f33e80607121bc8d41757290e38eb3b3da67b9afe03d092"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#19": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "trailing tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 42 4460f2a4b3d36760"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true,
+      "start": "730fb41cc76af8721a97b01448d8f837d7c88b3f85c22f340b37c8f204e0cf58"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#2": {
+      "answer": {
+        "args": [
+          "config",
+          "unset",
+          "serve_port"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 62 1cc9c9c3d931975a"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "e7e25057d36a20fac9b714a730d3cc0a38cf63a3b4bb136f3d3e74b28cd244fc"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#3": {
+      "answer": {
+        "args": [
+          "telemetry",
+          "off"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"telemetry.off\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 62 1cc9c9c3d931975a"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "63a7d559cd611a825b2767df990037c9d9bd05e79ad9b37bc17330bfd6834b16"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#4": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b013a4bdd154bc69"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "1fb292a81baa66d9ce435273efa154c9bbd9896b843b03c30fa1af9cd995e98f"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#5": {
+      "answer": {
+        "args": [
+          "time",
+          "baseline",
+          "pm_update",
+          "12"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"time.baseline\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b013a4bdd154bc69"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "255a9545f093f77869cd663db9035a5f240b757b5803c2bc635bf2a63b81fae5"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#6": {
+      "answer": {
+        "args": [
+          "config",
+          "unset",
+          "serve_port"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b013a4bdd154bc69"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "302d5dd37a1af9d1957182e2cc9ac3fb0a7f508b689f3f4b1537edcf51b572e9"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#7": {
+      "answer": {
+        "args": [
+          "telemetry",
+          "off"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"telemetry.off\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b013a4bdd154bc69"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "5e0e46c3f7eaf5ce12cdb125df4d615d8c694ce436cd17110d2603901d70e504"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#8": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b0d204bdd1f68891"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "38d74237cd85c995af22ced8aec86309ed563287b89baf2397fe845da87bdf71"
+    },
+    "settings_commands_leave_yaml_python_cannot_read_alone#9": {
+      "answer": {
+        "args": [
+          "time",
+          "baseline",
+          "pm_update",
+          "12"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"time.baseline\";error\": \"readererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 64 b0d204bdd1f68891"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "491340ad4e6d3ce11a858763b28e1e7dd61559974f799221987cc4325e583452"
+    },
+    "settings_rewrite_leaves_unreadable_indented_tab_lines_alone#0": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 24 1068edfd7dcb58f6"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "3158f1524135fb112ea3c3e21491d42ff2b5ca3eb8dea4ad178388f3657fa783"
+    },
+    "settings_rewrite_leaves_unreadable_indented_tab_lines_alone#1": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 28 770238fd0cb975a8"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "2ca8d42df5ad883b01882ec2f24d38351dd5c4d005ab70894718efbf3df9b310"
+    },
+    "settings_rewrite_leaves_unreadable_indented_tab_lines_alone#2": {
+      "answer": {
+        "args": [
+          "config",
+          "set",
+          "serve_port",
+          "8801"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"config\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 27 4b4632c06a9497d6"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "0eb141800673798ccf2ff4cab43077c8d4b82b3956062ca591bf9be336889e20"
+    },
+    "settings_rewrites_enforce_indentation_and_line_endings#0": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "timezone: Etc/UTC\t\n",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 35 a39f7602a78fcd5d"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "3134f4b58bfa38ab322a26c38667af278ebbc21e98d84a4edc221a2725b1328d"
+    },
+    "settings_rewrites_enforce_indentation_and_line_endings#1": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "note: \"a\tb\"\n",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 30 1e537e129e9cc88c"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "85b385260cd547d4253365e7f4e80c4fc655a30cb10541f0e2e31da8d0818059"
+    },
+    "settings_rewrites_enforce_indentation_and_line_endings#2": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "a: 1 # x\ty\n",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 22 6ca062b50d1f048b"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "4eb323783673a83c20b20771abb77e2deee987037ae1036c480ddd6eea610df7"
+    },
+    "settings_rewrites_enforce_indentation_and_line_endings#3": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "note: |\n  a\n  \t\n  b\n",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 36 7502a7e1446926a6"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "804d68911b863d5eda1bd9a7fac7a828b6900dce6f52f3213978b50a8ef3ba56"
+    },
+    "settings_rewrites_enforce_indentation_and_line_endings#4": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "a: |2\n    x\n  \t\nb: 1\n",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 37 a404bb7b476e5f71"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "04b2bf2edd2fb633df99e8a16a97320723963c5729f4789c6498a9d7f0ecb8a0"
+    },
+    "settings_rewrites_enforce_indentation_and_line_endings#5": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8801"
+      ],
+      "label": "timezone: Etc/UTC\r\n",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 35 a39f7602a78fcd5d"
+        ],
+        "stdout": "serve_port = 8801 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "34362248cc02799d9815280e8932c2ee41c2f2353ae21b0ed884b4a6ceff8f18"
+    },
+    "setup/learn_status_hands_over_a_card_state_with_second_sixty#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-12-03T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "955c70560bcc307e81368c2a0905b03b07377fa0b13c8b9b747e89d8a2162394"
+    },
+    "web_card_review_hands_over_a_card_state_with_second_sixty#0": {
+      "answer": {
+        "args": [
+          "cards",
+          "grade",
+          "sample",
+          "good"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"cards.grade\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/card-state.json 155 8d895e622bf7540e",
+            "tutor/decks/mine.yaml 77 f06dd69391f94d7c"
+          ],
+          "stdout": "error: second must be in 0..59\n"
+        }
+      },
+      "start": "674ab825d8340236aee70d66430e4cdeea432707cd3c505268536898709ff8c6"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

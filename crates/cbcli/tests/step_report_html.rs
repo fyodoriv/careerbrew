@@ -438,6 +438,42 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
         "repo/rust-toolchain.toml",
         &std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap(),
     );
+    home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
+    // Even a runner with system Cargo must exercise the real launcher's exit 127.
+    std::fs::create_dir(home.path("tools")).unwrap();
+    for tool in ["/bin/bash", "/usr/bin/dirname", "/bin/mkdir", "/bin/cat"] {
+        std::os::unix::fs::symlink(
+            tool,
+            home.path("tools")
+                .join(Path::new(tool).file_name().unwrap()),
+        )
+        .unwrap();
+    }
+    let without_cargo = |out: &str| {
+        let mut command = Command::new("/bin/bash");
+        home.env(&mut command);
+        command
+            .current_dir(home.path("repo"))
+            .env("PATH", home.path("tools"))
+            .args([
+                "scripts/report-html.sh",
+                "private-title-canary",
+                "run.log",
+                out,
+            ])
+            .output()
+            .unwrap()
+    };
+    let missing = without_cargo("missing/copy.html");
+    assert!(missing.status.success(), "{missing:?}");
+    assert!(said(&missing).starts_with("page: missing/copy.html\n"));
+    let page = home.read("repo/missing/copy.html");
+    assert!(page.contains("Cargo") && page.contains("scripts/native-program.sh"));
+    assert!(!page.contains("private-title-canary") && !page.contains("checkup: healthy"));
+    let blocked = without_cargo("missing");
+    assert!(!blocked.status.success());
+    assert!(!said(&blocked).contains("page:"));
+
     home.write("repo/target/release/careerbrew-native.release", "v0.0.1\n");
     home.write("repo/alternate.release", "v0.0.2\n");
     std::os::unix::fs::symlink(BIN, home.path("repo/alternate")).unwrap();
@@ -455,7 +491,6 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
         let mode = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(home.path(name), mode).unwrap();
     }
-    home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
     let render = |code: &str, alternate: bool| {
         let mut command = Command::new("/bin/bash");
         home.env(&mut command);
@@ -489,9 +524,11 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
     assert!(!home.path("repo/unexpected").exists());
     std::fs::remove_file(home.path("repo/target/release/careerbrew-native")).unwrap();
     let missing = render("0", false);
-    assert_eq!(missing.status.code(), Some(127), "{missing:?}");
+    assert!(missing.status.success(), "{missing:?}");
     assert!(String::from_utf8_lossy(&missing.stderr).contains("scripts/native-program.sh"));
-    assert!(home.read("repo/out/copy.html").contains("status-ok"));
+    // The page of an earlier run must not pass for this one.
+    let recovery = home.read("repo/out/copy.html");
+    assert!(recovery.contains("could not start") && !recovery.contains("status-ok"));
     assert!(!home.path("repo/unexpected").exists());
     assert_eq!(home.read("repo/attempts"), "call\ncall\ncall\n");
 }

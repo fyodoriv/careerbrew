@@ -125,6 +125,52 @@ fn replay_measure_runs_real_prs() {
     assert_same(&h, &args, true, "replay prs limit");
 }
 
+#[test]
+fn replay_measure_selects_an_interpreter_before_cloning() {
+    strict(NOW);
+    let mut h = home("rust28b2-replay-native-only", &[ZONE, PLAIN]);
+    let checkout = h._dir.path().join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    let interpreter = format!(
+        r#"if [ "$*" = "-m pytest --version" ]; then exit 0; fi
+{}"#,
+        PR_PYTHON.replace("$(cat .at)", "$(/bin/cat .at)")
+    );
+    fake_tools(&mut h, &[("git", PR_GIT), ("explicit", &interpreter)]);
+    let bin = h._dir.path().join("fake-bin");
+    h.path = bin.to_str().unwrap().to_owned();
+    let repo = h.home.display().to_string();
+    let args = ["learn", "replay", "measure", "--repo", &repo, "--json"];
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.contains("pass --python PATH"), "{got:?}");
+
+    let runnable = |args: &[&str]| {
+        let got = observe(&h, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let result: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(result["prs"], 5, "{result}");
+        result["runnable"].as_u64().unwrap()
+    };
+    let explicit = bin.join("explicit");
+    // Strict replay rejects execution by interpreter name, even for a stub.
+    // Nextest covers the two default names, and both runs cover the override.
+    let venv = checkout.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    let test_default_names = std::env::var_os("CB_REPLAY_USED").is_none();
+    if test_default_names {
+        std::os::unix::fs::symlink(&explicit, bin.join("python3")).unwrap();
+        assert_eq!(runnable(&args), 1);
+    }
+    std::os::unix::fs::symlink("/usr/bin/true", venv.join("python")).unwrap();
+    if test_default_names {
+        assert_eq!(runnable(&args), 0);
+    }
+    let args = [args.as_slice(), &["--python", explicit.to_str().unwrap()]].concat();
+    assert_eq!(runnable(&args), 1);
+}
+
 const INDIE_LESSONS: &str = "# Lessons\n\n- [L-indie-1] keep sessions short\n- [L-work-1] adopted: prove each step\n- [L-work-2] Trial: one change at a time\nPeer source reviewed at: 1111111\n";
 const WORK_LESSONS: &str = "- [L-work-1] prove each step\n- [L-work-2] one change at a time\n- [L-work-3] check twice\n- [L-indie-1] declined: not for work\n  Peer source reviewed at: 2222222  \n";
 

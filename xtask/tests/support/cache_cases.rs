@@ -44,7 +44,7 @@ fn fast_reuses_only_safe_steps_after_either_mode() {
 #[test]
 fn runtime_steps_rerun_and_do_not_save_success() {
     for (manifest, steps) in [
-        ("pyproject.toml", ["format", "lint", "unit"]),
+        ("pyproject.toml", ["format", "lint", "types"]),
         ("package.json", ["types", "lint", "unit"]),
     ] {
         let r = repo();
@@ -61,7 +61,6 @@ fn runtime_steps_rerun_and_do_not_save_success() {
         for step in steps {
             assert!(!events[step], "{events:?}");
         }
-        assert!(!r.cache("unit").exists());
         if manifest == "pyproject.toml" {
             assert!(!r.cache("lint").exists());
         }
@@ -171,28 +170,6 @@ fn message_only_commit_reruns_the_history_scan() {
 }
 
 #[test]
-fn unit_parallelism_honors_an_explicit_zero() {
-    for jobs in ["auto", "0"] {
-        let r = repo();
-        r.tool("uv", r#"echo "$*" >> "$HOME/uv-args""#);
-        r.write("pyproject.toml", "[project]\nname='stub'\n");
-        let events = r.events_for(false, |cmd| {
-            if jobs == "auto" {
-                cmd.env_remove("UNIT_JOBS");
-            }
-        });
-        assert!(events.contains_key("unit"));
-        let calls = fs::read_to_string(r.home().join("uv-args")).unwrap();
-        assert!(
-            calls
-                .lines()
-                .any(|l| l == format!("run pytest -q -n {jobs}")),
-            "{calls}"
-        );
-    }
-}
-
-#[test]
 fn working_tree_changes_invalidate_every_step() {
     for change in ["edit", "untracked", "delete", "stage-then-edit"] {
         let r = repo();
@@ -239,7 +216,6 @@ fn note_edits_rerun_all_unqualified_steps_and_code_edits_rerun_everything() {
             "docs",
             "learnings",
             "leaks",
-            "unit",
         ] {
             assert!(!after[step], "{after:?}");
         }
@@ -257,7 +233,7 @@ fn startup_files_cannot_replace_fixture_tools() {
     if std::env::var_os(CHILD).is_some() {
         let r = repo();
         r.write("pyproject.toml", "[project]\nname='stub'\n");
-        assert!(r.events().contains_key("unit"));
+        assert!(r.events().contains_key("lint"));
         return;
     }
     let temp = tempfile::tempdir().unwrap();

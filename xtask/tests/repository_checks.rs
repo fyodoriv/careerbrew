@@ -262,25 +262,52 @@ fn the_gate_runs_the_native_policy_step() {
 fn pinned_web_sources_still_match() {
     use sha2::{Digest, Sha256};
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    // Both pinned files are Python: after #304 the recorded answers stay as they are.
-    if careerbrew_xtask::project::python_retired(root) {
-        return;
-    }
+    // Recording reads this driver only from the archive. Keep its input
+    // digest pinned even in a shallow replay checkout without that commit.
     let record: serde_json::Value = serde_json::from_slice(
         &fs::read(root.join("xtask/tests/fixtures/oracle/web.json")).unwrap(),
     )
     .unwrap();
-    for name in ["src/careerbrew/server.py", "tests/oracles/rust25.py"] {
-        let matches =
-            |text: &[u8]| record["sources"][name] == format!("{:x}", Sha256::digest(text));
-        let mut source = fs::read(root.join(name)).unwrap();
-        assert!(
-            matches(&source),
-            "{name} changed since the web pin, record again"
+    let driver = "tests/oracles/rust25.py";
+    assert!(!root.join(driver).exists());
+    assert_eq!(
+        record["sources"][driver],
+        "80ae28b9eaa63373b06f1f4c1a6d006449563d5747e147c8724e2f15fbcef36f"
+    );
+    // A full checkout still holds the driver: its bytes must match the pin.
+    let revision = record["revision"].as_str().unwrap();
+    let archived = Command::new("git")
+        .current_dir(root)
+        .args(["show", &format!("{revision}:{driver}")])
+        .output()
+        .unwrap();
+    if archived.status.success() {
+        let digest = format!("{:x}", Sha256::digest(&archived.stdout));
+        assert_eq!(record["sources"][driver], digest, "{driver}");
+    } else {
+        // Only a shallow checkout may miss the commit.
+        let shallow = Command::new("git")
+            .current_dir(root)
+            .args(["rev-parse", "--is-shallow-repository"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            shallow.stdout, b"true\n",
+            "{revision} is missing from a full checkout"
         );
-        source[0] ^= 1;
-        assert!(!matches(&source), "accepted a changed {name}");
     }
+    if careerbrew_xtask::project::python_retired(root) {
+        return;
+    }
+    let name = "src/careerbrew/server.py";
+    let matches = |text: &[u8]| record["sources"][name] == format!("{:x}", Sha256::digest(text));
+    let mut source = fs::read(root.join(name)).unwrap();
+    assert!(
+        matches(&source),
+        "{name} changed since the web pin, record again"
+    );
+    source[0] ^= 1;
+    assert!(!matches(&source), "accepted a changed {name}");
 }
 
 /// The prior-session selector must neither open files nor print input data.

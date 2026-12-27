@@ -114,7 +114,7 @@ static RULES: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
             (
                 *name,
                 RegexBuilder::new(&source.replace("@HOST_END@", HOST_END))
-                    .backtrack_limit(32_000_000)
+                    .backtrack_limit(512_000_000)
                     .build()
                     .expect("fixed identifier rule"),
             )

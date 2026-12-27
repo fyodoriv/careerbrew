@@ -21,7 +21,7 @@ cb day question add /careerbrew 'Review the synthetic link?' --recheck https://e
 cb day question add /synthetic-review 'Approve the synthetic step?' --recheck "touch $SCRATCH/plugin-ran" >/dev/null
 expect "$(cb day question add /careerbrew 'x?' --option a --pick b 2>&1 || true)" "--pick must be one of the --option values" "error case: a pick that is not an option"
 expect "$(cb day question add /not-a-step 'x?' 2>&1 || true)" "not in today's plan" "error case: a step that is not in the plan"
-expect "$(cb day question add /careerbrew 'x?' --recheck "sh -c 'open" 2>&1 || true)" "unclosed quote" "error case: a recheck a shell could not split"
+expect "$(cb day question add /careerbrew 'x?' --recheck "sh -c 'open" 2>&1 || true)" "The --recheck command has an unclosed quote, so close the quote and add the question again." "error case: a recheck a shell could not split"
 
 export CAREERBREW_NOW="2026-10-28T09:00+00:00"
 list="$(cb day question list)"

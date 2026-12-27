@@ -162,4 +162,32 @@ fn story_outcomes_separate_planner_rows_and_keep_the_first_install() {
         .find(|(k, _)| *k == "suggestion_follow_rate")
         .unwrap();
     assert_eq!(rate.unwrap().f(), 0.0);
+
+    // A repeated message still counts once. A gate never enters the task rate.
+    let hit = fs::read_to_string(root.join("jobs/inbox.jsonl")).unwrap();
+    let old = r#"{"id":"m2","received":"2026-10-01T10:00:00Z"}"#;
+    fs::write(
+        root.join("day/suggestions.jsonl"),
+        r#"{"kind":"gate","task":"gate:demo:tool","at":"2026-10-20T04:00:00Z"}"#,
+    )
+    .unwrap();
+    for copies in [1, 10] {
+        fs::write(
+            root.join("jobs/inbox.jsonl"),
+            format!("{old}\n{}", hit.repeat(copies)),
+        )
+        .unwrap();
+        let values = metrics();
+        let lookup = |name: &str| {
+            values
+                .iter()
+                .find(|(k, _)| *k == name)
+                .unwrap()
+                .1
+                .as_ref()
+                .map(|v| v.f())
+        };
+        assert_eq!(lookup("interview_followup"), Some(0.5));
+        assert_eq!(lookup("suggestion_follow_rate"), None);
+    }
 }

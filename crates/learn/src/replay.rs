@@ -5,6 +5,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::ffi::OsStr;
 use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -135,19 +136,79 @@ fn hide_ours(process: &mut Command) {
     process.env_remove("PYTHONHOME");
 }
 
-/// `--python`, else the checkout's, as Python uses its own interpreter. The
-/// project's `.venv` is never picked: an editable install there can import
-/// the original checkout, and `check` would pass with no work done.
-fn test_python(supplied: Option<&str>, checkout: Option<&str>) -> Result<String> {
-    // `CAREERBREW_RUST12_PYTHON` is set by the tests and xtask only.
+fn executable_python(path: PathBuf) -> Option<String> {
+    let meta = path.metadata().ok()?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    // The replay runs in a clone. Keep the symlink name so a venv can
+    // find its own pyvenv.cfg.
+    std::path::absolute(path)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
+}
+
+// Probe outside the learned checkout. A broken interpreter must not hold up replay.
+fn has_pytest(python: &str) -> bool {
+    let mut probe = Command::new(python);
+    hide_ours(&mut probe);
+    let Ok(mut child) = probe
+        // Grading replaces PYTHONPATH with the clone and allows user packages.
+        .args(["-m", "pytest", "--version"])
+        .env_remove("PYTHONPATH")
+        .current_dir("/")
+        .env("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+        .env_remove("PYTEST_ADDOPTS")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Ok(Some(status)) = child.wait_timeout(Duration::from_secs(5)) {
+        return status.success();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
+}
+
+/// Select an explicit interpreter, the Careerbrew checkout's, or Python on PATH.
+pub fn test_python(repo: &Path, supplied: Option<&str>) -> Result<String> {
+    let learned = repo.join(".venv").canonicalize().ok();
+    let outside_project = |path: PathBuf| {
+        // A venv's python often links to a system interpreter. Check the
+        // containing directory too, before following the final symlink.
+        if let Some(venv) = &learned {
+            if path.parent()?.canonicalize().ok()?.starts_with(venv)
+                || path.canonicalize().ok()?.starts_with(venv)
+            {
+                return None;
+            }
+        }
+        executable_python(path)
+    };
     supplied
+        .filter(|python| !python.is_empty())
         .map(str::to_owned)
-        .or_else(|| std::env::var("CAREERBREW_RUST12_PYTHON").ok())
-        .or_else(|| checkout.map(str::to_owned))
+        // This override is for synthetic fixtures and xtask.
+        .or_else(|| {
+            std::env::var("CAREERBREW_RUST12_PYTHON")
+                .ok()
+                .filter(|python| !python.is_empty())
+        })
+        .or_else(|| outside_project(careerbrew_vault::checkout::root().join(".venv/bin/python")))
+        .or_else(|| {
+            std::env::split_paths(&std::env::var_os("PATH")?)
+                .filter_map(|dir| outside_project(dir.join("python3"))).find(|python|has_pytest(python))
+        })
         .ok_or_else(|| {
             error(
                 "ValueError",
-                "no Python to run the tests with: pass --python PATH",
+                "no Python to run the tests with: pass --python PATH (for example, --python /opt/tests/bin/python3)",
             )
         })
 }
@@ -267,7 +328,6 @@ pub fn start(
     pr: u64,
     supplied_repo: Option<&str>,
     python: Option<&str>,
-    checkout: Option<&str>,
 ) -> Result<Value> {
     let repo = repo(root, project_name, supplied_repo)?;
     let candidate = pick(&repo, pr)?;
@@ -280,7 +340,7 @@ pub fn start(
         .trim()
         .to_owned();
     // Refuses before the clone, the first write.
-    let python = test_python(python, checkout)?;
+    let python = test_python(&repo, python)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
@@ -338,12 +398,13 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
     let parent = git(repo, &["rev-parse", &format!("{sha}^")], true)?
         .trim()
         .to_owned();
+    let python = test_python(repo, python)?;
     let temp = tempfile::Builder::new()
         .prefix("careerbrew-replay-")
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, &test_python(python, None)?);
+    let command = command(&tests, &python);
     let now = careerbrew_vault::clock::raw();
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
@@ -386,15 +447,9 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
 mod tests {
     use super::*;
 
-    /// `--python`, else the checkout's, else a refusal that names the option.
-    /// The project's own environment is not an input.
     #[test]
-    fn replay_takes_the_supplied_python_then_the_checkouts() {
-        let supplied = test_python(Some("/mine/python"), Some("/checkout/python"));
+    fn replay_takes_the_supplied_python() {
+        let supplied = test_python(Path::new("."), Some("/mine/python"));
         assert_eq!(supplied.unwrap(), "/mine/python");
-        let fallback = test_python(None, Some("/checkout/python"));
-        assert_eq!(fallback.unwrap(), "/checkout/python");
-        let refused = test_python(None, None).unwrap_err();
-        assert!(refused.message.contains("--python"), "{}", refused.message);
     }
 }

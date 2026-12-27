@@ -594,6 +594,11 @@ fn check(case: &Case, paths: &[&str]) {
     let dir = tempfile::tempdir().unwrap();
     let ours = dir.path().join("native");
     make(case, &ours);
+    // A case can override the initial task file. Compare the bytes that
+    // were actually present when the requests began.
+    let path = ours.join("data/work/tasks.yaml");
+    let tasks = || path.try_exists().unwrap().then(|| fs::read(&path).unwrap());
+    let before = tasks();
     let keeps = |path: &str| matches!(path, "/api/focus/now" | "/api/focus");
     let native = |path: &str| match case.want {
         Want::Same => true,
@@ -653,6 +658,7 @@ fn check(case: &Case, paths: &[&str]) {
         assert_eq!(folders(), [true, true], "{name}");
         assert_eq!(python["folders"], json!([true, true]), "{name}: Python");
     }
+    assert_eq!(tasks(), before, "{name}: saved tasks");
 }
 
 /// The `day.plan` rows in the home's event log.
@@ -951,6 +957,19 @@ fn outlook_refresh_clears_the_saved_reconnect_flag() {
 /// One test: the views read the data folder from the process environment.
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
+    let due_case = case("typed-due", Want::Same).bare().file(
+        "work/tasks.yaml",
+        "tasks:
+- {id: t001, title: Byte label, estimate_h: 0.25, due: !!binary YScKAP8=}
+- {id: t002, title: Set label, estimate_h: 0.25, due: !!set {3: null, 1: null}}
+- {id: t003, title: Calendar list, estimate_h: 0.25, due: [2026-11-20, 2026-11-21T09:02:00Z]}
+- {id: t004, title: Calendar map, estimate_h: 0.25, due: {2026-11-21: [2026-11-23T08:30:42.123-04:00]}}
+- {id: t005, title: Joined keys, estimate_h: 0.25, due: {true: first, other: next, 1: second, 1.0: last}}
+- {id: t006, title: Empty set, estimate_h: 0.25, due: !!set {}}
+- {id: t007, title: Empty bytes, estimate_h: 0.25, due: !!binary ''}
+",
+    );
+    check(&due_case, &["/api/week", TODAY]);
     for case in cases() {
         let mut paths = ROUTES.to_vec();
         if case.name == "base" {

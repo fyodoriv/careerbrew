@@ -1062,6 +1062,263 @@ fn stop_test_watch_run(state: &std::path::Path) -> bool {
     finish_test_watch_run(state, 1, "2026-11-20T09:00+00:00", || {})
 }
 
+fn native_watch_checkout(home: &mut Home) {
+    let checkout = home._dir.path().join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(home, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(home, "CAREERBREW_NATIVE_PYTHON", "");
+    home.path = checkout.display().to_string();
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
+    strict("2026-11-20T11:59:59");
+    let mut home = prepare_setup(&PLAIN);
+    native_watch_checkout(&mut home);
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    with_env(&mut home, "CAREERBREW_TEST_WATCH_CLOCK", "1");
+    restore(&home);
+    mark_test_owner(&home.data);
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    std::fs::write(
+        home.data.join("day/loops.json"),
+        r#"{"next_at":"2026-11-20T11:00"}"#,
+    )
+    .unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+/bin/mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-2026-11-20.json"
+printf "%s\n" "2026-11-20T12:00:01" > "$CAREERBREW_HOME/watch-clock"
+"#;
+    let cycle = home._dir.path().join("move-wrap");
+    std::fs::write(&cycle, script).unwrap();
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        format!(
+            "timezone: Etc/UTC\nwork_end: '18:00'\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
+            cycle.display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("moved-wrap"),
+        r#"{"wrap_control":{"at":"12:00","hold":false}}"#,
+    )
+    .unwrap();
+    let got = observe_current(&home, &["day", "loop", "catch-up", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    let result: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    let pass = &result["pass"];
+    assert_eq!(pass["steps"][0]["result"], "ok");
+    assert_eq!(pass["wrap_up"]["started"], true);
+    assert_eq!(pass["wrap_up"]["phase"], "wrap-up");
+    assert_eq!(pass["next_at"], "2026-11-20T12:02+00:00");
+    let handoff: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/work-2026-11-20.json")).unwrap())
+            .unwrap();
+    assert_eq!(handoff["wrapup"]["at"], "2026-11-20T12:00+00:00");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["last"]["at"], "2026-11-20T12:00+00:00");
+    assert_eq!(saved["catchup"]["status"], "done");
+}
+
+#[test]
+fn day_loop_keeps_running_when_the_feed_has_no_sources() {
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    native_watch_checkout(&mut home);
+    restore(&home);
+    let root = home.data.clone();
+    let stop = std::thread::spawn(move || {
+        let first = finish_test_watch_run(
+            &root.join("day/loops.json"),
+            1,
+            "2026-11-19T09:00+00:00",
+            || {
+                std::fs::write(root.join("work/live/state.json"), r#"{"running":true}"#).unwrap();
+            },
+        );
+        let second = finish_test_watch_run(
+            &root.join("day/loops.json"),
+            2,
+            "2026-11-20T09:00+00:00",
+            || {},
+        );
+        first && second
+    });
+    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    assert!(stop.join().unwrap());
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
+    assert!(home.data.join("work/live/cycles.jsonl").is_file());
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["ended"], "2026-11-20T09:00+00:00");
+    assert_eq!(saved["passes"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        got.events
+            .iter()
+            .filter(|row| row.contains("workday.loop"))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn an_optional_feed_error_does_not_stop_the_day_cycle() {
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    native_watch_checkout(&mut home);
+    restore(&home);
+    let work = home.data.join("work");
+    std::fs::create_dir_all(work.join("live")).unwrap();
+    std::fs::write(work.join("live/state.json"), r#"{"running":true}"#).unwrap();
+    std::fs::write(home.home.join("reply.json"), r#"{"ok":false}"#).unwrap();
+    std::fs::write(work.join("live-sources.yaml"),
+        "sources:\n- {name: chat, kind: chat, adapter: file, required: false, inbox: '~/reply.json'}\n").unwrap();
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        r#"timezone: Etc/UTC
+work_steps:
+  - step: /check-backend
+    cycle: /bin/sh -c 'echo pass >> "$CAREERBREW_HOME/cycle-runs"'
+"#,
+    )
+    .unwrap();
+    let got = observe_current(&home, &["day", "loop", "pass", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let pass: Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(pass["live"]["status"], "ok");
+    assert_eq!(pass["steps"][0]["result"], "ok", "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "pass\n"
+    );
+    let feed: Value =
+        serde_json::from_slice(&std::fs::read(work.join("live/cycles.jsonl")).unwrap()).unwrap();
+    assert_eq!(feed["status"], "ok");
+    assert_eq!(feed["degraded"], json!(["chat"]));
+    assert!(
+        feed["sources"]["chat"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("tool error"),
+        "{feed}"
+    );
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["next_at"], pass["next_at"]);
+    assert!(saved["next_at"].is_string());
+}
+
+#[test]
+fn day_loop_accepts_a_bare_work_end_hour_between_passes() {
+    strict(NOW);
+    const STEPS: &str = r#"timezone: Etc/UTC
+work_steps:
+  - step: /check-backend
+    cycle: /bin/sh -c 'echo pass >> "$CAREERBREW_HOME/cycle-runs"'
+"#;
+    let mut home = prepare_setup(&Setup {
+        id: "resume-bare-hour",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
+    });
+    native_watch_checkout(&mut home);
+    restore(&home);
+    let root = home.data.clone();
+    let stop = std::thread::spawn(move || {
+        let state = root.join("day/loops.json");
+        let native_pass = finish_test_watch_run(&state, 1, "2026-11-19T09:00+00:00", || {
+            std::fs::write(
+                root.join("settings.yaml"),
+                format!("{STEPS}work_end: '18'\n"),
+            )
+            .unwrap();
+        });
+        let resumed_pass = finish_test_watch_run(&state, 2, "2026-11-20T09:00+00:00", || {});
+        native_pass && resumed_pass
+    });
+    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    assert!(stop.join().unwrap(), "{got:?}");
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "pass\npass\n"
+    );
+}
+
+#[test]
+fn day_loop_saves_the_cycle_across_a_change_to_a_dst_zone() {
+    for (pin, receipt) in [
+        ("2026-11-01T00:30:00", "2026-11-01T00:30-04:00"),
+        ("2026-11-01T09:00:00", "2026-11-01T09:00-05:00"),
+    ] {
+        check_watch_zone_change(pin, receipt);
+    }
+}
+
+fn check_watch_zone_change(pin: &str, receipt: &str) {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "clock-refusal-after-cycle",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-01T00:00"}"#),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", pin);
+    native_watch_checkout(&mut home);
+    restore(&home);
+    let step = r#"work_steps:
+  - step: /move-zone
+    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && /bin/mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
+    watch: [file:~/synthetic-watch-input]
+"#;
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        format!("timezone: Etc/UTC\n{step}"),
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("new-clock.yaml"),
+        format!("timezone: America/New_York\n{step}"),
+    )
+    .unwrap();
+    let caught = observe_current(&home, &["day", "loop", "catch-up", "--json"], &Side::Native);
+    assert_eq!(caught.code, Some(1), "{caught:?}");
+    let caught: serde_json::Value = serde_json::from_str(&caught.stdout).unwrap();
+    assert_eq!(caught["pass"]["steps"][0]["result"], "ok");
+    assert_eq!(caught["pass"]["wrap_up"]["phase"], "work");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["last"]["at"], receipt);
+    assert!(saved["inputs"]["/move-zone"].is_string());
+    assert_eq!(saved["catchup"]["status"], "done");
+    assert_eq!(
+        caught["pass"]["wrap_up"]["wrap_at"],
+        "2026-11-01T17:00-05:00"
+    );
+    assert_eq!(
+        caught["pass"]["wrap_up"]["end_at"],
+        "2026-11-01T17:30-05:00"
+    );
+    with_env(&mut home, "CAREERBREW_NOW", receipt);
+    let following = observe_current(&home, &["day", "loop", "pass"], &Side::Native);
+    assert!(
+        following.stdout.contains("/move-zone unchanged"),
+        "{following:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "once\n"
+    );
+}
+
 #[test]
 fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
     strict(NOW);
@@ -1130,6 +1387,7 @@ fn assert_due_wrap(
         // A setup holds static text; these rows last as long as the test.
         files: Box::leak(Box::new([
             (".plaintext", ""),
+            ("day/work-history.json", r#"{"days":{}}"#),
             ("settings.yaml", settings),
             (
                 "day/work-2026-11-20.json",
@@ -1218,7 +1476,7 @@ fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
     assert_due_wrap(
         "due-ended-wrap",
         &[],
-        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
+        "timezone: Etc/UTC\nfeed_tool_sources: ['mcp__chat__*=chat']\nlive_source_max_age_minutes: 10080\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
         "off",
         2,
     );
@@ -1293,6 +1551,11 @@ fn day_loop_ends_a_wrapped_day_while_the_live_feed_runs() {
 }
 
 #[test]
+fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
+    assert_clock_end(ClockEndHome::ConfiguredCycle);
+}
+
+#[test]
 fn day_loop_ends_a_wrapped_day_with_a_growth_goal() {
     assert_clock_end(ClockEndHome::GrowGoal);
 }
@@ -1336,6 +1599,7 @@ enum ClockEndHome {
     Empty,
     RunningWatcher,
     RunningFeed,
+    ConfiguredCycle,
 }
 
 /// A stand-in watcher loop: it holds the loop file's lock and ends on SIGTERM.
@@ -1393,6 +1657,15 @@ fn assert_clock_end(fixture: ClockEndHome) {
             std::fs::write(data.join("work/tasks.yaml"), GROW_TASKS).unwrap();
         }
         ClockEndHome::RunningFeed => {}
+        ClockEndHome::ConfiguredCycle => {
+            // Both the cycle and the end run without a checkout Python.
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+            std::fs::write(
+                home._dir.path().join("snap/data/settings.yaml"),
+                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '09:00'\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+            )
+            .unwrap();
+        }
     }
     if fixture == ClockEndHome::RunningFeed {
         let work = home._dir.path().join("snap/data/work");
@@ -1442,11 +1715,14 @@ fn assert_clock_end(fixture: ClockEndHome) {
             assert_signalled(looping);
         }
         let output: serde_json::Value =
-            serde_json::from_str(&got.stdout).unwrap_or_else(|e| panic!("{e}: {got:?}"));
+            serde_json::from_str(&got.stdout).unwrap_or_else(|error| panic!("{error}: {got:?}"));
         // A running feed reports what its cycle found; a stopped one is failed.
         if fixture != ClockEndHome::RunningFeed {
             assert_eq!(got.code, Some(1), "{got:?}");
             assert_eq!(output["live"]["status"], "failed");
+        }
+        if fixture == ClockEndHome::ConfiguredCycle {
+            assert_eq!(output["steps"][0]["result"], "ok", "{got:?}");
         }
         assert_eq!(output["wrap_up"]["ended"], true, "{got:?}");
         let path = home.data.join("day/work-2026-11-20.json");
@@ -1499,6 +1775,10 @@ fn assert_clock_end(fixture: ClockEndHome) {
             growth,
         )
     };
+    if fixture == ClockEndHome::ConfiguredCycle {
+        measure(Side::Native);
+        return;
+    }
     let want = python_side(&home, &["day", "loop", "pass", "--json"], || {
         json!(measure(Side::Python))
     });
@@ -1506,22 +1786,22 @@ fn assert_clock_end(fixture: ClockEndHome) {
 }
 
 #[test]
-fn day_loop_refuses_unsupported_work_before_writing() {
+fn a_running_feed_without_sources_produces_a_native_pass_result() {
     strict(NOW);
-    for setup in [Setup {
-        id: "running-feed",
+    let mut home = prepare_setup(&Setup {
+        id: "running-feed-no-sources",
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
             ("work/live/state.json", r#"{"running":true}"#),
         ],
-    }] {
-        let home = prepare_setup(&setup);
-        for action in ["pass", "catch-up", "run"] {
-            assert_refused_unwritten(&home, &["day", "loop", action], setup.id);
-        }
-    }
+    });
+    native_watch_checkout(&mut home);
+    let got = observe(&home, &["day", "loop", "pass", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    let pass: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(pass["live"]["status"], "failed");
+    assert!(home.data.join("work/live/cycles.jsonl").is_file());
 }
 
 /// The end-of-day check refreshes a device sign-in before it can read the
@@ -1592,12 +1872,14 @@ fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
         for action in ["pass", "catch-up"] {
             let args = &["day", "loop", action];
             if !served {
+                // Native cannot save this draft, so it hands over before the sign-in refresh.
                 let got = observe(&home, args, &Side::Native);
-                assert_eq!(got.code, Some(2), "{action}: {got:?}");
-                assert!(
-                    got.stdout.contains("could not finish the end of day"),
-                    "{got:?}"
-                );
+                assert_eq!(got.code, Some(64), "{action}: {got:?}");
+                assert!(got.stdout.is_empty(), "{action}: {got:?}");
+                assert!(got.events.is_empty(), "{action}: {got:?}");
+                let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json"));
+                assert_eq!(day.unwrap(), files[2].1, "{action}: {got:?}");
+                assert!(!home.data.join("day/log-2026-11-20.md").exists());
                 continue;
             }
             let measure = |side| {

@@ -83,7 +83,7 @@ fn measured(home: &Home, seconds: f64, restart: bool) -> Value {
         &mut |_, _| unreachable!("no step has a cycle"),
         restart,
         watch::PassFinish {
-            wall: &mut || chrono::DateTime::parse_from_rfc3339(NOW).unwrap(),
+            wall: &mut || chrono::DateTime::parse_from_rfc3339(NOW).unwrap().into(),
             tick: &mut || Ok(json!({})),
             review: None,
         },

@@ -44,8 +44,8 @@
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0`;
-//! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
-//!   (the work hours are read in the local zone);
+//! - `CAREERBREW_NOW` is a form this port does not read, or names a
+//!   different day from the one in the local work zone;
 //! - `day send --yes`, when the web route's send decision
 //!   (`careerbrew_web::pm_send`) would hand over or refuse, or the update is
 //!   already marked as sent;
@@ -134,6 +134,13 @@ fn planner_settings(
     grading: bool,
 ) -> Option<careerbrew_day::loader::Cfg> {
     let layers = if ctx.plugins_present() {
+        if !grading {
+            return careerbrew_day::loader::day_planning_settings(
+                store,
+                &ctx.root,
+                Some(ctx.team_layers()?),
+            );
+        }
         Some(ctx.team_layers()?)
     } else {
         None
@@ -208,9 +215,31 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
+    let wall = if sender || grading {
+        report_wall(&ctx.root)?
+    } else {
+        local_now(&ctx.root)?
+    };
+    let mut day_plan = DayPlan::new(wall);
+    let today = day_plan.day.to_string();
+    // Only a local calendar can rule out a free window before a request.
+    // Otherwise prepare every saved block that a subscription could select.
+    let saved_focus =
+        name == "work.focus" && ctx.root.join(format!("day/plan-{today}.json")).exists();
+    if saved_focus {
+        day_plan.calendar_snapshot = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan);
+    }
     let (page, story) = match name {
-        "work.focus" if after_work_hours(ctx) == Some(true) => {
+        "work.focus"
+            if after_work_hours(ctx) == Some(true)
+                && (!saved_focus
+                    || day_plan.calendar_snapshot.as_ref().is_some_and(|calendar| {
+                        !matches!(
+                            plan::Planner::calendar_moment(calendar, day_plan.day.0, day_plan.now, 0),
+                            plan::Moment::Free(minutes) if minutes > 0
+                        )
+                    })) =>
+        {
             (inputs::Page::FocusAfterHours, "US-88")
         }
         "work.focus" => (inputs::Page::Focus, "US-88"),
@@ -246,7 +275,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some("email") => "email",
         Some(_) => return None,
     };
-    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
     day_plan.remote_calendars = name == "work.focus";
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
@@ -336,7 +364,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
-    if grading && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior") {
+    // A replacement can keep the built-in name but omit the target level.
+    let other_target = !focus
+        && (cfg.inputs.promotion_target().0 != "generic-swe"
+            || cfg.level != "senior"
+            || ladder_replaced()?);
+    if grading && other_target {
         return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     if !focus && !cfg.inputs.project_priority.is_empty() {
@@ -409,12 +442,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The short draft below prints no impact record and grades only the
     // built-in ladder at `senior`; the saved day's does both.
-    let other_target =
-        sender && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior");
-    if impact || other_target {
+    if impact || (sender && other_target) {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
-    let (planner, sources) = planner_with_sources(
+    let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
+    if pending_calendar {
+        day_plan.calendar_snapshot = Some(meetings::Calendar::default());
+    }
+    let (mut planner, sources) = planner_with_sources(
         ctx,
         &store,
         &day_plan,
@@ -423,30 +458,24 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name != "work.focus",
     )?;
     if name == "work.focus" {
-        // A later meeting can leave a free window even past work_end.
-        // Use the calendar already fetched by the planner, just as next_step does.
-        let home = if page == inputs::Page::FocusAfterHours
-            && matches!(planner.moment(day.0, day_plan.now), plan::Moment::Free(minutes) if minutes > 0)
-            && ctx.root.join(format!("day/plan-{day}.json")).exists()
-        {
-            if let Some(message) = inputs::plan_damage(&store, &ctx.root, &today, true) {
-                return Some(damaged_stop(message));
-            }
-            read_saved_plan(home, &store, &ctx.root, day, SavedPlan::Read, &|rel| {
-                matches!(rel, GOALS | PROJECTS)
-            })?
-        } else {
-            home
-        };
+        if let Some(index) = missing_plan_reason(&home, &planner, &day_plan, pending_calendar) {
+            return Some(damaged_stop(inputs::missing_reason(
+                &store, &ctx.root, &today, index,
+            )));
+        }
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
         let warnings = daylog::stale_warnings(
+            ctx,
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
-            daylog::open_hosts(ctx),
             &terms,
         )?;
+        if pending_calendar {
+            planner.inputs.calendar =
+                careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan)?;
+        }
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
             .stdout
@@ -757,7 +786,7 @@ fn send_saved_day(
     use careerbrew_day::{pm_checks, pm_learn, pm_report};
     let owner = ctx.business_visibility()?;
     let store = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let wall = wall_now(ctx)?;
+    let wall = report_wall(&ctx.root)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
     let via = args.text("via").unwrap_or(cfg.via);
@@ -929,13 +958,25 @@ fn grade_saved_day(
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
-    let wall = wall_now(ctx)?;
+    let wall = report_wall(&ctx.root)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
     let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
-    // Reject an unknown target before the draft reader can create a lock.
-    careerbrew_career::ladder_grade::levels(&ladder, &level).ok()?;
+    // Python saves and remembers the draft before reporting a missing level
+    // on a replacement ladder. Decide whether we can handle it before a lock.
+    let level_error = match careerbrew_career::ladder_grade::levels(&ladder, &level) {
+        Ok(_) => None,
+        Err(error)
+            if ladder == "generic-swe"
+                && error.class == "LadderError"
+                && error.message.starts_with("level ")
+                && ladder_replaced()? =>
+        {
+            Some(error.message)
+        }
+        Err(_) => return None,
+    };
     let failure = |message| {
         super::said(
             super::rust16::fail(message, "US-88"),
@@ -972,7 +1013,9 @@ fn grade_saved_day(
             let workday = |date| daylog::is_workday(&logged.work_days, date);
             let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &logged.ranked, &workday)
                 .ok()?;
-            pm.answer["ladder"]["coverage"].as_array()?;
+            if level_error.is_none() {
+                pm.answer["ladder"]["coverage"].as_array()?;
+            }
             Some(pm)
         },
     )?;
@@ -981,6 +1024,9 @@ fn grade_saved_day(
     };
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
+    }
+    if let Some(message) = level_error {
+        return failure(&message);
     }
     let grade = &pm.answer["ladder"];
     let count = |want: &str| {
@@ -1171,6 +1217,7 @@ struct Home {
     questions: Option<Vec<String>>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
+    schedule_rows: Vec<usize>,
     /// The stored title of each kept gate and study block, by id.
     block_titles: Vec<(String, String)>,
 }
@@ -1230,9 +1277,26 @@ fn send_marks_file(rel: &str) -> bool {
 }
 
 /// `calendar.now()` for this process: its pin and the home's zone.
+/// PM reports and end-of-day use the wall clock of an explicit pin.
+pub(super) fn report_wall(root: &Path) -> Option<i64> {
+    if let Some(at) = careerbrew_vault::clock::aware() {
+        return Some(at.naive_local().and_utc().timestamp_micros());
+    }
+    local_now(root)
+}
+
 fn local_now(root: &Path) -> Option<i64> {
+    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
-    careerbrew_day::loader::local_now(pin.as_deref(), careerbrew_tutor::local_zone(root))
+    let zone = careerbrew_tutor::local_zone(root);
+    careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
+        // Python picks the day from the pin, but compares instants against
+        // local meetings and work hours. Keep both on the same day.
+        let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        let local = at.with_timezone(&zone);
+        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+            .then(|| local.naive_local().and_utc().timestamp_micros())
+    })
 }
 
 /// `loader::planner` over this home; `plain` first checks the task list for
@@ -1436,12 +1500,176 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
+pub(super) use inputs::{promo_time_error, watch_promo_fails};
+
+/// A source failure belongs to its cursor. Check the configuration before any request.
+pub(super) enum WatchSource {
+    Mail,
+    Empty,
+    Linked,
+    Local,
+    Failed(&'static str),
+}
+
+pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<WatchSource> {
+    use careerbrew_vault::{atomic::StoreError, pyyaml_read};
+    use WatchSource::{Empty, Failed, Local};
+    let (file, key) = match source {
+        "calendar" => (meetings::FILE, "calendars"),
+        "mail" => ("mail.yaml", "accounts"),
+        _ => return None,
+    };
+    let text = match store.read_text(&root.join(file), None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Some(Empty),
+        Err(StoreError::Utf8) => return Some(Failed("UnicodeDecodeError")),
+        Err(StoreError::Vault | StoreError::NoKey) => return Some(Failed("VaultError")),
+        Err(error) => return Some(Failed(super::unowned::store_error_name(&error))),
+    };
+    let value = match pyyaml_read::read(&text) {
+        Ok(value) => value,
+        Err(_) => return pyyaml_read::syntax_error_class(&text).map(Failed),
+    };
+    // Python calls list((saved or {}).get(key, [])), then row.get("kind").
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    if !filled(&value) {
+        return Some(Empty);
+    }
+    if !matches!(value, Canon::Map(_)) {
+        return Some(Failed("AttributeError"));
+    }
+    let Some(items) = super::rust14::get(&value, key) else {
+        return Some(Empty);
+    };
+    let rows = match items {
+        Canon::List(rows) => rows,
+        Canon::Str(_) | Canon::Map(_) if !filled(items) => return Some(Empty),
+        Canon::Str(_) | Canon::Map(_) => return Some(Failed("AttributeError")),
+        _ => return Some(Failed("TypeError")),
+    };
+    if rows.is_empty() {
+        return Some(Empty);
+    }
+    if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
+        return Some(Failed("AttributeError"));
+    }
+    if source == "mail" {
+        return Some(WatchSource::Mail);
+    }
+    let mut calendar = Local;
+    for row in rows {
+        let text = |key| match super::rust14::get(row, key) {
+            Some(Canon::Str(value)) => Some(value.as_str()),
+            _ => None,
+        };
+        match text("kind") {
+            Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
+            Some("ics") if text("path").is_some_and(|path| !path.is_empty()) => (),
+            Some("graph") if text("token").is_some() => calendar = WatchSource::Linked,
+            _ => return None,
+        }
+    }
+    Some(calendar)
+}
+
+impl WatchSource {
+    pub(super) fn failure(&self) -> Option<&'static str> {
+        match self {
+            Self::Failed(class) => Some(*class),
+            _ => None,
+        }
+    }
+}
+
+/// Read only the configuration needed before startup or a watcher turn.
+/// A failed parse alone is insufficient if the Python-compatible reader succeeds.
+pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_vault::{atomic::StoreError, damaged, json_yaml};
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    for (file, key) in [
+        ("machine.yaml", "role"),
+        ("work/team.yaml", "team"),
+        ("settings.yaml", "work_days"),
+    ] {
+        let (bytes, sealed) = match store.read_record(&root.join(file), false) {
+            Ok(Some(record)) => record,
+            Err(StoreError::NoKey | StoreError::Vault) => {
+                return Some(damaged_stop(damaged::message(
+                    file,
+                    &format!("item 1, key {key}"),
+                    "cannot open the sealed record",
+                    "restore the file and its matching key from a backup",
+                )));
+            }
+            _ => continue,
+        };
+        let stop = |line: usize, wrong: &str| {
+            let place = if sealed {
+                format!("item 1, key {key}")
+            } else {
+                format!("line {line}")
+            };
+            Some(damaged_stop(damaged::message(
+                file,
+                &place,
+                wrong,
+                "restore it from a backup",
+            )))
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return stop(1, &format!("invalid text in the {key} record"));
+        };
+        let Ok(saved) =
+            json_yaml::yaml_read(text).or_else(|_| careerbrew_vault::pyyaml_read::read(text))
+        else {
+            let Some(line) = json_yaml::yaml_error_line(text) else {
+                continue;
+            };
+            return stop(
+                line.clamp(1, text.lines().count().max(1)),
+                &format!("invalid YAML in the {key} record"),
+            );
+        };
+        if !filled(&saved) {
+            continue;
+        }
+        if !matches!(saved, Canon::Map(_)) {
+            return stop(1, &format!("expected a mapping for {key}"));
+        }
+        let Some(value) = super::rust14::get(&saved, key) else {
+            continue;
+        };
+        let wrong = match key {
+            "team"
+                if filled(value)
+                    && !matches!(value, Canon::List(_) | Canon::Str(_) | Canon::Map(_)) =>
+            {
+                "team must be a list"
+            }
+            "work_days"
+                if matches!(
+                    value,
+                    Canon::Str(_) | Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) | Canon::Null
+                ) =>
+            {
+                "work_days must be a list of weekday numbers"
+            }
+            _ => continue,
+        };
+        return stop(damaged::line_of(text, "yaml", &[key]).unwrap_or(1), wrong);
+    }
+    None
+}
+
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
-    damaged_loop(store, root).or_else(|| {
-        let day = wall_day(local_now(root)?);
-        inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
-    })
+    // Startup settings take precedence over the focus inputs for this turn.
+    startup_problem(store, root)
+        .or_else(|| damaged_loop(store, root))
+        .or_else(|| {
+            let day = wall_day(local_now(root)?);
+            inputs::watch_damage(store, root, &day).map(damaged_stop)
+        })
 }
 
 fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
@@ -1668,6 +1896,7 @@ fn home(
             },
             questions: Some(Vec::new()),
             study_ends: Vec::new(),
+            schedule_rows: Vec::new(),
             block_titles: Vec::new(),
         });
     }
@@ -1742,12 +1971,61 @@ fn home(
         },
         questions,
         study_ends: Vec::new(),
+        schedule_rows: Vec::new(),
         block_titles: Vec::new(),
     };
     if !kept || uses == SavedPlan::Unread {
         return Some(home);
     }
     read_saved_plan(home, &ctx.store(), root, day, uses, extra)
+}
+
+/// A local calendar tells us which row wins. Before a remote read, a later
+/// row can only win in a window too short for every earlier row.
+fn missing_plan_reason(
+    home: &Home,
+    planner: &plan::Planner,
+    today: &DayPlan,
+    pending: bool,
+) -> Option<usize> {
+    let Plan::Kept(ids, reasons) = &home.plan else {
+        return None;
+    };
+    if reasons.iter().all(Option::is_some) {
+        return None;
+    }
+    let day = today.day.0;
+    let mut window = if pending {
+        ((day + 1) * plan::DAY_US - today.now).div_euclid(60_000_000)
+    } else {
+        match planner.moment(day, today.now) {
+            plan::Moment::Free(minutes) => minutes,
+            _ => return None,
+        }
+    };
+    for (index, id) in ids.iter().enumerate() {
+        if home
+            .study_ends
+            .iter()
+            .any(|(task, end)| task == id && *end <= today.now)
+        {
+            continue;
+        }
+        let Some((need, uses_reason)) = planner.saved_window(id, day, today.now) else {
+            continue;
+        };
+        if need > window {
+            continue;
+        }
+        if uses_reason && reasons[index].is_none() {
+            return Some(home.schedule_rows[index]);
+        }
+        if !pending {
+            break;
+        }
+        window = need - 1;
+    }
+    None
 }
 
 fn read_saved_plan(
@@ -1779,6 +2057,7 @@ fn read_saved_plan(
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
     let mut study_ends = Vec::new();
+    let mut schedule_rows = Vec::new();
     let mut block_titles = Vec::new();
     for (key, value) in &pairs {
         if !matches!(key, Canon::Str(k) if k == "schedule") {
@@ -1790,7 +2069,7 @@ fn read_saved_plan(
             Canon::Str(rows) if rows.is_empty() => &[],
             _ => return None,
         };
-        for item in items {
+        for (index, item) in items.iter().enumerate() {
             let Canon::Map(fields) = item else {
                 return None;
             };
@@ -1806,20 +2085,17 @@ fn read_saved_plan(
                 Some(other) if !matches!(other, Canon::List(_) | Canon::Map(_)) => continue,
                 _ => return None,
             };
-            reasons.push(match get("reason") {
-                Some(Canon::Str(reason)) => Some(reason.clone()),
-                _ => None,
-            });
+            schedule_rows.push(index);
+            reasons.push(get("reason").map(super::rust19levels::py_str));
             if (task.starts_with("goal:") && !extra(GOALS))
                 || (task.starts_with("gate:") && !extra(PROJECTS))
             {
                 return None;
             }
             if task.starts_with("goal:") {
-                let Some(Canon::Str(end)) = get("end") else {
-                    return None;
-                };
-                study_ends.push((task.clone(), study_end(root, end)?));
+                // Python treats an absent or unparseable end as a closed block.
+                let end = get("end").and_then(|v| study_end(root, &super::rust19levels::py_str(v)));
+                study_ends.push((task.clone(), end.unwrap_or(i64::MIN)));
             }
             if task.starts_with("goal:") || task.starts_with("gate:") {
                 if let Some(title) = get("title") {
@@ -1837,6 +2113,7 @@ fn read_saved_plan(
     Some(Home {
         plan: Plan::Kept(ids, reasons),
         study_ends,
+        schedule_rows,
         block_titles,
         ..home
     })
@@ -1857,14 +2134,18 @@ pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
     ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
 }
 
+fn ladder_replaced() -> Option<bool> {
+    let ladders = careerbrew_career::promo::ladders().ok()?;
+    Some(ladders.get("generic-swe")?["origin"].as_str()? != "base")
+}
+
 /// None when a plugin replaces the `generic-swe` ladder: Python then ranks
 /// and grades with the plugin's.
 fn own_ladder(ctx: &Ctx) -> Option<()> {
     if !ctx.plugins_present() {
         return Some(());
     }
-    let ladders = careerbrew_career::promo::ladders().ok()?;
-    (ladders.get("generic-swe")?["origin"].as_str()? == "base").then_some(())
+    (!ladder_replaced()?).then_some(())
 }
 
 /// These files are inputs to redaction and policy, not the planner.
@@ -1935,31 +2216,51 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    task_plan_with(ctx, date, &|rel| {
-        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
-    })
+    build_task_plan(
+        ctx,
+        date,
+        &|rel| super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel),
+        PlanUse::Standalone,
+    )
 }
 
-/// `task_plan` for a caller that checks the files `also` accepts itself.
+#[derive(Clone, Copy)]
+enum PlanUse<'a> {
+    Standalone,
+    Replan,
+    CheckWatch,
+    Watch(Option<&'a meetings::Calendar>),
+}
+
+/// Preflight only. A watcher must not resolve secrets or fetch links here.
 pub(super) fn task_plan_with(
     ctx: &Ctx,
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<TaskPlan> {
-    build_task_plan(ctx, date, also, false)
+    build_task_plan(ctx, date, also, PlanUse::CheckWatch)
+}
+
+pub(super) fn watch_plan(
+    ctx: &Ctx,
+    date: &str,
+    also: &dyn Fn(&str) -> bool,
+    snapshot: Option<&meetings::Calendar>,
+) -> Option<TaskPlan> {
+    build_task_plan(ctx, Some(date), also, PlanUse::Watch(snapshot))
 }
 
 /// Today's plan for the replan of `changes`: it takes linked outputs and
 /// reads no inbox.
 pub(super) fn replan_task_plan(ctx: &Ctx, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
-    build_task_plan(ctx, None, also, true)
+    build_task_plan(ctx, None, also, PlanUse::Replan)
 }
 
 fn build_task_plan(
     ctx: &Ctx,
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
-    replan: bool,
+    usage: PlanUse<'_>,
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
@@ -2009,6 +2310,12 @@ fn build_task_plan(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
+    if matches!(usage, PlanUse::CheckWatch) {
+        clock.calendar_read = meetings::CalendarRead::Check;
+    } else if let PlanUse::Watch(snapshot) = usage {
+        clock.calendar_snapshot = snapshot.cloned();
+        clock.calendar_read = meetings::CalendarRead::WatchPlan;
+    }
     let home = home(
         root,
         clock.day,
@@ -2034,7 +2341,7 @@ fn build_task_plan(
                 || also(rel)
         },
         SavedPlan::Unread,
-        replan,
+        matches!(usage, PlanUse::Replan),
     )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -2044,6 +2351,9 @@ fn build_task_plan(
         return None;
     }
     let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
+    if matches!(usage, PlanUse::Watch(_)) {
+        calendar_errors_on(ctx, &planner.inputs.calendar, [day]);
+    }
     Some(TaskPlan {
         day: clock.day.to_string(),
         record,
@@ -2053,8 +2363,7 @@ fn build_task_plan(
     })
 }
 
-/// The clock of a run. Python keeps the offset of a pin, so a pin whose
-/// offset is not the local one could name another day: it is Python's.
+/// Use the local instant for work hours without changing the pin's date.
 pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let Some(at) = careerbrew_vault::clock::aware() else {
         return local_now(&ctx.root);
@@ -2062,7 +2371,7 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let local = at
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
-    (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+    (local.date() == at.date_naive()).then(|| local.and_utc().timestamp_micros())
 }
 
 /// The planner's day of a `wall_now` instant.
@@ -2225,7 +2534,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true)?;
+    let (outcome, nudge) = next_step(ctx, &used, meetings::CalendarRead::Plan, false, None)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2247,12 +2556,14 @@ fn suggestion_failed() -> Option<Outcome> {
 }
 
 /// `planner.next_step` with the plan it saves, as `day next` words it, and
-/// the suggestion it found. `also`: files the caller checks itself. With
-/// `write` off it only checks that this run can serve the home.
+/// the suggestion it found. `also`: files the caller checks itself.
+/// The watcher's calendar preflight checks the home without writing.
 pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
-    write: bool,
+    mode: meetings::CalendarRead,
+    promo_failed: bool,
+    snapshot: Option<&meetings::Calendar>,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
@@ -2272,8 +2583,11 @@ pub(super) fn next_step(
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
     let mut today = DayPlan::new(wall_now(ctx)?);
     today.days = 1;
+    today.calendar_snapshot = snapshot.cloned();
     today.remote_calendars = true;
     today.refresh_outlook = true;
+    let write = mode != meetings::CalendarRead::Check;
+    today.calendar_read = mode;
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
@@ -2306,9 +2620,9 @@ pub(super) fn next_step(
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(
+        ctx,
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
-        daylog::open_hosts(ctx),
         &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
@@ -2342,6 +2656,11 @@ pub(super) fn next_step(
         noted();
         let line = "next: Work hours are over. Run `careerbrew day results` to review the day.\n";
         return Some((report(line.into()), None));
+    }
+    // Meeting and after-hours suggestions precede promotion scoring.
+    if promo_failed {
+        noted();
+        return Some((report(String::new()), None));
     }
     let failure = || suggestion_failed().map(|outcome| (outcome, None));
     let save_plan = || {

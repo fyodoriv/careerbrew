@@ -1586,6 +1586,34 @@ fn github_hosts_are_compared_in_small_letters() {
     );
 }
 
+/// A watcher turn that may not read business data saves why the link of an
+/// odd host is unread.
+#[test]
+fn a_watcher_turn_saves_why_an_odd_host_link_is_unread() {
+    let ledger = "projects:\n  billing:\n    sources:\n    - {kind: url, ref: 'https://a~b.example.org/x', checked_at: null, status: ''}\n";
+    let home = Home::new(&[SETTINGS, (LEDGER, ledger)]);
+    plugin(&home, "policy:\n  allowed_hosts: ['a~b.example.org']\n");
+    let (code, out, err) = home.run(NOW, &["day", "watch", "once"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        sources(&home, "billing")[0]["stale_reason"],
+        "reading business data is off here (run checkup in your terminal)",
+        "{out}{err}"
+    );
+}
+
+/// Only the allowed URL belongs in the day log's stale source list.
+#[test]
+fn watcher_housekeeping_distinguishes_look_alike_hosts() {
+    let ledger = "projects:\n  billing:\n    sources:\n    - {kind: url, ref: 'https://a~b.example.org/x'}\n    - {kind: url, ref: 'https://a_b.example.org/x'}\n";
+    let home = Home::new(&[SETTINGS, (LEDGER, ledger)]);
+    plugin(&home, "policy:\n  allowed_hosts: ['a~b.example.org']\n");
+    home.ok(NOW, &["day", "watch", "once"]);
+    let log = home.read("day/log-2026-10-20.md");
+    assert!(log.contains("https://a~b.example.org/x"), "{log}");
+    assert!(!log.contains("https://a_b.example.org/x"), "{log}");
+}
+
 /// `_` in an `allowed_hosts` entry is that character only.
 #[test]
 fn a_look_alike_host_is_not_the_allowed_one() {

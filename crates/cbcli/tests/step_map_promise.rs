@@ -374,7 +374,7 @@ fn malformed_projects_stop_before_import() {
 }
 
 #[test]
-fn a_projects_merge_key_hands_over_before_a_write() {
+fn feed_add_keeps_merged_project_fields_when_tracking_a_promise() {
     let h = home(
         "merged-projects",
         &asked_and_replied(),
@@ -387,9 +387,36 @@ fn a_projects_merge_key_hands_over_before_a_write() {
         ],
     );
     let file = h.data.join("in/events.jsonl");
-    assert_refused_unwritten(
-        &h,
-        &["work", "feed", "add", file.to_str().unwrap()],
-        "merged projects",
+    let add = vec!["work", "feed", "add", file.to_str().unwrap()];
+    assert_eq!(
+        run(&h, &[add], &Side::Native),
+        json!([
+            [[0, "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"]],
+            [
+                ".plaintext 0 cbf29ce484222325",
+                "in/events.jsonl 440 5631e74963ac397a",
+                "work/.projects.yaml.lock 0 cbf29ce484222325",
+                "work/feed/.lock 0 cbf29ce484222325",
+                "work/feed/events.jsonl 952 b81dc83a2a19a487",
+                "work/feed/feed-cycle.json 252 2dfd2ecc3c284022",
+                "work/feed/originals.jsonl 730 5e1f81c598139282"
+            ],
+            [
+                r#"event": "work.feed.ingest";new": 2;pruned": 0;source_kind": "user";status": "ok";updated": 0;v": "0.1.0";"#,
+                r#"action": "track";count": 1;event": "work.promise";status": "ok";v": "0.1.0";"#,
+                r#"command": "work.feed";event": "cli.run";status": "ok";v": "0.1.0";via": "cli";"#
+            ],
+            {"projects": {
+                "alpha": {"kind": "work", "sources": []},
+                "promise-4fde10e7": {
+                    "kind": "promise", "title": "Look into the timeout",
+                    "created_at": NOW, "memory": "", "stale_after_days": 7, "tasks": [],
+                    "promise": {"event": "slack:D1:2", "to": "Sam", "due": "",
+                        "made_at": "2026-11-02T08:05:00Z", "steps": {}},
+                    "sources": [{"kind": "chat", "ref": LINK, "reference": true,
+                        "checked_at": null, "status": ""}]
+                }
+            }}
+        ])
     );
 }

@@ -20,6 +20,7 @@ use crate::registry::Registry;
 use crate::steps::unowned::{canon_int, emit_fields, review_clock_ok};
 use crate::steps::Ctx;
 use crate::{events, Env, Outcome};
+use careerbrew_day::meetings::CalendarRead;
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -47,6 +48,8 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
     settings_for_turn(store, false)
 }
 
+/// `turn_settings` where `--interval` decides the wait, so a work hour that
+/// is any text passes.
 fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
@@ -59,7 +62,8 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
         let typed = match name.as_str() {
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
-            "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
+            "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
+            "watch_interval_s" => matches!(value, Canon::Int(_)),
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
@@ -68,6 +72,7 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
             }
             "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
             "pm_email" => matches!(value, Canon::Str(_)),
+            "selected_team" => matches!(value, Canon::Str(_) | Canon::Null),
             "run_pages" => matches!(value, Canon::Bool(_)),
             "work_steps" => matches!(value, Canon::List(items) if items
                 .iter()
@@ -125,8 +130,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
         "notify_events" => matches!(value, Canon::Bool(_)),
-        "notify_backend" => matches!(value, Canon::Str(v)
-            if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
+        "notify_backend" => matches!(value, Canon::Str(_)),
         _ => true,
     }
 }
@@ -195,16 +199,30 @@ pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
     Some(cmd)
 }
 
+fn interval_problem(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive();
+    careerbrew_web::watch_input::saved_plan_start(store, &ctx.root, &today.to_string())
+}
+
 /// `careerbrew day watch on [--interval N]`.
 pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let terms = ctx.say_terms()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    if let Some(problem) = careerbrew_web::watch_input::plugin_problem(&context) {
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    let terms = ctx.say_terms()?;
     // Python stops on this file too: say what to do, before any write.
     if state_stops_python(&store, &ctx.root) {
         return stopped_watcher(ctx, &store, &ctx.root, "day.watch");
     }
-    let running = match start(ctx, &store, args.int("interval"))? {
+    let interval = args.int("interval");
+    if interval.is_some_and(|n| n > 0) {
+        if let Some(problem) = interval_problem(ctx, &store) {
+            return Some(crate::steps::rust23::watch_damage::stop(problem));
+        }
+    }
+    let running = match start(ctx, &store, interval)? {
         Ok(running) => running,
         Err(()) => {
             return Some(Outcome {
@@ -331,12 +349,12 @@ fn holds_work(root: &Path, today: &str) -> bool {
             .any(|rel| root.join(rel).exists())
 }
 
-type SuggestionNotifier = fn(&Path, &str) -> Option<()>;
+type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
 
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
-fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<u64> {
+fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Option<u64> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
@@ -348,8 +366,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<
         .flatten()
         .filter(|s| stops_python(&s.start) || stops_python(&s.end));
     if let Some(hours) = invalid_hours {
-        // next_step can use today's saved schedule with the end hour alone.
-        // Give Python the whole turn before any source collects.
+        // A bad team default is outside the local settings repair.
         if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
             return None;
         }
@@ -358,13 +375,18 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<
         }
         // The interval bypasses the hours gate. Only the planner fails,
         // and the cycle still collects sources and regenerates the inbox.
-        unedited(&store, root, &examples, |_| settings_for_turn(&store, true))?;
+        unedited(&store, root, &examples, false, |_| {
+            settings_for_turn(&store, true)
+        })?;
         read_as_python(ctx, &store)?;
         ctx.say_terms()?;
         let cycle = refresh::interval_cycle(ctx, &store, &vault)?;
-        let extra =
-            |rel: &str| watch_extra(root, &examples, rel) || refresh::WORK_RECORDS.contains(&rel);
-        return Some(match cycle.run(ctx, &store, &extra) {
+        let extra = |rel: &str| {
+            watch_extra(root, &examples, rel)
+                || refresh::WORK_RECORDS.contains(&rel)
+                || rel == "work/feed/originals.jsonl"
+        };
+        return Some(match cycle.run_with_notifier(ctx, &store, &extra, notify) {
             Ok(stats) => stats.added as u64,
             Err(step) => {
                 log(&format!(
@@ -379,7 +401,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
-    let stats = match cycle.run(ctx, &store, &extra) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -388,7 +410,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<
             return Some(0);
         }
     };
-    if maybe_plan(ctx, &store, &today, &plan).is_none() {
+    if cycle.calendar_error.is_none() && maybe_plan(ctx, &store, &today, &plan, notify).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -396,7 +418,8 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier) -> Option<
 
 /// Keep Python-only interpretations separate from damage. A plugin may
 /// omit the timestamp entirely, or supply a local time with no zone.
-pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+/// Return whether promotion scoring will raise TypeError on these rows.
+pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
     ["machine.yaml", "work/team.yaml"]
@@ -409,26 +432,27 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     refresh::mail_last_good(&cursors)
         .is_none_or(|at| refresh::mail_time_error(at).is_some())
         .then_some(())?;
-    if root.join("work/evidence.jsonl").exists() {
+    let promo_failed = if root.join("work/evidence.jsonl").exists() {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
         rows.iter()
             .all(|row| match field(row, "at") {
                 None => true,
-                Some(Canon::Str(at)) => {
-                    at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some()
-                }
+                Some(Canon::Str(at)) => careerbrew_web::watch_input::evidence_time(at),
                 _ => false,
             })
             .then_some(())?;
-    }
+        crate::steps::rust28c::promo_time_error(&rows, root)
+    } else {
+        false
+    };
     if root.join("work/feed-rules.yaml").exists() {
         careerbrew_feed::feed::rules(root).ok()?;
     }
     crate::steps::rust19ops::watch_scan_readable(ctx, store).then_some(())?;
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
+    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(promo_failed)
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -437,15 +461,15 @@ fn work_turn(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
-    notify: SuggestionNotifier,
+    notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, |_| turn_settings(&store))?;
-    read_as_python(ctx, &store)?;
+    unedited(&store, root, examples, false, |_| turn_settings(&store))?;
+    let promo_failed = read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
         watch_extra(root, examples, rel)
@@ -458,19 +482,24 @@ fn work_turn(
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
-    if !planned {
-        crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
-        refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
+    if crate::steps::rust28c::watch_source(&store, root, "calendar")?
+        .failure()
+        .is_none()
+    {
+        if !planned && !promo_failed {
+            crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
+            refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
+        }
+        crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed, None)?;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false)?;
-    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
     if today != day {
         return None;
     }
-    let stats = match cycle.run(ctx, &store, &extra) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -479,12 +508,24 @@ fn work_turn(
             return Some(0);
         }
     };
+    if cycle.calendar_error.is_some() {
+        return Some(stats.added as u64);
+    }
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
-    if !planned && plan_work(ctx, &store, today, &learned).is_none() {
+    // The evidence source may have added a matching note since preflight.
+    let promo_failed = crate::steps::rust28c::watch_promo_fails(&store, root);
+    let Ok(snapshot) = cycle.calendar_snapshot(ctx, &store) else {
+        log("watcher: the calendar step failed; the next turn tries again");
+        return Some(stats.added as u64);
+    };
+    if !planned
+        && !promo_failed
+        && plan_work(ctx, &store, today, &learned, snapshot, notify).is_none()
+    {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned, notify).is_none() {
+    if suggest(ctx, &store, &learned, notify, promo_failed, snapshot).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -497,12 +538,11 @@ fn plan_work(
     store: &Store<'_>,
     today: &str,
     extra: &dyn Fn(&str) -> bool,
+    snapshot: Option<&careerbrew_day::meetings::Calendar>,
+    notify: SuggestionNotifier<'_>,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let built = crate::steps::rust28c::task_plan_with(ctx, Some(today), extra)?;
-    // Python's build logs each missing calendar.
-    let (_, notes) = refresh::local_calendar(ctx, store, today.parse().ok()?)?;
-    crate::steps::rust28c::calendar_note_events(ctx, notes.iter().map(String::as_str));
+    let built = crate::steps::rust28c::watch_plan(ctx, today, extra, snapshot)?;
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {
@@ -516,7 +556,7 @@ fn plan_work(
             store.write_json(&path, &record).ok()?;
         }
     }
-    maybe_plan(ctx, store, today, &path)
+    maybe_plan(ctx, store, today, &path, notify)
 }
 
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
@@ -524,10 +564,18 @@ fn suggest(
     ctx: &Ctx,
     store: &Store<'_>,
     extra: &dyn Fn(&str) -> bool,
-    notify: SuggestionNotifier,
+    notify: SuggestionNotifier<'_>,
+    promo_failed: bool,
+    snapshot: Option<&careerbrew_day::meetings::Calendar>,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(
+        ctx,
+        extra,
+        CalendarRead::WatchPlan,
+        promo_failed,
+        snapshot,
+    )?;
     let Some(nudge) = nudge else {
         return Some(());
     };
@@ -662,21 +710,30 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, false, |_| {
+        turn_settings(&store)
+    })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, true, extra, None);
+        return refresh::plan_work(ctx, &store, vault, false, extra, None);
     }
-    crate::steps::rust28c::prepare_save(ctx, true, extra)?;
-    refresh::plan(ctx, &store, vault, false, true)
+    let cycle = refresh::plan(ctx, &store, vault, false)?;
+    if cycle.calendar_error.is_none() {
+        crate::steps::rust28c::prepare_save(ctx, true, extra)?;
+    }
+    Some(cycle)
 }
 
 /// A home with work, or with a source that the turn collects evidence from.
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
+    use crate::steps::rust28c::{watch_source, WatchSource};
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
         holds_work(&ctx.root, &today)
-            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?,
+            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?
+            // A calendar or mailbox can create the first result in an empty home.
+            || matches!(watch_source(store, &ctx.root, "calendar"), Some(WatchSource::Linked | WatchSource::Local))
+            || matches!(watch_source(store, &ctx.root, "mail"), Some(WatchSource::Mail)),
     )
 }
 
@@ -684,7 +741,7 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
 /// the loop's plan and next-step notices.
 pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault.store()) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
@@ -719,7 +776,13 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
-fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<()> {
+fn maybe_plan(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    today: &str,
+    plan: &Path,
+    notify: SuggestionNotifier<'_>,
+) -> Option<()> {
     let root = ctx.root.as_path();
     let state = read_state(store, root)?;
     if get_pair(&state, "last_plan_day") == Some(&key(today)) {
@@ -746,7 +809,7 @@ fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<
     let ready = format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
     );
-    pop_up(root, &ready)
+    notify(root, &ready)
 }
 
 /// The stamp and row count of the last cycle.
@@ -818,12 +881,25 @@ fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &Fil
 }
 
 /// `watch.turn(interval)`: the new rows when a cycle ran, else None.
-fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Option<u64> {
+fn turn(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    interval: Option<u64>,
+    lock: &File,
+    notify: SuggestionNotifier<'_>,
+) -> Option<u64> {
+    let store = &vault.store();
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
+    if interval.is_some() {
+        if let Some(problem) = interval_problem(ctx, store) {
+            log(&problem);
+            return Some(0);
+        }
+    }
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, vault) {
         log(&problem);
         return Some(0);
     }
@@ -833,6 +909,10 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
     }
     if interval.is_none() {
         let Some(s) = settings(ctx, store) else {
+            if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
+                log(&problem);
+                return Some(0);
+            }
             return python_turn(store, &ctx.root, interval, lock);
         };
         let now = crate::steps::rust18::py_now(ctx)?.naive_local();
@@ -858,7 +938,7 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), pop_up)
+    native_turn(ctx, interval.is_some(), notify)
         .or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 
@@ -1034,6 +1114,19 @@ fn emit_status(root: &Path, event: &str, status: &str) {
 /// `careerbrew-native __day-watch [--interval=N] [--turns=N]`; `--turns` is
 /// `loop(max_cycles=N)`. Returns the exit code.
 pub fn run_watcher(args: &[String]) -> i32 {
+    run_loop(args, &pop_up)
+}
+
+/// Run one background turn with the redacted mail, plan and suggestion notices sent to a callback
+/// instead of the platform presenter.
+pub fn watch_turn_with_notifier(send: &dyn Fn(&[String]) -> Option<()>) -> i32 {
+    run_loop(
+        &["--interval=1".into(), "--turns=1".into()],
+        &|root, message| refresh::pop_up_through(root, message, send),
+    )
+}
+
+fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
     if args.iter().any(|a| a == "--probe") {
         return PROBE_CODE;
     }
@@ -1062,6 +1155,18 @@ pub fn run_watcher(args: &[String]) -> i32 {
         reg: &reg,
         reason: Default::default(),
     };
+    // An exec resumes a running watcher. Let its turn report a bad edit
+    // and retry it, just as it would without a reload.
+    let reloaded = !start_only && std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
+    std::env::remove_var("CAREERBREW_RELOADED");
+    if !reloaded && interval.is_some() {
+        if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
+            if let Some(problem) = interval_problem(&ctx, &vault.store()) {
+                eprintln!("{problem}");
+                return 1;
+            }
+        }
+    }
     if start_only {
         if !crate::steps::rust18::named_same_repo() {
             return crate::UNSUPPORTED;
@@ -1076,17 +1181,21 @@ pub fn run_watcher(args: &[String]) -> i32 {
             None => crate::UNSUPPORTED,
         };
     }
-    watch(&ctx, interval, turns).unwrap_or_else(|message| {
+    watch(&ctx, interval, turns, notify, reloaded).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
     })
 }
 
-fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'static str> {
+fn watch(
+    ctx: &Ctx,
+    interval: Option<u64>,
+    turns: Option<u64>,
+    notify: SuggestionNotifier<'_>,
+    reloaded: bool,
+) -> Result<i32, &'static str> {
     const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
     let root = ctx.root.as_path();
-    let reloaded = std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
-    std::env::remove_var("CAREERBREW_RELOADED");
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
@@ -1138,7 +1247,7 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &store, interval, &lock) {
+        if let Some(added) = turn(ctx, &vault, interval, &lock, notify) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {
@@ -1156,6 +1265,11 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
     if root.is_dir() {
         update_state(&store, root, vec![("pid", Canon::Null)]).ok_or(STATE)?;
         emit_status(root, "day.watch.stop", "ok");
+    }
+    // The standalone watcher reports clean shutdown. Bounded turns only
+    // print diagnostics, and a closed log must not turn success into failure.
+    if turns.is_none() {
+        log(r#"{"exit": "ok"}"#);
     }
     Ok(0)
 }

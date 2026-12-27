@@ -1,5 +1,5 @@
 //! Teach me's whole AI course on a work machine, step by step: the two
-//! traversals of `tests/unit/test_teach_drills.py` (#2088). Each step is
+//! course traversals (#2088). Each step is
 //! asked and answered through the web app's own route, in this process.
 //! Synthetic homes only.
 use careerbrew_vault::transfer::Context;
@@ -57,6 +57,37 @@ fn tags() -> BTreeSet<String> {
     areas().iter().map(|a| text(&a["card_tag"])).collect()
 }
 
+/// These walks check course ordering and saved progress. Return the accepted
+/// execution outcome for the exact catalog solution and keep native grading.
+struct AcceptedSolution;
+
+impl careerbrew_teacher::seams::Runner for AcceptedSolution {
+    fn run(&self, exercise: &Value, code: &str) -> careerbrew_teacher::Result<Value> {
+        assert!(
+            exercise["solution"].as_str() == Some(code),
+            "the walk submitted different code for {}",
+            exercise["id"]
+        );
+        let tests = exercise["tests"].as_array().unwrap();
+        assert!(!tests.is_empty(), "no test cases for {}", exercise["id"]);
+        let results: Vec<_> = tests
+            .iter()
+            .enumerate()
+            .map(|(i, _)| json!({"i": i, "ok": true}))
+            .collect();
+        Ok(json!({"results": results, "scale": []}))
+    }
+
+    fn grade(
+        &self,
+        exercise: &Value,
+        _: &str,
+        outcome: &Value,
+    ) -> careerbrew_teacher::Result<Value> {
+        Ok(careerbrew_exercises::decide::grade(exercise, outcome, &[]))
+    }
+}
+
 /// A work-machine home, and this process set to read it.
 struct Home {
     dir: tempfile::TempDir,
@@ -90,7 +121,8 @@ impl Home {
             4173,
             Some("synthetic-token".into()),
             repo().join("web/dist"),
-        );
+        )
+        .with_practice_runner(|| Box::new(AcceptedSolution));
         Self { dir, state }
     }
 

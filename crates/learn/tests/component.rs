@@ -128,16 +128,16 @@ fn missing_citation_wrong_order_and_trailing_subbullet_fail() {
 #[test]
 fn sources_rules_kind_locator_unused_and_leads_only() {
     let text = example().replace(
-        "| S5 | primary | src/careerbrew/work/ | 2026-10-21 |",
-        "| S5 | lead | src/careerbrew/work/ | 2026-10-21 |\n| S6 | maybe | ??? | |",
+        "| S5 | primary | crates/projects/src/projects.rs | 2026-12-26 |",
+        "| S5 | lead | crates/projects/src/projects.rs | 2026-12-26 |\n| S9 | maybe | ??? | |",
     );
     let problems = explain::check(&text, false, false);
     for part in [
         "backed only by leads",
-        "S6: Kind",
-        "S6: Locator",
-        "S6: Read",
-        "S6: unused",
+        "S9: Kind",
+        "S9: Locator",
+        "S9: Read",
+        "S9: unused",
     ] {
         assert!(any_has(&problems, part), "{part}: {problems:?}");
     }

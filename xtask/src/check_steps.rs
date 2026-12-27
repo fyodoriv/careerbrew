@@ -205,16 +205,11 @@ impl Gate {
             {
                 self.cmd("types", "uv", &["run", "pyright"])?;
             }
-            let jobs = env::var("UNIT_JOBS")
-                .ok()
-                .filter(|v| !v.is_empty())
-                .unwrap_or_else(|| "auto".into());
-            self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
         }
         // #304 removed the Python code; the workflows still ask for these names.
         if !Path::new("pyproject.toml").is_file() && Path::new("crates/cbcli/registry").is_dir() {
             let retired = careerbrew_xtask::project::python_retired(Path::new("."));
-            for name in ["format", "lint", "types", "unit"] {
+            for name in ["format", "lint", "types"] {
                 self.step(name, || {
                     println!(
                         "{}",

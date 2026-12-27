@@ -25,7 +25,7 @@ Native commands that use the generated argument parser accept both
 | Several related test files (hosted CI only) | `cargo test --locked -p careerbrew-cli --test step_registry --test step_report_html` |
 | Lint and format | `rustfmt --edition 2021 --check <changed Rust files>`. Hosted CI runs `cargo clippy` |
 | Type check | `cargo check --locked -p careerbrew-cli` |
-| Fast gate (hosted CI only; unit tests run in parallel with pytest-xdist, `UNIT_JOBS=0` runs them one by one) | `scripts/check.sh fast` |
+| Fast gate (hosted CI only) | `scripts/check.sh fast` |
 | Full gate with e2e (optional on your machine: the hosted checks run it for every pull request, [`docs/ci.md`](ci.md); eligible steps cache by their inputs; leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries) | `scripts/check.sh` (`NO_CACHE=1` for a full rerun) |
 | Run only some gate steps, or one share of the e2e stories (the hosted parts do this, [`docs/ci.md`](ci.md) "Parallel parts") | `CHECK_STEPS="unit exercises" scripts/check.sh` · `CHECK_STEPS=e2e E2E_SHARD=1/2 scripts/check.sh` |
 | A gate step's inputs (git pathspecs, like nx target inputs; empty means every file) | `scripts/check.sh inputs <step>...` (change them in `inputs_of`; `xtask/tests/gate_inputs.rs` must pass) |

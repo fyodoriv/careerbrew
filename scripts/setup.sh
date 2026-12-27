@@ -10,10 +10,19 @@ telemetry_install_begin
 
 step() { printf '\n==> %s\n' "$1"; }
 
+if [ -f web/package.json ] && [ "${SETUP_SKIP_DEPS:-0}" != 1 ] &&
+   { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then
+  echo 'To build the web app, install Node 22.13+ on 22.x, or 23.4+, then rerun setup (brew install node).'
+  exit 1
+fi
+
 if [ -f Cargo.toml ]; then
   source scripts/rust-readiness.sh
   rust_readiness
 fi
+
+legacy_python=0
+if [ -f pyproject.toml ] && command -v uv >/dev/null; then legacy_python=1; fi
 
 step "Install dependencies"
 if [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; then
@@ -27,12 +36,16 @@ else
       npm ci 2>/dev/null || npm install
     fi
   fi
-  if [ -f pyproject.toml ] && command -v uv >/dev/null; then
+  if [ "$legacy_python" = 1 ]; then
     uv sync
-    # After the repo moves, console scripts keep absolute shebangs to the old folder; uv sync does not rewrite them.
-    if [ -f .venv/bin/pytest ]; then
-      shebang_dir="$(cd "$(dirname "$(head -1 .venv/bin/pytest | sed 's/^#!//')")" 2>/dev/null && pwd -P || true)"
-      [ "$shebang_dir" = "$(cd .venv/bin && pwd -P)" ] || { echo "venv scripts point at an old folder: reinstalling"; uv sync --reinstall; }
+    # A moved checkout can keep console scripts with absolute shebangs.
+    if [ -f .venv/bin/careerbrew ]; then
+      IFS= read -r launcher < .venv/bin/careerbrew || true
+      shebang_dir="$(cd "$(dirname "${launcher#\#!}")" 2>/dev/null && pwd -P || true)"
+      if [ "$shebang_dir" != "$(cd .venv/bin && pwd -P)" ]; then
+        echo "venv scripts point at an old folder: reinstalling"
+        uv sync --reinstall
+      fi
     fi
   fi
   if [ -f Cargo.toml ]; then PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch; fi
@@ -42,10 +55,8 @@ else
 fi
 
 step "Web app (TypeScript)"
-if [ -f web/package.json ] && command -v npm >/dev/null 2>&1; then
+if [ -f web/package.json ]; then
   if [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; then echo "skipped (SETUP_SKIP_DEPS=1)"; else (cd web && npm ci --no-audit --no-fund && npm run build); fi
-else
-  echo "note: Node.js missing, so the web app is not built (install Node 22.13+ on 22.x, or 23.4+, then rerun); the CLI works without it"
 fi
 
 step "Create local folders (never committed)"
@@ -70,7 +81,11 @@ if [ -f lefthook.yml ] && command -v lefthook >/dev/null 2>&1; then
 fi
 
 step "Install the careerbrew command"
-scripts/install-launcher.sh
+if [ "$legacy_python" = 0 ]; then
+  scripts/install-launcher.sh --native
+else
+  scripts/install-launcher.sh
+fi
 
 step "Health check"
 scripts/doctor.sh

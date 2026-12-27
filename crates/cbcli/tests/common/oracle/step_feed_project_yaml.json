@@ -1,0 +1,304 @@
+{
+  "cases": {
+    "imports_recognize_existing_promises#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 70 0cb3b170d599b905"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "fdced757929c8235ba7f022ed707a2411181a24bd6598ca9028dd5da587bbe16"
+    },
+    "imports_recognize_existing_promises#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "merge sequence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 54 63f93ac5d6188433"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "f353e535fc24b359da0734b71098a5df295c3a9f88b8efb0563b3fd19dbd3d79"
+    },
+    "imports_recognize_existing_promises#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "repeated merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 57 f0113b06e4990a8f"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "da6a436678007f5ed19b3710345fc5bce1a6e686c01cf293c454d7e1ac6a58b6"
+    },
+    "imports_recognize_existing_promises#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "alias",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 67 87ebea3ac655f421"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "4fdcb5481b431dd21247f3f3a46ddbb1efc065f810e91245f2332595cb5339ba"
+    },
+    "imports_recognize_existing_promises#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "tagged map",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 60 1fb8fd351a31c5e6"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "b2314a7155fe8116ee343d52d66c98e7c9724dbe4f398aba956ad781509b3258"
+    },
+    "imports_recognize_existing_promises#5": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "tagged scalars",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 139 305540cbafc9ae09"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "97d587c95a47ff3f82cfa98b89efc8bb98fff2f5612dc46fd1aa16fd780afd44"
+    },
+    "imports_recognize_existing_promises#6": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "empty tagged string",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 48 891620556ae9da7a"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "7d3608de57eaaeacc485bc05caa23a2473d4b6dd17c0cca4dec5b639e6bed4c5"
+    },
+    "imports_recognize_existing_promises#7": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "null key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 53 ead864487f2e0dce"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "5342a564bbc2555e173902c76f1e342d3d8a897aaf252f4554c9a717faa9c233"
+    },
+    "imports_recognize_existing_promises#8": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "quoted tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 439 8bb11c0168e122c6",
+          "work/feed/feed-cycle.json 233 be302c4162583eab",
+          "work/feed/originals.jsonl 288 999244b1f52c8758",
+          "work/projects.yaml 50 fcd590178cea7f11"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "5a9e72b201910433212e3e8c2dec514a534d60de65bbea526d9111e16bb3ddc1"
+    },
+    "merged-project": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+            "action\": \"track\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "in/events.jsonl 150 f721492afe573e2d",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 439 8bb11c0168e122c6",
+            "work/feed/feed-cycle.json 233 be302c4162583eab",
+            "work/feed/originals.jsonl 288 999244b1f52c8758"
+          ],
+          "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+        },
+        "projects:\n  draft:\n    title: Review\n    stale_after_days: 7\n  promise-fb29cd75:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Send the draft tomorrow\n    promise:\n      event: sample:sent\n      to: ''\n      due: '2026-11-21'\n      made_at: '2026-11-20T08:00:00Z'\n      steps: {}\n"
+      ],
+      "start": "5bd647690b2fa44d5c95761c0e2899bab2f5b6e3a5efd02f74bd33a753906769"
+    },
+    "project_list_uses_the_same_merged_records#0": {
+      "args": [
+        "work",
+        "project",
+        "list",
+        "--json"
+      ],
+      "label": "merged project",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 150 f721492afe573e2d",
+          "work/projects.yaml 90 3fdeb57fc031dc53"
+        ],
+        "stdout": "[\n  {\n    \"name\": \"draft\",\n    \"group\": \"\",\n    \"parent\": \"\",\n    \"archived\": false,\n    \"status\": \"active\",\n    \"status_reason\": \"\",\n    \"status_since\": \"\",\n    \"quiet_until\": \"\",\n    \"quiet\": false,\n    \"stale_after_days\": 7,\n    \"stale\": 0,\n    \"last_checked_at\": null,\n    \"latest_update\": null,\n    \"sources\": []\n  }\n]\n"
+      },
+      "served": true,
+      "start": "72ada879738f6cd913ecf58620134c31204af72bbef508911f0f1e938737b4b4"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

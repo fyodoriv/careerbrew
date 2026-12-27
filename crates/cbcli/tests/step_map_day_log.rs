@@ -76,7 +76,7 @@ fn open_items(home: &Home, kind: &str) -> Vec<Value> {
         .collect()
 }
 
-/// test_daylog.py: Friday's log groups the done work and plans Monday.
+/// Friday's log groups the done work and plans Monday.
 #[test]
 fn the_log_groups_today_and_plans_the_next_workday() {
     common::strict_here(FRIDAY_EVENING);
@@ -169,7 +169,19 @@ fn a_past_day_log_plans_its_next_workday_in_full() {
     );
     step(&home, &["day", "log", "--date", "2026-10-16"]);
     let log = read(&home, "day/log-2026-10-16.md");
-    assert!(log.contains("Fix the flaky checkout test"), "{log}");
+    let plan = log
+        .split_once("## Plan for 2026-10-19")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let tasks: Vec<_> = plan
+        .lines()
+        .filter_map(|l| l.strip_prefix("- "))
+        .map(|l| l.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(tasks, ["t001"], "{log}");
 }
 
 /// A competency question names the ids, an old open question gets the new
@@ -188,7 +200,10 @@ fn a_competency_question_lists_the_ids_and_takes_the_answer() {
     step(&home, &["day", "inbox"]);
     let question = open_items(&home, "competency").remove(0);
     assert!(
-        question["text"].as_str().unwrap().contains(ids),
+        question["text"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Answer one or more of: {ids} (comma-separated)")),
         "{question}"
     );
     let old = read(&home, "day/inbox.json").replace(ids, "ids");
@@ -204,9 +219,16 @@ fn a_competency_question_lists_the_ids_and_takes_the_answer() {
     refused(&home, &["day", "answer", &id, "telepathy"]);
     step(&home, &["day", "answer", &id, "quality, delivery"]);
     let saved = read(&home, "work/tasks.yaml");
-    assert!(
-        saved.contains("quality") && saved.contains("delivery"),
-        "{saved}"
+    let data = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let task = data["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "t001")
+        .unwrap();
+    assert_eq!(
+        task["competencies"],
+        serde_json::json!(["quality", "delivery"])
     );
 }
 

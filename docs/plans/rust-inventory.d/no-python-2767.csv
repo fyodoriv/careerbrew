@@ -1,0 +1,2 @@
+scripts/no-python-call.sh,keep-native,rust-00,Report blocked calls from Rust tests and stories on hosted Linux
+scripts/no-python.sh,keep-native,rust-00,Rehearse named Linux gate parts with failing stand-ins after setup

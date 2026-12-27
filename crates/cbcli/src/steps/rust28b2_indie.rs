@@ -34,6 +34,12 @@ const MAX_NEXT: usize = 12;
 const EXPLORE: f64 = 0.3;
 const COMMAND: &str = "careerbrew indie run";
 
+/// Unrounded score for a bet with at least one session, also used by the seeded comparison.
+pub fn session_score(outcomes: f64, hours: f64, plays: usize, total: usize) -> f64 {
+    let y = if hours > 0.0 { outcomes / hours } else { 0.0 };
+    y / (y + 1.0) + EXPLORE * (((total + 1) as f64).ln() / plays as f64).sqrt()
+}
+
 struct Bet {
     id: String,
     state: String,
@@ -1200,9 +1206,8 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     .map(|r| key(r, "hours"))
                     .collect::<Option<_>>()?;
                 let (hours, float) = py_sum(&hours)?;
-                let y = if hours > 0.0 { got as f64 / hours } else { 0.0 };
-                let bonus = EXPLORE * (((total + 1) as f64).ln() / mine.len() as f64).sqrt();
-                row.score = Some(careerbrew_career::py::round(y / (y + 1.0) + bonus, 4));
+                let score = session_score(got as f64, hours, mine.len(), total);
+                row.score = Some(careerbrew_career::py::round(score, 4));
                 let shown = if float {
                     careerbrew_career::py::float_repr(careerbrew_career::py::round(hours, 1))
                 } else {

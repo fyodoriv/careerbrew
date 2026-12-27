@@ -2,7 +2,7 @@
 
 use crate::funnel::{application_rows, calibrate_readable, practice_pass_rate, score_separation};
 use crate::review::{
-    goals, learning, status, untimed_evidence, upkeep, Clock, Metrics, Num, Pairs, Reader,
+    evidence_time_error, goals, learning, status, upkeep, Clock, Metrics, Num, Pairs, Reader,
 };
 use crate::stories::story_metrics;
 use careerbrew_vault::canon::Canon;
@@ -58,16 +58,17 @@ fn measure_as(
     Some(out)
 }
 
-/// Whether `measure` ends on an evidence log with no time: each value before
-/// it is served, so Python raises `ValueError` there.
-pub fn stops_on_untimed_evidence(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> bool {
-    let before = || {
-        goals(r, repo)?;
-        learning(r, vault, clock, repo)?;
-        practice_pass_rate(&application_rows(r)?)?;
-        untimed_evidence(r, clock)
-    };
-    before() == Some(true)
+/// Only attribute a failure to evidence after the earlier measures succeed.
+pub fn review_evidence_error(
+    r: &Reader,
+    vault: &Context,
+    clock: &Clock,
+    repo: &Path,
+) -> Option<&'static str> {
+    goals(r, repo)?;
+    learning(r, vault, clock, repo)?;
+    practice_pass_rate(&application_rows(r)?)?;
+    evidence_time_error(r, clock)
 }
 
 /// `review.run()` up to its writes: every read and every refusal.

@@ -114,7 +114,7 @@ pub(crate) fn said(value: &Canon) -> Option<String> {
 }
 
 /// `repr(value)`. None for a date or a time that is none.
-fn repr(value: &Canon) -> Option<String> {
+pub(crate) fn repr(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".to_owned(),
         Canon::Bool(true) => "True".to_owned(),

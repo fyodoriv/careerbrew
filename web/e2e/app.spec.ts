@@ -43,6 +43,8 @@ test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
+  // The console names no address, so a failed request says which route broke (#2767).
+  page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`));
   (page as unknown as { __errors: string[] }).__errors = errors;
   await page.goto(`/#token=${TOKEN}`);
 });

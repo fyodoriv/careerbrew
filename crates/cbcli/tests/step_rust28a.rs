@@ -853,16 +853,14 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // A source outside the collector's supported kinds needs Python.
+        // The gh preflight needs a text author before it can run a command.
         files: &[
             ZONE,
             PLAIN,
-            (
-                "work/sources.yaml",
-                "sources: [{kind: sample-unsupported}]\n",
-            ),
+            ("work/sources.yaml", "sources: [{kind: gh, author: []}]\n"),
         ],
     });
+    let before = data_tree(&h.data);
     let mut cmd = Command::new(BIN);
     cmd.args(["start", "--no-watch"]);
     base(&mut cmd, &h);
@@ -872,6 +870,13 @@ fn a_missing_python_refuses_the_hand_over() {
         .unwrap();
     assert_eq!(out.status.code(), Some(64), "start");
     assert!(out.stdout.is_empty(), "start");
+    assert!(String::from_utf8(out.stderr)
+        .unwrap()
+        .ends_with("native: unsupported start\n"));
+    // An empty `day` folder holds no data and may stay behind.
+    let mut after = data_tree(&h.data);
+    after.retain(|(path, _)| *path != h.data.join("day"));
+    assert_eq!(after, before);
 }
 
 /// `serve` execs the named front in place: it keeps the binary's pid, so the
@@ -2221,6 +2226,416 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
             );
         }
     }
+}
+
+/// Waits until something listens on `127.0.0.1:port`.
+fn until_listening(port: u16) {
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("nothing listens on {port}");
+}
+
+/// A home with a stored token, `lsof` on `PATH` and `serve_port: port`.
+fn start_home(id: &'static str, port: u16) -> Home {
+    let setting = Box::leak(format!("serve_port: {port}\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home(id, files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    h
+}
+
+/// `careerbrew open`: the exit code, stdout and stderr.
+fn opened(h: &Home, browser: &(PathBuf, PathBuf)) -> (Option<i32>, String, String) {
+    let mut cmd = Command::new(BIN);
+    cmd.arg("open");
+    base(&mut cmd, h);
+    let out = cmd.env("BROWSER", &browser.0).output().unwrap();
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
+    (out.status.code(), text(out.stdout), text(out.stderr))
+}
+
+fn executable(path: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, text).unwrap();
+    let mode = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(path, mode).unwrap();
+}
+
+/// The command lines a start takes for a careerbrew server, and the ones it
+/// leaves alone. Each holder gives careerbrew's refusal, so only its command
+/// line differs.
+#[test]
+fn open_recognizes_a_careerbrew_server_by_its_command_line() {
+    let refusal = "401 Unauthorized|Connection: close||missing or wrong token";
+    let cases: [(&'static str, &str, bool); 7] = [
+        (
+            "rows2088-cmd-front",
+            "/repo/target/release/web-component serve --port 8765 --python /v/bin/python",
+            true,
+        ),
+        (
+            "rows2088-cmd-python",
+            "/v/bin/python -m careerbrew serve --port 8765",
+            true,
+        ),
+        (
+            "rows2088-cmd-native",
+            "/repo/target/release/careerbrew-native serve --port 8765",
+            true,
+        ),
+        (
+            "rows2088-cmd-open",
+            "/repo/target/release/careerbrew-native open",
+            false,
+        ),
+        (
+            "rows2088-cmd-nativex",
+            "/repo/target/release/careerbrew-nativex serve",
+            false,
+        ),
+        (
+            "rows2088-cmd-all",
+            "/repo/target/release/web-component --all",
+            false,
+        ),
+        ("rows2088-cmd-node", "node web-server serve", false),
+    ];
+    for (id, command, ours) in cases {
+        let port = free_port();
+        let mut holder = Child(
+            Command::new("/usr/bin/perl")
+                .args(["-e", HOLDER, &port.to_string(), refusal])
+                .args(command.split(' '))
+                .spawn()
+                .unwrap(),
+        );
+        until_listening(port);
+        let h = start_home(id, port);
+        let browser = fake_browser(&h.home);
+        let _server = RustServer(h.data.clone(), port);
+        let (code, said, _) = opened(&h, &browser);
+        let stopped = holder.0.try_wait().unwrap().is_some();
+        assert_eq!(stopped, ours, "{command}: {said}");
+        assert_eq!(code, Some(if ours { 0 } else { 2 }), "{command}: {said}");
+    }
+}
+
+/// A front that answers every request, under its own name. Its interpreter
+/// takes an option, which then stands before the script in the command line.
+const FRONT: &str = r#"#!/usr/bin/perl -w
+use IO::Socket::INET;
+my $s = IO::Socket::INET->new(
+    LocalAddr => "127.0.0.1", LocalPort => $ARGV[2], Listen => 5, ReuseAddr => 1
+) or die;
+while (my $c = $s->accept) {
+    sysread($c, my $request, 4096);
+    print $c "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}";
+    close $c;
+}
+"#;
+
+/// Stops the tracked pid only while it runs the test's front.
+struct Front(PathBuf, String);
+
+impl Drop for Front {
+    fn drop(&mut self) {
+        let pid = tracked_pid(&self.0);
+        if command_line(&pid).contains(&self.1) {
+            let _ = Command::new("/bin/kill").arg(&pid).output();
+        }
+    }
+}
+
+/// The named front replaces an older Python server and a server of no saved
+/// kind, under any file name. With the front gone, the answering server stays.
+#[test]
+fn open_replaces_an_old_server_with_the_named_front() {
+    for (id, name) in [
+        ("rows2088-front", "web-component"),
+        ("rows2088-my-front", "my-front"),
+    ] {
+        let port = free_port();
+        let mut h = start_home(id, port);
+        let front = h.home.join(name);
+        executable(&front, FRONT);
+        let browser = fake_browser(&h.home);
+        let mut old = older_python_server(&h, port);
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+        with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+        let shown = front.canonicalize().unwrap().display().to_string();
+        let _front = Front(h.data.clone(), shown.clone());
+        let replaced = |h: &Home| {
+            let (code, said, errors) = opened(h, &browser);
+            assert_eq!(code, Some(0), "{name}: {said}{errors}");
+            let pid = tracked_pid(&h.data);
+            let command = command_line(&pid);
+            assert!(command.contains(&shown), "{name}: {command}");
+            (pid, errors)
+        };
+        let (first, errors) = replaced(&h);
+        assert!(errors.contains("fix: unset CAREERBREW_WEB_BIN"), "{errors}");
+        assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
+        let web = h.data.join("day/web.json");
+        let state = std::fs::read_to_string(&web).unwrap();
+        assert!(state.contains("\"kind\": \"native\""), "{state}");
+        // As the version before wrote it: no kind.
+        std::fs::write(&web, format!("{{\"pid\": {first}, \"port\": {port}}}")).unwrap();
+        let (second, _) = replaced(&h);
+        assert_ne!(second, first, "{name}");
+        // No front is named and no web app is built.
+        h.env.retain(|(key, _)| key != "CAREERBREW_WEB_BIN");
+        let empty = h.home.join("unbuilt");
+        std::fs::create_dir_all(&empty).unwrap();
+        with_env(&mut h, "CAREERBREW_NATIVE_REPO", empty.to_str().unwrap());
+        let (code, said, errors) = opened(&h, &browser);
+        assert_eq!(code, Some(0), "{name}: {said}{errors}");
+        assert_eq!(tracked_pid(&h.data), second, "{name}");
+    }
+}
+
+/// A server started as Python starts it is replaced: from a link that
+/// `CAREERBREW_WEB_BIN` names, and from `bin/my-front` when it names
+/// `./bin/my-front`.
+#[test]
+fn open_replaces_an_old_server_started_from_a_link() {
+    for (id, named, started) in [
+        ("rows2088-linked", "linked-front", None),
+        ("rows2088-written", "./bin/my-front", Some("bin/my-front")),
+    ] {
+        let port = free_port();
+        let mut h = start_home(id, port);
+        std::fs::create_dir_all(h.home.join("bin")).unwrap();
+        let front = h.home.join("bin/my-front");
+        executable(&front, FRONT);
+        std::os::unix::fs::symlink(&front, h.home.join("linked-front")).unwrap();
+        let browser = fake_browser(&h.home);
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+        // The link is named in full; the other value as a user writes it.
+        let link = h.home.join("linked-front").display().to_string();
+        let (named, started) = match started {
+            Some(started) => (named, started),
+            None => (link.as_str(), link.as_str()),
+        };
+        with_env(&mut h, "CAREERBREW_WEB_BIN", named);
+        let shown = front.canonicalize().unwrap().display().to_string();
+        let _front = Front(h.data.clone(), shown.clone());
+        let open = |h: &Home| {
+            let mut cmd = Command::new(BIN);
+            cmd.arg("open");
+            base(&mut cmd, h);
+            cmd.current_dir(&h.home).env("BROWSER", &browser.0);
+            let out = cmd.output().unwrap();
+            let text = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert_eq!(out.status.code(), Some(0), "{named}: {text}");
+        };
+        // The first start leaves the token the next one pings with.
+        open(&h);
+        stop_tracked(&h.data, port);
+        let mut old = Child(
+            Command::new(started)
+                .current_dir(&h.home)
+                .args(["serve", "--port", &port.to_string()])
+                .spawn()
+                .unwrap(),
+        );
+        until_listening(port);
+        let state = format!("{{\"pid\": {}, \"port\": {port}}}", old.0.id());
+        std::fs::write(h.data.join("day/web.json"), state).unwrap();
+        open(&h);
+        assert!(
+            old.0.try_wait().unwrap().is_some(),
+            "{named}: the old server runs"
+        );
+        let command = command_line(&tracked_pid(&h.data));
+        assert!(command.contains(&shown), "{named}: {command}");
+    }
+    // Another program whose path holds a space and ends in the same words.
+    let port = free_port();
+    let mut h = start_home("rows2088-spaced", port);
+    for dir in ["bin", "other bin"] {
+        std::fs::create_dir_all(h.home.join(dir)).unwrap();
+        executable(&h.home.join(dir).join("my-front"), FRONT);
+    }
+    let mut other = Child(
+        Command::new(h.home.join("other bin/my-front"))
+            .args(["serve", "--port", &port.to_string()])
+            .spawn()
+            .unwrap(),
+    );
+    until_listening(port);
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let state = format!("{{\"pid\": {}, \"port\": {port}}}", other.0.id());
+    std::fs::write(h.data.join("day/web.json"), state).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "./bin/my-front");
+    let browser = fake_browser(&h.home);
+    let shown = h.home.join("bin/my-front").canonicalize().unwrap();
+    let _front = Front(h.data.clone(), shown.display().to_string());
+    let mut cmd = Command::new(BIN);
+    cmd.arg("open");
+    base(&mut cmd, &h);
+    let out = cmd.current_dir(&h.home).env("BROWSER", &browser.0);
+    let out = out.output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(other.0.try_wait().unwrap().is_none(), "stopped: {said}");
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    assert!(said.contains("cannot be proven yours"), "{said}");
+}
+
+/// Each switch that cannot work says why and leaves the old server answering.
+#[test]
+fn open_keeps_the_old_server_when_a_switch_fails() {
+    let port = free_port();
+    let mut h = start_home("rows2088-failed-switch", port);
+    let browser = fake_browser(&h.home);
+    let mut old = older_python_server(&h, port);
+    let front = h.home.join("web-component");
+    let state = std::fs::read(h.data.join("day/web.json")).unwrap();
+    let mut refused = |h: &Home, why: &str| {
+        let (code, said, errors) = opened(h, &browser);
+        assert_eq!(code, Some(2), "{why}: {said}{errors}");
+        assert!(said.contains(why), "{why}: {said}");
+        assert!(old.0.try_wait().unwrap().is_none(), "{why}: stopped");
+        assert!(get(port, "/api/ping").0.contains("200"), "{why}");
+        let now = std::fs::read(h.data.join("day/web.json")).unwrap();
+        assert_eq!(now, state, "{why}");
+    };
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+    refused(&h, "CAREERBREW_WEB_BIN");
+    executable(&front, "#!/bin/sh\nexit 1\n");
+    refused(&h, "does not start");
+    h.env.retain(|(key, _)| key != "CAREERBREW_WEB_BIN");
+    // A listener on IPv6 only, on the same port, blocks the switch too.
+    let other = std::net::TcpListener::bind(("::1", port)).unwrap();
+    refused(&h, "is taken");
+    drop(other);
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let wanted = taken.local_addr().unwrap().port();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("serve_port: {wanted}\n"),
+    )
+    .unwrap();
+    refused(&h, "is taken");
+}
+
+/// Listens on IPv6 only and answers nothing.
+const V6_HOLDER: &str = r#"
+use IO::Socket::IP;
+my $s = IO::Socket::IP->new(LocalAddr => "::1", LocalPort => shift, Listen => 5) or die;
+sleep 600;
+"#;
+
+/// A tracked pid that now listens on the port over IPv6 only is another
+/// program: the ping proves nothing about it, so nothing stops or starts.
+#[test]
+fn open_stops_only_the_process_that_holds_the_answering_address() {
+    for (id, kind) in [
+        ("rows2088-v6-native", "\"kind\": \"native\", "),
+        ("rows2088-v6-nokind", ""),
+    ] {
+        let port = free_port();
+        let answer = "200 OK|Connection: close||{\"ok\": true}";
+        let mut answering = Child(
+            Command::new("/usr/bin/perl")
+                .args(["-e", HOLDER, &port.to_string(), answer])
+                .spawn()
+                .unwrap(),
+        );
+        let mut stale = Child(
+            Command::new("/usr/bin/perl")
+                .args(["-e", V6_HOLDER, &port.to_string()])
+                .spawn()
+                .unwrap(),
+        );
+        until_listening(port);
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("::1", port)).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let h = start_home(id, port);
+        let browser = fake_browser(&h.home);
+        let web = h.data.join("day/web.json");
+        std::fs::create_dir_all(h.data.join("day")).unwrap();
+        let state = format!("{{{kind}\"pid\": {}, \"port\": {port}}}", stale.0.id());
+        std::fs::write(&web, &state).unwrap();
+        let (code, said, errors) = opened(&h, &browser);
+        assert_eq!(code, Some(0), "{id}: {said}{errors}");
+        let link = format!("http://127.0.0.1:{port}/#/today&token=synthetic-rust-token-0123456789");
+        assert_eq!(lines(&browser.1), [link], "{id}");
+        assert!(answering.0.try_wait().unwrap().is_none(), "{id}");
+        assert!(stale.0.try_wait().unwrap().is_none(), "{id}");
+        assert_eq!(std::fs::read_to_string(&web).unwrap(), state, "{id}");
+    }
+}
+
+/// Answers pings until `USR1`, then closes its socket and stays.
+const LEAVER: &str = r#"
+use IO::Socket::INET;
+my $s = IO::Socket::INET->new(
+    LocalAddr => "127.0.0.1", LocalPort => shift, Listen => 5, ReuseAddr => 1
+) or die;
+my $gone = 0;
+$SIG{USR1} = sub { $gone = 1 };
+until ($gone) {
+    my $ready = '';
+    vec($ready, fileno($s), 1) = 1;
+    next unless select($ready, undef, undef, 0.05) > 0;
+    my $c = $s->accept or next;
+    sysread($c, my $request, 4096);
+    print $c "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}";
+    close $c;
+}
+close $s;
+# The trial and the real start each signal once: a signal ends one sleep.
+sleep 600 while 1;
+"#;
+
+/// The old server gives up the address while the new one is tried: it gets no
+/// signal, and the new server starts.
+#[test]
+fn open_does_not_signal_a_server_that_left_during_the_trial() {
+    let port = free_port();
+    let mut old = Child(
+        Command::new("/usr/bin/perl")
+            .args(["-e", LEAVER, &port.to_string()])
+            .spawn()
+            .unwrap(),
+    );
+    until_listening(port);
+    let mut h = start_home("rows2088-left", port);
+    // The front makes the old server leave, then is the native server.
+    let front = h.home.join("leaving-front");
+    executable(
+        &front,
+        &format!(
+            "#!/bin/sh\nkill -USR1 {}\nsleep 1\nunset CAREERBREW_WEB_BIN CAREERBREW_NATIVE\nexec '{BIN}' serve --port \"$3\"\n",
+            old.0.id()
+        ),
+    );
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(
+        h.data.join("day/web.json"),
+        format!("{{\"pid\": {}, \"port\": {port}}}", old.0.id()),
+    )
+    .unwrap();
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let (code, said, errors) = opened(&h, &browser);
+    assert_eq!(code, Some(0), "{said}{errors}");
+    assert!(!errors.contains("stopped"), "{errors}");
+    assert!(old.0.try_wait().unwrap().is_none(), "it was signalled");
+    assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
+    assert!(get(port, "/api/ping").0.contains("200"));
 }
 
 /// What the program saves as the build of a server it started.

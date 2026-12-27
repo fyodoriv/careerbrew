@@ -5,8 +5,9 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use serde_json::Value;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, ChildStdout, Command, Stdio};
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 pub struct Home {
@@ -40,7 +41,7 @@ impl Home {
     pub fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.data.join(name)).unwrap()
     }
-    fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
+    pub(super) fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
         // An empty `now` leaves the clock unset.
         let mut command = Command::new(BIN);
         command
@@ -168,6 +169,45 @@ impl Home {
 pub fn column<'a>(rows: &'a Value, key: &str) -> Vec<&'a str> {
     let rows = rows.as_array().expect("a list");
     rows.iter().map(|row| row[key].as_str().unwrap()).collect()
+}
+
+/// A child that names each signal it gets and ends when its flag file goes.
+pub struct Listener(pub Child, BufReader<ChildStdout>, PathBuf);
+
+impl Listener {
+    pub fn new(flag: PathBuf) -> Self {
+        std::fs::write(&flag, "").unwrap();
+        let script =
+            "trap 'echo term' TERM; trap 'echo usr1' USR1; trap 'echo usr2' USR2; echo ready; \
+                      while [ -e \"$0\" ]; do sleep 0.05; done; echo end";
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", script])
+            .arg(&flag)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        assert_eq!(line, "ready\n");
+        Listener(child, out, flag)
+    }
+
+    /// What the child said from the start to its end.
+    pub fn heard(&mut self) -> String {
+        std::fs::remove_file(&self.2).unwrap();
+        let mut said = String::new();
+        self.1.read_to_string(&mut said).unwrap();
+        assert!(said.ends_with("end\n"), "{said:?}");
+        said
+    }
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 // One open and close pair is one recorded connector response read. Watching

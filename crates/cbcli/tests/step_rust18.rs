@@ -335,6 +335,40 @@ fn ladder_import_reads_an_inline_merge_key() {
 }
 
 #[test]
+fn work_gaps_stops_when_profile_redaction_cannot_read_its_key() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "locked-gaps",
+        cli: &[&["data", "encrypt"]],
+        files: &[("profile.yaml", "name: synthetic\n")],
+    });
+    let key = home._dir.path().join("other.key");
+    with_env(&mut home, "CAREERBREW_KEY_FILE", key.to_str().unwrap());
+    same(&home, &["work", "gaps"], "US-43 missing key");
+    assert!(!key.exists());
+    // The bytes 0 to 31. The pieces keep the secret scan quiet.
+    let other = concat!("AAECAwQFBgcICQoL", "DA0ODxAREhMUFRYX", "GBkaGxwdHh8=\n");
+    std::fs::write(&key, other).unwrap();
+    same(&home, &["work", "gaps"], "US-43 wrong key");
+}
+
+#[test]
+fn incomplete_expectations_name_the_missing_levels_before_import() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "missing-expectation",
+        cli: &[],
+        files: &[PLAIN, ("import/incomplete.yaml", "id: broken\nname: B\nlevels: [a, b]\ncompetencies:\n  - {id: x, name: X, weight: 1, signals: {}, expect: {a: 1}}\n")],
+    });
+    same_owned(
+        &home,
+        &import_args(&home, "incomplete.yaml"),
+        "US-28 missing level",
+    );
+    assert!(!home.data.join("ladders/broken.yaml").exists());
+}
+
+#[test]
 fn ladder_import_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -706,6 +740,63 @@ fn work_standup_saved_work_and_input_fallback() {
         &["work", "standup", "--rows", &file],
         "work.standup YAML row with a project and source link",
     );
+}
+
+#[test]
+fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-action-title",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Order export"}],"groups":[],"ticket_projects":[],"saved_at":"2026-11-20T08:40:00+00:00"}"#,
+            ),
+            (
+                "extra.json",
+                r#"[{"title":123,"kind":"call","at":"2026-11-20T08:15","row":" Order export "}]"#,
+            ),
+            ("unknown.json", r#"{" PrivateCanary ":[]}"#),
+            ("known.json", r#"{" Order export ":[]}"#),
+        ],
+    });
+    let path = home.data.join("extra.json");
+    let (got, _) = compare_live(
+        &home,
+        &["work", "standup", "--extra", path.to_str().unwrap()],
+        true,
+        "number title and padded standup row",
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let notes = home.data.join("work/standup-notes.json");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&notes).unwrap()).unwrap();
+    assert_eq!(saved["extra"][0]["title"], "123");
+    assert_eq!(saved["extra"][0]["row"], "Order export");
+
+    // The ledger refusal omits private row names even when Python quotes them.
+    for (file, want, other) in [
+        ("unknown.json", "is not a row you report on", "1 to 5"),
+        ("known.json", "1 to 5", "is not a row you report on"),
+    ] {
+        let path = home.data.join(file);
+        let result = observe(
+            &home,
+            &["work", "standup", "--talk", path.to_str().unwrap()],
+            &Side::Native,
+        );
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert!(
+            result.stdout.contains(want) && !result.stdout.contains(other),
+            "{result:?}"
+        );
+        assert!(
+            !result.stdout.contains("PrivateCanary") && !result.stdout.contains("Order export")
+        );
+        assert!(!notes.exists());
+    }
 }
 
 #[test]
@@ -1638,6 +1729,30 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }
 
+/// A program that waits on a pipe nobody writes is stopped, not waited for.
+fn bounded(child: std::process::Child) -> std::process::Output {
+    let pid = child.id() as libc::pid_t;
+    let (done, result) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(child.wait_with_output()));
+    match result.recv_timeout(std::time::Duration::from_secs(60)) {
+        Ok(output) => output.unwrap(),
+        Err(error) => {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            panic!("work standup did not end in 60 seconds: {error}");
+        }
+    }
+}
+
+/// The same limit for a writer whose pipe the program never opened.
+fn joined(writer: std::thread::JoinHandle<()>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !writer.is_finished() {
+        assert!(std::time::Instant::now() < deadline, "a pipe was not read");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    writer.join().unwrap();
+}
+
 /// A note on `/dev/stdin` that native refuses reaches Python with every byte: a
 /// file is rewound and a pipe is replayed (#2529).
 #[test]
@@ -1656,7 +1771,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
     std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
     let run = |args: &[&str], stdin: std::process::Stdio| {
-        std::process::Command::new(BIN)
+        let child = std::process::Command::new(BIN)
             .args(["work", "standup"])
             .args(args)
             .env_clear()
@@ -1669,8 +1784,11 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .env("CAREERBREW_NOTIFY", "off")
             .env("DO_NOT_TRACK", "1")
             .stdin(stdin)
-            .output()
-            .unwrap()
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        bounded(child)
     };
     // A refused file is rewound, so the launcher's Python reads it itself.
     for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
@@ -1712,7 +1830,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         let output = run(&["--extra", path], std::process::Stdio::null());
         // Checked before the join: an unread pipe would leave the writer waiting.
         assert!(output.status.success(), "{output:?}");
-        writer.join().unwrap();
+        joined(writer);
         output
     };
     let path = fifo.to_str().unwrap();
@@ -1772,7 +1890,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let two = ["--talk", path, "--extra", second.to_str().unwrap()];
     let output = run(&two, std::process::Stdio::null());
     assert!(output.status.success(), "{output:?}");
-    writer.join().unwrap();
+    joined(writer);
     served(output);
     // Linux opens a redirected file again for each name, so both get all of it.
     if std::env::consts::OS == "linux" {

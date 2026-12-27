@@ -1,19 +1,12 @@
-//! Two `day start` cases from `step_rust28b.rs` that still compare with live
-//! Python (#2247). Python and the binary must read one checkout here: the
-//! recorder runs them from two, so these answers cannot be recorded yet.
-// The helpers are a copy of that suite's; these two tests use only some.
-#![allow(dead_code)]
-// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
-#![allow(clippy::disallowed_methods)]
-//! rust-28b native handlers: parity with the Python CLI in synthetic homes
-//! for "day.start" (the `--fix --update-only` refusal and the
-//! `--update-only` refresh with a fake git, uv and bash, and the plain day
-//! start in a plan home, rust-28k) and "machine.new-user" (no company plugin
-//! installed). Every other form that runs git, a refresh or a plugin install
-//! must refuse, so Python runs it.
+//! Pinned start answers for the agent commands report and sealed updates.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/update_checkout.rs"]
+mod update_checkout;
 
 use common::*;
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -60,6 +53,13 @@ fn start_home(
 ) -> Home {
     let mut h = home(id, files);
     fake_start_tools(&mut h, mode, uv_code, agentbrew);
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    update_checkout::linked_checkout(&mut h, &built.canonicalize().unwrap(), true);
+    // Workflow discovery checks that Agentfile.yaml stays inside its checkout.
+    let agentfile = h._dir.path().join("checkout/Agentfile.yaml");
+    std::fs::remove_file(&agentfile).unwrap();
+    std::fs::copy(built.join("Agentfile.yaml"), agentfile).unwrap();
+    h.aliases.push((repo().display().to_string(), "<repo>"));
     h
 }
 
@@ -92,7 +92,8 @@ fn fake_start_tools(h: &mut Home, mode: &str, uv_code: &str, agentbrew: bool) {
 
 /// Makes `~/.claude` in the home every run restores, so a primary agent
 /// shows and the agent commands repair applies.
-fn with_claude_folder(h: &Home) {
+fn with_claude_folder(h: &mut Home) {
+    h.fixture.push_str("~/.claude");
     std::fs::create_dir_all(h.home.join(".claude")).unwrap();
     let snap = h
         .home
@@ -101,18 +102,6 @@ fn with_claude_folder(h: &Home) {
         .with_file_name("snap")
         .join("home/.claude");
     std::fs::create_dir_all(snap).unwrap();
-}
-
-/// The native program in `h`, without the restore `observe` does, so two
-/// runs can share the home.
-fn spawn_update(h: &Home) -> std::process::Child {
-    let mut cmd = std::process::Command::new(BIN);
-    base(&mut cmd, h);
-    cmd.args(["day", "start", "--update-only", "--force", "--json"])
-        .current_dir(h._dir.path())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap()
 }
 
 /// rust-28k: the plain `day start` in a plan home, served by Rust alone
@@ -125,36 +114,25 @@ fn plain_home(
     mode: &str,
 ) -> Home {
     let mut h = start_home(id, files, mode, "0", false);
+    // Preflight only asks if this tool exists. The tracer would reject
+    // executing the stand-in.
+    fake_tools(
+        &mut h,
+        &[
+            ("sh", "exec /bin/sh \"$@\""),
+            ("sed", "printf 'GNU sed\\n'"),
+            ("python3", "exit 97"),
+        ],
+    );
+    h.aliases.push((
+        h._dir.path().join("fake-bin").display().to_string(),
+        "<tools>",
+    ));
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
 
 const PLAIN_FORMS: [&[&str]; 2] = [&["day", "start", "--json"], &["day", "start"]];
-
-const START_PM_FILES: &[(&str, &str)] = &[
-    ZONE,
-    PLAIN,
-    (
-        "day/pm-sent-2026-11-19.md",
-        "Tomorrow\n- Review the synthetic milestone\n",
-    ),
-];
-
-/// Runs the Python day start once in the home and keeps the result as the
-/// state every later run restores, so the next case is a same-day rerun.
-fn after_one_start(h: &Home) {
-    restore(h);
-    let done = python(h, &["day", "start", "--json"])
-        .env("CAREERBREW_NATIVE", "off")
-        .output()
-        .unwrap();
-    assert!(done.status.success(), "first day start: {done:?}");
-    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
-    let live = h.home.parent().unwrap();
-    let snap = live.with_file_name("snap");
-    std::fs::remove_dir_all(&snap).unwrap();
-    copy_tree(live, &snap);
-}
 
 /// Writes one file under the home in the live copy and in the copy every
 /// run restores.
@@ -174,34 +152,15 @@ fn home_file(h: &Home, rel: &str, text: &str) -> std::path::PathBuf {
     live
 }
 
-const PROJECTS: (&str, &str) = (
-    "work/projects.yaml",
-    "projects:\n  synth-alpha:\n    title: Synthetic alpha\n    status: active\n  synth-beta:\n    title: Synthetic beta\n    promise:\n      text: send the synthetic draft\n      source: agent\n",
-);
-const MACHINE: (&str, &str) = ("machine.yaml", "role: personal\n");
-/// Yesterday's handoff: an item with no recheck, a question that is no
-/// longer open, a link, a command that says done (exit 1) and one that
-/// says still open.
-const HANDOFF: (&str, &str) = (
-    "day/handoff-2026-11-19.json",
-    r#"{"day": "2026-11-19", "items": [{"id": "h-note", "section": "notes", "value": "synthetic note"}, {"id": "h-gone", "section": "questions", "question": "q-synthetic-gone", "value": "synthetic question"}, {"id": "h-link", "section": "prs", "value": "synthetic link", "recheck": "https://example.com/synthetic/1"}, {"id": "h-done", "section": "prs", "value": "synthetic done", "recheck": "sh -c 'exit 1'"}, {"id": "h-open", "section": "prs", "value": "synthetic open", "recheck": "true"}]}"#,
-);
-/// An older handoff the morning check must skip for the newest one.
-const OLD_HANDOFF: (&str, &str) = (
-    "day/handoff-2026-11-17.json",
-    r#"{"day": "2026-11-17", "items": [{"id": "h-old", "section": "notes", "value": "synthetic old"}]}"#,
-);
-
 /// A primary agent folder: agentbrew's commands report decides the
 /// installed-command row, and the reported `/work` copy adds its missing
 /// `~/` paths.
 #[test]
 fn day_start_with_a_primary_agent_runs_natively() {
     strict(NOW);
-    let source = std::fs::canonicalize(repo().join("commands/work.md")).unwrap();
     // No agentbrew on PATH: no report.
-    let h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
-    with_claude_folder(&h);
+    let mut h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
+    with_claude_folder(&mut h);
     for args in PLAIN_FORMS {
         assert_same(&h, args, true, "agent, no agentbrew");
     }
@@ -210,18 +169,17 @@ fn day_start_with_a_primary_agent_runs_natively() {
         ("rust28k-agent-stale", "stale", "false"),
     ] {
         let mut h = plain_home(id, &[ZONE, PLAIN], "current");
-        with_claude_folder(&h);
-        let target = home_file(
+        with_claude_folder(&mut h);
+        home_file(
             &h,
             ".claude/commands/work.md",
             "Run ~/synthetic-missing/tool.sh first, then ~/.claude.\n",
         );
-        let report = format!(
-            r#"{{"version": 1, "commands": [{{"sourcePath": "{}", "targets": [{{"agent": "claude-code", "ready": {ready}, "status": "{status}", "path": "{}"}}]}}]}}"#,
-            source.display(),
-            target.display()
+        let body = format!(
+            r#"printf '{{"version":1,"commands":[{{"sourcePath":"%s/commands/work.md","targets":[{{"agent":"claude-code","ready":{ready},"status":"{status}","path":"%s/.claude/commands/work.md"}}]}}]}}\n' "$(pwd -P)" "$HOME""#
         );
-        let body = format!("printf '%s\\n' '{report}'");
+        h.oracle_inputs
+            .push(h.home.join(".claude/commands/work.md"));
         fake_tools(&mut h, &[("agentbrew", body.as_str())]);
         for args in PLAIN_FORMS {
             assert_same(&h, args, true, id);
@@ -229,7 +187,7 @@ fn day_start_with_a_primary_agent_runs_natively() {
     }
     // agentbrew that fails: no report.
     let mut h = plain_home("rust28k-agent-fails", &[ZONE, PLAIN], "current");
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     fake_tools(
         &mut h,
         &[("agentbrew", "echo synthetic failure 1>&2; exit 3")],
@@ -239,21 +197,6 @@ fn day_start_with_a_primary_agent_runs_natively() {
     }
 }
 
-/// A fake `launchctl`: the launchd PATH, an empty variable and the GitHub
-/// token from `SYNTH_LAUNCHD_TOKEN`; any other variable fails.
-const LAUNCHCTL: &str = r#"case "$2" in
-PATH) echo /usr/bin:/bin ;;
-SYNTH_EMPTY) echo ;;
-GITHUB_TOKEN) echo "$SYNTH_LAUNCHD_TOKEN" ;;
-*) exit 1 ;;
-esac"#;
-
-const MCP_FAILING: &str = r#"{"mcpServers": {"a-empty": {"url": "https://example.com/${SYNTH_EMPTY}/mcp"}, "b-closed": {"url": "http://localhost:9/mcp"}, "c-missing": {"command": "synthetic-missing-tool"}, "d-github": {"url": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"}}, "e-abs": {"command": "/bin/sh"}, "f-off": {"enabled": false, "command": "synthetic-off"}}}"#;
-
-const CODEX: &str = "# synthetic\nmodel = \"synthetic\"\n\n[mcp_servers.docs]\ncommand = \"sh\"\nargs = [\"-c\", \"true\"]\n\n[mcp_servers.loopback]\nurl = \"http://127.0.0.1:9/mcp\"\nenabled = true\n";
-
-/// The sealed update record holds the checkout path, so its size differs
-/// between the recorder's Python tree and the built one.
 #[test]
 fn a_sealed_update_only_start_matches_python() {
     strict(NOW);
@@ -262,6 +205,28 @@ fn a_sealed_update_only_start_matches_python() {
         &["day", "start", "--update-only", "--json"][..],
         &["day", "start", "--update-only"],
     ] {
-        assert_same(&h, args, true, "rust28b-update-sealed");
+        let measure = |side| {
+            let mut got = observe(&h, args, &side);
+            assert_eq!(got.code, Some(0), "{got:?}");
+            let rel = "work/update-success.json";
+            let path = h.data.join(rel);
+            let raw = std::fs::read(&path).unwrap();
+            assert!(raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA"));
+            let keys =
+                |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+            let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+            let saved = store.read_text(&path, None, false).unwrap().unwrap();
+            let normalized = common::portable(saved, &h.aliases);
+            let item = got
+                .files
+                .iter_mut()
+                .find(|file| file.starts_with(rel))
+                .unwrap();
+            *item = common::file_line(rel, normalized.as_bytes());
+            oracle::result(&got)
+        };
+        let input = serde_json::json!(oracle::start(&h, args));
+        let expected = oracle::reference_dispatch(input, measure);
+        assert_eq!(measure(Side::Native), expected);
     }
 }

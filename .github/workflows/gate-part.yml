@@ -15,6 +15,10 @@ on:
         description: false skips the part (ci.yml's one-part run)
         type: boolean
         default: true
+      rehearse:
+        description: measure Python calls in a manual part only
+        type: boolean
+        default: false
       steps:
         description: the gate steps this part runs (CHECK_STEPS), empty when it runs no gate step
         type: string
@@ -53,10 +57,6 @@ on:
         description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
-      unit_jobs:
-        description: pytest worker count
-        type: number
-        default: 2
       skip_release:
         description: skip the release CLI build in parts that build their own Rust test binaries
         type: boolean
@@ -79,7 +79,6 @@ env:
   CAREERBREW_POSTHOG_KEY: ""
   # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
-  UNIT_JOBS: ${{ inputs.unit_jobs }}
   E2E_JOBS: "2"
   GITLEAKS_VERSION: "8.30.1"
   # A Linux runner has `gh` in /usr/bin, so one readiness test cannot hide it; the test asks for this switch.
@@ -101,6 +100,11 @@ jobs:
       # A pull request checkout is detached. One story bundles the local `main` branch.
       - name: Local main branch
         run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+
+      # After a commit, git tidies the checkout in the background. A test that
+      # copies the checkout then fails on a lock file that is gone again.
+      - name: No background git maintenance
+        run: sudo git config --system maintenance.auto false && sudo git config --system gc.auto 0
 
       - name: Check the suite names
         if: inputs.suites != ''
@@ -125,6 +129,7 @@ jobs:
         run: scripts/e2e.sh check "$STORIES"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: inputs.rust_group != 'broken-inputs'
         with:
           # The replay part runs no setup, so it must not save a half-empty cache under the shared key.
           enable-cache: ${{ !inputs.cold && inputs.rust_group != 'cli-replay' }}
@@ -135,7 +140,7 @@ jobs:
 
       # The offline Rust bootstrap asks uv for its cache with a cleared environment.
       - name: Expose the restored cache at the default uv path
-        if: ${{ !inputs.cold && inputs.rust_group != 'cli-replay' }}
+        if: ${{ !inputs.cold && inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' }}
         run: |
           default="$(env -i HOME="$HOME" PATH="$PATH" uv --no-config cache dir)"
           mkdir -p "$UV_CACHE_DIR" "$(dirname "$default")"
@@ -243,6 +248,12 @@ jobs:
           chmod 700 "$bin"
           echo "HOOK_327_BINARY=$bin" >> "$GITHUB_ENV"
 
+      - name: Block Python for xtask replay
+        if: inputs.rehearse && inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh start
+
       - name: Replay release checks without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: |
@@ -260,6 +271,12 @@ jobs:
       - name: Replay the xtask source guard without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: scripts/replay-source-guard.sh
+
+      - name: Restore setup tools after xtask replay
+        if: always() && inputs.rehearse && inputs.rust_group == 'xtask-nextest'
+        env:
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh finish
 
       - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
@@ -289,6 +306,8 @@ jobs:
         continue-on-error: true
         env:
           SUITES: ${{ inputs.suites || steps.pr.outputs.suites }}
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
         run: |
           names=()
           if [[ -n $SUITES ]]; then
@@ -305,6 +324,10 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
+          if [[ $REHEARSE == true ]]; then
+            bash scripts/no-python.sh start
+            export REHEARSAL_TEST_RUNNER="$RUNNER_TEMP/no-python/runner"
+          fi
           scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers
@@ -313,8 +336,19 @@ jobs:
         continue-on-error: true
         run: scripts/yaml-oracle.sh replay
 
+      - name: Report blocked replay calls
+        if: always() && inputs.rehearse && (inputs.rust_group == 'cli-replay' || inputs.suites != '')
+        env:
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh finish
+
+      - name: Build web assets for damaged inputs
+        if: inputs.rust_group == 'broken-inputs'
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+
       - name: Setup (scripts/setup.sh)
-        if: inputs.rust_group != 'cli-replay'
+        if: inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
@@ -352,6 +386,8 @@ jobs:
         if: inputs.rust_group != 'cli-replay'
         env:
           CHECK_STEPS: ${{ inputs.steps }}
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
           RUST_TEST_GROUP: ${{ inputs.rust_group }}
           NATIVE_SUITES: ${{ inputs.suites }}
           E2E_SHARD: ${{ inputs.shard }}
@@ -359,7 +395,11 @@ jobs:
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
-        run: scripts/check.sh
+        run: |-
+          if [[ $REHEARSE == true ]]; then
+            exec bash scripts/no-python.sh gate
+          fi
+          scripts/check.sh
 
       # A report, never a gate: it prints how many story files pass (#2246).
       - name: Stories without Python (report)
