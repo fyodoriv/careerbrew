@@ -14,6 +14,7 @@ careerbrew-sources = { path = "../sources" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-feed = { path = "../feed" }
 careerbrew-memory = { path = "../memory" }
+careerbrew-policy = { path = "../policy" }
 careerbrew-teacher = { path = "../teacher" }
 careerbrew-tutor = { path = "../tutor" }
 serde = "=1.0.229"

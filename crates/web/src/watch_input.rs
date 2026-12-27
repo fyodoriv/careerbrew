@@ -354,13 +354,7 @@ pub fn saved_plan_start(store: &Store, root: &Path, today: &str) -> Option<Strin
         let Canon::Str(time) = value else {
             return false;
         };
-        if time.is_ascii() {
-            return python_hour(time).is_some();
-        }
-        let digits = careerbrew_policy::text::ascii_digits(time);
-        digits.split_once(':').is_some_and(|(hours, minutes)| {
-            python_hour(&format!("{}:{}", hours.trim(), minutes.trim())).is_some()
-        })
+        python_hour(time).is_some()
     };
     if usable(get(&settings, "work_start")?) || !get(&settings, "work_end").is_none_or(usable) {
         return None;

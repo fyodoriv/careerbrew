@@ -4535,8 +4535,8 @@ keeps locked (#1498).
 `logs/watcher.log` says `watcher: paused` at each paused pass, and says when a
 stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
-`day watch on` hands over before any write when the native clock gives no
-answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
+`day watch on` uses UTC when there is no saved zone, no `TZ`, and
+`/etc/localtime` is a regular file outside the zoneinfo tree.
 At this step, 2 of the 3 watcher rows were native. The signed-plugin home
 still started Python. `tests/oracles/day_watch_loop.py` records the
 expected answers.
@@ -15886,6 +15886,9 @@ could silently suggest a task despite an invalid `work_start`.
 The native interval launcher stops before writing or collecting and exits 1.
 The repair names the setting in `settings.yaml`. Set it to a quoted time such as `'09:00'`.
 A running interval watcher logs the repair and retries on the next turn.
+It keeps retrying across a reload, including one requested with SIGUSR2.
+With no configured zone or `TZ`, a regular localtime file outside the zoneinfo tree means UTC.
+Quoted hours accept Unicode decimal digits, signed zero and underscores between digits.
 `POST /api/watch/on` returns the same repair with HTTP 400 before starting the watcher.
 The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.

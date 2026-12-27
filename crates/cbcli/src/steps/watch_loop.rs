@@ -1124,9 +1124,11 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
         reg: &reg,
         reason: Default::default(),
     };
-    // Check before the launcher or loop creates a lock or changes the PID.
-    // A running loop checks again because settings can change between turns.
-    if interval.is_some() {
+    // An exec resumes a running watcher. Let its turn report a bad edit
+    // and retry it, just as it would without a reload.
+    let reloaded = !start_only && std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
+    std::env::remove_var("CAREERBREW_RELOADED");
+    if !reloaded && interval.is_some() {
         if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
             if let Some(problem) = interval_problem(&ctx, &vault.store()) {
                 eprintln!("{problem}");
@@ -1148,7 +1150,7 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
             None => crate::UNSUPPORTED,
         };
     }
-    watch(&ctx, interval, turns, notify).unwrap_or_else(|message| {
+    watch(&ctx, interval, turns, notify, reloaded).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
     })
@@ -1159,11 +1161,10 @@ fn watch(
     interval: Option<u64>,
     turns: Option<u64>,
     notify: SuggestionNotifier<'_>,
+    reloaded: bool,
 ) -> Result<i32, &'static str> {
     const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
     let root = ctx.root.as_path();
-    let reloaded = std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
-    std::env::remove_var("CAREERBREW_RELOADED");
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
