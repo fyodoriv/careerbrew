@@ -212,14 +212,7 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
     }
     put(root, file, good);
     repaired(root, &["day", "watch", "status"]);
-    for bad in [
-        "1",
-        "100000000000000000000",
-        "true",
-        "2026-12-26",
-        "[[a]]",
-        "1.5",
-    ] {
+    for bad in ["1", "100000000000000000000", "true", "2026-12-26", "1.5"] {
         put(root, config, &format!("{settings}  me: {bad}\n"));
         repaired(root, &["day", "watch", "status"]);
         refuses(root,&["day","watch","once"],"day/calendars.yaml, line 4: key me needs addresses (fix: write me as a list of email addresses)");
@@ -230,6 +223,9 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
         &format!("{settings}  me: [me@example.invalid]\n"),
     );
     repaired(root, &["day", "watch", "status"]);
+    // Python reads any list as its text, so a nested one is not damage.
+    put(root, config, &format!("{settings}  me: [[a]]\n"));
+    repaired(root, &["day", "watch", "once"]);
 }
 #[test]
 fn mapped_replies_and_saved_files() {
