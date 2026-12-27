@@ -69,7 +69,11 @@ impl Fixture {
             "uv",
             "echo \"uv $*\" >>\"$FIXTURE/calls\"\n[ ! -f \"$FIXTURE/fail\" ]",
         );
-        tool(&root, "bash", "echo \"bash $*\" >>\"$FIXTURE/calls\"");
+        tool(
+            &root,
+            "bash",
+            "echo \"bash $*\" >>\"$FIXTURE/calls\"\n[ ! -f \"$FIXTURE/fail\" ]",
+        );
         tool(
             &root,
             "git",
@@ -100,7 +104,6 @@ impl Fixture {
         git(&checkout, &["checkout", "-q", "-b", "main"]);
         for (name, text) in [
             ("README.md", "synthetic\n"),
-            ("pyproject.toml", "# never read: uv is a fake\n"),
             ("commands/careerbrew.md", "Synthetic command.\n"),
             ("scripts/build-web.sh", "# never run: bash is a fake\n"),
         ] {
@@ -192,7 +195,7 @@ impl Fixture {
     }
 }
 
-/// The calls without the web pages script: the list the Python test pins.
+/// External calls apart from the web pages check. Plugin refresh runs in the native binary.
 fn work(calls: &[String]) -> Vec<&str> {
     calls
         .iter()
@@ -201,12 +204,7 @@ fn work(calls: &[String]) -> Vec<&str> {
         .collect()
 }
 
-const FULL: [&str; 4] = [
-    "fetch",
-    "uv sync",
-    "bash scripts/install-launcher.sh",
-    "uv run careerbrew plugin refresh",
-];
+const FULL: [&str; 2] = ["fetch", "bash scripts/install-launcher.sh"];
 
 fn fetches(calls: &[String]) -> usize {
     calls.iter().filter(|call| *call == "fetch").count()
@@ -215,7 +213,16 @@ fn fetches(calls: &[String]) -> usize {
 #[test]
 fn recent_success_skips_fetch_and_repairs() {
     let f = Fixture::new();
-    assert_eq!(f.report(START, false)["ok"], true);
+    let report = f.report(START, false);
+    assert_eq!(report["ok"], true);
+    assert!(
+        report["repairs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["check"] == "plugins" && r["ok"] == true),
+        "{report}"
+    );
     assert_eq!(work(&f.calls()), FULL);
     assert_eq!(f.report(START, false)["ok"], true);
     assert_eq!(f.calls(), [PAGES_CHECK]);

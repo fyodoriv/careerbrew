@@ -250,9 +250,9 @@ fn a_configured_command_does_not_get_the_pinned_token() {
     assert!(!env.contains(PINNED), "{env}");
 }
 
-/// The server's own request handler checks forwarded requests with it.
+/// Malformed requests stay in the native server.
 #[test]
-fn the_request_handler_still_gets_the_pinned_token() {
+fn unsupported_json_never_starts_a_request_handler() {
     let home = plain();
     let handler = recorder(&home, "handler", "exit 0");
     let seen = home.home.join("seen");
@@ -269,12 +269,10 @@ fn the_request_handler_still_gets_the_pinned_token() {
     );
     assert!(!seen.exists());
 
-    // Python reads NaN and serde_json refuses it. The recorder exits without replying.
+    // NaN used to reach the fallback handler.
     let (status, _) = request(&server, "POST", "/api/config", r#"{"value":NaN}"#);
     assert_eq!(status, "502");
-    let env = std::fs::read_to_string(seen).unwrap();
-    let line = format!("CAREERBREW_SERVE_TOKEN={PINNED}");
-    assert!(env.lines().any(|l| l == line), "the handler did not get it");
+    assert!(!seen.exists());
 }
 
 fn mode(path: &std::path::Path) -> u32 {
