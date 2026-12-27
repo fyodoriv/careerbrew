@@ -48,5 +48,11 @@ out="$(cb open --view week)"
 expect "$out" "opened the web app in your browser" "open hands the link to the browser"
 refute "$out" "token" "the token never prints"
 expect "$(cat "$FAKE_BROWSER_LOG")" "#/week&token=" "the browser gets the view and the token"
+port="$(data_cat day/web.json | story_data field port)"
+status=0
+out="$(cb serve --port "$port")" || status=$?
+[ "$status" = 1 ] || fail "serve must refuse the running web app's port"
+expect "$out" "port $port is taken" "serve names the busy port"
+refute "$out" "token" "serve keeps the running app's token private"
 web_stop
 echo "ok US-37 web API"

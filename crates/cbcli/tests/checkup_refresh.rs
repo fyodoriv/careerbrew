@@ -1580,9 +1580,9 @@ fn github_hosts_are_compared_in_small_letters() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        reason.starts_with("secret env reference did not resolve"),
-        "{reason}"
+    assert_eq!(
+        reason,
+        "secret env reference did not resolve (fix: `careerbrew connect <name>` or check the reference)"
     );
 }
 

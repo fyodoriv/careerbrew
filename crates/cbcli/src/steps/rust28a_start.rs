@@ -378,13 +378,9 @@ fn supported_sources(text: &str) -> bool {
     // source-specific validation to the collector's preflight.
     match careerbrew_vault::json_yaml::yaml_read(text) {
         Ok(Canon::Null) => true,
-        Ok(saved @ Canon::Map(_)) => match super::field(&saved, "sources") {
-            None => true,
-            Some(Canon::List(rows)) => rows
-                .iter()
-                .all(|row| matches!(super::field(row, "kind"), Some(Canon::Str(_)))),
-            _ => false,
-        },
+        Ok(saved @ Canon::Map(_)) => {
+            matches!(super::field(&saved, "sources"), None | Some(Canon::List(_)))
+        }
         _ => false,
     }
 }
@@ -621,7 +617,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Some(refresh::plan(ctx, &store, &vault, watching)?)
         };
         let goal = match cycle.as_mut() {
-            Some(plan) => plan.goal.take(),
+            Some(plan) => plan.page_goal(&store, &root)?,
             None => refresh::stored_goal(&store, &root)?,
         };
         Some((saved, cycle, goal))

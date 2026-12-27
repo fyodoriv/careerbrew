@@ -228,7 +228,7 @@ fn changes_replan_with_a_model_matches_python() {
         let (port, _) = model::fake_reply(serde_json::json!({
             "choices": [{"message": {"role": "assistant", "content": reply}}]
         }));
-        model::model_repo(&mut home, port, true);
+        model::model_repo(&mut home, port, oracle::recording());
         with_env(&mut home, "TZ", "UTC");
         assert_same(&home, &["changes"], true, "replan with a model");
     }

@@ -41,7 +41,7 @@ fn rows(store: &Store<'_>, root: &Path, rel: &str) -> Option<Vec<Canon>> {
 }
 
 /// `feed.evidence_items`, each row with its `collected_at`.
-fn found(ctx: &Ctx, store: &Store<'_>, git: &[Canon]) -> Option<Vec<Canon>> {
+fn found(ctx: &Ctx, store: &Store<'_>, git: Vec<Canon>) -> Option<Vec<Canon>> {
     let events = rows(store, &ctx.root, "work/feed/events.jsonl")?
         .into_iter()
         .map(|row| match crate::steps::rust14::get(&row, "id") {
@@ -49,7 +49,7 @@ fn found(ctx: &Ctx, store: &Store<'_>, git: &[Canon]) -> Option<Vec<Canon>> {
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    let mut found = git.to_vec();
+    let mut found = git;
     found.extend(crate::steps::rust28b2_collect::feed_evidence(&events)?);
     // `now_utc().isoformat(timespec="seconds")`.
     let at = crate::steps::rust18::py_now(ctx)?
@@ -85,12 +85,18 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
         }
     }
     // The saved events and results are read before `git` starts.
-    found(ctx, store, &[])?;
+    found(ctx, store, Vec::new())?;
     let held = results::load(&ctx.root, day).ok()?;
     // Every check of `work collect` comes before its first `git` call.
-    let ready = || crate::steps::rust28b2_collect::collect_ready(ctx);
+    let ready = || crate::steps::rust28b2_collect::turn_ready(ctx);
     let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store, &ready)?;
-    for item in found(ctx, store, &git.rows)? {
+    if git.interrupted.is_some() {
+        return Some(Evidence {
+            git,
+            ..Evidence::default()
+        });
+    }
+    for item in found(ctx, store, git.rows_except(&[]))? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
             None => saved.push(item),
@@ -110,30 +116,33 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
 }
 
 impl Evidence {
+    /// Preserve earlier cache writes and events, but skip the evidence upsert.
+    pub(super) fn interrupted(&self, ctx: &Ctx, store: &Store<'_>) -> Option<&'static str> {
+        if self.git.interrupted.is_some() {
+            crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
+        }
+        self.git.interrupted
+    }
+
     /// A connector or `gh` is configured. Its rows are not known yet, so the
     /// log and inbox checks run before the first write.
     pub(super) fn collects(&self) -> bool {
         self.git.collects
     }
 
-    /// The git sources that failed, for the `work.collect` row.
-    pub(super) fn failed(&self) -> usize {
-        self.git.failed.len()
-    }
-
-    /// `evidence.collect`: the new evidence rows.
-    pub(super) fn collect(&self, ctx: &Ctx, store: &Store<'_>) -> Option<usize> {
+    /// New evidence rows and failed repositories, including cache writes.
+    pub(super) fn collect(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
         let path = ctx.root.join("work/evidence.jsonl");
         let lock = ctx.root.join("work/.evidence.jsonl.lock");
         super::touch(&lock)?;
         if !self.runs {
-            return Some(0);
+            return Some((0, 0));
         }
-        crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+        let (rows, errors) = crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
         // Python writes with no new row too: an id stored twice collapses.
-        let found = found(ctx, store, &self.git.rows)?;
+        let found = found(ctx, store, rows)?;
         let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
-        Some(new)
+        Some((new, errors))
     }
 
     /// Today's evidence joins today's results; the rows that changed.

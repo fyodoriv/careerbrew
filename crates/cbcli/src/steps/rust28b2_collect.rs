@@ -313,6 +313,8 @@ fn user_home(name: &str) -> Option<Option<String>> {
 
 /// A source this port runs, in file order.
 enum Want {
+    Invalid(&'static str),
+    FieldError(&'static str),
     Gh(Source),
     Git(GitSource),
     Command(CommandSource),
@@ -465,11 +467,12 @@ fn source(item: &Canon, origin: &str) -> Option<Source> {
         Some(Canon::Str(text)) => text.clone(),
         Some(_) => return None,
     };
+    // collect_gh passes str(limit) as a single argv element, even for a list.
     let limit = match get(item, "limit") {
-        None => "200".to_owned(),
-        Some(Canon::Int(n)) => n.to_string(),
-        Some(Canon::Str(text)) => text.clone(),
-        Some(_) => return None,
+        None => "200".into(),
+        Some(Canon::Date(date)) => date.clone(),
+        Some(Canon::DateTime(stamp)) => stamp.replacen('T', " ", 1),
+        Some(value) => super::rust05::py_str(value)?,
     };
     let host = match get(item, "host") {
         None | Some(Canon::Null) | Some(Canon::Bool(false)) => None,
@@ -829,62 +832,51 @@ fn parse_log(out: &str, name: &str, authors: &Authors) -> Option<Result<Vec<Cano
         .collect()))
 }
 
-/// A `store.cached` entry's `value`: the commit rows a run stored.
-fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Option<Vec<Canon>> {
-    let entry = store.read_json(file, Canon::Null, false).ok()?;
-    let items = match get(&entry, "value")? {
-        Canon::List(items) => items,
-        // Python iterates an empty mapping or text as no items.
-        Canon::Map(pairs) if pairs.is_empty() => return Some(Vec::new()),
-        Canon::Str(text) if text.is_empty() => return Some(Vec::new()),
-        _ => return None,
-    };
-    let titled = |item| matches!(get(item, "title"), Some(Canon::Str(_)));
-    if items.iter().any(|item| !titled(item) || has_float(item)) {
-        return None;
-    }
-    Some(items.clone())
+enum GitFailure {
+    // evidence.collect catches ValueError and KeyError for this repository.
+    Source(String),
+    // Other exceptions reach the evidence cursor in watch.cycle.
+    Step(&'static str),
 }
 
-/// The commit id `HEAD` names, read from the repository's files. None when
-/// they do not say, as in a `reftable` repository.
-fn head_commit(repo: &str) -> Option<String> {
-    let start = std::fs::canonicalize(repo).ok()?;
-    let git_dir = start.ancestors().find_map(|folder| {
-        let dot = folder.join(".git");
-        if dot.is_dir() {
-            Some(dot)
-        } else if let Ok(text) = std::fs::read_to_string(&dot) {
-            Some(folder.join(py_strip(text.strip_prefix("gitdir:")?)))
-        } else {
-            // A bare repository.
-            (folder.join("HEAD").is_file() && folder.join("objects").is_dir())
-                .then(|| folder.to_path_buf())
+fn cached_items(
+    store: &careerbrew_vault::store::Store<'_>,
+    file: &Path,
+) -> Option<Result<Vec<Canon>, GitFailure>> {
+    use careerbrew_vault::atomic::StoreError;
+    let entry = match store.read_json(file, Canon::Null, false) {
+        Ok(value) => value,
+        // evidence.collect catches JSONDecodeError as a per-repository failure.
+        Err(StoreError::Codec("json")) => {
+            return Some(Err(GitFailure::Source("invalid JSON".into())))
         }
-    })?;
-    let common = std::fs::read_to_string(git_dir.join("commondir"))
-        .map_or_else(|_| git_dir.clone(), |text| git_dir.join(py_strip(&text)));
-    let mut value = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
-    // Git follows at most five symbolic refs.
-    for _ in 0..5 {
-        let Some(name) = value.strip_prefix("ref:") else {
-            let id = py_strip(&value);
-            let hex = id.bytes().all(|byte| byte.is_ascii_hexdigit());
-            return (hex && matches!(id.len(), 40 | 64)).then(|| id.to_owned());
-        };
-        let name = py_strip(name).to_owned();
-        value = std::fs::read_to_string(git_dir.join(&name))
-            .or_else(|_| std::fs::read_to_string(common.join(&name)))
-            .ok()
-            .or_else(|| {
-                let packed = std::fs::read_to_string(common.join("packed-refs")).ok()?;
-                packed.lines().find_map(|line| {
-                    let (id, packed_name) = line.split_once(' ')?;
-                    (packed_name == name).then(|| id.to_owned())
-                })
-            })?;
+        Err(_) => return Some(Err(GitFailure::Source("unreadable cache".into()))),
+    };
+    let bad_type = || Some(Err(GitFailure::Step("TypeError")));
+    if !matches!(entry, Canon::Map(_)) {
+        return bad_type();
     }
-    None
+    let items = match get(&entry, "value") {
+        Some(Canon::List(items)) => items,
+        Some(Canon::Map(pairs)) if pairs.is_empty() => return Some(Ok(Vec::new())),
+        Some(Canon::Str(text)) if text.is_empty() => return Some(Ok(Vec::new())),
+        None => return Some(Err(GitFailure::Source(key_error("value")))),
+        _ => return bad_type(),
+    };
+    for item in items {
+        if !matches!(item, Canon::Map(_)) {
+            return bad_type();
+        }
+        match get(item, "title") {
+            Some(Canon::Str(_)) => {}
+            None => return Some(Err(GitFailure::Source(key_error("title")))),
+            _ => return Some(Err(GitFailure::Step("AttributeError"))),
+        }
+        if has_float(item) {
+            return None;
+        }
+    }
+    Some(Ok(items.clone()))
 }
 
 /// The cache file of a source at a commit.
@@ -899,21 +891,6 @@ fn cache_file(src: &GitSource, root: &Path, head: &str) -> Option<PathBuf> {
     Some(root.join("cache").join(format!("{key}.json")))
 }
 
-/// None when a cache file does not read.
-fn cache_reads(root: &Path, store: &careerbrew_vault::store::Store<'_>) -> Option<()> {
-    let folder = match std::fs::read_dir(root.join("cache")) {
-        Ok(folder) => folder,
-        Err(error) => return (error.kind() == std::io::ErrorKind::NotFound).then_some(()),
-    };
-    for entry in folder {
-        let path = entry.ok()?.path();
-        if path.extension().is_some_and(|end| end == "json") {
-            store.read_json(&path, Canon::Null, false).ok()?;
-        }
-    }
-    Some(())
-}
-
 /// The cache file of a source's `HEAD`, and its items when it is there.
 type CacheEntry = (PathBuf, Option<Vec<Canon>>);
 
@@ -923,21 +900,39 @@ fn cache_entry(
     src: &GitSource,
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
-) -> Option<Result<CacheEntry, String>> {
+    turn: bool,
+) -> Option<Result<CacheEntry, GitFailure>> {
     if src.no_home {
-        return Some(Err("Could not determine home directory.".to_owned()));
+        return Some(Err(GitFailure::Source(
+            "Could not determine home directory.".to_owned(),
+        )));
     }
     let head = match run_git(&src.repo, &["rev-parse", "HEAD"])? {
         Ok(out) => py_strip(&out).to_owned(),
-        Err(text) => return Some(Err(text)),
+        Err(text) => return Some(Err(GitFailure::Source(text))),
     };
     let file = cache_file(src, root, &head)?;
-    let cached = if file.exists() {
-        Some(cached_items(store, &file)?)
+    let cached = if file.try_exists().ok()? {
+        match cached_items(store, &file)? {
+            Ok(rows) => Some(rows),
+            Err(error) if turn => return Some(Err(error)),
+            Err(_) => return None,
+        }
     } else {
         None
     };
     Some(Ok((file, cached)))
+}
+
+/// After a turn starts, even an unexpected subprocess or cache error
+/// belongs to this repository. There is no second attempt through Python.
+fn turn_entry(
+    src: &GitSource,
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+) -> Result<CacheEntry, GitFailure> {
+    cache_entry(src, root, store, true)
+        .unwrap_or_else(|| Err(GitFailure::Source("unreadable repository".into())))
 }
 
 /// `collect_git` for one source: Ok(rows), or Err(the error text Python
@@ -1381,18 +1376,45 @@ pub(super) fn evidence_sources(
     Some(items)
 }
 
+/// Validate the row before scheduling it, but record its error only when
+/// its turn comes. A preceding repository may fail first.
+fn turn_error(row: &Canon) -> Option<&'static str> {
+    match get(row, "kind") {
+        None if !matches!(row, Canon::Map(_)) => Some("TypeError"),
+        None => Some("KeyError"),
+        Some(Canon::List(_) | Canon::Map(_)) => Some("TypeError"),
+        Some(Canon::Str(kind))
+            if kind == "gh" && get(row, "author").is_some_and(|v| !matches!(v, Canon::Str(_))) =>
+        {
+            Some("TypeError")
+        }
+        _ => None,
+    }
+}
+
 /// What the git sources of one watcher turn hold: the commit rows, the number
 /// of failed sources, and the cache entries the run saves.
 #[derive(Default)]
 pub(super) struct GitRead {
-    pub(super) rows: Vec<Canon>,
-    /// The kind of each source that failed, in the order they ran.
-    pub(super) failed: Vec<&'static str>,
+    rows: Vec<(PathBuf, Vec<Canon>)>,
+    pub(super) interrupted: Option<&'static str>,
+    failed: usize,
     /// A connector the turn runs or a `gh` source is configured: the whole
     /// step collects, after every check of the plan.
     pub(super) collects: bool,
     writes: Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: bool,
+}
+
+impl GitRead {
+    /// Keep source order, including cache hits and repeated repositories.
+    pub(super) fn rows_except(&self, failed: &[&Path]) -> Vec<Canon> {
+        self.rows
+            .iter()
+            .filter(|(path, _)| !failed.contains(&path.as_path()))
+            .flat_map(|(_, rows)| rows.iter().cloned())
+            .collect()
+    }
 }
 
 /// `evidence.collect`'s sources where each one is a local git repository, a
@@ -1407,6 +1429,11 @@ pub(super) fn git_sources(
     let plugins = careerbrew_setup::redaction::installed()?;
     let items = evidence_sources(root, store, &plugins)?;
     let mut read = GitRead::default();
+    if items.iter().any(|(_, row)| turn_error(row).is_some()) {
+        ready()?;
+        read.collects = true;
+        return Some(read);
+    }
     if items.is_empty() {
         return Some(read);
     }
@@ -1414,71 +1441,41 @@ pub(super) fn git_sources(
     if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
         return None;
     }
-    // Every source is checked before git runs for the first one.
-    let (connectors, items): (Vec<_>, Vec<_>) = items
-        .iter()
-        .filter(|(_, item)| match get(item, "kind") {
-            // As evidence.collect, ignore sources without a registered reader.
-            Some(Canon::Str(kind)) => {
-                matches!(kind.as_str(), "git" | "gh") || RUN_KINDS.contains(&kind.as_str())
+    // Validate the whole mixed list in the collector. Only a Git-only
+    // turn can plan its evidence without running plugins or connectors.
+    let mut sources = Vec::new();
+    for (origin, item) in &items {
+        match get(item, "kind") {
+            Some(Canon::Str(kind)) if kind == "git" => match git_source(item, origin) {
+                Some(source) => sources.push(source),
+                None => read.failed += 1,
+            },
+            Some(Canon::Str(kind)) if kind == "gh" || RUN_KINDS.contains(&kind.as_str()) => {
+                read.collects = true;
             }
-            _ => true,
-        })
-        .partition(|(_, item)| matches!(get(item, "kind"), Some(Canon::Str(kind)) if super::rust29b_connectors::KINDS.contains(&kind.as_str())));
-    let sources = items
-        .into_iter()
-        .map(|(origin, item)| match get(item, "kind") {
-            Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
-            Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
-            Some(Canon::Str(kind)) if kind == "command" => {
-                command_source(item, origin, &plugins).map(Want::Command)
-            }
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()?;
-    // A `gh` request cannot be taken back, so no plan sends one.
-    read.collects = !connectors.is_empty()
-        || sources
-            .iter()
-            .any(|wanted| matches!(wanted, Want::Gh(_) | Want::Command(_)));
+            _ => {}
+        }
+    }
+    // Mixed turns read each cache at its place in the full collector.
     if read.collects {
         ready()?;
+        return Some(read);
     }
-    // A damaged cache is looked for before the first `git`: every entry must
-    // read, and each source's own entry must hold items.
-    if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
-        cache_reads(root, store)?;
-    }
-    for wanted in &sources {
-        let Want::Git(source) = wanted else { continue };
-        if source.no_home {
-            continue;
-        }
-        if let Some(head) = head_commit(&source.repo) {
-            let file = cache_file(source, root, &head)?;
-            if file.exists() {
-                cached_items(store, &file)?;
+    for source in &sources {
+        let entry = match turn_entry(source, root, store) {
+            Ok(entry) => entry,
+            Err(error) => {
+                if let GitFailure::Step(class) = error {
+                    read.interrupted.get_or_insert(class);
+                }
+                read.failed += 1;
+                continue;
             }
-        }
-    }
-    // Every cache entry is read before the first log. An entry's name holds the
-    // commit id, so only `rev-parse` runs before this.
-    let entries = sources
-        .iter()
-        .filter_map(|wanted| match wanted {
-            Want::Git(source) => Some(source),
-            _ => None,
-        })
-        .map(|source| Some((source, cache_entry(source, root, store)?)))
-        .collect::<Option<Vec<_>>>()?;
-    for (source, entry) in entries {
-        let got = match entry {
-            Ok(entry) => collect_git(source, entry, &mut read.writes, &mut read.cache_dir)?,
-            Err(text) => Err(text),
         };
-        match got {
-            Ok(rows) => read.rows.extend(rows),
-            Err(_) => read.failed.push("git"),
+        let cache = entry.0.clone();
+        match collect_git(source, entry, &mut read.writes, &mut read.cache_dir) {
+            Some(Ok(rows)) => read.rows.push((cache, rows)),
+            _ => read.failed += 1,
         }
     }
     Some(read)
@@ -1521,16 +1518,28 @@ pub(super) fn save_git(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store<'_>,
     read: &GitRead,
-) -> Option<()> {
-    save_cache(&ctx.root, store, &read.writes, read.cache_dir).ok()?;
-    for &kind in &read.failed {
+) -> (Vec<Canon>, usize) {
+    // A read-only cache must not block writes to other repositories or
+    // the day plan. The git-only path defers these writes until commit.
+    let mut failed = Vec::new();
+    for write in &read.writes {
+        if save_cache(&ctx.root, store, std::slice::from_ref(write), true).is_err() {
+            failed.push(write.0.as_path());
+        }
+    }
+    let failures = read.failed + failed.len();
+    if read.cache_dir && read.writes.is_empty() {
+        // Cache hits already have a directory. A failed log is counted once.
+        let _ = std::fs::create_dir_all(ctx.root.join("cache"));
+    }
+    for _ in 0..failures {
         emit(
             ctx,
             "work.collect.error",
-            &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
+            &[("source_kind", F::S("git")), ("story", F::S("us-08"))],
         );
     }
-    Some(())
+    (read.rows_except(&failed), failures)
 }
 
 /// The usual `work collect`; None refuses.
@@ -1549,10 +1558,18 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
 /// `collect_step`'s checks of saved inputs, with no source read. `checkup`
 /// asks before its project refresh sends the first request.
 pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
+    check_sources(ctx, Run::Checks)
+}
+
+pub(super) fn turn_ready(ctx: &Ctx) -> Option<()> {
+    check_sources(ctx, Run::TurnChecks)
+}
+
+fn check_sources(ctx: &Ctx, run: Run<'_>) -> Option<()> {
     let mut counts = None;
     // The checks pin the clock; the refresh after them reads it unpinned.
     super::rust16::keeping_clock(|| {
-        collect(ctx, &mut false, Some(&mut counts), &mut || (), Run::Checks).map(drop)
+        collect(ctx, &mut false, Some(&mut counts), &mut || (), run).map(drop)
     })
 }
 
@@ -1577,24 +1594,26 @@ pub(super) fn collect_step(
 /// `collect_step` of a watcher turn, which has written already: a connector
 /// that fails in any way is recorded and the step goes on. None is a failed
 /// save.
-pub(super) fn collect_turn(ctx: &Ctx) -> Option<()> {
+pub(super) fn collect_turn(ctx: &Ctx) -> Option<Option<&'static str>> {
+    let failure = std::cell::Cell::new(None);
     let mut counts = None;
     // The turn reads its own clock again after the step.
     super::rust16::keeping_clock(|| {
         let slot = Some(&mut counts);
-        collect(ctx, &mut false, slot, &mut || (), Run::Turn).map(drop)
+        collect(ctx, &mut false, slot, &mut || (), Run::Turn(&failure)).map(drop)
     })?;
-    counts.map(drop)
+    counts.map(|_| failure.get())
 }
 
 /// How far `collect` goes, and for whom.
 #[derive(Clone, Copy, PartialEq)]
-enum Run {
+enum Run<'a> {
     Checks,
     Collect,
     /// `Collect` after a request: a source that fails is one source error.
     Sent,
-    Turn,
+    TurnChecks,
+    Turn(&'a std::cell::Cell<Option<&'static str>>),
 }
 
 fn collect(
@@ -1602,7 +1621,7 @@ fn collect(
     refreshed: &mut bool,
     step: Option<&mut Option<(i64, i64)>>,
     before_writes: &mut dyn FnMut(),
-    run: Run,
+    run: Run<'_>,
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
@@ -1627,10 +1646,21 @@ fn collect(
     // `evidence.sources_list`: the sources, then the connectors, both
     // "user", then each plugin's evidence files with its origin.
     let items = evidence_sources(root, &store, &plugins)?;
+    let mut failure = None;
     let mut wanted = Vec::new();
     // The origin of each connector in `wanted`, by its place there.
     let mut origins = std::collections::BTreeMap::new();
     for (origin, item) in &items {
+        if matches!(run, Run::TurnChecks | Run::Turn(_)) {
+            if let Some(class) = turn_error(item) {
+                wanted.push(Want::Invalid(class));
+                continue;
+            }
+            // Other scalar kinds are hashable but have no registered reader.
+            if !matches!(get(item, "kind"), Some(Canon::Str(_))) {
+                continue;
+            }
+        }
         if !matches!(item, Canon::Map(_)) {
             return None;
         }
@@ -1638,12 +1668,24 @@ fn collect(
             return None;
         };
         match kind.as_str() {
-            "gh" => wanted.push(Want::Gh(source(item, origin)?)),
-            "git" => wanted.push(Want::Git(git_source(item, origin)?)),
-            "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
+            "gh" | "git" | "command" => {
+                let (name, source) = match kind.as_str() {
+                    "gh" => ("gh", source(item, origin).map(Want::Gh)),
+                    "git" => ("git", git_source(item, origin).map(Want::Git)),
+                    _ => (
+                        "command",
+                        command_source(item, origin, &plugins).map(Want::Command),
+                    ),
+                };
+                wanted.push(match source {
+                    Some(source) => source,
+                    None if matches!(run, Run::TurnChecks | Run::Turn(_)) => Want::FieldError(name),
+                    None => return None,
+                });
+            }
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 origins.insert(wanted.len(), origin.clone());
-                let checkup = step.is_some() && run != Run::Turn;
+                let checkup = step.is_some() && !matches!(run, Run::Turn(_));
                 let settings = super::rust29b_connectors::validate_settings(other, item, checkup)
                     .map(|()| item.clone());
                 wanted.push(Want::Connector(other.to_owned(), settings));
@@ -1690,7 +1732,7 @@ fn collect(
         }
         // Asked before the caller's first request: this run would refuse
         // such an address.
-        if run == Run::Checks
+        if matches!(run, Run::Checks | Run::TurnChecks)
             && wanted.iter().any(|want| {
                 matches!(want, Want::Connector(kind, Ok(cfg)) if super::rust29b_connectors::odd_address(kind, cfg))
             })
@@ -1702,7 +1744,7 @@ fn collect(
         None
     };
     if let Some(conn) = conn.as_mut() {
-        conn.turn = run == Run::Turn;
+        conn.turn = matches!(run, Run::Turn(_));
     }
     let mut source_events: Vec<Ev> = Vec::new();
     let clock_was_pinned = careerbrew_vault::clock::text().is_some();
@@ -1760,7 +1802,7 @@ fn collect(
     }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
-    if run == Run::Checks {
+    if matches!(run, Run::Checks | Run::TurnChecks) {
         return Some(Outcome {
             stdout: String::new(),
             stderr: String::new(),
@@ -1778,16 +1820,26 @@ fn collect(
     let mut reasons: Vec<String> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();
     let mut cache_dir = false;
-    // Plugin commands run last: a source that refuses does so before any of
-    // them wrote (#2162). The rows keep the order of the sources.
+    // A turn has passed preflight. Commands must see the same earlier
+    // calls and cache writes as the other sources. Standalone collection
+    // defers commands until every possible handover has been checked.
     let mut order: Vec<usize> = (0..wanted.len()).collect();
-    order.sort_by_key(|&n| matches!(wanted[n], Want::Command(_)));
+    if !matches!(run, Run::Turn(_)) {
+        order.sort_by_key(|&n| matches!(wanted[n], Want::Command(_)));
+    }
     let mut ran = Vec::new();
     // These runs have written or sent: a failed source never hands over.
-    let records = matches!(run, Run::Turn | Run::Sent);
+    let records = matches!(run, Run::Turn(_) | Run::Sent);
+    // Unlike Python, a turn records a missing kind or non-iterable cache
+    // value on the evidence cursor and still runs the later sources.
     for n in order {
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
+            Want::FieldError(kind) => (*kind, Err("invalid source field".to_owned())),
+            Want::Invalid(class) => {
+                failure.get_or_insert(*class);
+                continue;
+            }
             Want::Gh(src) => (
                 "gh",
                 match collect_gh(src, records) {
@@ -1797,9 +1849,33 @@ fn collect(
                 },
             ),
             Want::Git(src) => {
-                let result = match cache_entry(src, root, &store)? {
-                    Ok(entry) => collect_git(src, entry, &mut cache_writes, &mut cache_dir)?,
-                    Err(text) => Err(text),
+                let entry = if records {
+                    turn_entry(src, root, &store)
+                } else {
+                    cache_entry(src, root, &store, false)?
+                };
+                let result = match entry {
+                    Ok(entry) => {
+                        let rows = collect_git(src, entry, &mut cache_writes, &mut cache_dir);
+                        match rows {
+                            None if records => Err("unreadable git log".into()),
+                            None => return None,
+                            Some(rows) if matches!(run, Run::Turn(_)) => {
+                                let saved = save_cache(root, &store, &cache_writes, cache_dir);
+                                cache_writes.clear();
+                                cache_dir = false;
+                                saved
+                                    .map_err(|_| "cannot save git cache".to_owned())
+                                    .and(rows)
+                            }
+                            Some(rows) => rows,
+                        }
+                    }
+                    Err(GitFailure::Source(text)) => Err(text),
+                    Err(GitFailure::Step(class)) => {
+                        failure.get_or_insert(class);
+                        Err(class.to_owned())
+                    }
                 };
                 // `work collect` shows Python's own decode error text, which
                 // this does not spell. A watcher turn has written by now and
@@ -1929,6 +2005,16 @@ fn collect(
                 &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
             ),
         }
+    }
+    if let (Run::Turn(slot), Some(class)) = (run, failure) {
+        slot.set(Some(class));
+        *step? = Some((0, errors));
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            code: 0,
+            emit_event: false,
+        });
     }
     let new = match store.upsert_jsonl(&path, &found, VERSION_FIELDS) {
         // At most one addition for each row, bounded above before writing.

@@ -183,6 +183,17 @@ fn start_uses_the_selected_ladder_in_the_data_folder() {
 }
 
 #[test]
+fn invalid_calendar_stops_start_before_due_sources_write() {
+    strict(NOW);
+    let h = used("bad-calendar-list", &[PLAIN, TASKS]);
+    late(
+        &h,
+        ("day/calendars.yaml", "# Saved calendar\ncalendars: 0\n"),
+    );
+    common::assert_damage(&h,START,"error: day/calendars.yaml, line 2: calendars must be a list (fix: restore the file from a backup). Nothing was changed.");
+}
+
+#[test]
 fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check() {
     strict(NOW);
     for args in [START, ONCE] {
@@ -211,14 +222,17 @@ fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check()
                     r#"{"mail":{"last_good":"2026-01-01T00:00:00"}}"#,
                 ),
             );
+            if args == START && source == "calendar" {
+                let wrong = if class == "ParserError" {
+                    "invalid YAML in the calendars record"
+                } else {
+                    "calendars must be a list"
+                };
+                assert_damage(&h, START,&format!("error: day/calendars.yaml, line 1: {wrong} (fix: restore the file from a backup). Nothing was changed."));
+                continue;
+            }
             let result = run(&h, args, &Side::Native, false);
-            let code = i32::from(args == START && source == "calendar");
-            assert_eq!(
-                result.code,
-                Some(code),
-                "{args:?} {file}: {}",
-                result.stdout
-            );
+            assert_eq!(result.code, Some(0), "{args:?} {file}: {}", result.stdout);
             let cursors: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap())
                     .unwrap();
@@ -285,13 +299,12 @@ fn a_broken_calendar_preserves_meetings_logs_and_suggestion_state() {
         ] {
             late(&h, file);
         }
+        if args == START {
+            assert_damage(&h,START,"error: day/calendars.yaml, line 1: calendars must be a list (fix: restore the file from a backup). Nothing was changed.");
+            continue;
+        }
         let result = run(&h, args, &Side::Native, false);
-        assert_eq!(
-            result.code,
-            Some(i32::from(args == START)),
-            "{args:?} {}",
-            result.stdout
-        );
+        assert_eq!(result.code, Some(0), "{args:?} {}", result.stdout);
         for (file, text) in [plan, log] {
             assert_eq!(
                 std::fs::read(h.data.join(file)).unwrap(),
@@ -639,7 +652,7 @@ fn a_start_beside_a_read_only_changes_folder_matches_python() {
 }
 
 /// Settings of daily use, as `config set` writes them (#1835).
-const DAILY_SETTINGS: [(&str, &str); 3] = [
+const DAILY_SETTINGS: [(&str, &str); 4] = [
     (
         "day-records-settings-daily",
         "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\nnotify_events: true\nwork_days: [0, 1, 2, 3, 4]\nstandup_minutes: 10\nwork_wrap_minutes: 20\n",
@@ -649,9 +662,68 @@ const DAILY_SETTINGS: [(&str, &str); 3] = [
         "timezone: Etc/UTC\nwork_start: '10:00'\nwork_end: '16:00'\n",
     ),
     ("day-records-settings-empty", "{}\n"),
+    ("day-records-extra-setting", "future_setting: enabled\nwork_start: '10:00'\n"),
 ];
 /// A value no turn takes.
 const ODD_SETTINGS: (&str, &str) = ("settings.yaml", "work_days: weekdays\n");
+
+#[test]
+fn start_keeps_the_plan_when_one_evidence_source_fails() {
+    strict(NOW);
+    for (id, source, error) in [
+        ("source-list-kind", "kind: []", Some("TypeError")),
+        ("source-missing-kind", "name: other", Some("KeyError")),
+        ("source-number-kind", "kind: 42", None),
+        (
+            "source-list-author",
+            "kind: gh, author: []",
+            Some("TypeError"),
+        ),
+    ] {
+        let h = used(id, &[PLAIN, TASKS]);
+        late(
+            &h,
+            ("work/sources.yaml", &format!("sources:\n- {{{source}}}\n")),
+        );
+        compare(&h, START, id);
+        let cursors: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap())
+                .unwrap();
+        assert_eq!(cursors["evidence"]["ok"], error.is_none(), "{id}");
+        assert_eq!(cursors["evidence"]["error"].as_str(), error, "{id}");
+        assert!(h.data.join("day/plan-2026-11-30.json").is_file(), "{id}");
+    }
+}
+
+#[test]
+fn unused_team_keys_do_not_hide_the_team_hours() {
+    strict(NOW);
+    let id = "extra-team-setting";
+    let h = used(id, &[PLAIN, TASKS]);
+    late(&h, ("settings.yaml", "selected_team: example\n"));
+    late(
+        &h,
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+        ),
+    );
+    late(
+        &h,
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\nteam_settings: teams.yaml\n",
+        ),
+    );
+    late(
+        &h,
+        (
+            "plugins/demo/teams.yaml",
+            "example:\n  future_setting: enabled\n  work_start: '11:00'\n",
+        ),
+    );
+    compare(&h, START, id);
+}
 
 #[test]
 fn a_start_with_daily_settings_matches_python() {

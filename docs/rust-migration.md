@@ -7,6 +7,10 @@ Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh`
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 
+CLI replay reads the release from the vault crate and gets watcher defaults
+from the native settings vectors. Remote route fixtures use the native checkout
+markers. The replan fixture copies the pinned Python package only while recording.
+
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
@@ -131,6 +135,9 @@ Status also stops because it needs the plugin's redaction terms before printing.
 Restore the lock from a backup before retrying.
 Start and watcher turns check the same policy and named team settings.
 An unmatched team selection leaves the plugin defaults in effect.
+`step_rust29f_used` checks this even when another team defines work hours.
+Its native Graph checks live in the subscriptions module. Linux counts fixture
+reads there without making any recorded case platform specific.
 
 Run 52020877069
 recorded two identical sets of answers from Python revision `58dc01c8`.
@@ -14622,12 +14629,14 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
 A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
 A `~user` that the machine does not know fails that source.
-`authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
+An invalid Git author field, including a map with a non-text key, fails only that repository.
+The watcher sends a GitHub search limit as one text argument. For example, `limit: []` sends `[]`.
+If the tool rejects the limit, the watcher logs a source error and still saves evidence from later sources.
+A damaged source list stops startup before any command or request.
 A start or a watcher turn also runs your own GitHub connector natively.
 A configured source counts as work, so a watcher turn in a home with a source and no task, goal or project takes the work turn.
-Any other source or connector still uses Python.
-Every source is checked before git runs, so such a home hands over with no git call.
-Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
+The watcher checks the configuration before it starts a source. It runs permitted commands and Git repositories in the order listed.
+A failed command or an unreadable or unwritable Git cache logs a source error. The watcher continues with the next source and saves the day plan.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
@@ -15352,6 +15361,10 @@ A configured source can supply the first result even before you add a task.
 Startup and watcher turns use the same collector for GitHub searches and command sources.
 A command needs an installed plugin with permission to run it.
 A rebuild checks due project sources when the plugin grants access to business data.
+The watcher applies the plugin host list even when business reads are off.
+Its day log skips blocked links unless a plugin supplies a reader.
+Missing environment secrets identify the backend without printing a variable name.
+If a GitHub connector lacks a user, checkup reports the token or user error before trying the address.
 Planning checks the jobs without sending requests.
 
 ## A watcher turn runs all registered connectors (#1835, #2526)
@@ -15423,18 +15436,24 @@ file means no sources. The run summary and terminal use the same
 privacy terms as the open command. An unregistered source kind is skipped.
 A missing connector token fails that source and keeps the other results.
 
-The general startup row stays open. The probes use the native binary with
-Python unavailable and check that a handover leaves all data untouched.
+The startup row for #1835 in `config/handover-ledger.csv` is now `done`.
+Its input describes the former handover. Native startup can save the day
+plan even when an evidence source fails.
 
-| Startup input | Recorded diagnostic |
-| --- | --- |
-| An unrecognized key in `settings.yaml` | `handler` |
-| A list instead of a text source kind in `work/sources.yaml` | `handler` |
-| An unrecognized key in the selected plugin team | `team` |
-
-Source preflight also leaves a damaged Git cache or a list in the
-`gh` author field to Python before starting Git. Remote mail and
-calendar collection have a separate ledger row.
+Startup ignores extra settings and still applies the selected team's
+workflow keys. The saved settings stay intact. Evidence collection skips
+unregistered scalar source kinds. Feed polling leaves malformed kinds to
+the evidence step in both user and plugin sources. A missing kind, a list or map used as a
+kind, or a non-text gh author fails the evidence step. Startup saves its
+first error class in the cursor and continues planning. Other configured
+sources still run and keep their cache writes.
+Unlike Python, a native turn records a missing source kind or a non-iterable
+cache value as an evidence error and continues with the later sources.
+A repository whose cache cannot be read or saved contributes no evidence
+rows and records a collection error.
+An unrelated cache file has no effect. A cache value that cannot be
+iterated fails the evidence step and leaves the day plan available.
+Remote mail and calendar collection have a separate ledger row.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.
@@ -15944,7 +15963,12 @@ A refresh checks the due sources. A failed source records its error class and `o
 Mail keeps the previous successful check time so the next attempt can cover the missed interval.
 Other sources continue. If calendar settings fail, the watcher records the failed check and skips the log, plan and suggestions for that turn.
 The watcher checks calendar settings during collection instead of rejecting them in the work focus checks.
-Startup stops at the log step after refresh. Both paths preserve the existing plan and log so meeting time never appears free by mistake.
+Startup checks the calendar before it opens a run or polls a source. A damaged calendar stops startup with the file, line and repair. The cursors, plan and log stay unchanged.
+A linked calendar uses the same team roster and personal rules as a local calendar.
+The watcher checks only the fields each feed reads. Slack ignores the API address and formats query entries as text. Feed windows use Python's integer conversion for day counts, including quoted numbers, fractions and booleans.
+A bad token reference, invalid window or other reader error leaves the next connector free to run, even one of the same kind.
+The watcher compares source timestamps with fractional seconds against the polling interval.
+When a model fails to replan and the log is current, the quiet watcher keeps the saved goal. Only startup needs a goal preview for its page.
 
 Each line names the condition on CE, an example and its writer.
 The numbers identify related work, including drafts that CE does not yet contain.

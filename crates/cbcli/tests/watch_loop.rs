@@ -379,6 +379,106 @@ fn a_broken_subscription_does_not_hide_a_healthy_calendar_at_startup() {
 const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
+#[test]
+fn fractional_cursors_keep_the_fresh_source_and_poll_the_due_one() {
+    for (fresh, due) in [("mail", "feed"), ("feed", "mail")] {
+        let home = Home::new();
+        let later = "2099-12-03T08:00:00.123456";
+        let earlier = "2020-12-03T08:00:00.5";
+        let saved =
+            serde_json::json!({(fresh):{"at":later,"ok":true}, (due):{"at":earlier,"ok":true}});
+        home.write("day/cursors.json", &saved.to_string());
+        let turn = home.run(&["day", "watch", "once"]);
+        assert!(turn.status.success(), "{turn:?}");
+        assert!(home.python_starts().is_empty());
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        assert_eq!(cursors[fresh], saved[fresh]);
+        assert_eq!(cursors[due]["ok"], true);
+        assert_ne!(cursors[due]["at"], earlier);
+    }
+}
+
+#[test]
+fn one_bad_slack_feed_leaves_the_other_reader_running() {
+    for (field, days, after) in [
+        ("token: 3", "'7'", "2026-11-25"),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_queries: 3",
+            "3.75",
+            "2026-11-29",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: bad",
+            "true",
+            "2026-12-01",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: '99999999999999999999'",
+            "false",
+            "2026-12-02",
+        ),
+        (
+            "token: env:CB_SYNTH_ITEM, feed_days: null",
+            "-1.9",
+            "2026-12-03",
+        ),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write("work/connectors.yaml",&format!("connectors:\n- {{kind: slack, {field}}}\n- {{kind: slack, token: env:CB_SYNTH_ITEM, api: 3, feed_queries: [3], feed_days: {days}}}\n"));
+        let fixtures = home.dir.path().join("replies");
+        let slack = fixtures.join("slack.com");
+        fs::create_dir_all(&slack).unwrap();
+        fs::write(
+            slack.join("api_auth.test.json"),
+            r#"{"ok":true,"user_id":"U0"}"#,
+        )
+        .unwrap();
+        fs::write(
+            slack.join("api_search.messages.json"),
+            r#"{"ok":true,"messages":{"matches":[]}}"#,
+        )
+        .unwrap();
+        // Only the second feed searches this exact window. Evidence and default queries see no messages.
+        fs::write(
+            slack.join(format!("api_search.messages@query=3%20after%3A{after}&count=100.json")),
+            r#"{"ok":true,"messages":{"matches":[{"ts":"1796288400.000001","user":"U1","text":"Synthetic second reader","channel":{"id":"D2","is_im":true}}]}}"#,
+        ).unwrap();
+        let output = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{field}: {output:?}");
+        assert!(home.python_starts().is_empty(), "{field}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.feed.error" && e["source_kind"] == "slack"),
+            "{field}: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.feed.pull" && e["sources"] == 2 && e["errors"] == 1),
+            "{field}: {events:?}"
+        );
+        let feed = fs::read_to_string(home.data().join("work/feed/events.jsonl")).unwrap();
+        assert!(
+            feed.lines()
+                .any(|line| serde_json::from_str::<Value>(line).unwrap()["id"]
+                    == "slack:D2:1796288400.000001"),
+            "{days}: {feed}"
+        );
+        assert!(home.data().join("day/plan-2026-12-03.json").is_file());
+    }
+}
+
 /// Evidence uses the configured search window and JQL. Assignments use
 /// a separate query for open tickets and must survive either source error.
 #[test]
@@ -2626,7 +2726,7 @@ fn a_watcher_turn_makes_the_daily_send() {
     }
 }
 
-/// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
+/// Each native default is a setting the watcher turn knows. A new one
 /// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
 /// with the reason it hands over. Else one saved value keeps every later turn
 /// on Python (#1835).
@@ -2638,12 +2738,20 @@ fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
         let rest = text.split_once(from).expect(from).1;
         rest.split_once(to).expect(to).0.to_owned()
     };
-    let config = read("src/careerbrew/config.py");
-    let defaults = section(&config, "\nDEFAULTS", "\n}");
-    let keys: Vec<&str> = defaults
-        .lines()
-        .filter_map(|line| line.strip_prefix("    \"")?.split_once("\":"))
-        .map(|(name, _)| name)
+    let defaults = careerbrew_purevec::run(
+        "settings",
+        &serde_json::json!({"vectors": [{"id": "defaults", "op": "effective", "input": {}}]}),
+    )
+    .unwrap();
+    let keys: Vec<&str> = defaults["results"][0]["output"]["ok"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let key = &row["v"][0];
+            assert_eq!(key[0]["v"], "key");
+            key[1]["v"].as_str().unwrap()
+        })
         .collect();
     assert!(keys.len() > 60, "{keys:?}");
     let steps = read("crates/cbcli/src/steps/rust29f_refresh.rs");
@@ -2660,7 +2768,11 @@ fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
         + &section(&loader, "match key.as_str() {", "k if UNREAD.contains");
     let unknown: Vec<&&str> = keys
         .iter()
-        .filter(|key| !known.contains(&format!("\"{key}\"")))
+        .filter(|key| {
+            let generated = key.starts_with("time_baseline_")
+                && loader.contains(r#"k.starts_with("time_baseline_")"#);
+            !generated && !known.contains(&format!("\"{key}\""))
+        })
         .collect();
     assert!(unknown.is_empty(), "{unknown:?}");
 }
@@ -2891,6 +3003,61 @@ impl Home {
 const ONE_TASK: &str =
     "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n";
 
+#[test]
+fn a_bad_source_field_does_not_block_the_next_command() {
+    for (field, kind) in [
+        ("kind: git, path: ., authors: {3: private}", "git"),
+        ("kind: git, path: ., authors: [{3: private}]", "git"),
+        ("kind: git, path: [], authors: []", "git"),
+        ("kind: gh, limit: []", "gh"),
+        ("kind: gh, host: [private]", "gh"),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write(
+            "work/sources.yaml",
+            &format!("sources:\n- {{{field}}}\n- {{kind: gh, author: next}}\n"),
+        );
+        let path = home.fake_tool(
+            "gh",
+            r#"
+printf '%s %s\n' "$4" "$6" >> "$HOME/calls"
+[ "$4" = next ] || exit 1
+echo '[{"number":7,"title":"Healthy change","url":"https://example.org/p/7","createdAt":"2026-12-03T07:00:00Z","repository":{"nameWithOwner":"sample/repo"}}]'"#,
+        );
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{field}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{field}");
+        let calls = fs::read_to_string(home.dir.path().join("calls")).unwrap();
+        let expected = if field.contains("limit") {
+            "@me []\nnext 200\n"
+        } else {
+            "next 200\n"
+        };
+        assert_eq!(calls, expected, "{field}");
+        let evidence = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+        assert!(evidence.contains("Healthy change"), "{field}: {evidence}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|row| row["event"] == "work.collect.error" && row["source_kind"] == kind),
+            "{field}: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|row| row["event"] == "work.collect" && row["errors"] == 1),
+            "{field}: {events:?}"
+        );
+        assert!(home.data().join("day/plan-2026-12-03.json").exists());
+    }
+}
+
 /// A `gh` source runs once in a turn, alone or beside a connector, and an
 /// answer that is no JSON counts as one failed source.
 #[test]
@@ -2993,16 +3160,201 @@ fn on_names_the_permission_for_a_state_it_cannot_open() {
     assert_eq!(fs::read(&path).unwrap(), before);
 }
 
-/// A turn in a home with an empty evidence file and a Git source: a cache file
-/// that does not read hands the turn to Python before `git` starts and before
-/// the turn writes.
+/// A turn that has started never retries a command or loses the plan to a
+/// repository's cache. The trace records actual calls, not just output order.
 #[test]
-fn a_damaged_evidence_cache_hands_over_before_git_starts() {
+fn a_turn_keeps_source_order_and_plans_after_git_cache_errors() {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    for fault in ["read", "value", "write", "git-only", "command"] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("work/evidence.jsonl", "");
+        let repo = home.dir.path().join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::write(repo.join(".git/HEAD"), HEAD).unwrap();
+        let git = format!("- kind: git\n  path: {}\n", repo.display());
+        let key = careerbrew_vault::helpers::digest(&[
+            Canon::Str("git-evidence".into()),
+            Canon::Str(repo.to_str().unwrap().into()),
+            Canon::Str(HEAD.into()),
+            Canon::List(Vec::new()),
+        ])
+        .unwrap();
+        let cache = format!("cache/{key}.json");
+        if fault == "git-only" {
+            home.write("work/sources.yaml", &format!("sources:\n{git}"));
+        } else {
+            home.write("work/sources.yaml", "sources: []\n");
+            home.write("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","origin":"plugin:demo","exec_allowed":true,"tree_sha256":"0"}}}"#);
+            home.write(
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n",
+            );
+            home.write(
+                "plugins/demo/collect.sh",
+                "echo \"$1\" >> \"$HOME/trace\"\n",
+            );
+            if fault == "command" {
+                home.write(
+                    "plugins/demo/collect.sh",
+                    "echo \"$1\" >> \"$HOME/trace\"\n[ \"$1\" != before ]\n",
+                );
+            }
+            let broken = if fault == "read" {
+                "- name: missing-kind\n"
+            } else {
+                ""
+            };
+            home.write("plugins/demo/evidence.yaml", &format!(
+                "sources:\n- kind: command\n  run: /bin/sh collect.sh before\n{git}{broken}- kind: command\n  run: /bin/sh collect.sh after\n"));
+        }
+        let path = home.fake_tool(
+            "git",
+            &format!("case \"$*\" in *rev-parse*) echo git >> \"$HOME/trace\"; echo {HEAD};; esac"),
+        );
+        let folder = home.data().join("cache");
+        match fault {
+            "read" => {
+                home.write(&cache, r#"{"value":[]}"#);
+                fs::set_permissions(home.data().join(&cache), fs::Permissions::from_mode(0o000))
+                    .unwrap();
+            }
+            "command" => home.write(&cache, r#"{"value":[]}"#),
+            "value" => home.write(&cache, r#"{"value":5}"#),
+            _ => {
+                fs::create_dir_all(&folder).unwrap();
+                fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+            }
+        }
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(out.status.success(), "{fault}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{fault}");
+        assert!(
+            home.data().join(format!("day/plan-{today}.json")).is_file(),
+            "{fault}: {out:?}"
+        );
+        let trace = fs::read_to_string(home.dir.path().join("trace")).unwrap();
+        assert_eq!(
+            trace,
+            if fault == "git-only" {
+                "git\n"
+            } else {
+                "before\ngit\nafter\n"
+            },
+            "{fault}"
+        );
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        let events = home.events();
+        match fault {
+            "read" => assert_eq!(cursors["evidence"]["error"], "KeyError"),
+            "value" => assert_eq!(cursors["evidence"]["error"], "TypeError"),
+            _ => assert!(
+                events
+                    .iter()
+                    .any(|row| row["event"] == "work.collect" && row["errors"] == 1),
+                "{events:?}"
+            ),
+        }
+        let kind = if fault == "command" { "command" } else { "git" };
+        assert!(
+            events
+                .iter()
+                .any(|row| row["event"] == "work.collect.error" && row["source_kind"] == kind),
+            "{fault}: {events:?}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_git_cache_write_discards_only_the_failed_repository_commits() {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("work/evidence.jsonl", "");
+    let root = home.dir.path();
+    let blocked = root.join("blocked");
+    let healthy = root.join("healthy");
+    home.write(
+        "work/sources.yaml",
+        &format!(
+            "sources:\n- kind: git\n  path: {}\n- kind: git\n  path: {}\n",
+            blocked.display(),
+            healthy.display()
+        ),
+    );
+    let cache = |repo: &Path| {
+        let key = careerbrew_vault::helpers::digest(&[
+            Canon::Str("git-evidence".into()),
+            Canon::Str(repo.to_str().unwrap().into()),
+            Canon::Str(HEAD.into()),
+            Canon::List(Vec::new()),
+        ])
+        .unwrap();
+        home.data().join(format!("cache/{key}.json"))
+    };
+    // Block the first rename only after the cache lookup missed. Both logs
+    // return a commit so an error counter alone cannot pass this test.
+    let path = home.fake_tool(
+        "git",
+        &format!(
+            r#"case "$3" in
+rev-parse) echo {HEAD} ;;
+log)
+    name=$(basename "$2")
+    echo "$name" >> "$HOME/logs-read"
+    if [ "$name" = blocked ]; then mkdir -p "$BLOCKED_CACHE"; fi
+    printf '{HEAD}\037%s\037sample@example.com\037%s\n' "$CAREERBREW_NOW" "$name"
+    ;;
+esac"#
+        ),
+    );
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("PATH", path)
+        .env("BLOCKED_CACHE", cache(&blocked))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    assert_eq!(
+        fs::read_to_string(root.join("logs-read")).unwrap(),
+        "blocked\nhealthy\n"
+    );
+    assert!(cache(&blocked).is_dir());
+    assert!(cache(&healthy).is_file());
+    let rows = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(&rows).unwrap();
+    assert_eq!(row["repo"], "healthy");
+    let events = home.events();
+    assert!(
+        events
+            .iter()
+            .any(|row| row["event"] == "work.collect" && row["errors"] == 1 && row["new"] == 1),
+        "{events:?}"
+    );
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    assert!(home.data().join(format!("day/plan-{today}.json")).is_file());
+}
+
+/// Only the configured head's cache affects collection. A failed evidence
+/// source leaves the cache intact and the other steps still run.
+#[test]
+fn a_turn_reads_only_the_configured_git_cache() {
     use careerbrew_vault::canon::Canon;
     const HEAD: &str = "1111111111111111111111111111111111111111";
     let text = |value: &str| Canon::Str(value.to_owned());
     // `entry` is the content of the source's own cache file, under the key the
-    // run computes. `None` puts a file that is no JSON under another name.
+    // run computes. `Some(None)` puts invalid JSON under another name.
     let turn = |entry: Option<Option<&str>>| {
         let home = Home::new();
         let source = home.dir.path().join("repo");
@@ -3050,28 +3402,46 @@ fn a_damaged_evidence_cache_hands_over_before_git_starts() {
             );
         }
         let git = fs::read_to_string(home.dir.path().join("git.log")).unwrap_or_default();
-        let written = home.data().join("day/inbox.json").exists();
-        (git.lines().count(), home.python_starts().len(), written)
+        assert!(home.python_starts().is_empty());
+        assert!(home.data().join("day/inbox.json").exists());
+        let cursors: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(home.data().join("day/cursors.json")).unwrap(),
+        )
+        .unwrap();
+        let cursor = &cursors["evidence"];
+        let error = cursor["error"].as_str().map(str::to_owned);
+        assert_eq!(cursor["ok"], error.is_none());
+        (git.lines().count(), error)
     };
-    // Without the damage the turn is native: `rev-parse` and `log`.
-    let (git, python, _) = turn(None);
-    assert_eq!((git, python), (2, 0));
-    // An empty mapping or text holds no items, as in Python: no `log`.
-    for body in ["{\"at\": 1, \"value\": {}}", "{\"at\": 1, \"value\": \"\"}"] {
-        let (git, python, _) = turn(Some(Some(body)));
-        assert_eq!((git, python), (1, 0), "{body}");
-    }
-    assert_eq!(turn(Some(None)), (0, 1, false));
+    assert_eq!(turn(None), (2, None));
+    assert_eq!(turn(Some(None)), (2, None));
+    // Empty iterables hold no rows. The collector catches JSONDecodeError
+    // and KeyError per repository.
     for body in [
-        "{\"at\": 1}",
-        "[]",
-        "{\"at\": 1, \"value\": 5}",
-        "{\"at\": 1, \"value\": {\"a\": 1}}",
-        "{\"at\": 1, \"value\": [5]}",
-        "{\"at\": 1, \"value\": [{\"title\": 1}]}",
+        r#"{"value":{}}"#,
+        r#"{"value":""}"#,
+        "{",
+        r#"{"at":1}"#,
+        r#"{"value":[{}]}"#,
     ] {
-        assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
+        assert_eq!(turn(Some(Some(body))), (1, None), "{body}");
     }
+    for body in [
+        "[]",
+        r#"{"value":5}"#,
+        r#"{"value":{"a":1}}"#,
+        r#"{"value":[5]}"#,
+    ] {
+        assert_eq!(
+            turn(Some(Some(body))),
+            (1, Some("TypeError".into())),
+            "{body}"
+        );
+    }
+    assert_eq!(
+        turn(Some(Some(r#"{"value":[{"title":1}]}"#))),
+        (1, Some("AttributeError".into()))
+    );
 }
 
 /// #2040: a turn records a failed inbox or day log write with Python's error
