@@ -1436,11 +1436,13 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
+pub(super) use inputs::watch_promo_fails;
+
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
     damaged_loop(store, root).or_else(|| {
         let day = wall_day(local_now(root)?);
-        inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
+        inputs::watch_damage(store, root, &day).map(damaged_stop)
     })
 }
 
@@ -2225,7 +2227,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true)?;
+    let (outcome, nudge) = next_step(ctx, &used, true, false)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2253,6 +2255,7 @@ pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
     write: bool,
+    promo_failed: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
@@ -2342,6 +2345,11 @@ pub(super) fn next_step(
         noted();
         let line = "next: Work hours are over. Run `careerbrew day results` to review the day.\n";
         return Some((report(line.into()), None));
+    }
+    // Meeting and after-hours suggestions precede promotion scoring.
+    if promo_failed {
+        noted();
+        return Some((report(String::new()), None));
     }
     let failure = || suggestion_failed().map(|outcome| (outcome, None));
     let save_plan = || {

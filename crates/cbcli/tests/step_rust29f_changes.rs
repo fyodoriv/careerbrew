@@ -1556,6 +1556,35 @@ fn a_work_turn_reads_empty_evidence_times_like_python() {
     }
 }
 
+/// Local times belong to their local day. Only matching evidence reaches
+/// the subtraction in promo.assess, but all timed rows reach weekly review.
+#[test]
+fn a_work_turn_reads_local_evidence_like_python() {
+    strict(NOW);
+    for (id, tags, other) in [
+        ("local-evidence", "[]", ""),
+        ("local-evidence-mixed", "[]", TIMED),
+        ("local-evidence-promo", r#"["delivery"]"#, ""),
+    ] {
+        let evidence = format!(
+            r#"{{"at": "2026-11-30T00:15:00", "id": "e1", "kind": "note", "origin": "user", "source": "manual", "tags": {tags}, "title": "Sample result"}}
+{other}"#
+        );
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let out = weekly_due(
+            &mut h,
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            &[("work/evidence.jsonl", &evidence)],
+        );
+        same_turn(&h, id);
+        assert!(out.join("weekly-2026-W49.json").is_file(), "{id}");
+    }
+}
+
 const EMPTY_TIMES: &str = r#"{"at": "", "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "Resolved a sample incident"}
 {"at": "", "id": "e2", "kind": "review", "origin": "user", "source": "github", "title": "Reviewed a sample change"}
 "#;

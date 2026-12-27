@@ -650,6 +650,12 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         }
         let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
         assert!(out.status.success(), "{name}: {out:?}");
+        if name == "an evidence time with no zone" {
+            assert_eq!(home.cycles(), 1, "{out:?}");
+            assert!(home.python_starts().is_empty());
+            assert!(home.data().join("day/cursors.json").is_file());
+            continue;
+        }
         if name == "a work start that is not a time" {
             assert_eq!(home.cycles(), 1, "{out:?}");
             assert!(home.python_starts().is_empty());

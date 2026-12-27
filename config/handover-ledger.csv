@@ -201,7 +201,7 @@ day.watch;POST /api/watch/on,A watcher turn that rebuilds with the business read
 day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time that is null or an empty text,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#2771
 day.watch;POST /api/watch/on,"An evidence timestamp is null, so restore work/evidence.jsonl from a backup.",crates/cbcli/src/steps/watch_loop.rs::records_read,state,refuse,
 day.watch;POST /api/watch/on,A watcher turn whose work evidence holds an empty time text,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
-day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time with no zone,crates/cbcli/src/steps/watch_loop.rs::read_as_python,rare,port,#1835
+day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time with no zone,crates/cbcli/src/steps/watch_loop.rs::read_as_python,rare,done,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
 day.watch,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/watch_loop.rs::watch_on,state,refuse,
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#1835

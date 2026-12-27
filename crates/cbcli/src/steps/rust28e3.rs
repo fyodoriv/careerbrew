@@ -20,7 +20,7 @@ use careerbrew_reports::review::{
     get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of, Clock,
     Iso, Num, Pairs, Reader,
 };
-use careerbrew_reports::run::{evaluate, preflight, record, stops_on_untimed_evidence};
+use careerbrew_reports::run::{evaluate, preflight, record, review_evidence_error};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -114,7 +114,7 @@ fn review_error(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Opti
     match (unparsed, naive) {
         (true, false) => Some("ValueError"),
         (false, true) => Some("TypeError"),
-        (false, false) => stops_on_untimed_evidence(r, vault, clock, repo).then_some("ValueError"),
+        (false, false) => review_evidence_error(r, vault, clock, repo),
         _ => None,
     }
 }

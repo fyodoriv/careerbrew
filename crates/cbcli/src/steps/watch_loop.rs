@@ -417,7 +417,8 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .all(|row| match field(row, "at") {
                 None => true,
                 Some(Canon::Str(at)) => {
-                    at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some()
+                    at.is_empty()
+                        || careerbrew_vault::clock::parse(&at.replace('Z', "+00:00")).is_ok()
                 }
                 _ => false,
             })
@@ -458,11 +459,12 @@ fn work_turn(
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
-    if !planned {
+    let promo_failed = crate::steps::rust28c::watch_promo_fails(&store, root);
+    if !planned && !promo_failed {
         crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
         refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false)?;
+    crate::steps::rust28c::next_step(ctx, &extra, false, promo_failed)?;
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
@@ -481,7 +483,7 @@ fn work_turn(
     };
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
-    if !planned && plan_work(ctx, &store, today, &learned).is_none() {
+    if !planned && !promo_failed && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     if suggest(ctx, &store, &learned, notify).is_none() {
@@ -527,7 +529,12 @@ fn suggest(
     notify: SuggestionNotifier,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
+    let (_, nudge) = crate::steps::rust28c::next_step(
+        ctx,
+        extra,
+        true,
+        crate::steps::rust28c::watch_promo_fails(store, root),
+    )?;
     let Some(nudge) = nudge else {
         return Some(());
     };
