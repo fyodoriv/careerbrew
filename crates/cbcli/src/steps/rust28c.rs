@@ -364,7 +364,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
-    if grading && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior") {
+    // A replacement can keep the built-in name but omit the target level.
+    let other_target = !focus
+        && (cfg.inputs.promotion_target().0 != "generic-swe"
+            || cfg.level != "senior"
+            || ladder_replaced()?);
+    if grading && other_target {
         return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     if !focus && !cfg.inputs.project_priority.is_empty() {
@@ -437,9 +442,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The short draft below prints no impact record and grades only the
     // built-in ladder at `senior`; the saved day's does both.
-    let other_target =
-        sender && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior");
-    if impact || other_target {
+    if impact || (sender && other_target) {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
@@ -960,8 +963,20 @@ fn grade_saved_day(
     let edited = format!("day/pm-{day}.md");
     let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
-    // Reject an unknown target before the draft reader can create a lock.
-    careerbrew_career::ladder_grade::levels(&ladder, &level).ok()?;
+    // Python saves and remembers the draft before reporting a missing level
+    // on a replacement ladder. Decide whether we can handle it before a lock.
+    let level_error = match careerbrew_career::ladder_grade::levels(&ladder, &level) {
+        Ok(_) => None,
+        Err(error)
+            if ladder == "generic-swe"
+                && error.class == "LadderError"
+                && error.message.starts_with("level ")
+                && ladder_replaced()? =>
+        {
+            Some(error.message)
+        }
+        Err(_) => return None,
+    };
     let failure = |message| {
         super::said(
             super::rust16::fail(message, "US-88"),
@@ -998,7 +1013,9 @@ fn grade_saved_day(
             let workday = |date| daylog::is_workday(&logged.work_days, date);
             let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &logged.ranked, &workday)
                 .ok()?;
-            pm.answer["ladder"]["coverage"].as_array()?;
+            if level_error.is_none() {
+                pm.answer["ladder"]["coverage"].as_array()?;
+            }
             Some(pm)
         },
     )?;
@@ -1007,6 +1024,9 @@ fn grade_saved_day(
     };
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
+    }
+    if let Some(message) = level_error {
+        return failure(&message);
     }
     let grade = &pm.answer["ladder"];
     let count = |want: &str| {
@@ -2114,14 +2134,18 @@ pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
     ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
 }
 
+fn ladder_replaced() -> Option<bool> {
+    let ladders = careerbrew_career::promo::ladders().ok()?;
+    Some(ladders.get("generic-swe")?["origin"].as_str()? != "base")
+}
+
 /// None when a plugin replaces the `generic-swe` ladder: Python then ranks
 /// and grades with the plugin's.
 fn own_ladder(ctx: &Ctx) -> Option<()> {
     if !ctx.plugins_present() {
         return Some(());
     }
-    let ladders = careerbrew_career::promo::ladders().ok()?;
-    (ladders.get("generic-swe")?["origin"].as_str()? == "base").then_some(())
+    (!ladder_replaced()?).then_some(())
 }
 
 /// These files are inputs to redaction and policy, not the planner.
