@@ -57,6 +57,32 @@ All 81 tests passed on native replay. The selected team moved the first task
 from the plugin default of 09:00 to 10:30. The unknown-key test kept the
 home unchanged. `damaged_watch` checks the lock error and repair separately.
 
+## Watcher turns with a company plugin or a linked calendar (#1835)
+
+- Hypothesis: The watcher can use the installed plugin and keep organizer and recurrence facts without falling back to Python.
+- Measurement: Compare the watcher cases in step_rust29f_changes with the pinned Python answers on hosted Linux. Check both rows with `cargo xtask handover-ledger`.
+- Success: 2 native rows and 0 differences in output, files and events.
+- Pivot: Keep a row open for 1 difference or any hand-over after an external action.
+- Anchor: [Runtime migration #1835](https://github.com/fyodoriv/careerbrew/issues/1835).
+
+The watcher checks the calendar configuration before it resolves a subscription
+or requests Graph events. When the calendar step runs, it keeps the original
+meeting reference, organizer, recurrence and privacy flags for busy meetings
+that ended today. The daily plan still uses busy times.
+The linked calendar case in `step_rust29f_changes` checks both sources in one
+turn. If a proxy may apply, the watcher hands over before reading the
+subscription URL from the keychain. A due linked calendar can add meetings
+even when today's log exists. The watcher checks the possible rebuild before
+fetching the calendar. A new meeting triggers the native research refresh
+before the inbox and log are rebuilt. The regression checks that a due
+document gets a new status and a fresh document keeps its last check.
+The structure check accepts a leading byte-order mark on calendar exports.
+The watcher checks the raw team keys before loading settings. An unknown
+key hands over before the turn writes anything.
+[Run 52004568579](https://github.com/fyodoriv/careerbrew/actions/runs/52004568579)
+recorded the same answers twice at Python revision `58dc01c8` and passed
+all 76 cases on native replay.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
@@ -14380,6 +14406,8 @@ An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
 A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
+A watcher turn keeps these marks even when a connector collects evidence in the same turn.
+After removing the three company pivots, the daily results must match the recorded connector-only turn byte for byte.
 The watcher and explicit check share a lock for the snapshot and prep marks.
 The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
 They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.

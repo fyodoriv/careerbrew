@@ -413,6 +413,10 @@ fn turn_files(h: &Home) -> Vec<String> {
 }
 
 fn same_turn(h: &Home, label: &str) {
+    same_turn_except(h, label, &[]);
+}
+
+fn same_turn_except(h: &Home, label: &str, native_files: &[&str]) {
     let start = oracle::start_with(h, &["day", "watch", "once"], |name, text| {
         if !matches!(name, "day/watch.json" | "day/cursors.json") {
             return text;
@@ -421,7 +425,7 @@ fn same_turn(h: &Home, label: &str) {
         mask_json(&mut value);
         value.to_string()
     });
-    let want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
+    let mut want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
         oracle::result(&one_turn(h, &Side::Python))
     });
     let direct = one_turn(h, &Side::Native);
@@ -429,7 +433,16 @@ fn same_turn(h: &Home, label: &str) {
         direct.events.iter().any(|e| e.contains("day.cycle")),
         "{label}: no cycle"
     );
-    assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
+    let mut got = oracle::result(&direct);
+    if !native_files.is_empty() {
+        for result in [&mut got, &mut want] {
+            result["files"].as_array_mut().unwrap().retain(|row| {
+                let path = row.as_str().unwrap().split_once(' ').unwrap().0;
+                !native_files.contains(&path)
+            });
+        }
+    }
+    assert_eq!(got, want, "{label}: the turn natively");
 }
 
 /// `day/watch.json` as compact JSON, sealed or not.
@@ -760,6 +773,180 @@ fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
 
 const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n";
 const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
+
+/// Keep today's log. Only the subscription can add a result and force a rebuild.
+fn linked_only() -> Home {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-grant-due",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'keychain:example-link'}\n",
+            ),
+        ],
+    );
+    assert!(h.data.join("day/log-2026-11-30.md").is_file());
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let path = h.data.join("day/cursors.json");
+    let mut cursors: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+    for name in ["feed", "mail", "changes"] {
+        cursors[name]["at"] = now.clone().into();
+    }
+    cursors["calendar"]["at"] = "2000-01-01T00:00:00".into();
+    std::fs::write(path, cursors.to_string()).unwrap();
+    std::fs::write(h.home.join("work.ics"), MEETINGS).unwrap();
+    with_env(&mut h, "USER", "sample");
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"echo called > "$HOME/lookup"
+echo "${SYNTH_URL:-file://$HOME/work.ics}""#,
+        )],
+    );
+    h
+}
+
+#[test]
+fn proxied_subscription_hands_over_before_the_keychain_or_request() {
+    let mut h = linked_only();
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    with_env(
+        &mut h,
+        "HTTPS_PROXY",
+        &format!("http://{}", proxy.local_addr().unwrap()),
+    );
+    with_env(&mut h, "NO_PROXY", "other.example.invalid");
+    with_env(
+        &mut h,
+        "SYNTH_URL",
+        "https://calendar.example.invalid/work.ics",
+    );
+    keep(&h);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], "proxied subscription");
+    assert!(!h.home.join("lookup").exists());
+    proxy.set_nonblocking(true).unwrap();
+    assert_eq!(
+        proxy.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn a_linked_calendar_alone_can_trigger_due_research() {
+    for (checked, expected) in [
+        ("null", "refreshed: 1 note(s)"),
+        ("'2026-11-29T09:00:00+00:00'", "unchanged"),
+    ] {
+        let h = linked_only();
+        plant_read_grant(&h, checked);
+        let path = h.home.join("design.txt");
+        std::fs::write(&path, "Decision: ship the sample plan\n").unwrap();
+        // Normalizing a changed reference resets its last check.
+        let document = path.canonicalize().unwrap();
+        let projects = format!(
+            "projects:\n  parser:\n    sources:\n    - {{kind: doc, ref: '{}', checked_at: {checked}, status: unchanged}}\n    tasks: []\n",
+            document.display()
+        );
+        plant(&h, &[("work/projects.yaml", &projects)]);
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        assert!(h.home.join("lookup").exists());
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"));
+
+        let saved = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        let ledger = careerbrew_setup::value::yaml_read(&saved).unwrap();
+        let source = &ledger["projects"]["parser"]["sources"][0];
+        assert_eq!(source["status"], expected);
+        let stamp = source["checked_at"].as_str().unwrap();
+        if checked == "null" {
+            assert!(stamp.starts_with("2026-11-30T"), "{stamp}");
+        } else {
+            assert_eq!(stamp, checked.trim_matches('\''));
+        }
+    }
+}
+
+/// A linked feed must keep facts that a free/busy planner does not need.
+#[test]
+fn linked_calendars_keep_the_organizer_series_and_privacy_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "watch-linked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS', me: [me@example.invalid]}\n- {kind: graph, token: 'env:SYNTH_GRAPH'}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("day/calendars.yaml", calendars),
+        ],
+    );
+    let subscription = h.home.join("work.ics");
+    std::fs::write(&subscription, MEETINGS).unwrap();
+    with_env(
+        &mut h,
+        "SYNTH_ICS",
+        &format!("file://{}", subscription.display()),
+    );
+    h.oracle_inputs.push(subscription);
+    let http = h.home.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    let reply = graph.join("v1.0_me_calendarView.json");
+    let event = |id: &str, show: &str, hour: &str| {
+        serde_json::json!({
+            "subject": id, "id": id, "type": "exception", "isOrganizer": true,
+            "sensitivity": "private", "showAs": show,
+            "start": {"dateTime": format!("2026-11-30T{hour}:00:00Z")},
+            "end": {"dateTime": format!("2026-11-30T{hour}:30:00Z")}
+        })
+    };
+    let response = serde_json::json!({"value": [
+        event("earlier", "busy", "05"), event("free", "free", "04"), event("later", "busy", "12")
+    ]});
+    std::fs::write(&reply, response.to_string()).unwrap();
+    h.oracle_inputs.push(reply);
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+    with_env(&mut h, "SYNTH_GRAPH", "synthetic");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "linked calendar turn");
+    let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = results
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for title in ["Weekly review", "earlier"] {
+        let row = rows.iter().find(|r| r["title"] == title).unwrap();
+        assert_eq!(row["led"], true, "{row}");
+        assert_eq!(row["recurring"], true, "{row}");
+        if title == "earlier" {
+            assert_eq!(row["ref"], "outlook:earlier");
+            assert_eq!(row["personal"], true);
+        }
+    }
+    assert!(!rows
+        .iter()
+        .any(|r| r["title"] == "free" || r["title"] == "later"));
+}
 
 /// The calendar step adds one result for each ended meeting and logs a
 /// missing file; the next turn finds nothing new.
@@ -3543,6 +3730,10 @@ fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
 fn saved_turn(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     keep(h);
     same_turn(h, label);
+    assert_connector_saved(h, label, row, title, found);
+}
+
+fn assert_connector_saved(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
     let events = read("logs/events.jsonl");
     let saved = read("work/evidence.jsonl");
@@ -3561,7 +3752,6 @@ fn saved_turn(h: &Home, label: &str, row: &str, title: &str, found: bool) {
 fn a_work_turn_runs_a_configured_connector_like_python() {
     strict(NOW);
     for (id, answer, row, log, aged) in [
-        ("rust29f-connector", FOUND, "connector.run", true, true),
         (
             "rust29f-connector-new-day",
             FOUND,
@@ -3851,17 +4041,70 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
     }
 }
 
-/// A company change in a turn that reads a connector re-assesses the case
-/// with the connector's new rows.
+/// Company pivots must leave the connector result intact (#2430).
 #[test]
-fn a_change_beside_a_connector_is_like_python() {
+fn a_company_change_beside_a_connector_marks_prep_stale() {
     strict(NOW);
+    let day = "day/2026-11-30.jsonl";
+    let events = "changes/events.jsonl";
+    let stale = "prep/stale.json";
+    // The recording has whole-file hashes. Replay the same connector without
+    // the company changes to get the exact bytes Python expects to remain.
+    let control_id = "rust29f-connector";
+    let mut control = connected(control_id, CONNECTOR);
+    replies(&mut control, FOUND);
+    age_cursors(&control);
+    connector_turn(&control, control_id, "connector.run", true);
+    let expected = std::fs::read_to_string(control.data.join(day)).unwrap();
+    assert!(expected.contains("Sample connector change"));
+    assert!(!control.data.join(events).exists());
+    assert!(!control.data.join(stale).exists());
+
     let id = "rust29f-connector-change";
     let mut h = connected(id, CONNECTOR);
     replies(&mut h, FOUND);
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    connector_turn(&h, id, "changes.pivot", true);
+    keep(&h);
+    same_turn_except(&h, id, &[day, events, stale]);
+    assert_connector_saved(&h, id, "changes.pivot", "Sample connector change", true);
+
+    let marks = prep_marks(&h);
+    let marks = marks.as_object().unwrap();
+    assert_eq!(marks.len(), 2);
+    for reason in ["company changed", "company added"] {
+        assert!(marks.values().any(|mark| mark["reason"] == reason));
+    }
+    let log = std::fs::read_to_string(h.data.join(events)).unwrap();
+    let changes: Vec<serde_json::Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(changes.len(), 3);
+    let daily = std::fs::read_to_string(h.data.join(day)).unwrap();
+    let mut remaining: Vec<_> = daily.split_inclusive('\n').collect();
+    for change in ["added", "changed", "removed"] {
+        let row = changes
+            .iter()
+            .find(|row| row["kind"] == "company" && row["change"] == change)
+            .unwrap();
+        let company = row["id"].as_str().unwrap();
+        let title = format!(
+            "{change} company {company}: {}",
+            row["action"].as_str().unwrap()
+        );
+        let index = remaining
+            .iter()
+            .position(|line| {
+                let result: serde_json::Value = serde_json::from_str(line).unwrap();
+                result["kind"] == "pivot"
+                    && result["source"] == "changes"
+                    && result["title"] == title
+            })
+            .expect("missing company pivot in the daily results");
+        remaining.remove(index);
+    }
+    assert_eq!(remaining.concat(), expected);
 }
 
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";

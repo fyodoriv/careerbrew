@@ -33,6 +33,7 @@ impl<'a> Record<'a> {
         }
         let (raw, sealed) = match path.is_file().then(|| store.read_record(&path, false)) {
             Some(Ok(Some((bytes, sealed)))) => (String::from_utf8(bytes).ok(), sealed),
+            Some(Err(careerbrew_vault::atomic::StoreError::Vault)) => (None, true),
             _ => (None, false),
         };
         Some(Self { file, raw, sealed })
@@ -71,6 +72,14 @@ impl<'a> Record<'a> {
             || format!("item {}, key {key}", index + 1),
             |n| format!("line {n}"),
         );
+        if self.sealed && self.raw.is_none() {
+            return message(
+                self.file,
+                &place,
+                "cannot open the sealed record",
+                "restore the matching backup key",
+            );
+        }
         message(self.file, &place, wrong, fix)
     }
 }
@@ -335,23 +344,23 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     rows(store, root, &format!("day/{today}.jsonl")).or_else(|| status(store, root, today))
 }
 
-pub fn evidence_problem(store: &Store, root: &Path) -> Option<String> {
+/// Check fields shared by watcher status and the daily planner.
+pub fn day_problem(store: &Store, root: &Path) -> Option<String> {
     rows(store, root, "work/evidence.jsonl")
+        .or_else(|| list(store, root, "work/tasks.yaml", "tasks"))
+        .or_else(|| list(store, root, "goals.yaml", "long_term"))
 }
 
 pub fn status(store: &Store, root: &Path, today: &str) -> Option<String> {
-    for name in [
-        "work/evidence.jsonl",
-        "work/feed/events.jsonl",
-        "work/feed/originals.jsonl",
-    ] {
+    if let Some(problem) = day_problem(store, root) {
+        return Some(problem);
+    }
+    for name in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
         if let Some(problem) = rows(store, root, name) {
             return Some(problem);
         }
     }
     for (name, field) in [
-        ("work/tasks.yaml", "tasks"),
-        ("goals.yaml", "long_term"),
         ("work/feed-rules.yaml", "rules"),
         ("day/notifications.json", "items"),
     ] {

@@ -363,7 +363,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         }
         // The interval bypasses the hours gate. Only the planner fails,
         // and the cycle still collects sources and regenerates the inbox.
-        unedited(&store, root, &examples, true, |_| {
+        unedited(&store, root, &examples, false, |_| {
             settings_for_turn(&store, true)
         })?;
         read_as_python(ctx, &store)?;
@@ -423,7 +423,9 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         rows.iter()
             .all(|row| match field(row, "at") {
                 None => true,
-                Some(Canon::Str(at)) => at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some(),
+                Some(Canon::Str(at)) => {
+                    at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some()
+                }
                 _ => false,
             })
             .then_some(())?;
@@ -512,10 +514,7 @@ fn plan_work(
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let built = crate::steps::rust28c::task_plan_with(ctx, Some(today), extra)?;
-    // Python's build logs each missing calendar.
-    let (_, notes) = refresh::local_calendar(ctx, store, today.parse().ok()?)?;
-    crate::steps::rust28c::calendar_note_events(ctx, notes.iter().map(String::as_str));
+    let built = crate::steps::rust28c::watch_plan(ctx, today, extra)?;
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {
@@ -883,7 +882,8 @@ fn turn(
         log(&problem);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), notify).or_else(|| python_turn(store, &ctx.root, interval, lock))
+    native_turn(ctx, interval.is_some(), notify)
+        .or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
