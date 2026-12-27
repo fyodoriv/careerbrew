@@ -4533,7 +4533,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let read_tasks = || {
         let mut tasks = task_list(&store, &tasks_path, true)?;
         for task in &mut tasks {
-            careerbrew_day::inbox::migrate_task_link(task).ok()?;
+            careerbrew_day::inbox::migrate_task_link(task, root).ok()?;
         }
         Some(tasks)
     };

@@ -156,7 +156,7 @@ fn head(text: &str, max: usize) -> String {
 }
 
 /// Read a task's legacy single link the way Python loads it.
-pub fn migrate_task_link(task: &mut Pairs) -> R<()> {
+pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
     let Some(index) = task
         .iter()
         .position(|(key, _)| matches!(key, Canon::Str(key) if key == "link"))
@@ -186,10 +186,19 @@ pub fn migrate_task_link(task: &mut Pairs) -> R<()> {
         url == Some(previous.as_str())
     });
     if !previous.is_empty() && !linked {
-        let legacy = map(vec![
-            ("label", ctext("")),
-            ("url", ctext(head(&previous, 300))),
-        ]);
+        // The terms are read only for a link that the cut shortens.
+        let url = if previous.chars().count() > 300 {
+            let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(|message| {
+                Stop::Raise {
+                    class: "ValueError",
+                    message,
+                }
+            })?;
+            cut(&previous, 300, &terms)
+        } else {
+            previous.clone()
+        };
+        let legacy = map(vec![("label", ctext("")), ("url", ctext(url))]);
         let links = std::iter::once(legacy)
             .chain(links.iter().cloned())
             .collect();
@@ -859,7 +868,7 @@ impl Context {
             let Canon::Map(mut task) = task.clone() else {
                 return Err(Stop::Refuse("a stored task that is not a map"));
             };
-            migrate_task_link(&mut task)?;
+            migrate_task_link(&mut task, root)?;
             tasks.insert(id.to_owned(), Canon::Map(task));
         }
         let mut task_projects = BTreeMap::new();
@@ -1598,7 +1607,7 @@ impl<'s> Plan<'s> {
                         let Canon::Map(task) = task else {
                             return Err(shape);
                         };
-                        migrate_task_link(task)?;
+                        migrate_task_link(task, &self.root)?;
                     }
                     tasks
                 }
