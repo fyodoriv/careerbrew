@@ -6720,28 +6720,14 @@ fn project_text_outside_ascii_matches_python() {
 fn documents_outside_ascii_are_checked_as_python_checks_them() {
     strict(NOW);
     let home = writers_home("accented-documents");
-    for (command, name, heading, locator) in [
-        (
-            "explain",
-            "references/example-careerbrew.md",
-            "## One-minute version\n",
-            "AGENTS.md@c334531 |",
-        ),
-        (
-            "prd",
-            "references/example-prd.md",
-            "## Problem\n",
-            "skills/careerbrew-learn-project/SKILL.md",
-        ),
-    ] {
-        let example = skill_file(name);
-        assert!(example.contains(heading) && example.contains(locator));
-        let doc = example
-            .replace(
-                heading,
-                &format!("{heading}\nRésumé ✔\u{fe0f}QZX — café 東京.\n"),
-            )
-            .replacen(locator, "cafe\u{301}.md |", 1);
+    // The documents are written here: a shipped example could differ between
+    // the recording tree and this one.
+    for (command, heading) in [("explain", "One-minute version"), ("prd", "Problem")] {
+        let doc = format!(
+            "## {heading}\n\nRésumé ✔\u{fe0f}QZX — café 東京.\n- Un point — prêt [S1].\n\n\
+             ## Sources\n\n| Id | Kind | Locator | Read |\n|---|---|---|---|\n\
+             | S1 | primary | cafe\u{301}.md | 2026-10-27 |\n"
+        );
         plant(&home, "draft.md", &doc);
         let path = home.data.join("draft.md");
         same(
