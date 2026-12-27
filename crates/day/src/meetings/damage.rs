@@ -5,6 +5,9 @@ use careerbrew_vault::damaged::message;
 /// Only fixed schema words enter the diagnostic. An external file or
 /// subscription is identified by its calendar number, never by its URL.
 pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
+    // A byte-order mark belongs to the export. Check its structure here
+    // and let the calendar reader report its usual parsing note.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if !text.lines().any(|line| {
         line.trim_end().eq_ignore_ascii_case("END:VCALENDAR")
             || line.trim_end().eq_ignore_ascii_case("BEGIN:VCARD")

@@ -44,6 +44,10 @@ const BASE_INTERVAL: u64 = 300;
 /// no other key could change what the turn reads. Some(false) and None
 /// refuse.
 pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
+    settings_for_turn(store, false)
+}
+
+fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
     };
@@ -54,7 +58,7 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
         };
         let typed = match name.as_str() {
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
-            "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
+            "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
             "watch_interval_s" => matches!(value, Canon::Int(_)),
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
@@ -333,13 +337,46 @@ type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
-fn native_turn(ctx: &Ctx, notify: SuggestionNotifier<'_>) -> Option<u64> {
+fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Option<u64> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
+    let invalid_hours = interval
+        .then(|| settings(ctx, &store))
+        .flatten()
+        .filter(|s| stops_python(&s.start) || stops_python(&s.end));
+    if let Some(hours) = invalid_hours {
+        // next_step can use today's saved schedule with the end hour alone.
+        // Give Python the whole turn before any source collects.
+        if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
+            return None;
+        }
+        if !crate::steps::rust18::same_repo() || !review_clock_ok() {
+            return None;
+        }
+        // The interval bypasses the hours gate. Only the planner fails,
+        // and the cycle still collects sources and regenerates the inbox.
+        unedited(&store, root, &examples, false, |_| {
+            settings_for_turn(&store, true)
+        })?;
+        read_as_python(ctx, &store)?;
+        ctx.say_terms()?;
+        let cycle = refresh::interval_cycle(ctx, &store, &vault)?;
+        let extra =
+            |rel: &str| watch_extra(root, &examples, rel) || refresh::WORK_RECORDS.contains(&rel);
+        return Some(match cycle.run(ctx, &store, &extra) {
+            Ok(stats) => stats.added as u64,
+            Err(step) => {
+                log(&format!(
+                    "watcher: the {step} step failed; the next turn tries again"
+                ));
+                0
+            }
+        });
+    }
     if work_home(ctx, &store)? {
         return work_turn(ctx, &vault, &examples, notify);
     }
@@ -360,229 +397,41 @@ fn native_turn(ctx: &Ctx, notify: SuggestionNotifier<'_>) -> Option<u64> {
     Some(stats.added as u64)
 }
 
-/// Saved shapes Python stops on, or reads in another way than the turn
-/// does. None before any write: Python runs the turn (#2083).
+/// Keep Python-only interpretations separate from damage. A plugin may
+/// omit the timestamp entirely, or supply a local time with no zone.
 pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
-    let today = crate::steps::rust18::py_now(ctx)?.date_naive();
-    let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
-    let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let field = crate::steps::rust14::get;
-
-    // Here, not only at the day log save: a later run of the day can write
-    // without one.
     ["machine.yaml", "work/team.yaml"]
         .iter()
         .all(|rel| python_reads(store, root, rel))
         .then_some(())?;
-
-    // Saving new results reads each stored row.
-    let results_read = rows(&format!("day/{today}.jsonl"))?.iter().all(|row| {
-        matches!(row, Canon::Map(_))
-            && !matches!(
-                field(row, "id"),
-                None | Some(Canon::List(_) | Canon::Map(_))
-            )
-            && matches!(
-                field(row, "title"),
-                None | Some(Canon::Null | Canon::Str(_))
-            )
-    });
-    // Learning from sent updates maps the originals by id.
-    let originals_read = rows("work/feed/originals.jsonl")?
-        .iter()
-        .all(|row| text(field(row, "id")));
-
-    let tasks = store
-        .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, false)
+    let cursors = store
+        .read_json(&root.join("day/cursors.json"), Canon::Null, false)
         .ok()?;
-    let tasks_read = match field(&tasks, "tasks") {
-        Some(Canon::List(tasks)) => tasks.iter().all(|task| {
-            // A date id is written another way, and Python walks `links`.
-            text(field(task, "id"))
-                && match field(task, "links") {
-                    None | Some(Canon::Null) => true,
-                    Some(Canon::List(links)) => links
-                        .iter()
-                        .all(|link| matches!(link, Canon::Str(_) | Canon::Map(_))),
-                    Some(_) => false,
-                }
-        }),
-        _ => true,
-    };
-
-    // Python walks the long-term goals; an empty `long_term:` stops it too.
-    let goals = store
-        .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
-        .ok()?;
-    let goals_read = match field(&goals, "long_term") {
-        None => true,
-        Some(Canon::List(goals)) => goals.iter().all(|goal| matches!(goal, Canon::Map(_))),
-        Some(_) => false,
-    };
-
-    // Python builds a plan again; the turn counts the saved one.
-    let path = root.join(format!("day/plan-{today}.json"));
-    let plan_read = !path.exists() || {
-        let plan = store.read_json(&path, Canon::Null, false).ok()?;
-        ["schedule", "meetings"]
-            .iter()
-            .all(|name| matches!(field(&plan, name), Some(Canon::List(_))))
-    };
-
-    let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
-
-    (results_read && originals_read && tasks_read && goals_read && plan_read && scan_read)
+    refresh::mail_last_good(&cursors)
+        .is_none_or(|at| refresh::mail_time_error(at).is_some())
         .then_some(())?;
-    records_read(ctx, store)?;
-    crate::steps::rust14::watch_notify_readable(&ctx.root).then_some(())?;
-    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
-}
-
-/// The values of one owner rule, as `feed._check_rule` takes them.
-fn rule_values(rule: &Canon) -> bool {
-    let word = |value: &Canon| matches!(value, Canon::Str(text) if !text.is_empty());
-    let Canon::Map(pairs) = rule else {
-        return false;
-    };
-    let triage = matches!(
-        crate::steps::rust14::get(rule, "triage"),
-        None | Some(Canon::Str(_))
-    );
-    // Python proposes no rule beside one with a flag of another type.
-    let flags = ["personal", "evidence"].iter().all(|name| {
-        matches!(
-            crate::steps::rust14::get(rule, name),
-            None | Some(Canon::Bool(_))
-        )
-    });
-    triage
-        && flags
-        && pairs
-            .iter()
-            .filter(|(key, _)| matches!(key, Canon::Str(k) if k == "when"))
-            .all(|(_, when)| match when {
-                Canon::Null => true,
-                Canon::Map(wanted) => wanted.iter().all(|(key, value)| {
-                    let flag = matches!(key, Canon::Str(k) if k == "to_me" || k == "team");
-                    match value {
-                        Canon::Bool(_) => flag,
-                        Canon::List(words) => !flag && !words.is_empty() && words.iter().all(word),
-                        other => !flag && word(other),
-                    }
-                }),
-                _ => false,
-            })
-}
-
-/// The agent's review of an event, as `feed.store_analysis` writes it.
-fn reviewed(event: &Canon) -> bool {
-    let field = crate::steps::rust14::get;
-    field(event, "agent_analysis").is_none_or(|review| {
-        matches!(field(review, "needs_user"), Some(Canon::Bool(_)))
-            && ["summary", "project"]
-                .iter()
-                .all(|name| matches!(field(review, name), Some(Canon::Str(_))))
-    })
-}
-
-/// The evidence source turns each marked event into evidence by these fields.
-fn markable(event: &Canon) -> bool {
-    ["evidence", "personal"].iter().all(|name| {
-        matches!(
-            crate::steps::rust14::get(event, name),
-            None | Some(Canon::Null | Canon::Bool(_))
-        )
-    })
-}
-
-/// Checks `refresh::WORK_RECORDS`. A broken one hands the turn over before
-/// its first write.
-fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
-    let root = ctx.root.as_path();
-    let field = crate::steps::rust14::get;
-    let there = |rel: &str| root.join(rel).exists();
-    let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
-    let map = |value: &Canon| matches!(value, Canon::Map(_));
-    let mut notices = Vec::new();
-    if there("work/evidence.jsonl") {
+    if root.join("work/evidence.jsonl").exists() {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
-        // A plugin command can write a row with no `title` or `at`, or with an
-        // empty `at`; Python takes it. A time with no zone is Python's to
-        // read, and so is a null one: the inbox and the log fail on it.
-        let text_or_none = |value: Option<&Canon>| matches!(value, None | Some(Canon::Str(_)));
-        let zoned = |at: Option<&Canon>| match at {
-            None => true,
-            Some(Canon::Str(at)) => {
-                at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some()
-            }
-            Some(_) => false,
-        };
         rows.iter()
-            .all(|row| {
-                text(field(row, "id"))
-                    && text_or_none(field(row, "title"))
-                    && zoned(field(row, "at"))
-                    && match field(row, "tags") {
-                        None => true,
-                        Some(Canon::List(tags)) => tags.iter().all(|tag| text(Some(tag))),
-                        Some(_) => false,
-                    }
+            .all(|row| match field(row, "at") {
+                None => true,
+                Some(Canon::Str(at)) => {
+                    at.is_empty() || careerbrew_vault::clock::aware_at(at).is_some()
+                }
+                _ => false,
             })
             .then_some(())?;
     }
-    if there("work/feed/events.jsonl") {
-        let rows = store
-            .read_jsonl(&root.join("work/feed/events.jsonl"), false)
-            .ok()?;
-        rows.iter()
-            .all(|row| text(field(row, "id")) && reviewed(row) && markable(row))
-            .then_some(())?;
-    }
-    if there("work/feed-rules.yaml") {
-        let saved = store
-            .read_yaml(&root.join("work/feed-rules.yaml"), Canon::Null, false)
-            .ok()?;
-        let listed = saved == Canon::Null
-            || (map(&saved) && matches!(field(&saved, "rules"), None | Some(Canon::List(_))));
-        listed.then_some(())?;
+    if root.join("work/feed-rules.yaml").exists() {
         careerbrew_feed::feed::rules(root).ok()?;
-        if let Some(Canon::List(rules)) = field(&saved, "rules") {
-            rules.iter().all(rule_values).then_some(())?;
-        }
     }
-    if there("day/notifications.json") && !crate::steps::rust13::watch::broken_notices(store, root)
-    {
-        let saved = store
-            .read_json(&root.join("day/notifications.json"), Canon::Null, false)
-            .ok()?;
-        let Some(Canon::List(items)) = field(&saved, "items") else {
-            return None;
-        };
-        items
-            .iter()
-            .all(|item| text(field(item, "id")) && text(field(item, "key")))
-            .then_some(())?;
-        notices.clone_from(items);
-    }
-    feed_shapes(&notices)
-}
-
-/// A dismissed notice names the events that count for a feed rule; each name
-/// must be text. A place of any type prints as Python prints it.
-fn feed_shapes(notices: &[Canon]) -> Option<()> {
-    let field = crate::steps::rust14::get;
-    let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
-    let refs = notices.iter().all(|notice| {
-        text(field(notice, "ref"))
-            && match field(notice, "refs") {
-                Some(Canon::List(refs)) => refs.iter().all(|id| text(Some(id))),
-                other => text(other),
-            }
-    });
-    refs.then_some(())
+    crate::steps::rust19ops::watch_scan_readable(ctx, store).then_some(())?;
+    crate::steps::rust14::watch_notify_readable(root).then_some(())?;
+    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -611,24 +460,24 @@ fn work_turn(
     // Every refusal of the plan and the next step comes before the first
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
     if crate::steps::rust28c::watch_source(&store, root, "calendar")?
         .failure()
         .is_none()
     {
-        if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
+        if !planned {
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
         crate::steps::rust28c::next_step(ctx, &extra, false)?;
     }
-    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
     if today != day {
         return None;
     }
-    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {
@@ -829,7 +678,7 @@ fn prepare_cycle(
     })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, true, extra);
+        return refresh::plan_work(ctx, &store, vault, false, true, extra, None);
     }
     let cycle = refresh::plan(ctx, &store, vault, false, true)?;
     if cycle.calendar_error.is_none() {
@@ -850,8 +699,14 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
 /// `day watch once` runs the cycle outside work hours and does not send
 /// the loop's plan and next-step notices.
 pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
-    let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault.store()) {
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
+        return Some(stop);
+    }
+    let terms = ctx.say_terms()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
     let work = work_home(ctx, &vault.store())?;
@@ -990,6 +845,10 @@ fn turn(
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
+        log(&problem);
+        return Some(0);
+    }
     if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
         return Some(0);
@@ -1021,7 +880,8 @@ fn turn(
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, notify).or_else(|| python_turn(store, &ctx.root, interval, lock))
+    native_turn(ctx, interval.is_some(), notify)
+        .or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
