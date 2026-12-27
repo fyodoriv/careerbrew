@@ -530,11 +530,34 @@ fn a_calendar_zone_preserves_the_second_0130() {
         ],
     });
     let calendar = "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:second\r\nDTSTART:20261101T063000Z\r\nDTEND:20261101T070000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-    put(&h, "fold.ics", Some(calendar.as_bytes()));
-    compare_live(&h, &["day", "plan"], true, "second Toronto 01:30");
-    let bytes = std::fs::read(h.data.join("day/plan-2026-11-01.json")).unwrap();
-    let plan: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(plan["meetings"][0]["start"], "2026-11-01T06:30+00:00");
+    let args = ["day", "plan"];
+    let observe_plan = |side| {
+        let result = observe(&h, &args, &side);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        let bytes = std::fs::read(h.data.join("day/plan-2026-11-01.json")).unwrap();
+        let plan: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        serde_json::json!({"result": oracle::result(&result), "plan": plan})
+    };
+    let recorded = |key: &str, text: &str| {
+        put(&h, "fold.ics", Some(text.as_bytes()));
+        oracle::answer(
+            key,
+            serde_json::json!([oracle::start(&h, &args), text]),
+            || observe_plan(Side::Python),
+        )
+    };
+    // The pinned expander loses the fold with X-WR-TIMEZONE. Record that
+    // behavior alongside the same UTC event without a calendar default.
+    let utc = recorded(
+        "fold/utc",
+        &calendar.replace("X-WR-TIMEZONE:America/Toronto\r\n", ""),
+    );
+    let toronto = recorded("fold/toronto", calendar);
+    let native = observe_plan(Side::Native);
+    let start = "/plan/meetings/0/start";
+    assert_eq!(toronto.pointer(start).unwrap(), "2026-11-01T05:30+00:00");
+    assert_eq!(native.pointer(start).unwrap(), "2026-11-01T06:30+00:00");
+    assert_eq!(native, utc, "an explicit UTC instant must survive the fold");
 }
 
 /// A day end claims the day and then reads its calendars, so it stays native
