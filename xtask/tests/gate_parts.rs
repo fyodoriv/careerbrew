@@ -1778,7 +1778,13 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
         names.lines().map(str::to_owned).collect::<Vec<_>>()
     };
     let (recorded, skipped) = (list("recorded"), list("replay-only"));
-    let mut guarded = 0;
+    // The share rule and this test must look for the same words.
+    let script = fs::read_to_string(root().join("scripts/native-suites.sh")).unwrap();
+    assert!(
+        script.contains(GUARD),
+        "the guard text changed: update both rules"
+    );
+    assert!(!recorded.is_empty());
     for name in &recorded {
         let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
         let code = squeeze(&fs::read_to_string(path).unwrap());
@@ -1788,10 +1794,8 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
             "{name}: ask for Python only with `{GUARD}`, or teach both rules the new form"
         );
         let live = code.contains(GUARD);
-        guarded += usize::from(live);
         assert_eq!(skipped.contains(name), !live, "{name}");
     }
-    assert!(guarded > 0, "the guard text changed: update both rules");
 }
 
 /// The self-tests of the oracle run inside every recorded suite, next to its cases. A process

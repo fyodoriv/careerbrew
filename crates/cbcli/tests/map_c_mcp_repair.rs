@@ -55,6 +55,9 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--yes"), "{out}");
     assert_eq!(snapshot(), before);
+    let calls = home.base.join("probes");
+    fs::write(&calls, "").unwrap();
+    executable(&probe, "echo \"$*\" >> \"$HOME/probes\"\nexit 7");
     let (code, out, err) = home.run_with(
         NOW,
         &[
@@ -67,8 +70,10 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     assert_eq!(code, 2, "{out}{err}");
     assert!(out.contains("separately"), "{out}");
     assert!(!home.base.join("update-attempt").exists());
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "");
     assert_eq!(snapshot(), before);
 
+    // A repair alone reaches the same probe, also when it fails.
     for script in [
         "exit 7",
         "echo synthetic-present",

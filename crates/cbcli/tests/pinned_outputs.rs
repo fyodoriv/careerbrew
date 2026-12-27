@@ -763,6 +763,7 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
         "metrics.jsonl",
         "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
     );
+    home.ok(&["work", "plan"]);
     // Both sides plan each such task with the usual hour and a ratio of 1.0.
     let out = home.ok(&["day", "plan"]);
     assert!(out.contains("estimates x1.0"), "{out}");

@@ -611,23 +611,33 @@ fn a_group_python_must_do_is_forwarded_unwritten() {
         let home = with_member(&record, &ids[1], |item| item["kind"] = json!(kind));
         forwards(&home, &accept, &body, kind);
     }
-    // Python reports such a member in `failed`.
+}
+
+/// `_set_task_status` skips a task that is gone, so Python still counts the
+/// member as decided. `step_web_accept_titles.rs` compares odd titles.
+#[test]
+fn a_group_member_whose_task_is_gone_is_decided_natively() {
+    let record = fixture();
+    let (ids, group) = plain(&record);
     let home = with_member(&record, &ids[1], |item| {
         item["data"]["task"] = json!("t-missing");
     });
-    forwards(&home, &accept, &body, "a member with no task");
-    // The day log after the write must be one this port can read.
-    let home = Home::new(&record, "plain");
-    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
-    let odd = tasks.replace("agent step alpha", "agent step 12");
-    assert_ne!(odd, tasks);
-    home.write("work/tasks.yaml", &odd);
-    forwards(
-        &home,
-        &format!("/api/inbox/{}/accept", ids[0]),
-        &json!({}),
-        "an accepted task that is not plain",
-    );
+    let (status, body) = served(&home.post(
+        &format!("/api/inbox-group/{group}/accept"),
+        &json!({"yes": true, "ids": ids[..3]}),
+    ));
+    assert_eq!(status, 200, "{body}");
+    let result = &serde_json::from_str::<Value>(&body).unwrap()["result"];
+    assert_eq!(result["decided"], 3, "{result}");
+    assert_eq!(result["failed"], json!([]), "{result}");
+    let inbox: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    for item in inbox["items"].as_array().unwrap() {
+        if ids[..3].iter().any(|id| item["id"] == *id) {
+            assert_eq!(item["status"], "accepted", "{item}");
+        }
+    }
 }
 
 #[test]

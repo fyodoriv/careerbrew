@@ -129,7 +129,10 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(problem) = careerbrew_web::watch_input::status(&store, &ctx.root, &today) {
         return Some(watch_damage::stop(problem));
     }
-    let (_, summary) = super::rust17::summary(&ctx.root, &today)?;
+    let summary = match super::rust17::summary("day.watch", ctx, &today)? {
+        Ok(summary) => summary,
+        Err(refused) => return Some(refused),
+    };
     let summary = if summary.is_empty() {
         "nothing yet"
     } else {

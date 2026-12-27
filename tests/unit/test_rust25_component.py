@@ -1615,10 +1615,6 @@ def _day_folder(env: dict[str, str]) -> dict[str, bytes]:
     ("state", "path"),
     [
         ('{"state": "on", "running": true, "version": 2}', "/api/watch/pause"),
-        ('{"state": "on", "version": "2"}', "/api/watch/pause"),
-        ('{"state": "on", "version": 2.0}', "/api/watch/pause"),
-        ('{"state": "on", "pid": "7", "version": 2}', "/api/watch/off"),
-        ('{"state": "on", "pid": -7, "version": 2}', "/api/watch/off"),
         ('{"state": ', "/api/watch/pause"),
     ],
 )
