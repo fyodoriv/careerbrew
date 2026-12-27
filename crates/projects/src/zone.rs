@@ -18,10 +18,12 @@ pub fn system_zone() -> chrono_tz::Tz {
 fn localtime_name(path: &Path) -> String {
     std::fs::canonicalize(path)
         .ok()
-        .and_then(|path| {
+        .map(|path| {
+            // A copied localtime file has no zone name to diagnose.
             path.to_string_lossy()
                 .split_once("/zoneinfo/")
-                .map(|(_, name)| name.to_owned())
+                .map_or("UTC", |(_, name)| name)
+                .to_owned()
         })
         .unwrap_or_default()
 }
@@ -74,6 +76,7 @@ mod tests {
     #[test]
     fn a_copied_localtime_file_without_a_zone_name_means_utc() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert_eq!(localtime_name(&path), "UTC");
         assert_eq!(
             resolve_system_zone("", || localtime_name(&path)),
             chrono_tz::UTC
