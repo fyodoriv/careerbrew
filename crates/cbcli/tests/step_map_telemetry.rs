@@ -670,3 +670,28 @@ fn routing_and_local_event_fields_stay_fixed() {
         );
     }
 }
+
+#[test]
+fn prefixed_dry_run_keeps_pending_events_local() {
+    let server = collector();
+    let home = opted_in();
+    log(&home, [json!({"event":"cli.run","command":"review"})]);
+    for prefix in ["--no-web", "--no-wa", "--no-r"] {
+        let (code, out, err) = run(
+            &home,
+            &server,
+            &[EVENTS_ON],
+            &[prefix, "telemetry", "send", "--dry-run"],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("dry run: nothing sent"), "{out}");
+        assert!(server.seen().is_empty());
+        assert_eq!(state(&home)["offset"], 0);
+        let rows = home.read("logs/events.jsonl");
+        let last: Value = serde_json::from_str(rows.lines().last().unwrap()).unwrap();
+        assert_eq!(last["command"], "telemetry.send");
+    }
+    // The same backlog and consent do trigger the daily send on a normal command.
+    assert_eq!(run(&home, &server, &[EVENTS_ON], TICK).0, 0);
+    assert_eq!(server.seen().len(), 1);
+}

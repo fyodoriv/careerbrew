@@ -525,7 +525,7 @@ pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
     if !args.is_empty()
         && args
             .iter()
-            .all(|arg| matches!(arg.as_str(), "--no-watch" | "--no-web" | "--no-refresh"))
+            .all(|arg| crate::args::START_FLAGS.contains(&arg.as_str()))
     {
         return Some(("start", 0));
     }
@@ -544,9 +544,13 @@ pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
     None
 }
 
-/// Runs a step command, or returns None when `args` names none.
-pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
-    let (name, take) = command_of(args)?;
+/// Run the selected step with only its own arguments.
+pub(crate) fn run(
+    name: &'static str,
+    rest: &[String],
+    env: &Env,
+    reg: &Registry,
+) -> Option<Outcome> {
     let Some(row) = reg
         .rows
         .iter()
@@ -554,7 +558,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     else {
         return Some(refuse(name, "registry"));
     };
-    if args.len() == take && env.columns.as_deref() == Some("80") {
+    if rest.is_empty() && env.columns.as_deref() == Some("80") {
         if let Some(stderr) = crate::args::missing_required(reg, row, name) {
             return Some(Outcome {
                 stdout: String::new(),
@@ -571,7 +575,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         return Some(refuse(name, "home"));
     }
     use crate::args::{Read, DATA_SET, UNRECOGNIZED};
-    let parsed = match crate::args::read(reg, name, &args[take..]) {
+    let parsed = match crate::args::read(reg, name, rest) {
         Some(Read::Parsed(parsed)) => parsed,
         // The page as argparse renders it at 80 columns.
         Some(Read::Help) => {
