@@ -534,7 +534,19 @@ impl Transport {
         plain_http: bool,
     ) -> Result<Vec<u8>> {
         match self {
-            Self::Recorded(root) => http::posted(root, url, allowed),
+            Self::Recorded(root) => {
+                let reply = http::posted(root, url, allowed)?;
+                // A synthetic reply can require an exact JSON request. Never log the payload.
+                if let Some(expected) = serde_json::from_slice::<Value>(&reply)
+                    .ok()
+                    .and_then(|mut value| value.get_mut("__expected_body").map(Value::take))
+                {
+                    if serde_json::from_str::<Value>(text).ok().as_ref() != Some(&expected) {
+                        return Err(SourceError::value("unexpected recorded POST body"));
+                    }
+                }
+                Ok(reply)
+            }
             Self::Network { deadline } => {
                 let mut all = vec![
                     ("Accept", "application/json".to_owned()),

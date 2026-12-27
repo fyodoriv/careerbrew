@@ -705,6 +705,12 @@ fn a_turn_mutes_a_question_skipped_three_times() {
 fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
     use careerbrew_day::pm_learn::{shown_relative, HISTORY};
 
+    // Read the learner in a child so its home cannot affect another watcher test.
+    if let Some(root) = std::env::var_os("CB_WATCH_EDIT_HOME") {
+        let rules = careerbrew_day::pm_learn::rules(Path::new(&root), None).unwrap();
+        assert_eq!(rules["cut"], serde_json::json!([]));
+        return;
+    }
     let home = Home::new();
     home.write(
         "settings.yaml",
@@ -753,6 +759,22 @@ fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
             .as_array()
             .is_some_and(|rules| !rules.is_empty()));
     }
+    let learner = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once",
+        ])
+        .env_clear()
+        .env("HOME", home.dir.path())
+        .env("CAREERBREW_HOME", home.data())
+        .env("CB_WATCH_EDIT_HOME", home.data())
+        .output()
+        .unwrap();
+    assert!(learner.status.success(), "{learner:?}");
+    assert!(
+        String::from_utf8_lossy(&learner.stdout).contains("1 passed"),
+        "{learner:?}"
+    );
     let history_path = home.data().join(HISTORY);
     let before = (
         fs::read(&history_path).unwrap(),

@@ -222,7 +222,7 @@ fn measured_pm_notes_stay_out_of_the_copy_and_send_paths() {
     let reply = replies.join("slack.com/api_chat.postMessage.json");
     fs::create_dir_all(reply.parent().unwrap()).unwrap();
     let response = r#"{"ok":true,"channel":"C123ABC456","ts":"1792576800.000001"}"#;
-    fs::write(reply, response).unwrap();
+    fs::write(&reply, response).unwrap();
     common::with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -246,6 +246,22 @@ fn measured_pm_notes_stay_out_of_the_copy_and_send_paths() {
         oracle::start(&h, &["day", "send", "--yes"]),
         || run(Side::Python),
     );
+    let mut checked: Value = serde_json::from_str(response).unwrap();
+    checked["__expected_body"] = json!({
+        "channel":"#synthetic", "text":expected["slack"].as_str().unwrap().trim_end()
+    });
+    fs::write(&reply, checked.to_string()).unwrap();
+    let transport = careerbrew_sources::transport::Transport::Recorded(replies.clone());
+    let mut leaked = checked["__expected_body"].clone();
+    leaked["text"] = json!(format!("{}\n{NOTE}", leaked["text"].as_str().unwrap()));
+    assert!(transport
+        .post_text(
+            "https://slack.com/api/chat.postMessage",
+            &[],
+            &leaked.to_string(),
+            None
+        )
+        .is_err());
     let actual = run(Side::Native);
     assert_eq!(actual, expected);
     let web = json_out(common::observe(&h, &["__web-daylog"], &Side::Native));
