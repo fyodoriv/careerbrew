@@ -1631,6 +1631,46 @@ fn subscription_server(fail: bool) -> (String, std::sync::mpsc::Receiver<()>) {
 }
 
 #[test]
+fn linked_calendar_uses_the_saved_roster() {
+    strict(NOW);
+    for (team, personal) in [
+        ("team: []\n", false),
+        ("team:\n- name: Subscription\n", true),
+    ] {
+        let (url, seen) = subscription_server(false);
+        let mut h = subscription_home("linked-team", "calendar", STALE_SOURCE);
+        with_env(&mut h, "CB_SAMPLE", &url);
+        for (file, data) in [
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:CB_SAMPLE'}\n",
+            ),
+            ("work/team.yaml", team),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n- {name: mates, when: {team: true}, personal: true}\n",
+            ),
+        ] {
+            std::fs::write(h.data.join(file), data).unwrap();
+        }
+        keep(&h);
+        let result = observe_current(&h, &["day", "watch", "once"], &Side::Native);
+        assert_eq!(result.code, Some(0));
+        assert_eq!(seen.try_iter().count(), 1);
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(
+            rows.lines().any(|line| {
+                let row: serde_json::Value = serde_json::from_str(line).unwrap();
+                row["kind"] == "meeting"
+                    && row["title"] == "Subscription meeting"
+                    && row["personal"].as_bool().unwrap_or(false) == personal
+            }),
+            "{rows}"
+        );
+    }
+}
+
+#[test]
 fn start_refreshes_subscribed_calendars_and_survives_unavailable_feeds() {
     strict(NOW);
     for (id, graph, at, fail) in [

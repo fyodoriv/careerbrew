@@ -94,6 +94,163 @@
     "a_home_used_day_after_day_is_served#100": {
       "args": [
         "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "rust28l-cli-no-python",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "changes/snapshot.json 465",
+          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/cursors.json 529",
+          "day/inbox.json 5609",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-12-02.md 1469",
+          "day/log-2026-12-03.md 1469",
+          "day/notifications.json 13 dc85ad94fe418f9b",
+          "day/plan-2026-12-02.json 1085",
+          "day/plan-2026-12-03.json 1085",
+          "day/pm-shown-2026-12-02.json 401",
+          "day/pm-shown-2026-12-03.json 401",
+          "day/suggestions.jsonl 169",
+          "day/watch.json 297",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "day/web.json 24 613148fee78919f1",
+          "metrics.jsonl 401",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 2409"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": [\n        \"delivery\",\n        \"design\"\n      ]\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "91dce9b23e236e671e85a3301539ede97b8c2300d66484d80df0445bf0484ae1"
+    },
+    "a_home_used_day_after_day_is_served#101": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "rust28l-cli-no-python",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "changes/snapshot.json 465",
+          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/cursors.json 529",
+          "day/inbox.json 5609",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-12-02.md 1469",
+          "day/log-2026-12-03.md 1469",
+          "day/notifications.json 13 dc85ad94fe418f9b",
+          "day/plan-2026-12-02.json 1085",
+          "day/plan-2026-12-03.json 1085",
+          "day/pm-shown-2026-12-02.json 401",
+          "day/pm-shown-2026-12-03.json 401",
+          "day/suggestions.jsonl 169",
+          "day/watch.json 297",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "day/web.json 24 613148fee78919f1",
+          "metrics.jsonl 401",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 2409"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "56cc051bef386e25c44008b3d18ec48610ea5d3b2a3b385ca9e78cb0a847ddf5"
+    },
+    "a_home_used_day_after_day_is_served#102": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "slack"
+      ],
+      "label": "rust28l-cli-no-python",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "changes/snapshot.json 465",
+          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/cursors.json 529",
+          "day/inbox.json 5609",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-12-02.md 1469",
+          "day/log-2026-12-03.md 1469",
+          "day/notifications.json 13 dc85ad94fe418f9b",
+          "day/plan-2026-12-02.json 1085",
+          "day/plan-2026-12-03.json 1085",
+          "day/pm-shown-2026-12-02.json 401",
+          "day/pm-shown-2026-12-03.json 401",
+          "day/suggestions.jsonl 169",
+          "day/watch.json 297",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "day/web.json 24 613148fee78919f1",
+          "metrics.jsonl 401",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 2409"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "80d3f62ae93295448eaae50ef7dcf7910a63414ad0ea0789cc27860f336200a1"
+    },
+    "a_home_used_day_after_day_is_served#103": {
+      "args": [
+        "day",
         "send",
         "--via",
         "email"
@@ -144,7 +301,7 @@
       "served": true,
       "start": "2ec35eeb5132bbf3b998a7b168d9d6c3b3d3a48b976b449f188793d544f43ec8"
     },
-    "a_home_used_day_after_day_is_served#102": {
+    "a_home_used_day_after_day_is_served#105": {
       "args": [
         "work",
         "focus"
@@ -191,7 +348,7 @@
       "served": true,
       "start": "2d97235166e9cd172b6cd8fe67b6aab0d882e7205608909a8816d65e7bd9562b"
     },
-    "a_home_used_day_after_day_is_served#103": {
+    "a_home_used_day_after_day_is_served#106": {
       "args": [
         "day",
         "pm-grade"
@@ -242,7 +399,7 @@
       "served": true,
       "start": "fb8ed3dc76999b853c153251bd1fd23076c1abd4fb86d512123c6a1f65b2565d"
     },
-    "a_home_used_day_after_day_is_served#104": {
+    "a_home_used_day_after_day_is_served#107": {
       "args": [
         "day",
         "pm-grade",
@@ -294,7 +451,7 @@
       "served": true,
       "start": "15a169564bcac29114e58f75d76316d8afcb4421f1aef51b8eb834e1e02f628c"
     },
-    "a_home_used_day_after_day_is_served#105": {
+    "a_home_used_day_after_day_is_served#108": {
       "args": [
         "day",
         "send"
@@ -344,7 +501,7 @@
       "served": true,
       "start": "beda86ad5be991fbfd5e60c3a7a117fb6e57972ce2939f2e61aa9b62197c289c"
     },
-    "a_home_used_day_after_day_is_served#106": {
+    "a_home_used_day_after_day_is_served#109": {
       "args": [
         "day",
         "send",
@@ -396,7 +553,40 @@
       "served": true,
       "start": "304b3a67bc28847996172a175762152c719efc4890896c1d20862c4564e06d34"
     },
-    "a_home_used_day_after_day_is_served#107": {
+    "a_home_used_day_after_day_is_served#11": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "rust28l-home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 573",
+          "day/plan-2026-12-02.json 107 d7250818d439b62e",
+          "day/plan-2026-12-03.json 1065",
+          "day/pm-shown-2026-12-03.json 337",
+          "metrics.jsonl 539 96f93987906de408",
+          "settings.yaml 183 a4233a46b999424d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 985 ef0f02e7ad5c030a"
+        ],
+        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "6b664105357efe14c6da659c9b513110c10cd12e1b5fd1a204fd58cd901c5773"
+    },
+    "a_home_used_day_after_day_is_served#110": {
       "args": [
         "day",
         "send",
@@ -448,7 +638,7 @@
       "served": true,
       "start": "7ad2fe5b8ff56fd18f5a7e2f6da1cc77dafdeb2c0156c8be2bf62f9c2027dea3"
     },
-    "a_home_used_day_after_day_is_served#109": {
+    "a_home_used_day_after_day_is_served#112": {
       "args": [
         "work",
         "focus"
@@ -495,40 +685,7 @@
       "served": true,
       "start": "0a90cedd035d0abf36862a89e3d36e564bbfa4e498aefbe9147bc41775ed51fe"
     },
-    "a_home_used_day_after_day_is_served#11": {
-      "args": [
-        "day",
-        "send",
-        "--via",
-        "email"
-      ],
-      "label": "rust28l-home",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/log-2026-12-03.md 573",
-          "day/plan-2026-12-02.json 107 d7250818d439b62e",
-          "day/plan-2026-12-03.json 1065",
-          "day/pm-shown-2026-12-03.json 337",
-          "metrics.jsonl 539 96f93987906de408",
-          "settings.yaml 183 a4233a46b999424d",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 985 ef0f02e7ad5c030a"
-        ],
-        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
-      },
-      "served": true,
-      "start": "6b664105357efe14c6da659c9b513110c10cd12e1b5fd1a204fd58cd901c5773"
-    },
-    "a_home_used_day_after_day_is_served#110": {
+    "a_home_used_day_after_day_is_served#113": {
       "args": [
         "day",
         "pm-grade"
@@ -579,7 +736,7 @@
       "served": true,
       "start": "342a8e27c1fcde4e61b8ac103a0780ae15ce241c4082703835570c6cb6c7d06b"
     },
-    "a_home_used_day_after_day_is_served#111": {
+    "a_home_used_day_after_day_is_served#114": {
       "args": [
         "day",
         "pm-grade",
@@ -631,7 +788,7 @@
       "served": true,
       "start": "955fdc19cc2200342d64ccd769111befc8a83c558ed8570aacc5f26eb4802835"
     },
-    "a_home_used_day_after_day_is_served#112": {
+    "a_home_used_day_after_day_is_served#115": {
       "args": [
         "day",
         "send"
@@ -681,7 +838,7 @@
       "served": true,
       "start": "b0f423ae45223ab00aa7216835f13d8c21809b4d4b313f072c6883faf4a09c0d"
     },
-    "a_home_used_day_after_day_is_served#113": {
+    "a_home_used_day_after_day_is_served#116": {
       "args": [
         "day",
         "send",
@@ -733,7 +890,7 @@
       "served": true,
       "start": "83e9dcfb77a4173e5cc9480f6d333532d3345a3313e8964955e766208d4188be"
     },
-    "a_home_used_day_after_day_is_served#114": {
+    "a_home_used_day_after_day_is_served#117": {
       "args": [
         "day",
         "send",
@@ -785,7 +942,7 @@
       "served": true,
       "start": "f4fc173e579ba8ff7cb402fe79703d4647c1af25b69537ec815ae723fe16c054"
     },
-    "a_home_used_day_after_day_is_served#116": {
+    "a_home_used_day_after_day_is_served#119": {
       "args": [
         "work",
         "focus"
@@ -833,7 +990,31 @@
       "served": true,
       "start": "0ca4925efb3edf910ef43a28a42b63e1df7168162a2c2187e5c0f4d843d96734"
     },
-    "a_home_used_day_after_day_is_served#117": {
+    "a_home_used_day_after_day_is_served#12": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28l-home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-12-02.json 107 d7250818d439b62e",
+          "metrics.jsonl 539 96f93987906de408",
+          "settings.yaml 183 a4233a46b999424d",
+          "work/tasks.yaml 985 ef0f02e7ad5c030a"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: t006\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "ed0fd55b35ecad4dcc9f0db59c6f4fd73f51a82c22080c5f03d5c84693546e60"
+    },
+    "a_home_used_day_after_day_is_served#120": {
       "args": [
         "day",
         "pm-grade"
@@ -885,7 +1066,7 @@
       "served": true,
       "start": "b9cb12ae12bd0fc59526821b9bffffed9b5c245f3a0826295066fa560e6e50a0"
     },
-    "a_home_used_day_after_day_is_served#118": {
+    "a_home_used_day_after_day_is_served#121": {
       "args": [
         "day",
         "pm-grade",
@@ -938,7 +1119,7 @@
       "served": true,
       "start": "7ceb1b2b31cdd13f83e9e813e11236ded49af61ddfa85ae42933593c365ed20f"
     },
-    "a_home_used_day_after_day_is_served#119": {
+    "a_home_used_day_after_day_is_served#122": {
       "args": [
         "day",
         "send"
@@ -989,31 +1170,7 @@
       "served": true,
       "start": "978bd052a975b43f23b356991714f0688f6e30c9325b55a41487a0b0c1e1fa67"
     },
-    "a_home_used_day_after_day_is_served#12": {
-      "args": [
-        "work",
-        "focus"
-      ],
-      "label": "rust28l-home",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/plan-2026-12-02.json 107 d7250818d439b62e",
-          "metrics.jsonl 539 96f93987906de408",
-          "settings.yaml 183 a4233a46b999424d",
-          "work/tasks.yaml 985 ef0f02e7ad5c030a"
-        ],
-        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: t006\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
-      },
-      "served": true,
-      "start": "ed0fd55b35ecad4dcc9f0db59c6f4fd73f51a82c22080c5f03d5c84693546e60"
-    },
-    "a_home_used_day_after_day_is_served#120": {
+    "a_home_used_day_after_day_is_served#123": {
       "args": [
         "day",
         "send",
@@ -1066,7 +1223,7 @@
       "served": true,
       "start": "d121761ddf62fbabf72283d72fcdc9f9e38bef028becf2ae3115357012da617e"
     },
-    "a_home_used_day_after_day_is_served#121": {
+    "a_home_used_day_after_day_is_served#124": {
       "args": [
         "day",
         "send",
@@ -3492,6 +3649,88 @@
         "work",
         "focus"
       ],
+      "label": "rust28l-unknown-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-12-03.json 361",
+          "settings.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "a993d02ba686a3cdc2073006e04b25c9fbc71ade8cc4470056e6cbb235a9c6b6"
+    },
+    "a_home_used_day_after_day_is_served#87": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "rust28l-unknown-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "a3c3428fa377f9089652cfb89d2a68825b9c2356261f8e8e4db1e1da5bd25018"
+    },
+    "a_home_used_day_after_day_is_served#88": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "rust28l-unknown-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "0fde3638dda9032099ef1b1cdf402c3a04834d5b9517c01cb3cb59f6c9a680a8"
+    },
+    "a_home_used_day_after_day_is_served#89": {
+      "args": [
+        "work",
+        "focus"
+      ],
       "label": "rust28l-links",
       "python": {
         "code": 0,
@@ -3510,7 +3749,38 @@
       "served": true,
       "start": "3f7acb48048982069820ce5c6b64c0dfc21cb2ac7f006d5a9814a8113ff2dde1"
     },
-    "a_home_used_day_after_day_is_served#88": {
+    "a_home_used_day_after_day_is_served#9": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "rust28l-home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 573",
+          "day/plan-2026-12-02.json 107 d7250818d439b62e",
+          "day/plan-2026-12-03.json 1065",
+          "day/pm-shown-2026-12-03.json 337",
+          "metrics.jsonl 539 96f93987906de408",
+          "settings.yaml 183 a4233a46b999424d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 985 ef0f02e7ad5c030a"
+        ],
+        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "7c2a8387308603ceda90186312415577aff1a3abc668061b50d4acc479aeda6a"
+    },
+    "a_home_used_day_after_day_is_served#91": {
       "args": [
         "work",
         "focus"
@@ -3558,7 +3828,7 @@
       "served": true,
       "start": "60ebe8414b28c70c1cf4d27a7dbcba745c46bf05ed54e8fb324777410ca5c009"
     },
-    "a_home_used_day_after_day_is_served#89": {
+    "a_home_used_day_after_day_is_served#92": {
       "args": [
         "day",
         "pm-grade"
@@ -3610,38 +3880,7 @@
       "served": true,
       "start": "a7c39a908e9655cd8fcd4ebca17565987aca89af0c7199fa839de5129f66cf82"
     },
-    "a_home_used_day_after_day_is_served#9": {
-      "args": [
-        "day",
-        "send"
-      ],
-      "label": "rust28l-home",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/log-2026-12-03.md 573",
-          "day/plan-2026-12-02.json 107 d7250818d439b62e",
-          "day/plan-2026-12-03.json 1065",
-          "day/pm-shown-2026-12-03.json 337",
-          "metrics.jsonl 539 96f93987906de408",
-          "settings.yaml 183 a4233a46b999424d",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 985 ef0f02e7ad5c030a"
-        ],
-        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
-      },
-      "served": true,
-      "start": "7c2a8387308603ceda90186312415577aff1a3abc668061b50d4acc479aeda6a"
-    },
-    "a_home_used_day_after_day_is_served#90": {
+    "a_home_used_day_after_day_is_served#93": {
       "args": [
         "day",
         "pm-grade",
@@ -3694,7 +3933,7 @@
       "served": true,
       "start": "a1bd2157f46d06301337cef424926622a96fa0b7a0287cf09a4b7f724a6ca330"
     },
-    "a_home_used_day_after_day_is_served#91": {
+    "a_home_used_day_after_day_is_served#94": {
       "args": [
         "day",
         "send"
@@ -3745,7 +3984,7 @@
       "served": true,
       "start": "48855b8ff3d3a2f5f8ce66c758744a050cd9c29595e870a0a6faa93a542af935"
     },
-    "a_home_used_day_after_day_is_served#92": {
+    "a_home_used_day_after_day_is_served#95": {
       "args": [
         "day",
         "send",
@@ -3798,7 +4037,7 @@
       "served": true,
       "start": "e0d9ec990cdea8b6bc692b5c70b49d8928e309e1a9d3d0279275608fcc066f54"
     },
-    "a_home_used_day_after_day_is_served#93": {
+    "a_home_used_day_after_day_is_served#96": {
       "args": [
         "day",
         "send",
@@ -3851,7 +4090,7 @@
       "served": true,
       "start": "4d805c8dc0a07b12c3516b00719d7949930382dc78f9a6b77b5ffe70681fcdd8"
     },
-    "a_home_used_day_after_day_is_served#95": {
+    "a_home_used_day_after_day_is_served#98": {
       "args": [
         "work",
         "focus"
@@ -3899,7 +4138,7 @@
       "served": true,
       "start": "63a4a043230303d11eb7fe1d7528e03ad8bdf4bd288ba1a86c0fb463a2f65bcb"
     },
-    "a_home_used_day_after_day_is_served#96": {
+    "a_home_used_day_after_day_is_served#99": {
       "args": [
         "day",
         "pm-grade"
@@ -3950,163 +4189,6 @@
       },
       "served": true,
       "start": "82991f3751c06796ab2a0d031909736e19c6b61d80c1884666c1cf644dcd8a48"
-    },
-    "a_home_used_day_after_day_is_served#97": {
-      "args": [
-        "day",
-        "pm-grade",
-        "--json"
-      ],
-      "label": "rust28l-cli-no-python",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "changes/snapshot.json 465",
-          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/cursors.json 529",
-          "day/inbox.json 5609",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "day/log-2026-12-02.md 1469",
-          "day/log-2026-12-03.md 1469",
-          "day/notifications.json 13 dc85ad94fe418f9b",
-          "day/plan-2026-12-02.json 1085",
-          "day/plan-2026-12-03.json 1085",
-          "day/pm-shown-2026-12-02.json 401",
-          "day/pm-shown-2026-12-03.json 401",
-          "day/suggestions.jsonl 169",
-          "day/watch.json 297",
-          "day/watch.state.lock 0 cbf29ce484222325",
-          "day/web.json 24 613148fee78919f1",
-          "metrics.jsonl 401",
-          "settings.yaml 125",
-          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/.memory-sync.lock 0 cbf29ce484222325",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 2409"
-        ],
-        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": [\n        \"delivery\",\n        \"design\"\n      ]\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
-      },
-      "served": true,
-      "start": "91dce9b23e236e671e85a3301539ede97b8c2300d66484d80df0445bf0484ae1"
-    },
-    "a_home_used_day_after_day_is_served#98": {
-      "args": [
-        "day",
-        "send"
-      ],
-      "label": "rust28l-cli-no-python",
-      "python": {
-        "code": 2,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "changes/snapshot.json 465",
-          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/cursors.json 529",
-          "day/inbox.json 5609",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "day/log-2026-12-02.md 1469",
-          "day/log-2026-12-03.md 1469",
-          "day/notifications.json 13 dc85ad94fe418f9b",
-          "day/plan-2026-12-02.json 1085",
-          "day/plan-2026-12-03.json 1085",
-          "day/pm-shown-2026-12-02.json 401",
-          "day/pm-shown-2026-12-03.json 401",
-          "day/suggestions.jsonl 169",
-          "day/watch.json 297",
-          "day/watch.state.lock 0 cbf29ce484222325",
-          "day/web.json 24 613148fee78919f1",
-          "metrics.jsonl 401",
-          "settings.yaml 125",
-          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/.memory-sync.lock 0 cbf29ce484222325",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 2409"
-        ],
-        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
-      },
-      "served": true,
-      "start": "56cc051bef386e25c44008b3d18ec48610ea5d3b2a3b385ca9e78cb0a847ddf5"
-    },
-    "a_home_used_day_after_day_is_served#99": {
-      "args": [
-        "day",
-        "send",
-        "--via",
-        "slack"
-      ],
-      "label": "rust28l-cli-no-python",
-      "python": {
-        "code": 2,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "changes/snapshot.json 465",
-          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/cursors.json 529",
-          "day/inbox.json 5609",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "day/log-2026-12-02.md 1469",
-          "day/log-2026-12-03.md 1469",
-          "day/notifications.json 13 dc85ad94fe418f9b",
-          "day/plan-2026-12-02.json 1085",
-          "day/plan-2026-12-03.json 1085",
-          "day/pm-shown-2026-12-02.json 401",
-          "day/pm-shown-2026-12-03.json 401",
-          "day/suggestions.jsonl 169",
-          "day/watch.json 297",
-          "day/watch.state.lock 0 cbf29ce484222325",
-          "day/web.json 24 613148fee78919f1",
-          "metrics.jsonl 401",
-          "settings.yaml 125",
-          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/.memory-sync.lock 0 cbf29ce484222325",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 2409"
-        ],
-        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
-      },
-      "served": true,
-      "start": "80d3f62ae93295448eaae50ef7dcf7910a63414ad0ea0789cc27860f336200a1"
     },
     "opened/rust28l-cli-dismissed/[\"day\", \"pm-grade\", \"--json\"]": {
       "answer": [
@@ -4714,7 +4796,7 @@
       ],
       "start": "f47f7147ec988bac12c4a487378326f4c21c153657964590908a2dc5bd76f32a"
     },
-    "setup/a_home_used_day_after_day_is_served#101": {
+    "setup/a_home_used_day_after_day_is_served#104": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -5058,7 +5140,7 @@
       },
       "start": "a9f915f9128b352e2319111957ef3167e10ed64698e77311340c930927ab4a2d"
     },
-    "setup/a_home_used_day_after_day_is_served#108": {
+    "setup/a_home_used_day_after_day_is_served#111": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -5402,7 +5484,7 @@
       },
       "start": "5507e03e9dd967791dcee592e9ae33e31c615c9a760cd536455ee91456f72fb1"
     },
-    "setup/a_home_used_day_after_day_is_served#115": {
+    "setup/a_home_used_day_after_day_is_served#118": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -5792,7 +5874,7 @@
       },
       "start": "05f8572fdd9477e8a80062c3087545cbdf6bda7fa5b1bbe0914ed41ee6201743"
     },
-    "setup/a_home_used_day_after_day_is_served#87": {
+    "setup/a_home_used_day_after_day_is_served#90": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -6116,7 +6198,7 @@
       },
       "start": "59fe64fb8e963b4c6e169a6d7d130df467450a95e74a4eb97217ba32fa1ea029"
     },
-    "setup/a_home_used_day_after_day_is_served#94": {
+    "setup/a_home_used_day_after_day_is_served#97": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
