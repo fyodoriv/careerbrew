@@ -301,7 +301,7 @@ fn the_doctor_names_venv_scripts_from_an_old_folder() {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/doctor.sh");
     std::fs::copy(script, repo.join("scripts/doctor.sh")).unwrap();
     let doctor = |shebang: &str| {
-        std::fs::write(repo.join(".venv/bin/pytest"), format!("#!{shebang}\n")).unwrap();
+        std::fs::write(repo.join(".venv/bin/careerbrew"), format!("#!{shebang}\n")).unwrap();
         let mut bash = std::process::Command::new("bash");
         bash.env_clear() // nothing of the runner's own setup
             .env("PATH", "/usr/bin:/bin")
