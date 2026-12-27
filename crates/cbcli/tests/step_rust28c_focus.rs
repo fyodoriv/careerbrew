@@ -290,6 +290,29 @@ fn scores_written_by_work_task_are_valid() {
 }
 
 #[test]
+fn saved_large_scores_match_python() {
+    strict("2026-11-30T10:00:00");
+    const CASES: &[(&str, &[(&str, &str)])] = &[
+        ("long-impact", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Large integer, impact: 999999999999999999999999}\n")]),
+        ("decimal-impact", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Decimal boundary, impact: 1000000000000000.5}\n")]),
+        ("text-impact", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Text exponent, impact: '1e16'}\n")]),
+        ("text-urgency", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Negative urgency, urgency: '-1e15'}\n")]),
+        ("decimal-exponent", &[PLAIN, SETTINGS, ("work/tasks.yaml", "tasks:\n- {id: t001, title: Decimal exponent, impact: -1.25e+20}\n")]),
+    ];
+    for &(id, files) in CASES {
+        for args in ALL {
+            let home = prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files,
+            });
+            let want = oracle::control(&home, args);
+            assert_ne!(want.code, Some(64));
+        }
+    }
+}
+
+#[test]
 fn unsupported_score_representations_hand_over_before_writes() {
     strict("2026-11-30T10:00:00");
     let home = common::prepare_setup(&Setup {

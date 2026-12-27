@@ -951,6 +951,26 @@ fn outlook_refresh_clears_the_saved_reconnect_flag() {
 /// One test: the views read the data folder from the process environment.
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
+    let due_case = case("typed-due", Want::Same).bare().file(
+        "work/tasks.yaml",
+        "tasks:
+- {id: t001, title: Byte label, estimate_h: 0.25, due: !!binary YScKAP8=}
+- {id: t002, title: Set label, estimate_h: 0.25, due: !!set {3: null, 1: null}}
+- {id: t003, title: Calendar list, estimate_h: 0.25, due: [2026-11-20, 2026-11-21T09:02:00Z]}
+- {id: t004, title: Calendar map, estimate_h: 0.25, due: {2026-11-21: [2026-11-23T08:30:42.123-04:00]}}
+- {id: t005, title: Joined keys, estimate_h: 0.25, due: {true: first, other: next, 1: second, 1.0: last}}
+- {id: t006, title: Empty set, estimate_h: 0.25, due: !!set {}}
+- {id: t007, title: Empty bytes, estimate_h: 0.25, due: !!binary ''}
+",
+    );
+    let answer = theirs(
+        due_case.name,
+        &due_case,
+        false,
+        VIEWS,
+        &["/api/week", TODAY],
+    );
+    assert!(answer["plan"].is_string());
     for case in cases() {
         let mut paths = ROUTES.to_vec();
         if case.name == "base" {
