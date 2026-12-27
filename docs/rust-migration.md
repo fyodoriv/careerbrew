@@ -15627,6 +15627,7 @@ Mail and calendar collection are optional.
 A refresh checks the due sources. A failed source records its error class and `ok: false` in `day/cursors.json`.
 Mail keeps the previous successful check time so the next attempt can cover the missed interval.
 Other sources continue. If calendar settings fail, the watcher records the failed check and skips the log, plan and suggestions for that turn.
+The watcher checks calendar settings during collection instead of rejecting them in the work focus checks.
 Startup stops at the log step after refresh. Both paths preserve the existing plan and log so meeting time never appears free by mistake.
 
 Each line names the condition on CE, an example and its writer.

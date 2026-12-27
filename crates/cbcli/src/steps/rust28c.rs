@@ -1567,7 +1567,7 @@ pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
         .or_else(|| damaged_loop(store, root))
         .or_else(|| {
             let day = wall_day(local_now(root)?);
-            inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
+            inputs::watch_damage(store, root, &day).map(damaged_stop)
         })
 }
 

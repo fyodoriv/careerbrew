@@ -474,7 +474,6 @@ fn compare(h: &Home, args: &[&str], label: &str) {
     ]
     .iter()
     .any(|start| label.starts_with(start));
-    let corporate = label.starts_with("day-records-corporate-");
     if cut && !label.starts_with("day-records-machine-empty-") {
         if label.contains("machine") {
             damaged(
@@ -497,10 +496,6 @@ fn compare(h: &Home, args: &[&str], label: &str) {
                 TEAM.1,
             );
         }
-        return;
-    }
-    if corporate {
-        assert_refused_unwritten(h, args, label);
         return;
     }
     let direct = run(h, args, &Side::Native, false);
