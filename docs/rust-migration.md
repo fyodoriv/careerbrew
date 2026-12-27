@@ -13762,6 +13762,8 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
 A malformed JSON line after a valid event stops the whole import before any write.
 The error names the file and line and explains how to repair the event.
+Before splitting a raw reply into lines, native checks the whole document against Python's JSON grammar.
+If it cannot represent the reply, it hands over before writing the feed.
 The CLI reads a file or stdin. A missing path reports the same file error as Python.
 For JSON lines, native uses Python's text form for event fields and keeps the original JSON types (#2088).
 For example, an id of `true` becomes `True` and `1.50` becomes `1.5`.

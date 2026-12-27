@@ -2748,7 +2748,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             Ok(events) => events.is_some(),
             Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
         },
-        Err(_) => false,
+        // Only split a rejected document into lines. Python can read a
+        // multiline reply with values that serde_json cannot represent.
+        Err(_) => match python_json(text) {
+            PyJson::Rejects => false,
+            PyJson::Reads | PyJson::Unknown => return None,
+        },
     };
     let mut prepared = Vec::new();
     for (index, line) in text
