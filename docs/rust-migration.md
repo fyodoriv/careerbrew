@@ -11862,6 +11862,7 @@ A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is r
 A Windows zone block that differs from its zone gives the times of its events by its own offsets.
 A 401 or 404 is reported at once, and redirects follow the `urllib` rules.
 A link with a query right after its host, as in `https://calendar.example.com?feed=work`, asks for `/?feed=work`, as `urllib` does.
+The part of a link after `#` is dropped before the policy check and the request.
 A day end claims the day before it reads a link: a feed it cannot read, or one that only Python reads, is then an error row, and a calendar inside a calendar gives its events.
 The same holds after a secret tool gave the link.
 

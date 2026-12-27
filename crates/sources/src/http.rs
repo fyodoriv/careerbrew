@@ -40,6 +40,8 @@ pub fn parse_url(url: &str) -> Result<Url> {
     if scheme != "http" && scheme != "https" {
         return Err(SourceError::value("unsupported URL scheme"));
     }
+    // `urllib` never sends the part after `#`.
+    let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
     // A query can follow the host with no slash, and `urllib` then asks `/?…`.
     let split = rest.find(['/', '?']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(split);
@@ -60,7 +62,7 @@ pub fn parse_url(url: &str) -> Result<Url> {
         }
         _ => (authority, if scheme == "https" { 443 } else { 80 }),
     };
-    if host.is_empty() || authority.contains('@') || authority.contains('#') {
+    if host.is_empty() || authority.contains('@') {
         return Err(SourceError::value("invalid URL authority"));
     }
     Ok(Url {
@@ -331,7 +333,19 @@ mod tests {
         let url = parse_url("https://calendar.example.com?feed=work").unwrap();
         assert_eq!(url.host, "calendar.example.com");
         assert_eq!(url.path, "/?feed=work");
-        assert!(parse_url("https://calendar.example.com#part").is_err());
+    }
+
+    #[test]
+    fn the_part_after_a_hash_is_not_part_of_the_address() {
+        for (url, path) in [
+            ("https://calendar.example.com#part", "/"),
+            ("https://calendar.example.com/a?x=1#part", "/a?x=1"),
+            ("https://calendar.example.com#@other.example.com", "/"),
+        ] {
+            let url = parse_url(url).unwrap();
+            assert_eq!(url.host, "calendar.example.com");
+            assert_eq!(url.path, path);
+        }
     }
 
     #[test]

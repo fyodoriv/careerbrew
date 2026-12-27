@@ -1898,7 +1898,7 @@ fn exchange(
         let parsed = http::parse_url(&url)?;
         let host = &parsed.host;
         let authority = url
-            .split(['/', '?'])
+            .split(['/', '?', '#'])
             .nth(2)
             .unwrap_or(host)
             .to_ascii_lowercase();

@@ -356,6 +356,10 @@ fn located(
         let read = file_text(Path::new(path)).or(kept.then_some(Err("OSError")));
         return read.map(Located::Read);
     }
+    // Neither the policy check nor the request sees the part after `#`.
+    let url = url
+        .split_once('#')
+        .map_or(url.as_str(), |(before, _)| before);
     let url = url.replacen("webcal://", "https://", 1);
     let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
         return kept.then(|| Located::Read(Err(refused_link(&url, allowed))));
