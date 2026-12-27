@@ -133,6 +133,7 @@ workflow-run,.github/workflows/gate-part.yml,run: scripts/component-oracle.sh re
 workflow-run,.github/workflows/gate-part.yml,run: scripts/web-oracle.sh replay,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/replay-source-guard.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/yaml-oracle.sh replay,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: npm ci --ignore-scripts --no-audit --no-fund && npm run build,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/visual-pictures.sh failures,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: |,rust-27

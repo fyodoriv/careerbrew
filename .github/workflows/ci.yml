@@ -228,7 +228,7 @@ jobs:
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
-  # Every damaged copy of each input file, Rust against Python (#2073): about an hour of job time.
+  # Every damaged copy of each input file, Rust against recorded Python (#2073).
   # So it runs once a day on `main` or by hand, never for a pull request or a push. The native-cli
   # shares run no damaged copy.
   broken-inputs:

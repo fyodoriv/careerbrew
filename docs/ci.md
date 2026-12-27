@@ -571,7 +571,9 @@ Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
 each select one package and `workspace-libs` selects every other package. The
 `xtask` and CLI parts run their tests with pinned nextest, so test files run
 side by side, and run doctests with Cargo.
+The daily `broken-inputs` jobs build web assets without running Python setup and compare the native CLI against pinned answers.
 The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+The census exercises the missing-interpreter path for the exercise catalog. It never runs reference solutions.
 It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
