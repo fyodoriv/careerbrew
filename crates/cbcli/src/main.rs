@@ -4,6 +4,8 @@ use std::io::{IsTerminal, Read, Write};
 
 fn main() {
     let started = std::time::Instant::now();
+    // Before an update can replace the file.
+    careerbrew_vault::checkout::exe();
     careerbrew_cli::routed::fold_dot_steps();
     let args: Vec<String> = match std::env::args_os()
         .skip(1)

@@ -16,6 +16,8 @@
 //! any write, and a handler must not print anything Python would redact
 //! unless it applies the same redaction. A module that redacts reads the
 //! terms first (`Ctx::say_terms`) and passes its outcome to `said`.
+#[path = "saved_settings.rs"]
+mod saved_settings;
 use crate::args::Parsed;
 use crate::handover::refuse;
 use crate::registry::{Json, Registry};
@@ -629,6 +631,10 @@ pub(crate) fn run(
         reason: Default::default(),
     };
     crate::handover::clear_blame();
+    let view = match saved_settings::prepare(&ctx, name, &parsed) {
+        Ok(view) => view,
+        Err(stop) => return Some(stop),
+    };
     let checks_calendar = matches!(name, "start" | "day.plan" | "day.next" | "work.focus")
         || (name == "day.watch" && parsed.text("action") == Some("once"));
     if checks_calendar {
@@ -647,7 +653,18 @@ pub(crate) fn run(
             }
         }
     }
-    let outcome = (step.run)(name, &parsed, &ctx);
+    let outcome = careerbrew_vault::settings::with_view(view, || {
+        if matches!(name, "work.gaps" | "work.plan" | "work.promo")
+            && !ctx.plugins_present()
+            && parsed.text("ladder").is_none()
+            && parsed.text("level").is_none()
+        {
+            if let Some(message) = rust18::target_problem(&ctx, &parsed) {
+                return ctx.python_error(name, "laddererror", &message);
+            }
+        }
+        (step.run)(name, &parsed, &ctx)
+    });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
 }

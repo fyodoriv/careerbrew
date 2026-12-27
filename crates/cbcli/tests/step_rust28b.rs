@@ -160,6 +160,33 @@ fn with_claude_folder(h: &mut Home) {
 }
 
 #[test]
+fn update_only_recovers_bad_steps_without_reading_the_day_schedule() {
+    strict(NOW);
+    let h = update_home(
+        "update-irrelevant-settings",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "work_wrap_minutes: yes\nwork_signin_probe: 3\nwork_steps: sample\n",
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    for args in [
+        &["day", "start", "--update-only"][..],
+        &["day", "start", "--update-only", "--json"],
+    ] {
+        let result = observe(&h, args, &Side::Native);
+        assert_eq!(result.code, Some(0), "{}", result.stdout);
+        assert!(result.stdout.contains("current"), "{}", result.stdout);
+        assert!(!h.data.join("work/update-success.json").exists());
+    }
+}
+
+#[test]
 fn day_start_update_only_runs_natively() {
     strict(NOW);
     let forms: [&[&str]; 2] = [

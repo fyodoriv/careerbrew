@@ -263,6 +263,17 @@ fn target(ctx: &Ctx) -> Option<(String, String)> {
     ))
 }
 
+/// Python reports a missing promotion target before building the assessment.
+pub(super) fn target_problem(ctx: &Ctx, args: &Parsed) -> Option<String> {
+    let (ladder, level) = target(ctx)?;
+    let ladder = given(args, "ladder").unwrap_or(&ladder);
+    let level = given(args, "level").unwrap_or(&level);
+    careerbrew_career::ladder_grade::levels(ladder, level)
+        .err()
+        .filter(|e| e.class == "LadderError")
+        .map(|e| e.message)
+}
+
 /// The value text a dimension field may hold: text, or None for a null.
 fn text_or_null(value: &Value) -> Option<Option<&str>> {
     if value.is_null() {

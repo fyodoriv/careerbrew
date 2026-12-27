@@ -842,7 +842,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
     } = input;
     let rows = list(&saved["rows"])?;
     let groups = list(&saved["groups"])?;
-    if rows.len() > 300 || !(1..=1440).contains(&w.minutes) {
+    if rows.len() > 300 || !(0..=1440).contains(&w.minutes) {
         return None;
     }
     let key_pattern = Regex::new(r"^[A-Za-z][A-Za-z0-9]+-\d+$").ok()?;

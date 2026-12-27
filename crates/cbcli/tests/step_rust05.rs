@@ -551,7 +551,7 @@ fn config_show_refuses_team_settings_it_cannot_layer() {
     ];
     for (id, settings) in cases {
         let home = team_home(id, settings);
-        let supported = id == "zone-default";
+        let supported = matches!(id, "zone-default" | "team-not-text");
         assert_eq!(
             assert_same(&home, &["config", "show"], supported, "config.show"),
             supported,

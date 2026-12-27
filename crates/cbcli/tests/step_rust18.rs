@@ -290,7 +290,7 @@ fn ladder_levels_matches_python() {
         cli: &[],
         files: &[("settings.yaml", "ladder: 5\n")],
     });
-    refused(
+    same(
         &odd,
         &["ladder", "levels"],
         "ladder.levels non-text setting",
@@ -1455,7 +1455,7 @@ fn a_saved_team_that_is_not_text_refuses() {
         &["work", "standup"],
         &["ladder", "levels"],
     ] {
-        refused(&home, args, "team not text");
+        same(&home, args, "team not text");
     }
 }
 

@@ -558,7 +558,7 @@ fn today(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
     Some(careerbrew_teacher::today(&vault.root).to_string())
 }
 
-/// `calendar.local_tz()` resolves the same zone on both sides, or None.
+/// Check explicit settings. The shared machine clock handles aliases and UTC fallback.
 fn zone_valid(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     let settings = vault
         .store()
@@ -576,19 +576,9 @@ fn zone_valid(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     } else {
         return None;
     };
-    match configured {
-        Some(name) => {
-            if !zone_ok(&name, careerbrew_tutor::local_zone(&vault.root).name()) {
-                return None;
-            }
-        }
-        None => {
-            let tz = std::env::var("TZ").unwrap_or_default();
-            let name = tz.trim_start_matches(':');
-            // An empty `TZ` reads `/etc/localtime` on both sides.
-            if !name.is_empty() && !zone_ok(name, careerbrew_tutor::system_zone().name()) {
-                return None;
-            }
+    if let Some(name) = configured {
+        if !zone_ok(&name, careerbrew_tutor::local_zone(&vault.root).name()) {
+            return None;
         }
     }
     Some(())

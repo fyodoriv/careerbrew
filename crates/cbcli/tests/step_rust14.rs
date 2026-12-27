@@ -483,6 +483,18 @@ fn notify_status_refuses_what_it_cannot_copy() {
     ];
     for setup in &homes {
         let home = prepare_setup(setup);
+        if setup.id == "status-bad-cap" {
+            let args = ["notify", "status"];
+            let label = format!("{NOTIFY_STATUS} {}", setup.id);
+            // Preserve the recorded refusal and its event, but never echo the saved literal.
+            let got = oracle::native_stop(&home, &args, &label);
+            assert_eq!(got.code, Some(2));
+            assert_eq!(got.stdout,"error: notify_daily_cap in settings.yaml must be a whole number (fix: careerbrew config set notify_daily_cap 6)\n");
+            assert_eq!(got.events.len(), 1);
+            assert!(got.events[0].contains("cli.error") && got.events[0].contains("valueerror"));
+            assert_eq!(got.files.len(), 1);
+            continue;
+        }
         assert!(
             !assert_same(
                 &home,
@@ -3334,7 +3346,13 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
             "sources:\n\u{feff}- name: chat\n",
         ),
     ] {
-        refused(&direct_home(id, &[(file, text)]), id);
+        let home = direct_home(id, &[(file, text)]);
+        if id == "tools-text" {
+            restore(&home);
+            assert_damage(&home,&args,"error: settings.yaml, line 1: feed_tool_sources must be glob=source, for example mcp__chat__*=chat (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat'). Nothing was changed.");
+        } else {
+            refused(&home, id);
+        }
     }
     // An inbox that is not text.
     for inbox in ["5", "[/dev/null]"] {

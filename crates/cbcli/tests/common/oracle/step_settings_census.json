@@ -1,0 +1,4616 @@
+{
+  "cases": {
+    "settings-table": {
+      "answer": {
+        "day inbox": {
+          "inbox_expire_done": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "true": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "true",
+            "reason": "There is no completed suggestion to expire."
+          },
+          "inbox_group_min": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "5": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "5",
+            "reason": ""
+          },
+          "questions_per_day": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "5": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "19e3097cabc49d20706821b38d99266555424bfa260546b7a80e7f0edc33601d",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "5",
+            "reason": ""
+          }
+        },
+        "day plan": {
+          "ladder": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "generic-swe": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "lookup by x",
+            "normal": "generic-swe",
+            "reason": ""
+          },
+          "project_priority": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              }
+            },
+            "conversion": "iterate x or []",
+            "normal": "[]",
+            "reason": ""
+          },
+          "run_pages": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "95cb9fc6558f3b873f97cd9a12286f492f874f6f6f45657fcea8d4365f8bf8f4",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "95cb9fc6558f3b873f97cd9a12286f492f874f6f6f45657fcea8d4365f8bf8f4",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "95cb9fc6558f3b873f97cd9a12286f492f874f6f6f45657fcea8d4365f8bf8f4",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "95cb9fc6558f3b873f97cd9a12286f492f874f6f6f45657fcea8d4365f8bf8f4",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "95cb9fc6558f3b873f97cd9a12286f492f874f6f6f45657fcea8d4365f8bf8f4",
+                "traceback": false
+              },
+              "true": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "95cb9fc6558f3b873f97cd9a12286f492f874f6f6f45657fcea8d4365f8bf8f4",
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "true",
+            "reason": ""
+          },
+          "selected_team": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "'sample'": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "[]": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              },
+              "{}": {
+                "code": 2,
+                "output": "9d38bdf15ccb99f549ec6d859f50b8423309b27719bc0fd3fbbfdb3bc969639e",
+                "traceback": false
+              }
+            },
+            "conversion": "validate team name without conversion",
+            "normal": "'sample'",
+            "reason": ""
+          },
+          "target_level": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "senior": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              }
+            },
+            "conversion": "compare level with x",
+            "normal": "senior",
+            "reason": "No tasks qualify for a promotion bonus."
+          },
+          "timezone": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "d7974cf641789758bba617e361bd95da5fe6b8f3fbf1192b582d5a2e71f11613",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "Etc/UTC": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              }
+            },
+            "conversion": "ZoneInfo(x) if x else local",
+            "normal": "Etc/UTC",
+            "reason": ""
+          },
+          "work_days": {
+            "answers": {
+              "\"\"": {
+                "code": 1,
+                "traceback": true
+              },
+              "\"01234\"": {
+                "code": 1,
+                "traceback": true
+              },
+              "\"sample\"": {
+                "code": 1,
+                "traceback": true
+              },
+              "0": {
+                "code": 1,
+                "traceback": true
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[0,1,2,3,4]": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "false": {
+                "code": 1,
+                "traceback": true
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              }
+            },
+            "conversion": "weekday in x",
+            "normal": "[0,1,2,3,4]",
+            "reason": ""
+          },
+          "work_end": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "'09:00'": {
+                "code": 0,
+                "output": "46ca90c9faf9405aeb634ccc8fd2c02d60ba027ad90d53416630251993579922",
+                "traceback": false
+              },
+              "0": {
+                "code": 1,
+                "traceback": true
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 1,
+                "traceback": true
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "hour, minute = map(int, x.split(':'))",
+            "normal": "'09:00'",
+            "reason": ""
+          },
+          "work_start": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "'09:00'": {
+                "code": 0,
+                "output": "42e5acd453815cafb288d139a62bb80f430850c08309f41abaa1bc1b184ac3a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 1,
+                "traceback": true
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 1,
+                "traceback": true
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "hour, minute = map(int, x.split(':'))",
+            "normal": "'09:00'",
+            "reason": ""
+          }
+        },
+        "day run --json": {
+          "work_checkouts": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "f4ed57a2aad1d8c29d19a85a7ce0f3b8fcd231d6168d1bd51546463f681990de",
+                "traceback": false
+              }
+            },
+            "conversion": "iterate x or []",
+            "normal": "[]",
+            "reason": ""
+          },
+          "work_slow_percent": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "200": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "200",
+            "reason": ""
+          },
+          "work_step_timeout": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "0751ad593d748e2edefe0979174ed992b498b95662d6007706f1d6b24c19f5c2",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "37c29c3287937ae2cebb208be8272c80a0b90407fdb8ecb86d35576704a88502",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "55691a623bd1d37f3b44b71ceec4fa7aa0ee54f4d037710dbee7090ae8e76003",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "7d62e9294028de528a09753bf54fc365643c3480df2c00d68653ac81b42776f7",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "10dec6f9bbd5a4d91b00c1e75136113654707b29bbbee3674987a1fd7cac7974",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "c598c8e78c1ab375fa1a39c742cfe9ee734a1af1916c650b4bee3125792a7baf",
+                "traceback": false
+              },
+              "30": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "10b14e83ab68f1f17db3ed374d506ca17c33ce3941937cb31788036b4336f084",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "eb3bf6686a32a7a6258b5dc9055aba4a96cdb95c87b57eb39b06efa66be545a1",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "a47d9c5b88e59f0f5c3e95e8b1f9d117fe521550e6de8fafe8ac0418c05ff62d",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "63c31d035340797ecc741342903b871aacafa27b89e1ddcc051d07aed66747d8",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "e84f8106a4f8434e242ee9ebc882301a7465d11701c4d180fe8c93b4ecd09750",
+                "traceback": false
+              }
+            },
+            "conversion": "step.timeout or x",
+            "normal": "30",
+            "reason": ""
+          },
+          "work_steps": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "13e09cbb5c27da69d6c99a224bea9866da3623e06fd8063211d891589fc72bca",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              },
+              "{}": {
+                "code": 2,
+                "output": "e019ea6575ec10a691cd98330ea9324ae8c8d254a05361a7cb657075838071a1",
+                "traceback": false
+              }
+            },
+            "conversion": "validate(x, 'settings')",
+            "normal": "[]",
+            "reason": ""
+          }
+        },
+        "day send": {
+          "pm_send_via": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "[]": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "email": {
+                "code": 0,
+                "output": "cb15edacbd23d7ef09f56ce5b08421e697ff9b4fb211ca6cf96a9236f5ef8644",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "null": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              },
+              "{}": {
+                "code": 2,
+                "output": "6f26f30c5c0e2cc808ec691a5cfdc1f7b46e84f7eee6bee67037387eff9f1342",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x) == 'email'",
+            "normal": "email",
+            "reason": ""
+          }
+        },
+        "day send --via email": {
+          "pm_email": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "cb15edacbd23d7ef09f56ce5b08421e697ff9b4fb211ca6cf96a9236f5ef8644",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "dab7818cd23b668932ae29f3884d1317a0b7ac2bb278edf73f4c58fafd21f611",
+                "traceback": false
+              },
+              "'a@example.com'": {
+                "code": 0,
+                "output": "5e877493ac9a466b7f9b2e9ba286e5eb1022d593df985563973ba78a73bea578",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "fc7898ac3680b74b8270213365a70b747393b0084468f37efa443a647091edd6",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "d476e862528c1948678b8c8c37aaf25bfc473e2552912dc706d05f8b93bf352a",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "fbaabb06996dc34c4510d5d6d8313038a09bffe1bed8a2f91b5a0e68302a5394",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "fc1ad910755d676411a70becdb01108839b9f92ac2de86c31f19700d696bb4dd",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "2a32e56597f390c6372996543feb90b096c88ac6d3bf17ec1b434a1bce3ca19e",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "0ba69ebb5b82c0feac42378c04f33b109791882c3a2a7036981d70520b85dc24",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "24e9283b3b6fd594fc08869745286a7c174c02d5117e550686e79f8412a6be10",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "3763eaf5a6fc2647cdfa2c6a6194efa2eead00b8d1c8ea1a2423f8c48713a30c",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "87897f4d71dbfc6bf950c2166d3c33bd181419e71dd2078ceb724e84ab44ab5f",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x)",
+            "normal": "'a@example.com'",
+            "reason": ""
+          },
+          "pm_report_title": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "628e8778ea94f31cbb9ca9571bcf3cc8ef08c233fceb5708c7b5c4f7af73b8a3",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "0d2a26bcf3e2d8f36abebb554353cf61b6bc87a2790fd3ba97c6e4ab816ddff0",
+                "traceback": false
+              },
+              "'Daily update'": {
+                "code": 0,
+                "output": "cb15edacbd23d7ef09f56ce5b08421e697ff9b4fb211ca6cf96a9236f5ef8644",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "86b8b123ebc6b44574de76ff088aea397a89930c20264e85bd28b380d15fb1fe",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "b58178c77a7a37141ff249fe2df137f5ece5b557e00cc714bc8f74010a7f90d0",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "e3609edf5cc648a20158a5504cd74ba4a47f9ab4e83ba81b47ca6f3e0cc42450",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "7e62343a2d94a098089a7aaba0fc202fd47e00132138a1f714843a28adcf046c",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "0ad40c3e5fa8fe95882af61a18681632e473d1994be02b394e347d8c47804284",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "0c1914e554997584f4062f6681e42c783a90a2cf9ab8370a00b0f7c942ee68e2",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "5bdd1e8d5f3d1c97261a1642289c88e6636f0c42fa571835d1dce79d90008f8d",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "9114eb10275c34a9354cfb317e4f8b91c720277fcb65b1087c9f8694dd362dc6",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "4f960a1b56439e6ad6f962f1b51890d5ab486620ca603dd79397d28d69e3285e",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x)",
+            "normal": "'Daily update'",
+            "reason": ""
+          }
+        },
+        "day send --yes --text sample": {
+          "pm_slack": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "507f58cb4f7bc218b57e46d52c848ec0c7ce70f1baf33b97f511321840aa4aab",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "d7942a1a49d90a5c13a1754bff5e6e1be2925724e18f79b7062bf4cda088d0b7",
+                "traceback": false
+              },
+              "'#sample'": {
+                "code": 2,
+                "output": "d7942a1a49d90a5c13a1754bff5e6e1be2925724e18f79b7062bf4cda088d0b7",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "507f58cb4f7bc218b57e46d52c848ec0c7ce70f1baf33b97f511321840aa4aab",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "d7942a1a49d90a5c13a1754bff5e6e1be2925724e18f79b7062bf4cda088d0b7",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "d7942a1a49d90a5c13a1754bff5e6e1be2925724e18f79b7062bf4cda088d0b7",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "d7942a1a49d90a5c13a1754bff5e6e1be2925724e18f79b7062bf4cda088d0b7",
+                "traceback": false
+              },
+              "[]": {
+                "code": 2,
+                "output": "507f58cb4f7bc218b57e46d52c848ec0c7ce70f1baf33b97f511321840aa4aab",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "507f58cb4f7bc218b57e46d52c848ec0c7ce70f1baf33b97f511321840aa4aab",
+                "traceback": false
+              },
+              "null": {
+                "code": 2,
+                "output": "507f58cb4f7bc218b57e46d52c848ec0c7ce70f1baf33b97f511321840aa4aab",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "d7942a1a49d90a5c13a1754bff5e6e1be2925724e18f79b7062bf4cda088d0b7",
+                "traceback": false
+              },
+              "{}": {
+                "code": 2,
+                "output": "507f58cb4f7bc218b57e46d52c848ec0c7ce70f1baf33b97f511321840aa4aab",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x or '').strip()",
+            "normal": "'#sample'",
+            "reason": ""
+          }
+        },
+        "day start": {
+          "work_signin_probe": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "'true'": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "0b91d8d474ed5013ee1dd53171d1f425b95652a5426e0896b39349da12f84022",
+                "traceback": false
+              }
+            },
+            "conversion": "x or ''",
+            "normal": "'true'",
+            "reason": "No browser step needs a sign-in probe in this home."
+          }
+        },
+        "day start --json": {
+          "work_signin_probe": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "dabd35ae51c3e90716e840722a5cc81d67be09e0a8be6687b13594f94d9f71cc",
+                "traceback": false
+              },
+              "'true'": {
+                "code": 0,
+                "output": "72afb00b8b76807b03670ec25f9699845ad778bff2f4f25d4cb0b9d1cd31985f",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "954de03990517689cc46d1dfce851aaad995a088fe9b37a8e78f0f77319a89b8",
+                "traceback": false
+              }
+            },
+            "conversion": "shlex.split(x) if x else no probe",
+            "normal": "'true'",
+            "reason": ""
+          }
+        },
+        "day wrap": {
+          "work_end": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "443e0a33e5ac76797bf9a39326552e3eacb3b1648fb7e00c578502b74af25315",
+                "traceback": false
+              },
+              "\"1730\"": {
+                "code": 0,
+                "output": "a5bdcdc3af9b3e7d5d70df21bcdc7f9c6aef086912bdfe18e5e4feccb6876239",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "21404ac5ddcf214a7e3fda807537c802fc67a905a17ad3f11225f4cc32af91ff",
+                "traceback": false
+              },
+              "'17:30'": {
+                "code": 0,
+                "output": "a5bdcdc3af9b3e7d5d70df21bcdc7f9c6aef086912bdfe18e5e4feccb6876239",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "6eba1a2f97a479b3b89fd8f32d73175a73b4c668ddfe6d49f740202b46d60b1e",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "b39c56d22e17801d685f508459faaa5054d74a025d3414120f8f86ed8bfa2362",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "c8271e7605f2e3160ffce0823927f02242a1fcf59f4e0a4d8d95d96e8c3ec890",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "38d319a441533fafbdddfc6a5fae500dde9c26d4de16e18654b89339a4d841d6",
+                "traceback": false
+              },
+              "[]": {
+                "code": 2,
+                "output": "155b4aa15f3c34fe049d287880a5c256a7ebd99191a6c5aa43553382abc86f80",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "d017ba99662a9fea1955a3ef0184e3f065d86c11ee18bf59848688c2957dc76c",
+                "traceback": false
+              },
+              "null": {
+                "code": 2,
+                "output": "588b1d814200d4160204a67f4ae90eb615cfae7a3e31f356c36f202c90fef6a6",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "a58f9b4614e95c3f2f357815dbdb7609bf2d665beb959f3eefa1c894b52cba7c",
+                "traceback": false
+              },
+              "{}": {
+                "code": 2,
+                "output": "5fbb441190390bee593cb3c29781996c6cb4f3a609b29ec66a869c3f1a0dd5e7",
+                "traceback": false
+              }
+            },
+            "conversion": "time.fromisoformat(str(x))",
+            "normal": "'17:30'",
+            "reason": ""
+          },
+          "work_wrap_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "2fc719dd6b520b3e013995371112f1cc667177301472cbf6895539a80ceba9ed",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7d1a3b568b7ad102e100c32bea978fdfcd89ca2b5e77afb5afc88c6c483d27e1",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "7e14bf811c966c37a0057dc0cfcfc04c8b2eb4f46477b7751091afceca10bb11",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "40744ef9544759db953b3d65513d9d31bb3ef116a1d4c5c3dc393cff130ec155",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "ecbe8c5a23066d3a26d9553e5f32bd79d0ae722aff1ea0f45965de13894696b7",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "d466fe57d39dd9350ba157f617f4f9e6ab9df8a19d55e98d5d83f72822229e4f",
+                "traceback": false
+              },
+              "3.0": {
+                "code": 0,
+                "output": "d466fe57d39dd9350ba157f617f4f9e6ab9df8a19d55e98d5d83f72822229e4f",
+                "traceback": false
+              },
+              "30": {
+                "code": 0,
+                "output": "a5bdcdc3af9b3e7d5d70df21bcdc7f9c6aef086912bdfe18e5e4feccb6876239",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "7e14bf811c966c37a0057dc0cfcfc04c8b2eb4f46477b7751091afceca10bb11",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "40744ef9544759db953b3d65513d9d31bb3ef116a1d4c5c3dc393cff130ec155",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "30",
+            "reason": ""
+          }
+        },
+        "indie review": {
+          "indie_agent_time_command": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "traceback": false
+              },
+              "'true'": {
+                "code": 0,
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "traceback": false
+              }
+            },
+            "conversion": "str(x or '')",
+            "normal": "'true'",
+            "reason": "No active project requests tool time."
+          }
+        },
+        "indie run --json": {
+          "indie_repos": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "'sample'": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x).split(',')",
+            "normal": "'sample'",
+            "reason": "There is no checkout in the synthetic home."
+          },
+          "indie_roots": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "'sample'": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x).split(',')",
+            "normal": "'sample'",
+            "reason": "There is no checkout in the synthetic home."
+          },
+          "indie_session_effort": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "0258f701fee0d594624d5f156baa0888be5fc35e5b79005283c9a9bc027bff10",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "0fbfdc36d277265c6f45763a771c8f4c26ff37e869fe6662502b149414f6844f",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "11d2e7d1c67a798bdea997937a57a726f9d1ab2c5c0c6fda251dd86814309575",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c31016a92dc577b173cf0a7ebff427a41a4a11246f0d389b5b7247e2f11447e4",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "dc65db0873d51ad31c01fa3169fc44c04b02c5b0d78c036279bf593eadfb7be2",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "b0c29b4e4d2fc6f221fd3bd6ebc040a14132396f82a642e7e055002cab1e4108",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "b4c44caeb53eb91f00de4b94b062c8eee066c3a9003526e5cfcedb27fc011de4",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "a875774b8d6ae3288b72f4d93f51cf3b518a9d15c4f95272004c5b6be390fe6c",
+                "traceback": false
+              },
+              "low": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "65f5c590ab2e625ceec7c873da8a159ebda031d475f2be1767625847a683bb25",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "82888a0b4e70067ceec2449b9fce6d0a2a5821e8e30c73f72c65261e64570c55",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "f108b17631c4c05eb8c1fd39eb81279ea9cba5e85450cfde39cdf606253da971",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x)",
+            "normal": "low",
+            "reason": ""
+          },
+          "indie_session_model": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "87ed17cfd0999efa5ab4bc98a415d6f7e8990486d4345c74a299643c775c6733",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "9c73aff4d77c38df513b52fc6373ce833de39548d79ffb4ba86990106a2597f7",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "8a31783fae07228354667cf866beccfe0eb743ae9409712596ec9ec6a302d680",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c2276ddbbd7095d4df203875e66501787b756dbb10d8eef3685fba19ad51bb1a",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "344ab70370471fa665bb02305625c62280dd9495b9a807ad5f02727d52436fe0",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "01c6ed402b3c1470ad93e870409f74f5df289e1d732139472f23b47c5d0602af",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "fa6ac4473da5fc30102408b18b62a782424320de153c8ed8c7d0a56386d9a5c2",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "a7da6c9c19402c111fafddfb82b1071b73c9a664eb3f5af3ae24376b196d5a77",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "392b5286f8d646efb1839853f9b6e5e35056c523ab6903583757adc831cb449c",
+                "traceback": false
+              },
+              "opus": {
+                "code": 0,
+                "output": "abd31d9e6a7a4a924dd5d01d7a618ede1c23435914fe5dccd62132f54b49641a",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "2ac2d918446f018531d2f7ad8a1fceb4f29deb7efcc5f5da84d088a1b31bed9b",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "fd57733f39035483d72ac5a6f4aa673f227e26578c24f72d05c6b25a67079123",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x)",
+            "normal": "opus",
+            "reason": ""
+          }
+        },
+        "notify status": {
+          "notify_backend": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "auto": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x)",
+            "normal": "auto",
+            "reason": "The isolated PATH has no notification backend."
+          },
+          "notify_batch_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "8f8688c2ee82b1c05c1af170e231c6111bd69b0679c6f78b2b6630d5bc7d588e",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "631408e41bc4bdf109c5916cd9011f8250ba026b600c5e8e63bf531717ba7d25",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "d3c1bc0ef8e922c7f3e83fc9bea73c255e77ec0025d3b9a32c5904ce95c7fea8",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "57fbe9ad68e8c9222844c186475603e0e60c46db26b32b81776552f1b479e663",
+                "traceback": false
+              },
+              "5": {
+                "code": 0,
+                "output": "89eb63792c8360aec05ed2882b43db2a77eff9672a21aeb848e19a400bd71b50",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "8f8688c2ee82b1c05c1af170e231c6111bd69b0679c6f78b2b6630d5bc7d588e",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "631408e41bc4bdf109c5916cd9011f8250ba026b600c5e8e63bf531717ba7d25",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "5",
+            "reason": ""
+          },
+          "notify_daily_cap": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "5eda9d86287bb212f87c1f779985276cccf9d223889280b01ac2c041980cca6f",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "1b765465705166466a060bd31e8c18b8234b3dddad180a21b3de25b0c736d634",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "d07d21c5fd6641ba8537fa11e3792b37d05513c1428cd3ed3c1ff62c44a97101",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "5ee70b50afc76d06e097ebcd4357860b3a56ad87b3a684996567b9f2e332d46d",
+                "traceback": false
+              },
+              "5": {
+                "code": 0,
+                "output": "2541336f906ff75a14cd4639108af7e571fabfb2b9275980ce058e179cb2d24a",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "5eda9d86287bb212f87c1f779985276cccf9d223889280b01ac2c041980cca6f",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "1b765465705166466a060bd31e8c18b8234b3dddad180a21b3de25b0c736d634",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "5",
+            "reason": ""
+          },
+          "notify_events": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "644839a34898eba4b851e9d2d86b44fe7dde4b53cd5d8f48e27172fc71488688",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "644839a34898eba4b851e9d2d86b44fe7dde4b53cd5d8f48e27172fc71488688",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "644839a34898eba4b851e9d2d86b44fe7dde4b53cd5d8f48e27172fc71488688",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "644839a34898eba4b851e9d2d86b44fe7dde4b53cd5d8f48e27172fc71488688",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "true": {
+                "code": 0,
+                "output": "644839a34898eba4b851e9d2d86b44fe7dde4b53cd5d8f48e27172fc71488688",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "644839a34898eba4b851e9d2d86b44fe7dde4b53cd5d8f48e27172fc71488688",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "true",
+            "reason": ""
+          },
+          "notify_min_priority": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "96cb24d516ba44226d1725cb086b6c4e11a6c4b6f51163c5039d2f0758b33dc7",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "52aedf009ce30b66b9c025385071dfd3f9c19976e1390a886c836c039bb1c7c6",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "a644b1c7b939cf0fc461dc0545dc1de5f6924bfd3963dad718a1a1412b56c26b",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "1806367c46e10cf7980f9581e5d2820a65890da80195578b5fd737b675ad4ea6",
+                "traceback": false
+              },
+              "5": {
+                "code": 0,
+                "output": "7609b7c82bafcf7b8114e25c8d1994f3416f7b0ff0f719bfa4225348d6ef24e2",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "96cb24d516ba44226d1725cb086b6c4e11a6c4b6f51163c5039d2f0758b33dc7",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "52aedf009ce30b66b9c025385071dfd3f9c19976e1390a886c836c039bb1c7c6",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "5",
+            "reason": ""
+          },
+          "notify_quiet_hours": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "4539f8056fcbb1a7b6a4b90cb77d9220d3733d13fcd007bb85ee48d0c692c88f",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "'19:00-08:00'": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "4539f8056fcbb1a7b6a4b90cb77d9220d3733d13fcd007bb85ee48d0c692c88f",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "4539f8056fcbb1a7b6a4b90cb77d9220d3733d13fcd007bb85ee48d0c692c88f",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "4539f8056fcbb1a7b6a4b90cb77d9220d3733d13fcd007bb85ee48d0c692c88f",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "4539f8056fcbb1a7b6a4b90cb77d9220d3733d13fcd007bb85ee48d0c692c88f",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "4539f8056fcbb1a7b6a4b90cb77d9220d3733d13fcd007bb85ee48d0c692c88f",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x or '')",
+            "normal": "'19:00-08:00'",
+            "reason": ""
+          },
+          "notify_snooze_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "56c752e42ccea5991e3cc1d9c761cec19a975989ec8658f27f876057ef929266",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "6765850bfc53cc81d3ab083b048b975dc003128173bf1877ba6269aca09234fa",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "de47a86dbab5229932a65db75f43a50c9b54fda7c9047bbd391423289c89c907",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "a60cac830a7078f7c936a7fda3cd8b52df4858813f9b0cee3ba6005229cfd424",
+                "traceback": false
+              },
+              "5": {
+                "code": 0,
+                "output": "6affc514a472063ee97f20c8f0bec0bc05d369315c9034769d1b9f273d0449a5",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "56c752e42ccea5991e3cc1d9c761cec19a975989ec8658f27f876057ef929266",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "6765850bfc53cc81d3ab083b048b975dc003128173bf1877ba6269aca09234fa",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "5",
+            "reason": ""
+          },
+          "project_priority": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "[demo]": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "c240f565a4caa71af2bc3d9bcbc249da116abb2c9f4ea8d1c00007a56cd7ca74",
+                "traceback": false
+              }
+            },
+            "conversion": "not read",
+            "normal": "[demo]",
+            "reason": "Notification status only reads notification settings."
+          }
+        },
+        "ops status": {
+          "jobs_scan_daily": {
+            "answers": {
+              "\"\"": {
+                "code": 1,
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 1,
+                "traceback": false
+              },
+              "0": {
+                "code": 1,
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": false
+              },
+              "17": {
+                "code": 1,
+                "traceback": false
+              },
+              "3": {
+                "code": 1,
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": false
+              },
+              "false": {
+                "code": 1,
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "false",
+            "reason": "Operations status depends on installed tools."
+          }
+        },
+        "start --no-watch --no-refresh": {
+          "serve_port": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "038f4ce162a101ae0b688ada786c8b6922b9cbc8c52ad9a497308fe1bb945bc3",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "685562262784657756529dc339bc5db3d5144e11a754a277459d6cdb02143eba",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "36e36d60298abf9495d7f99a3e74dc1d266bfd324c3642136604248138fb15a1",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "161d99c4a33b9687a6e9662fea2745c2d13ec82f2c81a017d1e403379d235341",
+                "traceback": false
+              },
+              "8765": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "1434badf0b8cc90a4cf5c6a5b91f9f1dc66754b4cc19c52bc5396475b1f33d03",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "2cc3d2a99a2e11016b562533fa4daf8ae616e9f7c5da057b59c2792a9f5b087a",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "8765",
+            "reason": ""
+          },
+          "start_web": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "true": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "true",
+            "reason": ""
+          },
+          "web_server": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "native": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "daff9950a0da8c35c3399db11f20544927fd00bc709cf2924752274a8f6637a3",
+                "traceback": false
+              }
+            },
+            "conversion": "not read",
+            "normal": "native",
+            "reason": "The pinned server chooses by build availability, ignoring the saved kind."
+          }
+        },
+        "start --no-watch --no-web": {
+          "metrics_share": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "false",
+            "reason": "The home has no metrics consent."
+          }
+        },
+        "start --no-web --no-refresh": {
+          "start_watch": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "c65ee2502494be2ffa8d869a4a130239e72eac706c4e413e364c49200a482011",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c65ee2502494be2ffa8d869a4a130239e72eac706c4e413e364c49200a482011",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "c65ee2502494be2ffa8d869a4a130239e72eac706c4e413e364c49200a482011",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "c65ee2502494be2ffa8d869a4a130239e72eac706c4e413e364c49200a482011",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              },
+              "true": {
+                "code": 0,
+                "output": "c65ee2502494be2ffa8d869a4a130239e72eac706c4e413e364c49200a482011",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "c65ee2502494be2ffa8d869a4a130239e72eac706c4e413e364c49200a482011",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "b4dc66dde806261bdda8607d8707aa727d308cd80272381a5583f63899918467",
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "true",
+            "reason": ""
+          }
+        },
+        "work agent show": {
+          "agent_keep_days": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "7": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "7",
+            "reason": ""
+          },
+          "agent_quiet_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "60": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "25a972c0cdce5af7195d57dbf7b0506863b340b4f3ca27d3639d567077dd005e",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "60",
+            "reason": ""
+          }
+        },
+        "work claim take browser:sample --session sample": {
+          "work_claim_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "6c8a96576a9ac9c0c3e03fd9c4cbbc48b68f70942dbd02bf7316c2b7e9b71404",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "c2d85a826b8067ab272dd6419a05c0e4de1063b47bcb4a9fa571ea68bb21958b",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "b6364b1d7edcf5bf047dd6322c204bdd85f9b8475c74c33442266d1da3291307",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "b16e11a4f005f6ea8f5fbdd79ca83ba12625bf965596a12e6080646b8249564f",
+                "traceback": false
+              },
+              "30": {
+                "code": 0,
+                "output": "a59aaaa73f1f858ef5f6ea2183c7bb9ab4d4aaf46173dde688c0df825514fd88",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 2,
+                "output": "6c8a96576a9ac9c0c3e03fd9c4cbbc48b68f70942dbd02bf7316c2b7e9b71404",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "c2d85a826b8067ab272dd6419a05c0e4de1063b47bcb4a9fa571ea68bb21958b",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "30",
+            "reason": ""
+          }
+        },
+        "work collect": {
+          "project_memory_sync": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "59b7e99b389c02c9f88ff3289d44ba154bb5378c3037ff2f77819aa267e6a755",
+                "traceback": false
+              }
+            },
+            "conversion": "bool(x)",
+            "normal": "false",
+            "reason": "There is no project memory to sync."
+          }
+        },
+        "work gaps": {
+          "pro_data_url": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "'https://example.com'": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "f649acba5bb9d496224112bb2aa3d0116405eb578eb57c079fa309bea4d10fd2",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x or '')",
+            "normal": "'https://example.com'",
+            "reason": "An empty assessment has no report link."
+          }
+        },
+        "work live status": {
+          "feed_tool_sources": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 1,
+                "traceback": true
+              },
+              "\"sample\"": {
+                "code": 1,
+                "traceback": true
+              },
+              "0": {
+                "code": 1,
+                "traceback": true
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "false": {
+                "code": 1,
+                "traceback": true
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              }
+            },
+            "conversion": "iterate x and split each binding",
+            "normal": "[]",
+            "reason": ""
+          },
+          "live_source_max_age_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "15": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "869b18cbb23d60934a863fe747feb4a1d28d53c68f414e17ea374308a0dc0317",
+                "traceback": false
+              }
+            },
+            "conversion": "timedelta(minutes=x)",
+            "normal": "15",
+            "reason": "No live acquisition has a timestamp to compare."
+          }
+        },
+        "work session list --json": {
+          "work_session_cap": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "aac31f72d2a4973805ff7d6861fa6709b717e980aaa8c3f47c8a6f614e183624",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "4bf1bee10b8d004d029b51f558305647350c2d5fca3aa72e68007d3df6ffbd66",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "107576b15430050f85be1441d871cdfb81439d5234a6af0f94c0f0e8c86325f2",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "46cf0b45a0cac027cbc2579d09c70fbe370d59f9fceb0ca381c26b9b6774c969",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "aac31f72d2a4973805ff7d6861fa6709b717e980aaa8c3f47c8a6f614e183624",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "4bf1bee10b8d004d029b51f558305647350c2d5fca3aa72e68007d3df6ffbd66",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "3",
+            "reason": ""
+          }
+        },
+        "work standup": {
+          "standup_days": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "e3be23e8728cf05e67ac7d4b321d9e050d770c5bf7dc99d8f2e35126d9bdb1ce",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[0,1,2,3,4]": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "[]": {
+                "code": 2,
+                "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
+                "traceback": false
+              },
+              "null": {
+                "code": 2,
+                "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 2,
+                "output": "a20e1b7033520658d7f6b5546c508231bcae0d5226f49506e3c4067ac1e90136",
+                "traceback": false
+              }
+            },
+            "conversion": "{int(d) for d in x or []}",
+            "normal": "[0,1,2,3,4]",
+            "reason": ""
+          },
+          "standup_me": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "\"01234\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "1": {
+                "code": 1,
+                "traceback": true
+              },
+              "17": {
+                "code": 1,
+                "traceback": true
+              },
+              "3": {
+                "code": 1,
+                "traceback": true
+              },
+              "[]": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "[me]": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "yes": {
+                "code": 1,
+                "traceback": true
+              },
+              "{}": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              }
+            },
+            "conversion": "{str(m).lower() for m in x or []}",
+            "normal": "[me]",
+            "reason": ""
+          },
+          "standup_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "15": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "15",
+            "reason": ""
+          },
+          "standup_proof_minutes": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "15": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "[]": {
+                "code": 1,
+                "traceback": true
+              },
+              "false": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "null": {
+                "code": 1,
+                "traceback": true
+              },
+              "yes": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "{}": {
+                "code": 1,
+                "traceback": true
+              }
+            },
+            "conversion": "int(x)",
+            "normal": "15",
+            "reason": ""
+          },
+          "standup_time": {
+            "answers": {
+              "\"\"": {
+                "code": 2,
+                "output": "d0a0ac8d5241d5d5f77374e604dafb42e245bdbd024bf0d92cd80e8a61610293",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "7c9c28c56d24cecfdb1cd9241c71c5dd269e650020389c5c781873580da7ee05",
+                "traceback": false
+              },
+              "'10:00'": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "0": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "30b0aac8c2107acd2e9700eb877b5069bf615a99c0eddcff04196ea894e622d0",
+                "traceback": false
+              },
+              "[]": {
+                "code": 2,
+                "output": "aa7a064b9ad51c7b2685c124c5950325b715cf1cf66ece0016f9a4d2f887e714",
+                "traceback": false
+              },
+              "false": {
+                "code": 2,
+                "output": "b527a37f88ea43365a4a58a6ae007b031bc2a6c9dc8b2fce40bfecc0bb6cad47",
+                "traceback": false
+              },
+              "null": {
+                "code": 2,
+                "output": "28b623e1d5fcb29b2773d780cc5ea1c3f6d71de515fb17ba2132e99f6fa0f957",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "83de34bf781f92a7fb4f6d1579fdba3ed4aee604b22386fa526d1a8902b62e66",
+                "traceback": false
+              },
+              "{}": {
+                "code": 2,
+                "output": "7d8a089d81707ff9fa1add6543d0024804ce4b4973dc8274595fe15a9c5c83d1",
+                "traceback": false
+              }
+            },
+            "conversion": "map(int, str(x).split(':'))",
+            "normal": "'10:00'",
+            "reason": ""
+          },
+          "standup_tz": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 2,
+                "output": "d7974cf641789758bba617e361bd95da5fe6b8f3fbf1192b582d5a2e71f11613",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "1": {
+                "code": 2,
+                "output": "dddc238679aa6d95d9c959ca3a33a48145585044e495fb4e1b1e40662c916cde",
+                "traceback": false
+              },
+              "17": {
+                "code": 2,
+                "output": "4babe9f70c58d44f8e513258da01fd389ca77b7d56e183c3bd341ac82c6531a0",
+                "traceback": false
+              },
+              "3": {
+                "code": 2,
+                "output": "2d9d6455bb64e4f3f907d542a0cf2649a765e225ce17859b8e6082b7c3d7eb1e",
+                "traceback": false
+              },
+              "Etc/UTC": {
+                "code": 0,
+                "output": "8387d90e77b1d1b41e1709474d9818b7b061629c68614f4a49819899e4ff65b3",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "yes": {
+                "code": 2,
+                "output": "6ec80e9a580b510f1a56830028df6b2f3a42bc79fcd446682039fbf6f2ecd478",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x or '') or local zone",
+            "normal": "Etc/UTC",
+            "reason": ""
+          },
+          "standup_window": {
+            "answers": {
+              "\"\"": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "\"sample\"": {
+                "code": 0,
+                "output": "c5cc214998e93cc109599b3b045bf6184a45006de9acbe774fa808263b753b81",
+                "traceback": false
+              },
+              "0": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "1": {
+                "code": 0,
+                "output": "35936d3e503842c5d16547045dafa58803d9ec4c2c0e4d3eaaf04f0167be0e01",
+                "traceback": false
+              },
+              "17": {
+                "code": 0,
+                "output": "c4936259f8811798e22096fc6b4493b514bf704d0ba7ab3c7eb4369efc8c260a",
+                "traceback": false
+              },
+              "3": {
+                "code": 0,
+                "output": "690677ef305a0739fe23ed8786e630224fc7e7b63ed15472e59eaf3c4e6024cd",
+                "traceback": false
+              },
+              "[]": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "false": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "null": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "previous-day": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              },
+              "yes": {
+                "code": 0,
+                "output": "7bd8d6f889f389537b38ef601c9dbe4cb6c289b4808a869a7b5954dbe31a4f1d",
+                "traceback": false
+              },
+              "{}": {
+                "code": 0,
+                "output": "26677abfb13536994962a6483db0e976ef21cd47bb27441376ba5047e4b60081",
+                "traceback": false
+              }
+            },
+            "conversion": "str(x or 'previous-day')",
+            "normal": "previous-day",
+            "reason": ""
+          }
+        }
+      },
+      "start": "907a8d7f0e46d913dab6c0316072ca6141c3129bf71d059b0f8df1fae85fde52"
+    },
+    "settings_have_command_specific_effects#0": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "c49deaf335ab006040d5a9775581870eec4d8fc46172ee111bf613f83a7b87d7"
+    },
+    "settings_have_command_specific_effects#1": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "55b596bac56aa482866b04d5abd4ded14128b2a44e7b2cf8b4d47ef9a993f1af"
+    },
+    "settings_have_command_specific_effects#10": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "unknown-level",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.plan\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 30 7309cc886e33acdd"
+        ],
+        "stdout": "error: level synthetic-level not in ['mid', 'senior', 'staff']\n"
+      },
+      "served": true,
+      "start": "c4b96ec192e5336a10768a3fcb5fa078e954c4bbad4b2448065c5bcce79a2f6e"
+    },
+    "settings_have_command_specific_effects#11": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "unused-hour",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 16 777aa93f492fc3bb",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "8d6e24a0d824c481838dd8dac271943f019f652166e2e44a1b8c685f214c04bd"
+    },
+    "settings_have_command_specific_effects#12": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: unknown ladder synthetic-ladder; have ['generic-swe'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "b91905b9810e268389b0d4d91b26995ba72c58592a9c086dc4792974b530c6b9"
+    },
+    "settings_have_command_specific_effects#13": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "68ed05fe0342bd1910d5508eba66c903ec1810ca5fbc6021f3ca2ff5c80c9bb7"
+    },
+    "settings_have_command_specific_effects#14": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "d281a0dc3f9aa61fd5e936015b21be557847782f9e53ec912918bc3f19b356b4"
+    },
+    "settings_have_command_specific_effects#15": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 25 66b2f7652d0503fd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "f7a96960fbc524bf34e469e9563c24b4318d8273d33cca553294bc0dcf3994a5"
+    },
+    "settings_have_command_specific_effects#16": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "missing-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 25 66b2f7652d0503fd"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "584faffab8f042bff7ab7a120f10d8a9a852c5e9680fca47668420d192c99edb"
+    },
+    "settings_have_command_specific_effects#17": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "missing-level",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 30 7309cc886e33acdd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: level synthetic-level not in ['mid', 'senior', 'staff'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "6b14f4c06b87121383af77ecbd599d15b417909267c4846133e1c62542da78c2"
+    },
+    "settings_have_command_specific_effects#18": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-level",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 195 a0d566a970d36d84",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 30 7309cc886e33acdd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "24a1ee8c4877bbd68eef5c2e61f3eddfe062f8859b8910f4862e2a11d6438dec"
+    },
+    "settings_have_command_specific_effects#19": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-team",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 30 da816bb08a96fbc1",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "00968b06ff86e140872b873ff21735cfeb2c3c3f333847e3d70c482a05f1e94c"
+    },
+    "settings_have_command_specific_effects#2": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 21 e13f91e843cfa43c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "154c1af8c6660b89f5f8082984d907f3b6fa1b56ae1a4868653fd0aeb2872964"
+    },
+    "settings_have_command_specific_effects#20": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "missing-team",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 30 da816bb08a96fbc1",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "61a4692e1b0ad443ccee23f3553086aa203e75b8d7fdf53341eaf1a27420b029"
+    },
+    "settings_have_command_specific_effects#21": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "missing-role",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 21 ed4f3c94ddaec545",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "38237569b25120c8edece7f64d27620b2f7d2fc6aa7aeb957c79c62973db0be4"
+    },
+    "settings_have_command_specific_effects#22": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "missing-role",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 21 ed4f3c94ddaec545",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "670bf053b504c366bb6756ced7527c2658d2a0ff01582e56210149e813edca61"
+    },
+    "settings_have_command_specific_effects#23": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "title",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 19 35e0f50aaf7d36ab",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=3%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "1f6d65c6d93d0b4d8a25acf03655870ae498341eeebd710bda21f612f1816dda"
+    },
+    "settings_have_command_specific_effects#24": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "single-priority",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 25 2a8a77dff7fab1db"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "1cb867d468b8562033597730f61084a5aeac44e4bf4e6b7a94bbaab2c4a974d5"
+    },
+    "settings_have_command_specific_effects#25": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "empty-zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "settings.yaml 10 31ed75c63a02b346",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "9e8c3e4c004e3a24514a6de3cd28322e6b29d43fbb782f7b2cf0c4ed0dcb0bea"
+    },
+    "settings_have_command_specific_effects#26": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "boolean",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 20 43773d6a2939196f",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "933ad6f0472bba124fbb62eb8c3c9652266ad29a0e2224a23c51b37631840a02"
+    },
+    "settings_have_command_specific_effects#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "unknown",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "96efdcf75406fee39757d336a0b116d8e3f92f5525f8db2b90acb126fac7a431"
+    },
+    "settings_have_command_specific_effects#4": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "truthy-pages",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 13 aa1f47771a3b4848"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "a9ceafe92a90c1d763be277fab765d20cf07da91baee92d2335059374d4b5ffc"
+    },
+    "settings_have_command_specific_effects#5": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "truthy-pages",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "settings.yaml 13 aa1f47771a3b4848",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Thu Dec 3 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "647d9c45ac5561a142c8badb351b41d4f70de2150185d76d5f3deaa9c407fc84"
+    },
+    "settings_have_command_specific_effects#6": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "empty-mail",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 10 d0c678eff86c1fa9"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "28e740c395efe4fefef09d1812f7ce4fbe41f76912523c3e25927855a55091db"
+    },
+    "settings_have_command_specific_effects#7": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "unused-limit",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "settings.yaml 21 8d074ec0569e7425"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "400003b6db268d17634c8032eb4e8f7bc3738a961f267214078907cf73eb4b20"
+    },
+    "settings_have_command_specific_effects#8": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "invalid-team",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.plan\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 17 fd30536b007afcf3"
+        ],
+        "stdout": "error: invalid saved team (fix: select a team again)\n"
+      },
+      "served": true,
+      "start": "52448be73c1f5187c0ee0ac146d111a2b8c73eda1ac6573ab761d92fb8851b5d"
+    },
+    "settings_have_command_specific_effects#9": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "unknown-ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.gaps\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 25 66b2f7652d0503fd"
+        ],
+        "stdout": "error: unknown ladder synthetic-ladder; have ['generic-swe']\n"
+      },
+      "served": true,
+      "start": "1e399f4f2be1b89e91674db56e3af8bcf458714bdf03067a611e014c04bb5964"
+    },
+    "work_records_keep_unknown_fields#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "task-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 5be8d90a06a28778",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 5be8d90a06a28778",
+          "work/tasks.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "c93339bf2b7b54cb5acbf4a3618f7fa97631fad1ae378a3aa9883207cf1a3114"
+    },
+    "work_records_keep_unknown_fields#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "source-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4506 fb3ddcf945c889dd",
+          "out/reports/latest.json 790 35a05b0f6ec00643",
+          "out/reports/work-collect-20261203-100000.html 4506 fb3ddcf945c889dd",
+          "out/reports/work-collect-20261203-100000.json 790 35a05b0f6ec00643",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261203-100000.html\nwork-collect: ok: evidence: 0 new, 0 total, 0 source error(s); 1 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "2e6c950448c8e78971c8eeb0a54070eaa2cbc46f40c07e94834e8416b0cc8ce3"
+    },
+    "work_records_keep_unknown_fields#2": {
+      "args": [
+        "connectors",
+        "list"
+      ],
+      "label": "connector-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connectors.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "policy: connectors=None hosts=None secret_backends=None\n"
+      },
+      "served": true,
+      "start": "f5975353ca2e2a24da18ebf5d97577acc9b812e891fbd1a5eccf218eedb45c1c"
+    },
+    "work_records_keep_unknown_fields#3": {
+      "args": [
+        "connectors",
+        "list"
+      ],
+      "label": "connector-field",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connectors.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 77 cf2380e362aca8ea"
+        ],
+        "stdout": "slack    secret=env allowed_by_policy=True\npolicy: connectors=None hosts=None secret_backends=None\n"
+      },
+      "served": true,
+      "start": "83e2a0b22e3fb547b0cb8b295c64a502ae48299697e5e50d478d90cff411ea66"
+    },
+    "work_records_keep_unknown_fields#4": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "team-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/team.yaml 21 e13f91e843cfa43c"
+        ],
+        "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
+      },
+      "served": true,
+      "start": "82ffa9bbe8755a145683f9dc02922d61d80c4003eb5fb9899193a2aaf5a73818"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
