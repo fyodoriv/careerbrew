@@ -1757,6 +1757,31 @@
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#141": {
       "args": [
+        "day",
+        "next"
+      ],
+      "label": "US-50 host policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 204 5ee87072a6e9b7eb",
+          "plugins.lock.json 526 50c3d14d5bf36a0d",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml 290 b7197d0467e20af6",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 144 700284a383ed0348"
+        ],
+        "stdout": "stale: demo url https://jira.example.com/item (never checked, limit 7d) -> read it, then careerbrew work project check demo https://jira.example.com/item\nnext: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "3d8973b7f0edca69207b2908095b406ed6e91cf0ce0b8d4c3c9d3fd670e2dd10"
+    },
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#142": {
+      "args": [
         "work",
         "focus"
       ],
@@ -1783,7 +1808,7 @@
       "served": true,
       "start": "572aa005f6b943958bfe883740652d97681b1e105b7f7ddebc19b11b0393dae1"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#142": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#143": {
       "args": [
         "day",
         "plan"
@@ -1809,7 +1834,7 @@
       "served": true,
       "start": "332eead8fcbe9070a085710e065a8bcb10dc4c85b0bc9090ca8c8e19cbeef838"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#143": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#144": {
       "args": [
         "day",
         "next"
@@ -1837,7 +1862,7 @@
       "served": true,
       "start": "353dc7397ed29710bb7ae8bfdcd67bb7b5664f49719185d92b5a25f342729065"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#144": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#145": {
       "args": [
         "work",
         "focus"
@@ -1859,7 +1884,7 @@
       "served": true,
       "start": "317b4d68a04831bdd36be107e5458f19ea649666011c740618624ed4e280bd92"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#145": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#146": {
       "args": [
         "day",
         "pm-grade"
@@ -1887,7 +1912,7 @@
       "served": true,
       "start": "4d00a75d722c5fd1d8b3b2a399b1c687325a921258f005adcab8896ca5bc513b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#146": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#147": {
       "args": [
         "day",
         "pm-grade",
@@ -1916,7 +1941,7 @@
       "served": true,
       "start": "0452f789489c6cc468659b4785af48fe18253bfef736ad26bd6d8163941f55b3"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#147": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#148": {
       "args": [
         "day",
         "pm-grade",
@@ -1945,7 +1970,7 @@
       "served": true,
       "start": "fc8b1f50e43080f35151274ce9e5ac130f3417b97cfff2414ebb1448fd758577"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#148": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#149": {
       "args": [
         "day",
         "pm-grade",
@@ -1975,7 +2000,7 @@
       "served": true,
       "start": "4c89533d3edbe8466953a6b09c6cebef4c5600ee2b82a8847da1e45e5ecd1641"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#149": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#150": {
       "args": [
         "day",
         "send"
@@ -2002,7 +2027,7 @@
       "served": true,
       "start": "493bc00d2a765e5ab77bb17ed8b0e12e0f720fe2d0d39c40cb6716eb3fffc88e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#150": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#151": {
       "args": [
         "day",
         "send",
@@ -2031,7 +2056,7 @@
       "served": true,
       "start": "dce06052490906b556e9bd42e6da75c2edcbd9e744546f3ef84281036a8fa27a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#151": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#152": {
       "args": [
         "day",
         "send",
@@ -2060,7 +2085,7 @@
       "served": true,
       "start": "b32d437b2d3cce509fc2a9474743d017006ff581fd41a99e8601b4173013d2aa"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#152": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#153": {
       "args": [
         "work",
         "focus"
@@ -2082,7 +2107,7 @@
       "served": true,
       "start": "907d9f9c123d37f1552abf1541752b396f1d6fd5f161e66eab4a43cad35fd5c8"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#153": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#154": {
       "args": [
         "day",
         "pm-grade"
@@ -2110,7 +2135,7 @@
       "served": true,
       "start": "d222f2aebe0d462a7aab3e84f40d8e8b3c9461d0c4b18bf8952624276084ec21"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#154": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#155": {
       "args": [
         "day",
         "pm-grade",
@@ -2139,7 +2164,7 @@
       "served": true,
       "start": "0b7b83abf1e0ae69ec82d15d44b231934b767d178d50b27a33ca88e638f113bc"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#155": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#156": {
       "args": [
         "day",
         "pm-grade",
@@ -2168,7 +2193,7 @@
       "served": true,
       "start": "4c5452ab8cbbebcbaa1ef2c19138a880f1e1d74a193e93be14977bb17fc3b0d4"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#156": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#157": {
       "args": [
         "day",
         "pm-grade",
@@ -2198,7 +2223,7 @@
       "served": true,
       "start": "992ddfb0816369f77f991643803cd9f8ea6bd9ce52edd08c4b7d676ac634385a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#157": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#158": {
       "args": [
         "day",
         "send"
@@ -2225,7 +2250,7 @@
       "served": true,
       "start": "06b6bcaf9d05c62d91e2537143313d41ad90fdd1891a64718bcaf47fe2fb6fd3"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#158": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#159": {
       "args": [
         "day",
         "send",
@@ -2254,7 +2279,7 @@
       "served": true,
       "start": "20f77f42f604b0db6fdd4993deeaa503961e7afa051d0e06f609e891bcee1c02"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#159": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#160": {
       "args": [
         "day",
         "send",
@@ -2283,7 +2308,7 @@
       "served": true,
       "start": "5cc19d3ce9376a33b152a4915e257e017217944783b25119964a427c0e423a52"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#160": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#161": {
       "args": [
         "work",
         "focus"
@@ -2302,7 +2327,7 @@
       "served": true,
       "start": "82f77369a615254e2787c90ecf9660b27c339c3cdbfa74bf145e93b212c22c59"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#161": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#162": {
       "args": [
         "day",
         "pm-grade"
@@ -2328,7 +2353,7 @@
       "served": true,
       "start": "91e2cd5abac17a82e1d615b323201b42bafc1f6e13afea89d7263fb9e1527766"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#162": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#163": {
       "args": [
         "day",
         "pm-grade",
@@ -2355,7 +2380,7 @@
       "served": true,
       "start": "e9c745a5d6d35fbe9781d74f415a7382c99d64b4e69841a927f76d86fc9e261c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#163": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#164": {
       "args": [
         "day",
         "pm-grade",
@@ -2382,7 +2407,7 @@
       "served": true,
       "start": "4ac4b55d04cc4f9f2702908bb4daa56b0edb4b9d71eb133596c8f1aabbb8e919"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#164": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#165": {
       "args": [
         "day",
         "pm-grade",
@@ -2410,7 +2435,7 @@
       "served": true,
       "start": "c83282a81aad11dc9e42e93f93891fbad03f01b32dd834a7ae98db5874d63333"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#165": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#166": {
       "args": [
         "day",
         "send"
@@ -2435,7 +2460,7 @@
       "served": true,
       "start": "4cba32838797436068004e58db555537874b2ea76b1fe48ed6b5c284c044efb6"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#166": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#167": {
       "args": [
         "day",
         "send",
@@ -2462,7 +2487,7 @@
       "served": true,
       "start": "4ed6e542cc45b0eb16027fdf5a313a394fe5fb44713e85f76b8f4b69888f2b21"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#167": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#168": {
       "args": [
         "day",
         "send",
@@ -2489,7 +2514,7 @@
       "served": true,
       "start": "03449188bbb2342b3deda45f946e2f333de9da27ae4f4e825c37b707b0d53840"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#168": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#169": {
       "args": [
         "work",
         "focus"
@@ -2508,7 +2533,7 @@
       "served": true,
       "start": "08875b36eca901b674f33971a87a16f1cbf4e44cd2a1d68cdaee6da369342e4e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#169": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#170": {
       "args": [
         "day",
         "pm-grade"
@@ -2534,7 +2559,7 @@
       "served": true,
       "start": "13f791bb9bbccadb0622ef2b881cba3538d9f3d919cdc428f131ed6ff80b6e39"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#170": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#171": {
       "args": [
         "day",
         "pm-grade",
@@ -2561,7 +2586,7 @@
       "served": true,
       "start": "f20905a036856531016dccf414d0811cc599454ad22b3e6ac251093815e36afe"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#171": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#172": {
       "args": [
         "day",
         "pm-grade",
@@ -2588,7 +2613,7 @@
       "served": true,
       "start": "975d726d1920f8bc33745106e4d191450af561e5dc5f6af3cb94c8050004f727"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#172": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#173": {
       "args": [
         "day",
         "pm-grade",
@@ -2616,7 +2641,7 @@
       "served": true,
       "start": "69783cb0d40873459433082bacc9ce02076e81c35b36374138ba7a99e94c1ad0"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#173": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#174": {
       "args": [
         "day",
         "send"
@@ -2641,7 +2666,7 @@
       "served": true,
       "start": "c09d71705049f5d4196f513d0b7fca7fc2e92852a45b59a94a64fa77d7d218dc"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#174": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#175": {
       "args": [
         "day",
         "send",
@@ -2668,7 +2693,7 @@
       "served": true,
       "start": "386c7fef49ef713114e4f40c2f6006b5dc105f7efd26d961e8110d14a18d570c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#175": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#176": {
       "args": [
         "day",
         "send",
@@ -2695,7 +2720,7 @@
       "served": true,
       "start": "c37f6ed0ba42f0a8c92c378a99270fefcfe97ad96229f40a0e0dabc936b8f9cc"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#176": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#177": {
       "args": [
         "work",
         "focus"
@@ -2717,7 +2742,7 @@
       "served": true,
       "start": "8991a87626b4ab0b6c4060ecf6f5295035e3009b5808243d4bb9b74e0cdb8d7e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#177": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#178": {
       "args": [
         "day",
         "pm-grade"
@@ -2745,7 +2770,7 @@
       "served": true,
       "start": "77c2b3ddf0bd0138ae2a8c04196aba36692c08d905914acce2d72dfd7717164e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#178": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#179": {
       "args": [
         "day",
         "pm-grade",
@@ -2774,7 +2799,7 @@
       "served": true,
       "start": "db49b0e61c616f11cbbad821985a41403e5a1a4554cd3fe2057cc4892ba1f532"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#179": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#180": {
       "args": [
         "day",
         "pm-grade",
@@ -2803,7 +2828,7 @@
       "served": true,
       "start": "439efa007f3596d68c3a46cca151c3d582c3c86cd7ca7b311f6b0ee55d4e7586"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#180": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#181": {
       "args": [
         "day",
         "pm-grade",
@@ -2833,7 +2858,7 @@
       "served": true,
       "start": "80c3947381a1035a96a69efe66a1ada3346febc9bf881133cea8a64574f8a091"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#181": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#182": {
       "args": [
         "day",
         "send"
@@ -2860,7 +2885,7 @@
       "served": true,
       "start": "40dc39bb6dbd1249294d93ec930376efba3c8cfb66aca57612c96a30179aa4e5"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#182": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#183": {
       "args": [
         "day",
         "send",
@@ -2889,7 +2914,7 @@
       "served": true,
       "start": "24d2c70e69b6cc41fac285af9960d05c9c854b88dde2a39b9f8a0af4a50930a7"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#183": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#184": {
       "args": [
         "day",
         "send",
@@ -2918,7 +2943,7 @@
       "served": true,
       "start": "cfd6cdd9b761f06d1a568545d2e1c36353e2c04e7c11dbb6f261f29cb6212176"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#184": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#185": {
       "args": [
         "work",
         "focus"
@@ -2940,7 +2965,7 @@
       "served": true,
       "start": "5bf557febbcab3474931833ee4c2f5294e9de3647c5f72bbf3ae399083ca6885"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#185": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#186": {
       "args": [
         "day",
         "pm-grade"
@@ -2968,7 +2993,7 @@
       "served": true,
       "start": "a65d85d977bf0d0d3c36ceff15f0e0b4a9e508b09c7bb07e3ed272d174ff7825"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#186": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#187": {
       "args": [
         "day",
         "pm-grade",
@@ -2997,7 +3022,7 @@
       "served": true,
       "start": "8f55fbee1be52d7933ed35ffedcc95fdade0d417214e2d894b5b39adc65fc1df"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#187": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#188": {
       "args": [
         "day",
         "pm-grade",
@@ -3026,7 +3051,7 @@
       "served": true,
       "start": "cb4a7484ba87e26b94b6043ecc886afeb01046569fcc30b5bc87d08226fd1f21"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#188": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#189": {
       "args": [
         "day",
         "pm-grade",
@@ -3056,7 +3081,7 @@
       "served": true,
       "start": "bbdf80220055d5fcde27da54ffc81611ac8ee785bdd73cc46caac89c2c63c075"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#189": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#190": {
       "args": [
         "day",
         "send"
@@ -3083,7 +3108,7 @@
       "served": true,
       "start": "20fc151675ed76df772b2f7b586bb5175317f16bed624bfd83c622419c660741"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#190": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#191": {
       "args": [
         "day",
         "send",
@@ -3112,7 +3137,7 @@
       "served": true,
       "start": "a5fea5cac182bc5dba0a80e62f651ccc5a5494ac51e04450a41e36c82ad37f8e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#191": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#192": {
       "args": [
         "day",
         "send",
@@ -3141,7 +3166,7 @@
       "served": true,
       "start": "cb4bd7886934612aeb8f9209c6029a36c16bc3cfefdda1feebef3465352eec2b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#192": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#193": {
       "args": [
         "work",
         "focus"
@@ -3163,7 +3188,7 @@
       "served": true,
       "start": "90cd5c47a1bd2917700a4b81f03fa03af63eb6d5d1fa4f7508e55d466bc51de6"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#193": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#194": {
       "args": [
         "day",
         "pm-grade"
@@ -3191,7 +3216,7 @@
       "served": true,
       "start": "9d2f814591cdee5b79e13b9a9c79db4046ebd883d6d74e5267dd2e9f1f9b81f5"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#194": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#195": {
       "args": [
         "day",
         "pm-grade",
@@ -3220,7 +3245,7 @@
       "served": true,
       "start": "87bba7994c8af754ee0d5ab1c96751822e11d95ae35bc963a1b23747567a9871"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#195": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#196": {
       "args": [
         "day",
         "pm-grade",
@@ -3249,7 +3274,7 @@
       "served": true,
       "start": "b98c7eb06dcbb97a693f09be2c1a847206767aabc0b918389fe98590417f8b5f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#196": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#197": {
       "args": [
         "day",
         "pm-grade",
@@ -3279,7 +3304,7 @@
       "served": true,
       "start": "b0ca2ee0144b9c05b06e639e68ceed50b06a6a3529c50d5698336b9862c081f2"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#197": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#198": {
       "args": [
         "day",
         "send"
@@ -3306,7 +3331,7 @@
       "served": true,
       "start": "8f9d57091bc2d6b8171ad177eb8b28826fbf2fe81f567daad742eaed579287cd"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#198": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#199": {
       "args": [
         "day",
         "send",
@@ -3335,7 +3360,7 @@
       "served": true,
       "start": "b7e25cc80c2eff857499c302d49981614e81f331de5dc7581b45c9f89fb18b54"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#199": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#200": {
       "args": [
         "day",
         "send",
@@ -3364,7 +3389,7 @@
       "served": true,
       "start": "006fd876b5f582d1087c310469cee59fb34493555aeab64eaef6635fd0cf9205"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#200": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#201": {
       "args": [
         "work",
         "focus"
@@ -3386,7 +3411,7 @@
       "served": true,
       "start": "bfc8726945c0dc990dda13f3150d1f88e5ce043cca18b9ef44ab6e0f13b22e08"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#201": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#202": {
       "args": [
         "day",
         "pm-grade"
@@ -3414,7 +3439,7 @@
       "served": true,
       "start": "56f5fc833b0a5c36c4998a93a013ee79dc5aae16d94896390c1621eb6c299ba1"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#202": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#203": {
       "args": [
         "day",
         "pm-grade",
@@ -3443,7 +3468,7 @@
       "served": true,
       "start": "7b76db97ba5525ef45e891be27159db6f63d19da525cb1794f09adfdc37c659f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#203": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#204": {
       "args": [
         "day",
         "pm-grade",
@@ -3472,7 +3497,7 @@
       "served": true,
       "start": "1dea7ecda4823fcf020353af48c62b79b2924338ad9e22503e409c75261f5c7e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#204": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#205": {
       "args": [
         "day",
         "pm-grade",
@@ -3502,7 +3527,7 @@
       "served": true,
       "start": "619b7b8ef7ef11b55c2577d167f1020b2695d75a188ab88554bd52999d132046"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#205": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#206": {
       "args": [
         "day",
         "send"
@@ -3529,7 +3554,7 @@
       "served": true,
       "start": "b622bfcc94dde8f769449ca3c98e883657db6db053848a3aa2a6f3188df33580"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#206": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#207": {
       "args": [
         "day",
         "send",
@@ -3558,7 +3583,7 @@
       "served": true,
       "start": "31dcef7e8541a446537271ee4b04e256448f06d236f16c9accc6a19b49eeeb14"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#207": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#208": {
       "args": [
         "day",
         "send",
@@ -3587,7 +3612,7 @@
       "served": true,
       "start": "fd52928ae9c3b013f8f916d65316c95c7142266b228b17adaec0c9b55f4d041b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#208": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#209": {
       "args": [
         "work",
         "focus"
@@ -3608,7 +3633,7 @@
       "served": true,
       "start": "dbbcfb8fc8032709a513769b7e4a38ffb003a1922e591511764b4128ae779417"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#209": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#210": {
       "args": [
         "day",
         "pm-grade"
@@ -3635,7 +3660,7 @@
       "served": true,
       "start": "bf92b24e4a0b8612358b31d05d923da00995f40df96f2d0aa30ef8284b5e1149"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#210": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#211": {
       "args": [
         "day",
         "pm-grade",
@@ -3663,7 +3688,7 @@
       "served": true,
       "start": "3770d80307c6576a6135e91bf6f875aca9799d3121df541801a250907577762d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#211": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#212": {
       "args": [
         "day",
         "pm-grade",
@@ -3691,7 +3716,7 @@
       "served": true,
       "start": "3f736a93ab216f15c4050296e949f4ec528f223de6cff996e0e908bc2adfa75a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#212": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#213": {
       "args": [
         "day",
         "pm-grade",
@@ -3720,7 +3745,7 @@
       "served": true,
       "start": "1138e19ff57e4988f428c90fd00d45339b1ecc2f5ee4d46a753ecbfc0494bdcd"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#213": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#214": {
       "args": [
         "day",
         "send"
@@ -3746,7 +3771,7 @@
       "served": true,
       "start": "4b830cfe0b36cec601d261bd9d88be39767fbd912d62a9ad0ca4ad4443dbadd3"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#214": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#215": {
       "args": [
         "day",
         "send",
@@ -3774,7 +3799,7 @@
       "served": true,
       "start": "435817878033b421bc5ab66ef27d688b3721ee72cb66c83f3fbd874b332e3793"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#215": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#216": {
       "args": [
         "day",
         "send",
@@ -3802,7 +3827,7 @@
       "served": true,
       "start": "084051412e61020d4879f165a8802c5a863057e236a0985398bf77a450651206"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#216": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#217": {
       "args": [
         "work",
         "focus"
@@ -3827,7 +3852,7 @@
       "served": true,
       "start": "6f330fa3b1b4b18e7cfdd0df24ba17bd97adb439c0b18532a225f5891a7a759e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#217": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#218": {
       "args": [
         "day",
         "pm-grade"
@@ -3854,7 +3879,7 @@
       "served": true,
       "start": "8f469699e028c72d5480dde4466a7aae2ed5209a02a2d04d1acc2b3504449ce1"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#218": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#219": {
       "args": [
         "day",
         "pm-grade",
@@ -3882,7 +3907,7 @@
       "served": true,
       "start": "04941f383a6fe8e7481c72967be6a74fb6410d07a55056aa4e8cfb09b3be3a24"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#219": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#220": {
       "args": [
         "day",
         "pm-grade",
@@ -3910,7 +3935,7 @@
       "served": true,
       "start": "628a69f9668aab11747b9bb475b5ea70bf5b9c653cc24b15b8124648849ed57b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#220": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#221": {
       "args": [
         "day",
         "pm-grade",
@@ -3939,7 +3964,7 @@
       "served": true,
       "start": "fa7e52bf0c6bc3d0af4a0595ea56863b3220b238ae47115f24cc586715828958"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#221": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#222": {
       "args": [
         "day",
         "send"
@@ -3965,7 +3990,7 @@
       "served": true,
       "start": "657b4e3d4a7143daf063e0d62c14c7cce963dd03a83fa24f907c0e257a40569d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#222": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#223": {
       "args": [
         "day",
         "send",
@@ -3993,7 +4018,7 @@
       "served": true,
       "start": "cccc35d4023e86b0b4f516c58d6d8430130c8dfbfd58581d31888f5951709983"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#223": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#224": {
       "args": [
         "day",
         "send",
@@ -4021,7 +4046,7 @@
       "served": true,
       "start": "9e7fda7e7149a4312c691936b4bccf7cf464b14607c1f9720673d6fc1c21c8af"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#224": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#225": {
       "args": [
         "work",
         "focus"
@@ -4046,7 +4071,7 @@
       "served": true,
       "start": "c243c7f1cbdeeeb03effa81b970ef88afd18d9d1872bea33f62bfa3fb088c6eb"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#225": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#226": {
       "args": [
         "day",
         "pm-grade"
@@ -4073,7 +4098,7 @@
       "served": true,
       "start": "5fb0cfcaa05b67d27bfab859ef1849cf177654737bb6636952bfe4c9a762a16c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#226": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#227": {
       "args": [
         "day",
         "pm-grade",
@@ -4101,7 +4126,7 @@
       "served": true,
       "start": "ba622bbe4717701256e29e1bbec2db7d99874874774130e9ab305c158e088c98"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#227": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#228": {
       "args": [
         "day",
         "pm-grade",
@@ -4129,7 +4154,7 @@
       "served": true,
       "start": "eeaa2e5ad6889f000f812409a53f2e6c1611af63f48e3e149d5ddbf4c9ff5f5d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#228": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#229": {
       "args": [
         "day",
         "pm-grade",
@@ -4158,7 +4183,7 @@
       "served": true,
       "start": "3e2ba785ae88481339652e13565534f35f6814533aef887f7d4ea304731bd0e0"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#229": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#230": {
       "args": [
         "day",
         "send"
@@ -4184,7 +4209,7 @@
       "served": true,
       "start": "f47a4164b8d781e02b09f541350f2ab11e76cda53429170dc1c8a067c3b7312c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#230": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#231": {
       "args": [
         "day",
         "send",
@@ -4212,7 +4237,7 @@
       "served": true,
       "start": "a29b2d313263f2989a5921d8644cf5e1da1e24775ff91e2ae695815b2a6ccb46"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#231": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#232": {
       "args": [
         "day",
         "send",
@@ -4240,7 +4265,7 @@
       "served": true,
       "start": "c799ff039689d03cd1d17abc25179d7227b3707e658b400b3f97c234c7a659f0"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#232": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#233": {
       "args": [
         "day",
         "send",
@@ -4268,7 +4293,7 @@
       "served": true,
       "start": "957ce3ec3905448172c71b38790569657bc7055639a84e5e4d26d3e491df54e7"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#233": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#234": {
       "args": [
         "day",
         "send",
@@ -4297,7 +4322,7 @@
       "served": true,
       "start": "a3a534f7bd21f72a26c076e9e0aa7f204c230e091dd4651fd1bdfc8b4af18207"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#234": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#235": {
       "args": [
         "work",
         "focus"
@@ -4320,7 +4345,7 @@
       "served": true,
       "start": "43ec21d78b188c3da167c9f0be9ed3bc97322235b850bf6174a06a5aee3771fd"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#235": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#236": {
       "args": [
         "day",
         "pm-grade"
@@ -4349,7 +4374,7 @@
       "served": true,
       "start": "062fb496ff3f32e44e7cbea311c1168f40b1ebf05e51ba1df53fbf6f94c179dc"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#236": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#237": {
       "args": [
         "day",
         "pm-grade",
@@ -4379,7 +4404,7 @@
       "served": true,
       "start": "349170567ec63339dd79ddeb68f322c831fcd1fcc7e89388a2ed5475b3b69a1a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#237": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#238": {
       "args": [
         "day",
         "pm-grade",
@@ -4409,7 +4434,7 @@
       "served": true,
       "start": "8c04bc84136908c3b21d108c784def64c7cd35b30e9a37aafb3686f2bf76814a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#238": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#239": {
       "args": [
         "day",
         "pm-grade",
@@ -4440,7 +4465,7 @@
       "served": true,
       "start": "83b046858d3b05c1ec688fd2f3ce110e3d2e3bef6179144b043875ec3c985071"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#239": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#240": {
       "args": [
         "day",
         "send"
@@ -4468,7 +4493,7 @@
       "served": true,
       "start": "fc4ed8cb3f81695f92336aa069c8756d2b64ce5c363bcadc3b4205ffbe98c4d7"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#240": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#241": {
       "args": [
         "day",
         "send",
@@ -4498,7 +4523,7 @@
       "served": true,
       "start": "13efe2ced11aea05ceb2f9cdf35f8e140a4ca8589a3a3bf470dc332d665f46e1"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#241": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#242": {
       "args": [
         "day",
         "send",
@@ -4528,7 +4553,7 @@
       "served": true,
       "start": "f34bdb48ed8ea2d281029fea9a53c879186cda19fd479e6aa0610d6afdcc6b3c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#242": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#243": {
       "args": [
         "work",
         "focus"
@@ -4552,7 +4577,7 @@
       "served": true,
       "start": "231f7202be311fbe2de9c62c1eedc35b76350ee00cc6faabe4bd44092fe2e63f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#243": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#244": {
       "args": [
         "day",
         "pm-grade"
@@ -4582,7 +4607,7 @@
       "served": true,
       "start": "bd579ff185559f1db1299c2ad75a0f387631443751c8fc25398d98668336b776"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#244": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#245": {
       "args": [
         "day",
         "pm-grade",
@@ -4613,7 +4638,7 @@
       "served": true,
       "start": "d30eb954815f2ecac9b8dfd63c8ad400176b49a5455d04e2e32c8820d2d57b4e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#245": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#246": {
       "args": [
         "day",
         "pm-grade",
@@ -4644,7 +4669,7 @@
       "served": true,
       "start": "efe672b5401b61696ded9aa137d38e5df1cf983ddb05d9b18481f258cf2d9444"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#246": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#247": {
       "args": [
         "day",
         "pm-grade",
@@ -4676,7 +4701,7 @@
       "served": true,
       "start": "5438b6b1b3fbbd667b36b891da07f1997ce4cd2bfcf09f26dabfe9c9eb9e015f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#247": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#248": {
       "args": [
         "day",
         "send"
@@ -4705,7 +4730,7 @@
       "served": true,
       "start": "eaad11ea998caf17fb3c2a8b8d2db3ca0fc3b5a3c19018496460bf4deedc9f1d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#248": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#249": {
       "args": [
         "day",
         "send",
@@ -4736,7 +4761,7 @@
       "served": true,
       "start": "7921c22a53e2d773cb8c28eca4ed4736539d8e13945f42110eb6ac01ae43a1b8"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#249": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#250": {
       "args": [
         "day",
         "send",
@@ -4767,7 +4792,7 @@
       "served": true,
       "start": "22031e9c73661737b99dad816785857e2392e838ff79ddd1348f6afc1a19d176"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#250": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#251": {
       "args": [
         "day",
         "pm-grade",
@@ -4801,7 +4826,7 @@
       "served": true,
       "start": "cd9a92d11d1b363ebc76982ec3bc4199e196ecdbad2eaea7571e68923c7d2793"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#251": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#252": {
       "args": [
         "day",
         "pm-grade",
@@ -4836,7 +4861,7 @@
       "served": true,
       "start": "016a42c6c9e91979d7aaf5bd860bec7559ac9b024a1b3cd10b8c3edbbe698f1a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#252": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#253": {
       "args": [
         "day",
         "send",
@@ -4866,7 +4891,7 @@
       "served": true,
       "start": "3ad70318eb73c99c3b0e77de596f7acf5a39b8237855f36f50e78820fa10bf6d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#253": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#254": {
       "args": [
         "day",
         "send",
@@ -4896,7 +4921,7 @@
       "served": true,
       "start": "57e93817b95c2240d074bb7a99028f4c1f47103b42648337ebf65bd0379ab6d8"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#254": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#255": {
       "args": [
         "day",
         "pm-grade",
@@ -4926,7 +4951,29 @@
       "served": true,
       "start": "71fbbce1b59d1f3b3533083c495f561ef1243898b77e9270fec0749ea70fa8df"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#255": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#256": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-offset",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-30.json 361"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "a9e10e1541ed0d8a90d39f7fc18c4c6b473b6eee30c5e869a2e720b929bc91ed"
+    },
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#257": {
       "args": [
         "day",
         "pm-grade",
@@ -4956,7 +5003,7 @@
       "served": true,
       "start": "16f87b7045f9b531c57c896a8f0431b9bb930b915a9e1d5a8b57a481f4c87e69"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#256": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#258": {
       "args": [
         "day",
         "pm-grade",
@@ -4991,7 +5038,7 @@
       "served": true,
       "start": "7e295375e692bc55aca82adabedf9cf894eabb9842d826f52299906491548ed7"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#257": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#259": {
       "args": [
         "day",
         "pm-grade",
@@ -5025,7 +5072,7 @@
       "served": true,
       "start": "38b7f47bb27413706aaf9f22e49f2f118bd4a687cea2f370c38506dafcdff187"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#259": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#261": {
       "args": [
         "work",
         "focus"
@@ -5048,7 +5095,7 @@
       "served": true,
       "start": "884bae332efab101b741a93632c1a0c74e5900676c97418c52a8c0e1a65e397e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#260": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#262": {
       "args": [
         "work",
         "focus"
@@ -5071,7 +5118,7 @@
       "served": true,
       "start": "ed36f83dcb46a6f7d74be117c2ebf8962ccc5ff517704890e9e8604a016bc154"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#261": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#263": {
       "args": [
         "work",
         "focus"
@@ -5092,7 +5139,7 @@
       "served": true,
       "start": "b94fddc3b0c8ca890e6d482f9293904751d3228cba92990a923545999ff33465"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#262": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#264": {
       "args": [
         "work",
         "focus"
@@ -5115,7 +5162,7 @@
       "served": true,
       "start": "0e0a83854b5179aa333094a91ea4761f8f6a60577e5f8661517bbbe83299b44c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#263": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#265": {
       "args": [
         "work",
         "focus"
@@ -5138,7 +5185,7 @@
       "served": true,
       "start": "de39ef5b125a466c85529d8892d3224c86277dc907278adbd3bc62052138e67c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#264": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#266": {
       "args": [
         "work",
         "focus"
@@ -5161,7 +5208,7 @@
       "served": true,
       "start": "369964d988ffbd31f1919fe59513e9fbe140fcea2575a48d1ff601e2f22908de"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#265": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#267": {
       "args": [
         "work",
         "focus"
@@ -5183,7 +5230,7 @@
       "served": true,
       "start": "23b7ff62260651b4d3205c9b3dc301c14c3be243f52865ef850bad8b6f4f1f50"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#266": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#268": {
       "args": [
         "day",
         "pm-grade"
@@ -5211,7 +5258,7 @@
       "served": false,
       "start": "d3eefb4c73c65526552dee949d884d68c6bff664269e2d921166d99264359aa0"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#267": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#269": {
       "args": [
         "day",
         "pm-grade",
@@ -5240,7 +5287,7 @@
       "served": false,
       "start": "c2a4a550e44f0ee9f21e4a51234e806cd3e3d029b9beb873096a5fab13492b36"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#268": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#270": {
       "args": [
         "day",
         "pm-grade",
@@ -5272,7 +5319,7 @@
       "served": false,
       "start": "7d492ea92aa4049cc6e93b14b39185581e2ea4e485c0b3c988d4a8e052715e78"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#269": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#271": {
       "args": [
         "day",
         "pm-grade",
@@ -5305,7 +5352,7 @@
       "served": false,
       "start": "2a4506b78889949f38ac34d2fba97bdd72f6202bed0672bc221203f2ed758c0d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#270": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#272": {
       "args": [
         "day",
         "send"
@@ -5332,7 +5379,7 @@
       "served": false,
       "start": "5bda316e49474288a92882c1fe949df74a1fbcf5a65dce0e3a6803f464164296"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#271": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#273": {
       "args": [
         "day",
         "send",
@@ -5361,7 +5408,7 @@
       "served": false,
       "start": "573d570052a6db928a6e9933b6ef659284bb86f068385c0925512e5f522dfb6d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#272": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#274": {
       "args": [
         "day",
         "send",
@@ -5390,7 +5437,7 @@
       "served": false,
       "start": "6b79ee6d1a2519cea53cfe98599f7176ac79ac77d071f2649ca4cf4ecc407ead"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#273": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#275": {
       "args": [
         "day",
         "log",
@@ -5415,7 +5462,7 @@
       "served": true,
       "start": "9e57e89b14fe7dbff9b994d7f0ff57e9082997779adb9f9ad2c08d56e22d9e7b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#274": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#276": {
       "args": [
         "day",
         "pm-grade"
@@ -5444,7 +5491,7 @@
       "served": true,
       "start": "75c34e2d72242c2f08ef9eda85da4b90dc49c81b6cfe56af2e445368015f14d8"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#275": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#277": {
       "args": [
         "day",
         "pm-grade",
@@ -5474,7 +5521,7 @@
       "served": true,
       "start": "79515ecbc20d52b1d12ddf97bb8727e072c57bc9cde0c2cc728382565a32dd7e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#276": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#278": {
       "args": [
         "day",
         "send"
@@ -5502,7 +5549,7 @@
       "served": true,
       "start": "7cac381cd42fe35ba14f1f1e8630b163ece6b690ff264fb3c99aed84f15b35a3"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#277": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#279": {
       "args": [
         "day",
         "send",
@@ -5532,7 +5579,7 @@
       "served": true,
       "start": "fdd7025d59d795f05283d362ed25eefb4ba1942090128ec230a52a102b858d9f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#278": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#280": {
       "args": [
         "day",
         "send",
@@ -5562,7 +5609,7 @@
       "served": true,
       "start": "727793951b1977c1871f85ab72a4f44c16a1c3b9c87d844d3e3ffce626293fa2"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#279": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#281": {
       "args": [
         "day",
         "pm-grade",
@@ -5595,7 +5642,7 @@
       "served": true,
       "start": "8b062a0050758910e3b3487cd3a2f364cf15fcae3e483775d94d589924577ea4"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#280": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#282": {
       "args": [
         "day",
         "log",
@@ -5620,7 +5667,7 @@
       "served": true,
       "start": "cfbee3fc0a61c5ff5d84f031f9691d0e2c6efd594bddd130f8a47f1a4a058635"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#281": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#283": {
       "args": [
         "day",
         "pm-grade"
@@ -5649,7 +5696,7 @@
       "served": true,
       "start": "b864ccf75f05b7cc06438aa503c420c7549e967e93af1052781c31519d112dba"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#282": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#284": {
       "args": [
         "day",
         "pm-grade",
@@ -5679,7 +5726,7 @@
       "served": true,
       "start": "4d47400360de9af01b2bc29ab57c9a201c29e89ce32d4535b2fe5dc6750beb0d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#283": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#285": {
       "args": [
         "day",
         "send"
@@ -5707,7 +5754,7 @@
       "served": true,
       "start": "df95672f90035cec38e1f286d69f56209fef55d4ab6288864260c4e8aebfdaec"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#284": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#286": {
       "args": [
         "day",
         "send",
@@ -5737,7 +5784,7 @@
       "served": true,
       "start": "4838885b586300ed35ee915df7e156174194238204550842a127d2be2f1265d4"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#285": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#287": {
       "args": [
         "day",
         "send",
@@ -5767,7 +5814,7 @@
       "served": true,
       "start": "be864626ae4ceeb1b53cc91b56b0fea42f1eb9ede78c2198d5d4353a6f88fb16"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#286": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#288": {
       "args": [
         "day",
         "pm-grade",
@@ -5800,7 +5847,7 @@
       "served": true,
       "start": "92b327a3cd9f9187f66591ea5e84573f383284662b6059b84c2de7788a5347fd"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#287": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#289": {
       "args": [
         "day",
         "log",
@@ -5823,7 +5870,7 @@
       "served": true,
       "start": "c538ad59a27f73393070e642ce57e4012ee278cc9dcfc3806550b97806cfbbdb"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#288": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#290": {
       "args": [
         "day",
         "pm-grade"
@@ -5850,7 +5897,7 @@
       "served": true,
       "start": "684de6b6659b78aee3ae9baa6b39929db7bea4cdd9054cb7b04433bb15f4b2dd"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#289": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#291": {
       "args": [
         "day",
         "pm-grade",
@@ -5878,7 +5925,7 @@
       "served": true,
       "start": "811ff1675ed6164785abb0a14b51db2ad6376bb8f6981c97d5c39bc877f9923f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#290": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#292": {
       "args": [
         "day",
         "send"
@@ -5904,7 +5951,7 @@
       "served": true,
       "start": "d89fd7fcb1aa02d8230584972f887d7f04f9057874a874651a2bbd3905e1b1d4"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#291": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#293": {
       "args": [
         "day",
         "send",
@@ -5932,7 +5979,7 @@
       "served": true,
       "start": "7b1e13a693441602401c285a716cf6416ffbdcfdd5e7848a61085d6a31fea48e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#292": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#294": {
       "args": [
         "day",
         "send",
@@ -5960,7 +6007,7 @@
       "served": true,
       "start": "e684ccc38590c227be5fe1e5c4ca4fa1962a7c128eeea526a7ddcdc46c93ee97"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#293": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#295": {
       "args": [
         "day",
         "pm-grade",
@@ -5991,7 +6038,7 @@
       "served": true,
       "start": "fc509c1d62a6bb89e9db2c13f0ed803d522626305c4178e215190726e25c1a88"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#294": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#296": {
       "args": [
         "day",
         "log",
@@ -6016,7 +6063,7 @@
       "served": true,
       "start": "c8d4935628e1fade830de2b5e702f91cf3a0dd5352d46445ef0edd3f8b4fd38b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#295": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#297": {
       "args": [
         "day",
         "pm-grade"
@@ -6045,7 +6092,7 @@
       "served": true,
       "start": "e128919a7c86a9ef07c90fd3e0febe39c1860ff02eee5b00ceab3e48b5eef38e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#296": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#298": {
       "args": [
         "day",
         "pm-grade",
@@ -6075,7 +6122,7 @@
       "served": true,
       "start": "a4950f24f698848a26658079ae42ff9ded5f83d8b3452eedd305a68b8d935a97"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#297": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#299": {
       "args": [
         "day",
         "send"
@@ -6103,7 +6150,7 @@
       "served": true,
       "start": "92429617cd09154b0b1f3ce2e5a6a8537e6c52e7fc8bb3577489b99b5c3d199a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#298": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#300": {
       "args": [
         "day",
         "send",
@@ -6133,7 +6180,7 @@
       "served": true,
       "start": "d1567b4437e30fcd8c00acf5827fbc09ba3258d57a81722a83c80f807f8b3ac3"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#299": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#301": {
       "args": [
         "day",
         "send",
@@ -6163,7 +6210,7 @@
       "served": true,
       "start": "1a0707c4952faa757e3e162e9945075b63da329fa2341b623b6df94afd12e9fb"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#300": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#302": {
       "args": [
         "day",
         "pm-grade",
@@ -6196,7 +6243,7 @@
       "served": true,
       "start": "c01acf8bb96d9fc6b2c99d4f6c142991513bd1972d547bc1bc0fca69611d01f1"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#301": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#303": {
       "args": [
         "day",
         "log",
@@ -6221,7 +6268,7 @@
       "served": true,
       "start": "69be8f8eee4806cb07cbc1ac17e9fa4c4506b22bbe28ec6d667bf1266ee7bbb4"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#302": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#304": {
       "args": [
         "day",
         "pm-grade"
@@ -6250,7 +6297,7 @@
       "served": true,
       "start": "851f4c72ee8e8226a72cef471de02a188ea9dcdff9264f6fbba260dec6eddbc9"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#303": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#305": {
       "args": [
         "day",
         "pm-grade",
@@ -6280,7 +6327,7 @@
       "served": true,
       "start": "720d39bb52913a84540678597dae99cc3f3033127d40809bf4239348c93c845b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#304": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#306": {
       "args": [
         "day",
         "send"
@@ -6308,7 +6355,7 @@
       "served": true,
       "start": "792eb846c355d1a29a75389635f3c5cb10b6db1dedcebb0650569ba8989610ec"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#305": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#307": {
       "args": [
         "day",
         "send",
@@ -6338,7 +6385,7 @@
       "served": true,
       "start": "c5ff2ba498b092580aeadabd98ed180d34f50001e2a3d89408e2757e79222639"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#306": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#308": {
       "args": [
         "day",
         "send",
@@ -6368,7 +6415,7 @@
       "served": true,
       "start": "eaf43825a3b84a6729be8bcb90c4b4754c7177373be9f99dd123d30b08642ce8"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#307": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#309": {
       "args": [
         "day",
         "pm-grade",
@@ -6401,7 +6448,7 @@
       "served": true,
       "start": "febb49f91178df001f18ac79a472b985f8ff997e89f6d1effdf3da9306d628ac"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#308": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#310": {
       "args": [
         "day",
         "log",
@@ -6426,7 +6473,7 @@
       "served": true,
       "start": "9c33b8c2fbab0b96fc63fa7989e8a18590dc3e9ccf133a0074f89568382dcf1d"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#309": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#311": {
       "args": [
         "day",
         "pm-grade"
@@ -6455,7 +6502,7 @@
       "served": true,
       "start": "8e5de2e71f34fb75fbbd4fd8526831224f78097428d72fac19c8b595c44333ac"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#310": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#312": {
       "args": [
         "day",
         "pm-grade",
@@ -6485,7 +6532,7 @@
       "served": true,
       "start": "054a6f5be32cdc6d7566ac90959ccc0a9e81d3b0ae437189be32e93d125fdd39"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#311": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#313": {
       "args": [
         "day",
         "send"
@@ -6513,7 +6560,7 @@
       "served": true,
       "start": "6824f937a8ad59c9b7cc6b7fa243108cdc66b8a312e9a895eb18fff7cf1ac717"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#312": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#314": {
       "args": [
         "day",
         "send",
@@ -6543,7 +6590,7 @@
       "served": true,
       "start": "3bd23a610527ef498862fe138323f82df70d13dae53ae0d25dfacac73c8ec45b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#313": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#315": {
       "args": [
         "day",
         "send",
@@ -6573,7 +6620,7 @@
       "served": true,
       "start": "b4cdc44fdf9e0127ffa0d61591558a72639676431eecfe04d5bbb6d92a0c0ab7"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#314": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#316": {
       "args": [
         "day",
         "pm-grade",
@@ -6606,7 +6653,7 @@
       "served": true,
       "start": "0949425423f27e25615e47901687b7656926eac99b8d69d076f6762c07d6f3f9"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#315": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#317": {
       "args": [
         "day",
         "log",
@@ -6631,7 +6678,7 @@
       "served": true,
       "start": "5ad9fe9541e17ad1e50fc3797433cd22ff62b681cd709d658174fc9987f7177b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#316": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#318": {
       "args": [
         "day",
         "pm-grade"
@@ -6660,7 +6707,7 @@
       "served": true,
       "start": "5a6ae4781aa78f10d848cdaefebae3c809b73bfdd2b5b96e1c17ad46a67196bb"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#317": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#319": {
       "args": [
         "day",
         "pm-grade",
@@ -6690,7 +6737,7 @@
       "served": true,
       "start": "ca68188f0d59320021b3e66e1da65c99323116bbb09aee64816aa5e618a5bad2"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#318": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#320": {
       "args": [
         "day",
         "send"
@@ -6718,7 +6765,7 @@
       "served": true,
       "start": "151c6f3a6b544233740658fd1778c16423757d0afebe41d2f09a76c15425941e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#319": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#321": {
       "args": [
         "day",
         "send",
@@ -6748,7 +6795,7 @@
       "served": true,
       "start": "fc66854e6ef1b8e99251deeffda815278612c353160801f6c817aec234541939"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#320": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#322": {
       "args": [
         "day",
         "send",
@@ -6778,7 +6825,7 @@
       "served": true,
       "start": "3364768d66d61d99d8d3925ae4fdb1af5ab2c21136b87d627bf6b6b5fd44b1f1"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#321": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#323": {
       "args": [
         "day",
         "pm-grade",
@@ -6811,7 +6858,7 @@
       "served": true,
       "start": "ed6ffccdae3d9b43446c00d9060554c74747140a97443f9395e7e33f1711d3f9"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#322": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#324": {
       "args": [
         "day",
         "pm-grade"
@@ -6839,7 +6886,7 @@
       "served": true,
       "start": "c947703ede1c80f04160d7b73ae011c69936f8e21926479b5624c2da056d134f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#323": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#325": {
       "args": [
         "day",
         "pm-grade",
@@ -6868,7 +6915,7 @@
       "served": true,
       "start": "1335cad8e0f6537a87de4aae826a26924fd9d95bc71ce432c851012ad7d06229"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#324": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#326": {
       "args": [
         "day",
         "send"
@@ -6895,7 +6942,7 @@
       "served": true,
       "start": "4099b97c8cd802c54d8c2497b8a4c0dc5f8b6632ecc904ffee6e2f6b6d58206c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#325": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#327": {
       "args": [
         "day",
         "send",
@@ -6924,7 +6971,7 @@
       "served": true,
       "start": "84ccba200d0f2155a265c6ee3005f9680b765fadc2b8c2b64ac592b10289b51e"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#326": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#328": {
       "args": [
         "day",
         "send",
@@ -6953,7 +7000,7 @@
       "served": true,
       "start": "d700aeb5d42558ffbdc6875f8a0e91fb70ac7cb8102122ff2228e61c8d8a31a7"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#336": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#338": {
       "args": [
         "day",
         "pm-grade",
@@ -6992,7 +7039,7 @@
       "served": true,
       "start": "eef5ba1470ded7394ef0bac3bc3a499f64f2221c1d2f3cd6235e2fd9031ccb9f"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#337": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#339": {
       "args": [
         "day",
         "next"
@@ -7014,7 +7061,7 @@
       "served": true,
       "start": "eed2da78e8d6fd4fe1075a619882c0f3dc10f3899c4385eb03dbc9958ce9b0a0"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#338": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#340": {
       "args": [
         "work",
         "focus"
@@ -7036,7 +7083,7 @@
       "served": true,
       "start": "148b9bdbbaba4694f5e4b69c25b0d271b709f7e4fdcdc74a41ea3e64333d8c10"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#339": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#341": {
       "args": [
         "day",
         "next"
@@ -7062,7 +7109,7 @@
       "served": true,
       "start": "8da29d9636e71435738797f254835af6cdad61d331912c220aa5699bc9075202"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#340": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#342": {
       "args": [
         "work",
         "focus"
@@ -7088,7 +7135,7 @@
       "served": true,
       "start": "8e424ad5b91a14e1b90bed463f00158a8d0ed54eb02448ea18b9bb947bd704cd"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#341": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#343": {
       "args": [
         "work",
         "focus"
@@ -7117,7 +7164,7 @@
       "served": true,
       "start": "7e3fedf51984bbbb1be4c15abeb6c63fcef24c01797cb4fdc9ed1035150710ff"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#342": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#344": {
       "args": [
         "day",
         "pm-grade",
@@ -7157,7 +7204,7 @@
       "served": true,
       "start": "b16be283742c75d6944bd01f9338de2979ea0cdc233505cdd04e033a1d191997"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#343": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#345": {
       "args": [
         "work",
         "focus"
@@ -7187,7 +7234,7 @@
       "served": true,
       "start": "efea3a89ce91660a7dec0570d2d60173c4df01f9d98a1d8f51f4f2eccc467d01"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#344": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#346": {
       "args": [
         "day",
         "pm-grade"
@@ -7223,7 +7270,7 @@
       "served": true,
       "start": "34dcfd2ce05bfe46d7ff14e2038cb89e7930040b5b05d44d3ef41ba450f8021c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#345": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#347": {
       "args": [
         "day",
         "send"
@@ -7258,7 +7305,7 @@
       "served": true,
       "start": "2732dc2f52bb77e6e062f6e9828fc2a1ace774dede9f2f2ad132d7e1a8cb9a47"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#346": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#348": {
       "args": [
         "day",
         "next"
@@ -7288,7 +7335,7 @@
       "served": true,
       "start": "f43019c080a7649466deeac3a8eab724aac92a9fb32edfb3370c6d5c76e19523"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#347": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#349": {
       "args": [
         "day",
         "plan"
@@ -7316,7 +7363,7 @@
       "served": true,
       "start": "ce1637d7502ccfb13c7e605f73513634832113c3722a6a86cffd0ee36edc7c82"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#348": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#350": {
       "args": [
         "work",
         "focus"
@@ -7339,7 +7386,7 @@
       "served": true,
       "start": "55771a5bc92280fae03f7acc9e6933b1450fbccf4af6380f7871f8fcc90beddb"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#349": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#351": {
       "args": [
         "day",
         "pm-grade"
@@ -7368,7 +7415,7 @@
       "served": true,
       "start": "3dda50e582a67da6571e576a3353dee06ebb25a99a082210b0973541658c1bcf"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#350": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#352": {
       "args": [
         "day",
         "pm-grade",
@@ -7398,7 +7445,7 @@
       "served": true,
       "start": "a4a963578851d6e3291b2ced8a87fe3cb8faa4a137c58a63f849b0ba5754184a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#351": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#353": {
       "args": [
         "day",
         "pm-grade",
@@ -7428,7 +7475,7 @@
       "served": true,
       "start": "41ae383a6cf9f5d18ef084172affeb5c1cb3749fd9379e652847a7fd8425d1d9"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#352": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#354": {
       "args": [
         "day",
         "pm-grade",
@@ -7459,7 +7506,7 @@
       "served": true,
       "start": "35f5856969e3c78f1961099e7ca89c9b0e9a6db1d12af0c0765e496ca1fe7bbe"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#353": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#355": {
       "args": [
         "day",
         "send"
@@ -7487,7 +7534,7 @@
       "served": true,
       "start": "99553617d64d8d4845cc35632a4f89e6815d77b3f281f5f4b52cbb16916658fc"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#354": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#356": {
       "args": [
         "day",
         "send",
@@ -7517,7 +7564,7 @@
       "served": true,
       "start": "e15f2c1dbb54818de3db43b8f67c36ab4dff015f971b5a51cf9ddb23bc3f2544"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#355": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#357": {
       "args": [
         "day",
         "send",
@@ -7547,7 +7594,7 @@
       "served": true,
       "start": "ed46ce142d69feb6729e2c5a898336c403592e5a82cda3a99c4c1c5af87aa5d2"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#356": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#358": {
       "args": [
         "day",
         "log",
@@ -7572,7 +7619,7 @@
       "served": true,
       "start": "3519cf044af3fa59791800942cf73d58d9a1a144514ea73616eff713f57e5549"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#357": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#359": {
       "args": [
         "day",
         "next"
@@ -7598,7 +7645,7 @@
       "served": true,
       "start": "4aa02e4e7f68ca23166f670396337d3ba4c1ece18e432df478683f094bc50f5b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#358": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#360": {
       "args": [
         "day",
         "plan"
@@ -7622,7 +7669,7 @@
       "served": true,
       "start": "a0dee34d0f900730daa1beb6c33c0c513e870cc16d1123391c3afc82960cce07"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#359": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#361": {
       "args": [
         "work",
         "focus"
@@ -9902,6 +9949,10 @@
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "790ad0cdbaa594c7e26da7fb585038823539b4305fd905c1fc4bf0aba05c192a"
     },
+    "plugin/project-url-policy": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "ac88b9c043039a0480e833c047efe37184ba86fc72681d4c35ad15325465e380"
+    },
     "plugin/rust28c-business-grant": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "a834aeb5d43f3602b5d668e5fd880623b11b6867823c6bd4f5e4184e67669b5b"
@@ -9983,7 +10034,7 @@
       },
       "start": "a40b6a9c16d717e1985c41770d69a986be6ff9bff1e19387f871771ed74cda3f"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#258": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#260": {
       "answer": {
         "inputs": [
           [
@@ -10016,7 +10067,7 @@
       },
       "start": "5c2be95d3d7405e604087b0a6674223be7cdb36522a6c241bfb962b46fb0eebe"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#327": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#329": {
       "answer": {
         "inputs": [
           [
@@ -10047,7 +10098,7 @@
       },
       "start": "063d4366ca1ece59c65d1e64ec33a44a44cd6d708999026bc007a862e8df68dc"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#328": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#330": {
       "answer": {
         "inputs": [
           [
@@ -10079,7 +10130,7 @@
       },
       "start": "1aa522e50581649bf3ebb472b87a977aa255ae187626ba9cdd7e05ed3d691009"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#329": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#331": {
       "answer": {
         "inputs": [
           [
@@ -10111,7 +10162,7 @@
       },
       "start": "d58137f7276913c1319e52188132fc33ac0367ea7c6ac7a4785132e61a117284"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#330": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#332": {
       "answer": {
         "inputs": [
           [
@@ -10144,7 +10195,7 @@
       },
       "start": "6af2f5b61197ef97519e148b1fc3e7ec9563e8c8eb3a169def4f2fe0e2293758"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#331": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#333": {
       "answer": {
         "inputs": [
           [
@@ -10176,7 +10227,7 @@
       },
       "start": "1f7f4a5d44017cd89ebda74c202ee44801bbe46b83586f8a64d10fa7afb41adc"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#332": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#334": {
       "answer": {
         "inputs": [
           [
@@ -10209,7 +10260,7 @@
       },
       "start": "c9981cc244fab31f955697ff383f84ca914a817aeb9fc2fee6516286e9fcf267"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#333": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#335": {
       "answer": {
         "inputs": [
           [
@@ -10245,7 +10296,7 @@
       },
       "start": "14be313f9329170d22862c87ff7d15ff9b352481b6871568d71fa90f311f3190"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#334": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#336": {
       "answer": {
         "inputs": [
           [
@@ -10282,7 +10333,7 @@
       },
       "start": "11521e35b08532d6e44340f556d2a5f9eae8ec4cb94c309e0d27641c345b5c08"
     },
-    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#335": {
+    "terminal/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#337": {
       "answer": {
         "inputs": [
           [

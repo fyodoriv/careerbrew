@@ -2844,6 +2844,25 @@
       "served": true,
       "start": "b055f544a50ab3d0a4e2db849eaffb3a7dcc937493e03fc942704719f33a735b"
     },
+    "jobs/search/stderr": {
+      "answer": "Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)\n",
+      "start": "40cd0f5484a5ad84bf16d6cfeea8bf11894bdf10678d36a1b0ee52b45bd6b101"
+    },
+    "jobs_search_points_to_both_commands_on_stderr#0": {
+      "args": [
+        "jobs",
+        "search"
+      ],
+      "label": "US-116 search hint",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e66ec1b82cc9f0b82ec4960b575449a2a0db2a7462ab50120b065aa5d0232762"
+    },
     "long_searches_cross_the_pivot_lines#0": {
       "args": [
         "jobs",

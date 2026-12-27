@@ -896,6 +896,27 @@
       "served": true,
       "start": "1399adca742da35cdc8435df34031ca3e858f1d86209abd5712ff0eb28639bbf"
     },
+    "incomplete_expectations_name_the_missing_levels_before_import#0": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/incomplete.yaml"
+      ],
+      "label": "US-28 missing level",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/incomplete.yaml 109 fcb1922a32a5a785"
+        ],
+        "stdout": "error: competency x has no expectation for levels ['b']\n"
+      },
+      "served": true,
+      "start": "a7c10521ce578c69d4cba7933d32372371798d3e5d5fa36dff7f20aa649e49bb"
+    },
     "ladder_import_matches_python#0": {
       "args": [
         "ladder",
@@ -2720,6 +2741,44 @@
       },
       "served": false,
       "start": "f579fc50c35575f35aa746a956e3bd7581c0b8216bcd2aee2390b5df0f056315"
+    },
+    "work_gaps_stops_when_profile_redaction_cannot_read_its_key#0": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "US-43 missing key",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.gaps\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 125"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "3bcef3f825e6d3746901afa0674aada81a5f050196570f4a8a6a839eef16d6f3"
+    },
+    "work_gaps_stops_when_profile_redaction_cannot_read_its_key#1": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "US-43 wrong key",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.gaps\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 125"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "3bcef3f825e6d3746901afa0674aada81a5f050196570f4a8a6a839eef16d6f3"
     },
     "work_gaps_uses_the_selected_team_ladder#0": {
       "args": [
