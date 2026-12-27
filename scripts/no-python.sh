@@ -18,21 +18,28 @@ finish() {
 }
 
 start() {
-  local target deps stub probe hash
+  local target stub probe hash role host
   target=$(cargo metadata --locked --offline --no-deps --format-version 1 | jq -er .target_directory)
-  mkdir -p "$target/debug/deps"
-  deps=$(realpath "$target/debug/deps")
+  mkdir -p "$target"
+  target=$(realpath "$target")
   mkdir "$report"
+  mkdir "$report/suites"
   : > "$report/mounts"
   : > "$report/calls"
   echo replay > "$report/step"
   trap finish EXIT
   stub="$report/stand-in"
-  {
-    printf '#!/bin/bash\nreport=%q\ndeps=%q\n' "$report" "$deps"
-    cat scripts/no-python-call.sh
-  } > "$stub"
-  chmod +x "$stub"
+  for role in stand-in runner; do
+    {
+      printf '#!/bin/bash\nreport=%q\ntarget=%q\nrole=%q\n' "$report" "$target" "$role"
+      cat scripts/no-python-call.sh
+    } > "$report/$role"
+    chmod +x "$report/$role"
+  done
+  host=$(rustc -vV | awk '/^host:/ {print $2}')
+  [[ $host =~ ^[a-z0-9_]+(-[a-z0-9_]+)+$ ]]
+  runner_var=CARGO_TARGET_${host^^}_RUNNER
+  runner_var=${runner_var//-/_}
   git ls-files 'tests/e2e/us-*.sh' > "$report/stories"
 
   # Cover absolute paths and cleared environments. Mount over the canonical
@@ -61,14 +68,18 @@ start() {
   # Call the stand-in from the same control inside and outside the verified
   # binary directory. A passing parent must still contribute one call.
   printf -v hash '%016x' "$$"
-  probe="$deps/rehearsal_probe-$hash"
-  [[ ! -e $probe ]]
+  probe="$target/debug/build/rehearsal-probe/$hash/out/rehearsal_probe-$hash"
+  mkdir -p "${probe%/*}"
   cp /bin/bash "$probe"
   printf '%s\n' 'printf logs_case > "/proc/$$/comm"' \
     '/usr/bin/env -i /usr/bin/python3 --token privatevalue --token=joinedvalue positional file.py || :' > "$report/control"
-  "$probe" "$report/control"
+  "$report/runner" "$probe" "$report/control"
+  [[ -f "$report/suites/rehearsal_probe" ]]
   rm -f "$probe"
   [[ $(<"$report/calls") == $'replay\trehearsal_probe\tlogs_case' ]]
+  : > "$report/calls"
+  "$probe" "$report/control"
+  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
   : > "$report/calls"
   (exec -a rehearsal_probe /bin/bash "$report/control")
   [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
@@ -91,7 +102,11 @@ measure_steps() {
   for step in ${CHECK_STEPS:?}; do
     echo "$step" > "$report/step"
     status=0
-    CHECK_STEPS="$step" "$@" || status=$?
+    if [[ $step == rust-test ]]; then
+      env "$runner_var=$report/runner" CHECK_STEPS="$step" "$@" || status=$?
+    else
+      CHECK_STEPS="$step" "$@" || status=$?
+    fi
     echo "no-python: $step exit $status"
     if (( first == 0 )); then first=$status; fi
   done

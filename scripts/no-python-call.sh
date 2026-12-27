@@ -2,6 +2,27 @@
 # Appended to the Bash stand-in with fixed report and test binary directories.
 export LC_ALL=C
 
+binary_suite() {
+  local exe=${1% (deleted)} name dir relative hash
+  name=${exe##*/}
+  dir=${exe%/*}
+  [[ $name =~ ^([a-zA-Z0-9_]+)-([a-f0-9]{16})$ ]] || return 1
+  binary=${BASH_REMATCH[1]}
+  hash=${BASH_REMATCH[2]}
+  relative=${dir#"$target/debug/build/"}
+  [[ $dir == "$target/debug/deps" || $relative =~ ^[a-zA-Z0-9_-]+/$hash/out$ ]]
+}
+
+if [[ $role == runner ]]; then
+  exe=$(/usr/bin/realpath -e -- "$1") || exe=
+  if binary_suite "$exe"; then
+    # Keep the suite marker open across exec. Concurrent cases use the same
+    # file, and an empty child environment does not affect the descriptor.
+    exec 199>>"$report/suites/$binary"
+  fi
+  exec "$@"
+fi
+
 story_name() {
   [[ $1 =~ ^us-[a-z0-9-]+\.sh$ ]] &&
     /usr/bin/grep -Fxq "tests/e2e/$1" "$report/stories"
@@ -26,13 +47,16 @@ else
   child=$$
   pid=$PPID
   for ((depth=0; depth<6 && pid>1; depth++)); do
-    exe=$(/usr/bin/readlink "/proc/$pid/exe") || exe=
+    exe=$(/usr/bin/readlink "/proc/$pid/exe" 2>/dev/null) || exe=
     exe=${exe% (deleted)}
     program=${exe##*/}
-    if [[ ${exe%/*} == "$deps" && $program =~ ^([a-zA-Z0-9_]+)-[a-f0-9]{16}$ ]]; then
-      suite=${BASH_REMATCH[1]}
-      test_thread "$pid" "$child" "$program"
-      break
+    if binary_suite "$exe"; then
+      marker=$(/usr/bin/readlink "/proc/$pid/fd/199" 2>/dev/null) || marker=
+      if [[ $marker == "$report/suites/$binary" || ${exe%/*} == "$target/debug/deps" ]]; then
+        suite=$binary
+        test_thread "$pid" "$child" "$program"
+        break
+      fi
     fi
     case $program in
       bash|sh|dash)

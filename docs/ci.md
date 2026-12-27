@@ -467,11 +467,14 @@ with failing commands. Replay keeps its clean checkout and its trace checks.
 Each stand-in exits 127 and records one row with the step and caller names.
 For a story it writes the verified story filename. For a Rust test it checks
 up to six parent processes for a test binary in Cargo's canonical debug
-dependency directory. It removes the binary hash and includes the matching
-Linux thread name when available. Thread names can be shortened to 15 bytes.
+dependency directory. Cargo can also place tests under `target/debug/build`.
+In rehearsal the test runner opens one marker file per suite before launch,
+so the shim can attribute those binaries too. The test process holds the
+marker open while it runs. The shim includes the matching Linux thread name
+when available. Thread names can be shortened to 15 bytes.
 The report excludes arguments, environment values and machine paths.
-A synthetic control makes an identical blocked call from a named test
-binary and from an unrecognized parent. Both contribute one row.
+A synthetic control makes an identical blocked call with and without the
+suite marker. Both contribute one row.
 The model-guard check allows one isolated parser launch in the CLI recording
 adapter. Other test launchers keep the guard active during recording.
 
