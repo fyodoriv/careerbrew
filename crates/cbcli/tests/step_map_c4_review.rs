@@ -249,7 +249,13 @@ fn origin(
             while reader.read_line(&mut line).unwrap() > 2 {
                 head += &std::mem::take(&mut line);
             }
-            let auth = head.contains(&format!("Bearer {TOKEN}"));
+            let values: Vec<_> = head
+                .lines()
+                .filter_map(|line| line.split_once(':'))
+                .filter(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+                .map(|(_, value)| value.trim())
+                .collect();
+            let auth = values == [format!("Bearer {TOKEN}")];
             let first = head.lines().next().unwrap().to_owned();
             let status = match first.contains(" /destination ") {
                 true => "200 OK".to_owned(),
@@ -267,6 +273,70 @@ fn origin(
         }
     });
     address
+}
+
+// Run in a fresh process so the test CA belongs only to this client.
+#[test]
+fn review_transport_reports_the_status_or_the_direct_body() {
+    use careerbrew_sources::transport::Transport;
+    if let Ok(url) = std::env::var("SYNTHETIC_REVIEW_ENDPOINT") {
+        let result = Transport::Network { deadline: None }.get_json_no_redirect(
+            &url,
+            &[("Authorization", format!("Bearer {TOKEN}"))],
+            None,
+        );
+        let status: u16 = std::env::var("SYNTHETIC_REVIEW_STATUS")
+            .unwrap()
+            .parse()
+            .unwrap();
+        if status == 200 {
+            assert_eq!(result.unwrap(), json!({"result":"synthetic-ok"}));
+        } else {
+            assert_eq!(result.unwrap_err().status, Some(status));
+        }
+        return;
+    }
+    let certs = tempfile::tempdir().unwrap();
+    let tls = test_tls(certs.path());
+    let seen = Seen::default();
+    let reply = Arc::new(Mutex::new(String::new()));
+    let [first, other] = [0, 1].map(|i| {
+        origin(
+            i,
+            tls.clone(),
+            seen.clone(),
+            reply.clone(),
+            json!({"result":"synthetic-ok"}).to_string(),
+        )
+    });
+    for status in [302, 307, 403, 200] {
+        *reply.lock().unwrap() = match status {
+            302 => format!("302 Found\r\nLocation: https://{other}/destination"),
+            307 => format!("307 Temporary Redirect\r\nLocation: https://{first}/destination"),
+            403 => "403 Forbidden".into(),
+            _ => "200 OK".into(),
+        };
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "review_transport_reports_the_status_or_the_direct_body",
+            ])
+            .env_clear()
+            .env("SSL_CERT_FILE", certs.path().join("ca.pem"))
+            .env("NO_PROXY", "*")
+            .env(
+                "SYNTHETIC_REVIEW_ENDPOINT",
+                format!("https://{first}/review"),
+            )
+            .env("SYNTHETIC_REVIEW_STATUS", status.to_string())
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        assert_eq!(
+            std::mem::take(&mut *seen.lock().unwrap()),
+            [(0, "GET /review HTTP/1.1".to_owned(), true)]
+        );
+    }
 }
 
 #[test]
