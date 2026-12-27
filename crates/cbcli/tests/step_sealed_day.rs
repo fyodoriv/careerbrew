@@ -430,6 +430,15 @@ fn check_setting(h: &Home, args: &[&str], row: usize) {
     };
     let got = read();
     assert_ne!(got.0["code"], 64);
+    if row == 3 && args[1] == "inbox" {
+        // The installed default would propose a promotion task.
+        assert_eq!(got.0["code"], 0);
+        assert_eq!(got.0["stdout"], "nothing to decide or answer\n");
+        let inbox: serde_json::Value =
+            serde_json::from_str(got.1["day/inbox.json"].as_str().unwrap()).unwrap();
+        assert_eq!(inbox, serde_json::json!({"items":[]}));
+        return;
+    }
     if row == 3 && args[1] == "pm-grade" {
         assert_eq!(got.0["code"], 2);
         assert_eq!(

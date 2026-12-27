@@ -16307,7 +16307,7 @@ An unquoted hour can become an integer in YAML. Run `careerbrew config set work_
 For a boolean in a whole-number setting, the error shows the parser's range and a command that saves its default.
 The typed view lasts for one call and applies only to the same file contents.
 Config edits read the original YAML under lock, including keys unrelated to the repair.
-The inbox skips a missing promotion target. An explicit assessment reports the ladder error.
+The inbox skips a missing promotion target and still saves the remaining items, even when the list is empty. An explicit assessment reports the ladder error.
 Checkup lists the failed coverage step in the saved report and leaves the previous coverage unchanged.
 A send preview still saves the day log without a ladder grade.
 
