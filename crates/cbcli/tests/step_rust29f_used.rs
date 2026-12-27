@@ -144,26 +144,9 @@ fn a_start_in_a_used_home_weighs_signal_resets_like_python() {
 #[test]
 fn a_start_with_a_kept_work_record_goes_to_python() {
     strict(NOW);
-    for (id, files) in [
-        (
-            "rust29f-used-connector",
-            &[
-                PLAIN,
-                USED_TASKS,
-                (
-                    "work/connectors.yaml",
-                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
-                ),
-            ][..],
-        ),
-        (
-            "rust29f-used-notices",
-            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
-        ),
-    ] {
-        let h = used(id, &[&["init"]], files);
-        assert_refused_unwritten(&h, ARGS, id);
-    }
+    let id = "rust29f-used-connector";
+    let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS, JIRA]);
+    assert_refused_unwritten(&h, ARGS, id);
 }
 
 /// The refresh checks the other kept work records as a watcher turn does.
@@ -197,6 +180,11 @@ fn a_start_with_a_kept_work_record_is_like_python() {
         (
             "rust29f-used-saved-notices",
             &[PLAIN, USED_TASKS, SAVED_NOTICES][..],
+        ),
+        // Python reads notices without a list as none.
+        (
+            "rust29f-used-notices",
+            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
         ),
     ] {
         let h = used(id, &[&["init"]], files);
@@ -659,26 +647,46 @@ const JIRA: (&str, &str) = (
 #[test]
 fn a_later_source_hands_over_before_git_runs() {
     strict(NOW);
-    for (id, files) in [
-        ("rust29f-used-git-user", &[PLAIN, USED_TASKS, TWO_GITS][..]),
-        (
-            "rust29f-used-git-connector",
-            &[PLAIN, USED_TASKS, GIT_SOURCE, JIRA][..],
-        ),
-    ] {
-        let mut h = used(id, &[&["init"]], files);
-        git_home(&h);
-        fake_tools(
-            &mut h,
-            &[(
-                "git",
-                "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; exit 1",
-            )],
-        );
-        assert_refused_unwritten(&h, ARGS, id);
-        let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
-        assert!(!calls.contains("sample-repo"), "{id}: {calls}");
-    }
+    let id = "rust29f-used-git-connector";
+    let h = watched_git(id, &[PLAIN, USED_TASKS, GIT_SOURCE, JIRA]);
+    assert_refused_unwritten(&h, ARGS, id);
+    assert_no_git_log(&h, id);
+}
+
+/// A damaged later source stops the start before git has run for the
+/// earlier one.
+#[test]
+fn a_later_damaged_source_stops_before_git_runs() {
+    strict(NOW);
+    let id = "rust29f-used-git-user";
+    let h = watched_git(id, &[PLAIN, USED_TASKS, TWO_GITS]);
+    restore(&h);
+    assert_eq!(observe(&h, ARGS, &Side::Native).code, Some(1), "{id}");
+    assert_no_git_log(&h, id);
+    assert_damage(
+        &h,
+        ARGS,
+        "error: work/sources.yaml, line 3: authors must be text, a list or a mapping with text keys (fix: restore it from a backup). Nothing was changed.",
+    );
+}
+
+/// A home whose git only writes down how it was called.
+fn watched_git(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut h = used(id, &[&["init"]], files);
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; exit 1",
+        )],
+    );
+    h
+}
+
+fn assert_no_git_log(h: &Home, id: &str) {
+    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
+    assert!(!calls.contains("sample-repo"), "{id}: {calls}");
 }
 
 /// A bad cache entry hands over before git starts.

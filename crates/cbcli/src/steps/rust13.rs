@@ -2784,21 +2784,15 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             }
             Err(_) => return None,
         };
-        for key in ["id", "at", "title"] {
-            if !careerbrew_feed::truthy(row.get(key))
+        let lacks = ["id", "at", "title"].iter().any(|key| {
+            !careerbrew_feed::truthy(row.get(key))
                 || row[key].as_str().is_some_and(|s| s.trim().is_empty())
-            {
-                if key == "at" && unhashable(&row[key]) {
-                    return refuse(
-                        "key at is not an ISO time",
-                        "write at as 2026-10-21T14:03:00Z",
-                    );
-                }
-                return refuse(
-                    &format!("key {key} is missing or empty"),
-                    "supply id, at and title",
-                );
-            }
+        });
+        if lacks {
+            // Python names the missing fields, and no private value.
+            let error = feed::clean(&row, &format!("line {}", index + 1)).err()?;
+            feed::note_failure(&ctx.root, source).ok()?;
+            return cli_error(ctx, "work.feed", "feederror", &error.message);
         }
         let implicit_original = row.get("original").is_none();
         let changed = feed_strings(&mut row, line)?;
