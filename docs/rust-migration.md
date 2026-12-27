@@ -150,13 +150,29 @@ with placeholders for values that each run makes new.
 `step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
 The cases that cannot be recorded stay live in `day_start_live`; `work_day_live` and `plugin_init_live` check saved facts (below).
 `plugin_init_native` holds the Linux cases that need no Python.
-`step_rust16` and `step_rust24` still start Python.
+`step_rust16` still starts Python. `step_rust24` follows below.
 
 **Hypothesis.** The recorder keeps the same proof for these suites.
 
 **Measurement.** `part=record-steps` for the three suites, then the hosted `native-cli-replay` job.
 
 **Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a case live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
+### Record the project and telemetry suite (#2247)
+
+`step_rust24` replays recorded answers.
+The web version token comes from file inodes and write times, so that case stays live in `step_rust24_live`.
+The signals reset dates its two planted files from today, so the signature leaves their content out.
+
+**Hypothesis.** The recorder keeps the same proof for this suite.
+
+**Measurement.** `part=record-steps` for `step_rust24`, then the hosted `native-cli-replay` job.
+
+**Success.** `step_rust24` replays with 0 live Python starts and 0 lost tests.
 
 **Pivot.** Keep a case live on 1 mismatch or unstable recording.
 
@@ -6455,7 +6471,7 @@ Before replacing the project file, the editor takes the same lock as the Rust wr
 A stale edit exits 1. Closing the editor removes its plaintext copy.
 The lock file stays in place so two writers cannot lock different inodes.
 Both web readers ignore the empty lock and count a nonempty file as a change.
-The [CLI regression](../crates/cbcli/tests/step_rust24.rs) compares the Python and Rust tokens on the same files.
+The [live regression](../crates/cbcli/tests/step_rust24_live.rs) compares the Python and Rust tokens on the same files.
 A denied native save reports `permissionerror` and exits 2, even when the old and requested text match.
 
 #### Confirmed project removal (#1576, #303)
