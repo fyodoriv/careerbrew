@@ -1087,7 +1087,7 @@ fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
     .unwrap();
     let script = r#"#!/bin/sh
 set -eu
-mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-2026-11-20.json"
+/bin/mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-2026-11-20.json"
 printf "%s\n" "2026-11-20T12:00:01" > "$CAREERBREW_HOME/watch-clock"
 "#;
     let cycle = home._dir.path().join("move-wrap");
@@ -1228,7 +1228,7 @@ fn check_watch_zone_change(pin: &str, receipt: &str) {
     restore(&home);
     let step = r#"work_steps:
   - step: /move-zone
-    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
+    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && /bin/mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
     watch: [file:~/synthetic-watch-input]
 "#;
     std::fs::write(
@@ -1613,7 +1613,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
             with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
             std::fs::write(
                 home._dir.path().join("snap/data/settings.yaml"),
-                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '09'\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '09:00'\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
             )
             .unwrap();
         }
@@ -1671,6 +1671,9 @@ fn assert_clock_end(fixture: ClockEndHome) {
         if fixture != ClockEndHome::RunningFeed {
             assert_eq!(got.code, Some(1), "{got:?}");
             assert_eq!(output["live"]["status"], "failed");
+        }
+        if fixture == ClockEndHome::ConfiguredCycle {
+            assert_eq!(output["steps"][0]["result"], "ok", "{got:?}");
         }
         assert_eq!(output["wrap_up"]["ended"], true, "{got:?}");
         let path = home.data.join("day/work-2026-11-20.json");

@@ -150,12 +150,19 @@ fn replay_measure_selects_an_interpreter_before_cloning() {
         result["runnable"].as_u64().unwrap()
     };
     let explicit = bin.join("explicit");
-    std::os::unix::fs::symlink(&explicit, bin.join("python3")).unwrap();
-    assert_eq!(runnable(&args), 1);
+    // Strict replay rejects execution by interpreter name, even for a stub.
+    // Nextest covers the two default names, and both runs cover the override.
     let venv = checkout.join(".venv/bin");
     std::fs::create_dir_all(&venv).unwrap();
+    let test_default_names = std::env::var_os("CB_REPLAY_USED").is_none();
+    if test_default_names {
+        std::os::unix::fs::symlink(&explicit, bin.join("python3")).unwrap();
+        assert_eq!(runnable(&args), 1);
+    }
     std::os::unix::fs::symlink("/usr/bin/true", venv.join("python")).unwrap();
-    assert_eq!(runnable(&args), 0);
+    if test_default_names {
+        assert_eq!(runnable(&args), 0);
+    }
     let args = [args.as_slice(), &["--python", explicit.to_str().unwrap()]].concat();
     assert_eq!(runnable(&args), 1);
 }
