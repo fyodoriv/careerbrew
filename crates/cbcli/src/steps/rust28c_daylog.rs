@@ -259,6 +259,11 @@ fn cache_record(relative: &str) -> bool {
 /// Records that no part of the day log reads. They must not make the web day
 /// log hand the request over.
 fn unread_by_web_log(relative: &str) -> bool {
+    // Only the sender reads its duplicate-send marks. A day log can
+    // still read the sent update and receipt through pm_plan_file.
+    if super::send_marks_file(relative) {
+        return true;
+    }
     matches!(
         relative,
         "jobs/notion-board.json"
