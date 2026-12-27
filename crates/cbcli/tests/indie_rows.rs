@@ -682,8 +682,8 @@ fn a_score_is_the_payback_plus_a_bonus_for_fewer_sessions() {
     assert!(row(&plan, "gamma")["rank"].as_u64() < row(&plan, "beta")["rank"].as_u64());
 }
 
-/// Weeks 1–2 and 7–8 of the same 40 days, three two-hour sessions per day.
-fn simulate(seed: u32, ranked: bool) -> [(f64, f64); 2] {
+/// Weekly outcomes and hours per outcome for three two-hour sessions per day.
+fn simulate(seed: u32, ranked: bool) -> [(f64, f64); 8] {
     let mut rng = rand_mt::Mt::new_with_key([seed]);
     let yields = [0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1.2];
     let mut plays = [0usize; 7];
@@ -722,18 +722,21 @@ fn simulate(seed: u32, ranked: bool) -> [(f64, f64); 2] {
         }
     }
     let cost = |n: f64| careerbrew_career::py::round(30.0 / n.max(1.0), 3);
-    [0, 6].map(|i| (weeks[i] + weeks[i + 1], cost(weeks[i]) + cost(weeks[i + 1])))
+    weeks.map(|n| (n, cost(n)))
 }
 
 #[test]
 fn ranking_beats_round_robin_over_eight_weeks() {
     assert_eq!(simulate(7, true), simulate(7, true));
+    let periods = |weeks: [(f64, f64); 8]| {
+        [0, 6].map(|i| (weeks[i].0 + weeks[i + 1].0, weeks[i].1 + weeks[i + 1].1))
+    };
     let mut gains = Vec::new();
     let (mut early, mut late, mut baseline) = (0.0, 0.0, 0.0);
     let (mut first_cost, mut last_cost) = (0.0, 0.0);
     for seed in 100..300 {
-        let [first, last] = simulate(seed, true);
-        let control = simulate(seed, false)[1];
+        let [first, last] = periods(simulate(seed, true));
+        let control = periods(simulate(seed, false))[1];
         early += first.0;
         late += last.0;
         baseline += control.0;
@@ -1024,6 +1027,11 @@ fn a_session_starts_on_the_default_or_chosen_model_and_effort() {
         .unwrap();
     let words: Vec<&str> = effort.split_whitespace().take(3).collect();
     assert_eq!(words, ["indie_session_effort", "medium", "settings.yaml"]);
+    assert!(start.get("warning").is_none(), "{start}");
+    indie.ok(&["config", "set", "indie_session_model", "haiku"]);
+    let start = indie.plan()["session_start"].clone();
+    assert_eq!(start["model"], "haiku", "{start}");
+    assert_eq!(start["model_id"], shipped("haiku"), "{start}");
     assert!(start.get("warning").is_none(), "{start}");
 }
 

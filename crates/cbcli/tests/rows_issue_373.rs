@@ -308,6 +308,10 @@ fn an_agent_reading_signals_sees_no_label_or_date() {
 
 #[test]
 fn repeated_reports_keep_every_file_its_time_and_mode() {
+    let Some(proof) = env::var_os("PM_REPORT_PROOF") else {
+        check_report_is_local();
+        return;
+    };
     for encrypted in [false, true] {
         let w = storage(encrypted);
         cuts(&w, RAW);
@@ -332,13 +336,101 @@ fn repeated_reports_keep_every_file_its_time_and_mode() {
             r#"{"id": "slack:C373:373.000001"}"#,
         )
         .unwrap();
+        let key = w.dir.path().join("backup.key");
+        if !encrypted {
+            assert!(!key.try_exists().unwrap());
+        }
         let first = report(&w, &billing());
+        assert_eq!(first["left_out"], json!(["Other"]));
         let before = snapshot(&w);
         for _ in 0..3 {
             assert_eq!(report(&w, &billing()), first);
         }
         assert_eq!(snapshot(&w), before);
+        if !encrypted {
+            assert!(!key.try_exists().unwrap());
+        }
     }
+    fs::write(proof, "both reports checked").unwrap();
+}
+
+// Only the child test process sees the restricted PATH and proxy settings.
+fn check_report_is_local() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = dir.path().join("bin");
+    fs::create_dir(&tools).unwrap();
+    let calls = dir.path().join("calls");
+    let proof = dir.path().join("proof");
+    let stub = tools.join("sh");
+    fs::write(&stub, "#!/bin/sh\necho \"$0\" >> \"$PM_CALLS\"\nexit 1\n").unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    for name in [
+        "bash",
+        "git",
+        "gh",
+        "curl",
+        "wget",
+        "ssh",
+        "security",
+        "secret-tool",
+        "op",
+        "open",
+        "xdg-open",
+        "osascript",
+        "google-chrome",
+        "chromium",
+        "firefox",
+        "uv",
+        "python",
+        "python3",
+        "node",
+        "npm",
+        "ollama",
+        "claude",
+        "codex",
+        "careerbrew",
+    ] {
+        std::os::unix::fs::symlink(&stub, tools.join(name)).unwrap();
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let mut child = Command::new(env::current_exe().unwrap())
+        .args(["--exact", std::thread::current().name().unwrap()])
+        .env_clear()
+        .env("PATH", &tools)
+        .env("BROWSER", "xdg-open")
+        .env("PM_CALLS", &calls)
+        .env("PM_REPORT_PROOF", &proof)
+        .env("HTTP_PROXY", &proxy)
+        .env("HTTPS_PROXY", &proxy)
+        .env("http_proxy", &proxy)
+        .env("https_proxy", &proxy)
+        .spawn()
+        .unwrap();
+    let mut connections = 0;
+    let status = loop {
+        // Drain the listener after exit too, including a last fire-and-forget request.
+        let finished = child.try_wait().unwrap();
+        match listener.accept() {
+            Ok(_) => connections += 1,
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                if let Some(status) = finished {
+                    break status;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(err) => panic!("{err}"),
+        }
+    };
+    assert_eq!(connections, 0);
+    assert!(
+        !calls.try_exists().unwrap(),
+        "{:?}",
+        fs::read_to_string(&calls)
+    );
+    assert!(status.success());
+    assert_eq!(fs::read_to_string(proof).unwrap(), "both reports checked");
 }
 
 #[test]
