@@ -437,11 +437,8 @@ A blocked call fails the job even when the parent ignores the exit code.
 Only named learner suites and stories can run the isolated exercise harness
 or its exact Ruff grading command. The guard compares the harness bytes
 with the checked-in source. It logs caller names, never the learner's code.
-The checks part still needs the Python linters. Its gate-tests step runs the
-installed console, feedback destination, generated policy table and browser
-server tests by exact name. The xtask part excludes those names only.
-Python program still ships, goes with step 12.
-Use `-f part=checks -f rehearse=true` to measure that remaining dependency.
+The xtask part runs its full selection again. The checks part no longer runs Python linters or separate package tests.
+Use `-f part=checks -f rehearse=true` to apply the guard to checks too.
 
 The launcher no longer falls back to Python (#2767). These tests use private
 stand-ins and check the native path even when an old checkout still has a Python manifest.

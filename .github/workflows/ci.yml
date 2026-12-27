@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       rehearse:
-        description: also block Python in checks (includes legacy Python lint until step 12)
+        description: also block Python after setup in checks
         type: boolean
         default: false
       cold:

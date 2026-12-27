@@ -236,29 +236,9 @@ fi
 if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
-  # Python program still ships, goes with step 12. Keep one exact list for
-  # the Python-enabled checks and the complementary xtask selection.
-  package_tests=(
-    browser_fixtures:server_is_ready_only_when_listening_even_if_web_build_is_missing
-    browser_fixtures:occupied_port_never_announces_readiness
-    gen_registry:the_policy_tables_keep_the_recorded_bytes
-    repo_controls:feedback_destination_matches_the_live_package_and_author
-    rust_layout:the_console_script_prints_its_checkout_from_another_directory
-  )
-  package_filter="" package_names=() package_skip=() package_bins=()
-  for case_id in "${package_tests[@]}"; do
-    suite=${case_id%%:*} test_name=${case_id#*:}
-    package_filter+="${package_filter:+ or }(binary(=$suite) and test(=$test_name))"
-    package_names+=("$test_name")
-    package_skip+=(--skip "$test_name")
-    case " ${package_bins[*]:-} " in *" $suite "*) ;; *) package_bins+=(--test "$suite") ;; esac
-  done
-  gate_tests() {
-    cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts &&
-      cargo test --locked -p careerbrew-xtask "${package_bins[@]}" -- --exact "${package_names[@]}"
-  }
+  # `checks` runs these two by name: a web-only pull request skips the Rust parts.
   if [ -f xtask/tests/gate_parts.rs ]; then
-    step gate-tests gate_tests
+    step gate-tests cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts
   fi
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
@@ -268,11 +248,11 @@ if [ -f Cargo.toml ]; then
       "") cargo test --all ;;
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
-      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast -- --exact "${package_skip[@]}" ;;
+      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast ;;
       # Linux only: nextest runs the test files side by side (#1240).
     xtask-nextest)
       cargo build --workspace --bins &&
-        cargo nextest run -p careerbrew-xtask --no-fail-fast -E "not ($package_filter)" &&
+        cargo nextest run -p careerbrew-xtask --no-fail-fast &&
         cargo test --doc -p careerbrew-xtask
       ;;
     cli-nextest)

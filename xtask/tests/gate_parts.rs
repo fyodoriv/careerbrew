@@ -2307,7 +2307,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         }
         let mut expected: Vec<&str> = if os == "linux" {
             vec![
-                "nextest run -p careerbrew-xtask --no-fail-fast -E not ((binary(=browser_fixtures) and test(=server_is_ready_only_when_listening_even_if_web_build_is_missing)) or (binary(=browser_fixtures) and test(=occupied_port_never_announces_readiness)) or (binary(=gen_registry) and test(=the_policy_tables_keep_the_recorded_bytes)) or (binary(=repo_controls) and test(=feedback_destination_matches_the_live_package_and_author)) or (binary(=rust_layout) and test(=the_console_script_prints_its_checkout_from_another_directory)))",
+                "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a))",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a))",
@@ -2322,7 +2322,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             ]
         } else {
             vec![
-                "test -p careerbrew-xtask --no-fail-fast -- --exact --skip server_is_ready_only_when_listening_even_if_web_build_is_missing --skip occupied_port_never_announces_readiness --skip the_policy_tables_keep_the_recorded_bytes --skip feedback_destination_matches_the_live_package_and_author --skip the_console_script_prints_its_checkout_from_another_directory",
+                "test -p careerbrew-xtask --no-fail-fast",
                 "test --workspace --exclude careerbrew-xtask --no-fail-fast -- --skip new_user",
                 "test --workspace --exclude careerbrew-xtask --no-fail-fast -- new_user",
             ]
