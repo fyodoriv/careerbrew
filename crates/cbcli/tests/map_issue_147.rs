@@ -498,9 +498,12 @@ const AFTER_EVENT: &str = "BEGIN:VEVENT\r\nUID:after\r\nDTSTART:20261007T130000Z
 /// A calendar with an `END` that closes nothing open: the file is damaged.
 const STRAY_END: &str = "BEGIN:VCALENDAR\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
+/// Cut before the calendar closes: the parser cannot read it.
+const CUT: &str = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cut\r\nEND:VEVENT\r\n";
+
 #[test]
 fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
-    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, AFTER_EVENT, STRAY_END] {
+    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, AFTER_EVENT, CUT] {
         let home = researched();
         let rows = proposals(&cycle(&home, JIRA_NOW), "source");
         let id = rows[0]["id"].as_str().unwrap();
@@ -527,6 +530,10 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
             let plan = home.read("day/plan-2026-10-07.json");
             assert!(plan.contains("Synthetic leave"), "{plan}");
             assert!(plan.contains("Synthetic check"), "{plan}");
+        }
+        if text == CUT {
+            let plan = home.read("day/plan-2026-10-07.json");
+            assert!(plan.contains("ics: ValueError"), "{plan}");
         }
     }
 }
@@ -556,6 +563,10 @@ fn a_decision_with_a_damaged_calendar_file_says_the_file_line_and_repair() {
         assert!(said.contains(part), "{part}: {said}");
     }
     assert_eq!(sources(&home), before);
+    let items: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let items = items.as_array().or_else(|| items["items"].as_array());
+    let item = items.unwrap().iter().find(|item| item["id"] == id).unwrap();
+    assert_eq!(item["status"], "open", "{item}");
 }
 
 #[test]
