@@ -220,7 +220,11 @@ fn an_unavailable_growth_report_leaves_the_plan_intact() {
         "CAREERBREW_NATIVE_BIN",
         "/nonexistent/growth-helper",
     );
-    let (got, _) = oracle::compare_live(&home, FORMS[0], true, "growth helper missing");
+    // The console harness replaces CAREERBREW_NATIVE_BIN with a working
+    // launcher. Compare the two programs with the same missing path.
+    let want = oracle::control(&home, FORMS[0]);
+    let got = observe(&home, FORMS[0], &Side::Native);
+    assert_eq!(got, want);
     assert_eq!(got.code, Some(0));
     assert!(got
         .stdout

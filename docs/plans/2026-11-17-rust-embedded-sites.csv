@@ -84,7 +84,7 @@ embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, 
 embedded,tests/e2e/us-102-work-day-start.sh,"sh -c ""$helper"" | jq -e '. == {""Authorization"": ""Bearer synthetic-header-canary-7""}' >/dev/null || fail ""the helper gives the token""",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"perl -MFcntl=:flock -e 'open(my $f, "">>"", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $h, "">"", $ARGV[1]) or die; close $h; sleep 20' \",rust-27
-embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
+embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""The --recheck command has an unclosed quote, so close the quote and add the question again."" ""error case: a recheck a shell could not split""",rust-27
 git-hook,hooks/lefthook/pre-push/privacy.sh,hooks/lefthook/pre-push/privacy.sh,rust-27
 git-hook,hooks/pre-commit,hooks/pre-commit,rust-27
 git-hook,hooks/pre-push,hooks/pre-push,rust-27
