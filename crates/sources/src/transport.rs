@@ -534,7 +534,19 @@ impl Transport {
         plain_http: bool,
     ) -> Result<Vec<u8>> {
         match self {
-            Self::Recorded(root) => http::posted(root, url, allowed),
+            Self::Recorded(root) => {
+                let reply = http::posted(root, url, allowed)?;
+                // A synthetic reply can require an exact JSON request. Never log the payload.
+                if let Some(expected) = serde_json::from_slice::<Value>(&reply)
+                    .ok()
+                    .and_then(|mut value| value.get_mut("__expected_body").map(Value::take))
+                {
+                    if serde_json::from_str::<Value>(text).ok().as_ref() != Some(&expected) {
+                        return Err(SourceError::value("unexpected recorded POST body"));
+                    }
+                }
+                Ok(reply)
+            }
             Self::Network { deadline } => {
                 let mut all = vec![
                     ("Accept", "application/json".to_owned()),
@@ -3301,8 +3313,37 @@ esac
     }
 
     #[test]
+    fn public_byte_reads_send_only_standard_headers() {
+        let (base, server) = serve(vec![answer("200 OK", "", "public")]);
+        assert_eq!(NET.get_bytes(&base, None).unwrap(), b"public");
+        let requests = server.join().unwrap();
+        let mut lines = requests[0].lines();
+        assert_eq!(lines.next(), Some("get / http/1.1"));
+        for header in lines.take_while(|line| !line.is_empty()) {
+            let (name, value) = header.split_once(':').unwrap();
+            let expected = match name {
+                "host" => base.strip_prefix("http://").unwrap(),
+                "user-agent" => "careerbrew",
+                "accept" => "*/*",
+                "accept-encoding" => "gzip",
+                _ => panic!("unexpected header: {name}"),
+            };
+            assert_eq!(value.trim(), expected);
+        }
+    }
+
+    #[test]
     fn sign_in_records_each_delay_before_the_next_poll() {
         for (first, second, expected) in [
+            (
+                String::new(),
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                [5, 5],
+            ),
             (
                 answer(
                     "400 Bad Request",
@@ -3322,15 +3363,25 @@ esac
                 [5, 5],
             ),
         ] {
-            let (base, server) = serve(vec![
-                first,
-                second,
-                answer(
-                    "200 OK",
-                    "",
-                    r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
-                ),
-            ]);
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let (send, polls) = std::sync::mpsc::channel();
+            let server = thread::spawn(move || {
+                for reply in [
+                    first,
+                    second,
+                    answer(
+                        "200 OK",
+                        "",
+                        r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+                    ),
+                ] {
+                    let mut stream = accept(&listener);
+                    request(&mut stream);
+                    send.send(()).unwrap();
+                    stream.write_all(reply.as_bytes()).unwrap();
+                }
+            });
             let flow = OutlookDevice {
                 device_code: "synthetic-device-code".to_owned(),
                 user_code: "SYNTH000".to_owned(),
@@ -3340,12 +3391,14 @@ esac
             };
             let mut delays = Vec::new();
             let tokens = poll_token(&NET, &base, "synthetic-client", flow, None, |delay| {
+                assert_eq!(polls.try_iter().count(), 1);
                 delays.push(delay);
             })
             .unwrap();
             assert_eq!(tokens.refresh, "synthetic-refresh");
             assert_eq!(delays, expected.map(Duration::from_secs));
-            assert_eq!(server.join().unwrap().len(), 3);
+            server.join().unwrap();
+            assert_eq!(polls.iter().count(), 1);
         }
     }
 

@@ -1,4 +1,4 @@
-//! Unit test map (#2088), `test_issue_432.py`: the handoff a reopened session
+//! Unit test map (#2088). The handoff a reopened session
 //! gets, quiet periods, project identity and damaged session records.
 //! Synthetic homes only.
 mod port_home;
@@ -203,7 +203,8 @@ fn a_session_adds_one_loop_event_without_its_names() {
     }
     let added = events(&h.data.join("logs"), "workday.loop");
     assert_eq!(added.len(), 1, "{added:?}");
-    assert!(added[0].contains("added"));
+    let event: Value = serde_json::from_str(&added[0]).unwrap();
+    assert_eq!(event["status"], "added");
     assert!(!added[0].contains("synthetic-session") && !added[0].contains("billing"));
     assert_eq!(running(&h), ["synthetic-session"]);
 }
@@ -381,6 +382,38 @@ fn two_opens_at_once_make_one_session() {
     );
 }
 
+#[test]
+fn a_failed_session_or_loop_save_keeps_the_quiet_brief_for_immediate_retry() {
+    use std::os::unix::fs::PermissionsExt;
+    for folder in ["work", "day"] {
+        let h = home();
+        prior(&h, DAY);
+        quiet(&h, DAY, "2026-10-28");
+        let before = state(&h);
+        let dir = h.data.join(folder);
+        let original = dir.metadata().unwrap().permissions();
+        let guard = in_process(&h);
+        std::env::set_var("CAREERBREW_NOW", NEXT);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let result = sessions::open_session_with_loop(&h.data, "billing", "retry");
+        std::fs::set_permissions(&dir, original).unwrap();
+        std::env::remove_var("CAREERBREW_NOW");
+        drop(guard);
+        assert!(result.is_err(), "{folder}: {result:?}");
+        assert!(running(&h).is_empty());
+        if folder == "work" {
+            assert_eq!(state(&h), before);
+        } else {
+            assert_eq!(brief(&h, "retry"), CANARY);
+        }
+        for _ in 0..2 {
+            open(&h, NEXT, "billing", "retry");
+            assert_eq!(brief(&h, "retry"), CANARY);
+            assert_eq!(running(&h), ["retry"]);
+        }
+    }
+}
+
 /// A process that dies between the session write and the loop write leaves
 /// this: the session is saved and no loop holds it.
 #[test]
@@ -445,6 +478,47 @@ fn a_loop_of_another_kind_keeps_its_id() {
     // The refusal used nothing: the next id still gets the brief.
     open(&h, NEXT, "billing", "resumed");
     assert_eq!(brief(&h, "resumed"), CANARY);
+}
+
+#[test]
+fn end_and_reopen_with_the_same_id_leave_one_live_session_and_loop() {
+    use careerbrew_vault::lock::{acquire_exact, lock_path, try_with_exact_lock};
+    let h = home();
+    open(&h, DAY, "billing", "same-id");
+    h.ok(DAY, &["work", "session", "handoff", "same-id", CANARY]);
+    let sessions = lock_path(&h.data.join("work/sessions.json"));
+    let held = acquire_exact(&lock_path(&h.data.join("day/loops.json"))).unwrap();
+    std::thread::scope(|scope| {
+        let ending = scope.spawn(|| h.ok(DAY, &["work", "session", "end", "same-id"]));
+        let start = std::time::Instant::now();
+        while try_with_exact_lock(&sessions, || ()).unwrap().is_some() {
+            assert!(start.elapsed().as_secs() < 10, "end did not lock sessions");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let opening = scope.spawn(|| open(&h, DAY, "billing", "same-id"));
+        drop(held);
+        ending.join().unwrap();
+        assert_eq!(opening.join().unwrap()["reused"], false);
+    });
+    assert_eq!(running(&h), ["same-id"]);
+    let saved = state(&h);
+    let live: Vec<_> = saved["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["ended"] == "")
+        .collect();
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0]["id"], "same-id");
+    let loops = loops(&h);
+    let active = loops["loops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["stopped"] == "")
+        .unwrap();
+    assert_eq!(active["kind"], "session");
+    assert_eq!(active["session_record"], live[0]["record_id"]);
 }
 
 #[test]

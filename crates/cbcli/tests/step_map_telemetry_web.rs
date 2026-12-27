@@ -1,6 +1,9 @@
-//! `tests/unit/test_telemetry.py`: the event fields of a command and of the
+//! Telemetry event fields of a command and of the
 //! web app. Every home is made here and nothing leaves this machine.
 mod port_home;
+#[path = "common/telemetry_wire.rs"]
+mod telemetry_wire;
+use telemetry_wire::properties;
 
 use careerbrew_reports::{allowlists, telemetry};
 use careerbrew_web::http::Request;
@@ -93,6 +96,54 @@ fn the_sign_in_result_reaches_the_local_log_as_an_id() {
     let clean =
         careerbrew_vault::events::clean(&careerbrew_setup::value::to_canon(&fields)).unwrap();
     assert_eq!(careerbrew_setup::value::from_canon(&clean), fields);
+    let h = home("");
+    careerbrew_vault::events::emit(
+        &h.data,
+        Some("on"),
+        "workday.start",
+        &clean,
+        &careerbrew_vault::synthetic::FixedEventClock,
+    )
+    .unwrap();
+    let saved = rows(&h, "workday.start");
+    assert_eq!(saved.len(), 1);
+    for key in ["signin", "source", "recheck"] {
+        assert_eq!(saved[0][key], fields[key]);
+    }
+}
+
+#[test]
+fn linkedin_verdicts_keep_only_known_tool_names() {
+    let h = home("");
+    let tools = h.ok(NOW, &["linkedin-mcp", "tools"]);
+    for prefix in ["allowed: ", "blocked: "] {
+        let names = tools
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .unwrap();
+        assert!(!names.is_empty());
+        for tool in names.split_whitespace() {
+            assert_eq!(telemetry::string_ok("tool", tool).as_deref(), Some(tool));
+        }
+    }
+    for (tool, status) in [
+        ("search_jobs", "allowed"),
+        ("send_message", "refused"),
+        ("brand_new_tool", "refused"),
+    ] {
+        let got = sent(&json!({"ts":SINCE,"event":"linkedin.tool","tool":tool,"status":status}));
+        assert_eq!(got["status"], status);
+        if tool == "brand_new_tool" {
+            assert!(got.get("tool").is_none());
+        } else {
+            assert_eq!(got["tool"], tool);
+        }
+    }
+    for status in ["ok", "refused", "failed", "login", "status"] {
+        let got = sent(&json!({"ts":SINCE,"event":"linkedin.start","status":status}));
+        assert_eq!(got["status"], status);
+        assert!(got.get("tool").is_none());
+    }
 }
 
 #[test]
@@ -115,6 +166,13 @@ fn a_web_view_leaves_only_its_fixed_name_once_a_day() {
         "{views:?}"
     );
     assert!(!json!(views).to_string().contains(CANARY));
+    let sent = properties(&home.data, "web.view", CANARY);
+    let mut routes = port_home::column(&sent.into(), "route")
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    routes.sort();
+    assert_eq!(routes, ["interviews.company", "overview"]);
 }
 
 #[test]
@@ -175,6 +233,11 @@ fn a_web_click_leaves_one_act_with_its_route_and_status_never_its_id() {
     );
     assert!(acts[0]["ms"].is_u64(), "{acts:?}");
     assert!(!json!(acts).to_string().contains(CANARY));
+    let sent = properties(&home.data, "web.act", CANARY);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["route"], "promises.done");
+    assert_eq!(sent[0]["status"], "refused");
+    assert!(sent[0]["duration_ms"].is_u64());
 }
 
 #[test]
@@ -200,4 +263,10 @@ fn an_action_run_from_the_web_app_says_ui() {
         .rfind(|row| row["command"] == "telemetry.status")
         .expect("a cli.run row");
     assert_eq!(sent(run)["via"], "ui", "{run}");
+    let sent = properties(&home.data, "cli.run", TOKEN);
+    let run = sent
+        .iter()
+        .rfind(|row| row["command"] == "telemetry.status")
+        .unwrap();
+    assert_eq!(run["via"], "ui");
 }

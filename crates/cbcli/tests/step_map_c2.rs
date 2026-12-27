@@ -286,7 +286,53 @@ fn play(flow: &Flow, side: &Side) -> Value {
         .map(|line| mask(line, &home, &mut seen))
         .collect();
     let files = saved(flow, &home, &mut seen);
+    if flow.name == "wizard-scaffold" && matches!(side, Side::Native) {
+        assert_plugin_summary(&home);
+    }
     json!({"said": said, "files": files, "events": events})
+}
+
+fn assert_plugin_summary(home: &Home) {
+    let got = observe_configured(
+        home,
+        &["report", "latest", "--run", "plugin-new", "--json"],
+        &Side::Native,
+        |cmd| {
+            cmd.env("CAREERBREW_NOW", NOW);
+        },
+    );
+    assert_eq!(got.code, Some(0));
+    let summary: Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(summary["run"], "plugin-new");
+    let text = summary.to_string().to_lowercase();
+    assert!(!text.contains("globex corp") && !text.contains("globex-corp"));
+    assert!(text.contains("plugin [redacted]"));
+    let blocker = &summary["blockers"][0];
+    assert_eq!(blocker["id"], "jira-email");
+    assert_eq!(
+        blocker["command"],
+        "careerbrew data edit work/connectors.yaml"
+    );
+    let next = summary["next"].as_array().unwrap();
+    let tokens: Vec<_> = next
+        .iter()
+        .filter(|item| item["id"].as_str().unwrap().starts_with("token-"))
+        .collect();
+    assert_eq!(tokens.len(), 2);
+    for (item, tool) in tokens.iter().zip(["jira", "github"]) {
+        assert_eq!(item["id"], format!("token-{tool}"));
+        assert_eq!(
+            item["command"],
+            format!("careerbrew secret set careerbrew.p-c0627b.{tool}")
+        );
+        assert!(item["label"]
+            .as_str()
+            .unwrap()
+            .contains("create it at https://"));
+    }
+    for command in ["careerbrew plugin refresh", "careerbrew machine ready"] {
+        assert!(next.iter().any(|item| item["command"] == command));
+    }
 }
 
 /// Compares the whole flow with Python.
@@ -590,7 +636,7 @@ fn a_broken_or_deep_step_list_changes_nothing() {
 
 #[test]
 fn a_step_list_that_cannot_be_staged_takes_no_update() {
-    // One row for each list that `test_issue_258.py` refuses.
+    // Each invalid declaration must fail before the update.
     for (name, list) in [
         ("loop", "{step: /a, scope: a, after: /b}; {step: /b, scope: b, after: /a}"),
         ("endless-after", "{step: /feed, longRunning: true}; {step: /a, after: /feed}"),
@@ -729,7 +775,57 @@ fn a_project_list_can_be_watched_and_archived() {
 
 #[test]
 fn work_steps_get_stages_from_what_they_declare() {
+    let check_stages = |name: &str, steps: &Value| {
+        // The CLI adds /careerbrew first. Also exercise plugin lists on
+        // their own so that an extra initial stage cannot go unnoticed.
+        let entries: Vec<_> = steps
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|raw| careerbrew_workday::steps::entry(raw, "plugin:t").unwrap())
+            .collect();
+        let (rows, groups) =
+            careerbrew_workday::stages::build(&entries, &Default::default()).unwrap();
+        let check = |step: &str, stage: u64, why: &str| {
+            let row = rows.iter().find(|row| row["step"] == step).unwrap();
+            assert_eq!(row["stage"], stage, "{row}");
+            if !why.is_empty() {
+                assert!(row["why"].as_str().unwrap().contains(why), "{row}");
+            }
+        };
+        match name {
+            "258-uses" | "258-scope" => {
+                check("/a", 1, "");
+                check(
+                    "/b",
+                    2,
+                    if name == "258-uses" {
+                        "shares browser:sso with /a (stage 1)"
+                    } else {
+                        "scope repo/web overlaps /a's repo"
+                    },
+                );
+                check("/c", 1, "");
+            }
+            "258-long" => {
+                check("/feed", 1, "long-running");
+                check("/b", 2, "");
+                assert_eq!(
+                    groups[0],
+                    json!({"stage":1,"steps":["/feed","/a"],"long_running":false})
+                );
+            }
+            "258-after" => {
+                check("/refresh", 1, "");
+                check("/report", 2, "after /refresh (stage 1)");
+                check("/other", 1, "");
+            }
+            "258-gone" => check("/a", 1, "after /gone: not in today's plan, ignored"),
+            _ => {}
+        }
+    };
     let stages = |name: &str, steps: Value, script: &str| {
+        check_stages(name, &steps);
         let settings = format!("work_steps: {steps}\n");
         run(name, &[("settings.yaml", &settings)], script);
     };
@@ -744,15 +840,14 @@ fn work_steps_get_stages_from_what_they_declare() {
         ]),
         plan,
     );
-    stages(
-        "258-scope",
-        json!([
-            step("/a", "repo"),
-            step("/b", "repo/web"),
-            step("/c", "repository")
-        ]),
-        plan,
-    );
+    let mut scopes = json!([
+        step("/a", "repo"),
+        step("/b", "repo/web"),
+        step("/c", "repository")
+    ]);
+    stages("258-scope", scopes.clone(), plan);
+    scopes[1]["scope"] = json!(["repo/web"]);
+    check_stages("258-scope", &scopes);
     stages(
         "258-long",
         json!([
