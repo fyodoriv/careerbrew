@@ -1408,9 +1408,14 @@ pub(crate) mod work {
         let mut rows = Vec::new();
         if let Some(text) = &raw {
             // `str.splitlines` and `str.strip` know more separators than Rust.
+            // A nonbreaking space splits no line: in a string it is text,
+            // outside one the line is not JSON for either reader.
             let odd = |c: char| {
-                matches!(c, '\r' | '\u{b}' | '\u{c}' | '\u{1c}'..='\u{1f}')
-                    || (!c.is_ascii() && c.is_whitespace())
+                matches!(
+                    c,
+                    '\r' | '\u{b}' | '\u{c}' | '\u{1c}'
+                        ..='\u{1f}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+                )
             };
             if text.chars().any(odd) {
                 return None;
@@ -1588,6 +1593,10 @@ pub(crate) mod work {
             (s("url"), s(url)),
             (s("project"), s(&project)),
         ]);
+        // A log only Python reads hands over before the lock file is made.
+        if agent_rows(&store, &path).is_none() {
+            return damaged_agent_log(&store, &path);
+        }
         let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
             return agent_log_refusal();
         };

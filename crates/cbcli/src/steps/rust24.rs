@@ -1041,7 +1041,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     save_yaml(&every)?;
     store.prepare_write_key().ok()?;
-    let stamp = under_lock(ctx, || {
+    let (stamp, saved) = under_lock(ctx, || {
         if load_projects(&store, &ctx.root)? != every {
             return None;
         }
@@ -1058,11 +1058,14 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "updates",
             Canon::List(updates),
         );
-        store
-            .write_text(&ctx.root.join("work/projects.yaml"), &save_yaml(&every)?)
-            .ok()?;
-        Some(stamp)
+        let file = ctx.root.join("work/projects.yaml");
+        Some((stamp, save_confirmed(&store, &file, &save_yaml(&every)?)))
     })??;
+    match saved {
+        Saved::Yes => {}
+        Saved::Denied => return denied(ctx),
+        Saved::Unknown => return project_error(ctx, UNCONFIRMED),
+    }
     emit(
         ctx,
         "work.project",
@@ -2253,6 +2256,47 @@ enum Change {
     },
 }
 
+enum Saved {
+    Yes,
+    Denied,
+    Unknown,
+}
+
+/// Saves the records under the caller's lock. A trace receipt can fail after
+/// the atomic rename, so a failed write is checked against the committed text:
+/// a write never goes to Python, which would save it again.
+fn save_confirmed(store: &Store, file: &std::path::Path, yaml: &str) -> Saved {
+    // Only create a key under the lock.
+    let Err(error) = store
+        .prepare_write_key()
+        .and_then(|()| store.write_text(file, yaml))
+    else {
+        return Saved::Yes;
+    };
+    if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        return Saved::Denied;
+    }
+    let committed = store.read_text(file, None, false).ok().flatten();
+    if committed.as_deref() == Some(yaml) {
+        Saved::Yes
+    } else {
+        Saved::Unknown
+    }
+}
+
+const UNCONFIRMED: &str =
+    "could not confirm the project write; check work project show before trying again";
+
+fn denied(ctx: &Ctx) -> Option<Outcome> {
+    cli_error(
+        ctx,
+        "work.project",
+        "permissionerror",
+        "permission denied saving work/projects.yaml",
+    )
+}
+
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
@@ -2301,37 +2345,16 @@ fn project_write_event(
                         .into(),
                 ));
             }
-            // Only create a key under the lock. A trace receipt can fail
-            // after the atomic rename. Check the committed text under this
-            // same lock and never ask the launcher to repeat a write.
-            if let Err(error) = store
-                .prepare_write_key()
-                .and_then(|()| store.write_text(&file, yaml))
-            {
-                if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
-                {
-                    return Some(Change::PermissionDenied);
-                }
-                if store
-                    .read_text(&file, None, false)
-                    .ok()
-                    .flatten()
-                    .as_deref()
-                    != Some(yaml.as_str())
-                {
-                    return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
-                }
+            match save_confirmed(&store, &file, yaml) {
+                Saved::Yes => {}
+                Saved::Denied => return Some(Change::PermissionDenied),
+                Saved::Unknown => return Some(Change::Error(UNCONFIRMED.into())),
             }
         }
         Some(again)
     })??;
     match done {
-        Change::PermissionDenied => cli_error(
-            ctx,
-            "work.project",
-            "permissionerror",
-            "permission denied saving work/projects.yaml",
-        ),
+        Change::PermissionDenied => denied(ctx),
         Change::Error(message) => project_error(ctx, &message),
         Change::Save { out, event, .. } => {
             if let Some(fields) = event {
@@ -3303,7 +3326,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         "quiet until must be a date like 2026-11-03, or none".into(),
                     ));
                 };
-                if !previous.is_empty() && !super::rust28absorb::valid_day(&previous) {
+                let saved = super::rust16::iso_date(&previous);
+                if !previous.is_empty() && saved.is_none() {
                     return Some(Change::Error(
                         "saved quiet date is invalid; set it again with --quiet-until".into(),
                     ));
@@ -3311,7 +3335,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let today = careerbrew_teacher::now_local(&ctx.root)
                     .date_naive()
                     .to_string();
-                if previous.is_empty() || previous <= today {
+                if saved.is_none_or(|day| day <= today) {
                     put(record, "quiet_generation", Canon::Str(generation.clone()));
                 }
                 pop(record, "quiet_resumed");
@@ -3709,7 +3733,8 @@ fn checklist(ctx: &Ctx) -> Option<Outcome> {
 fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let action = args.text("action")?;
     let raw = args.text("minutes")?;
-    if !printable(action) || !printable(raw) {
+    // `int()` reads any decimal digit; an error echoes the text.
+    if !printable(action) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
         return None;
     }
     let key = format!("time_baseline_{action}");

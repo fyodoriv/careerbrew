@@ -120,7 +120,18 @@ fn plain(value: &str) -> String {
         .into_owned()
 }
 
-pub fn sources_table(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
+/// The source rows by id, as Python's dict holds them: in the order of the
+/// table, and the last row of a doubled id wins.
+pub type Sources = Vec<(String, BTreeMap<String, String>)>;
+
+pub fn source<'a>(sources: &'a Sources, id: &str) -> Option<&'a BTreeMap<String, String>> {
+    sources
+        .iter()
+        .find(|(known, _)| known == id)
+        .map(|(_, row)| row)
+}
+
+pub fn sources_table(text: &str) -> Sources {
     for (heading, lines) in sections(text) {
         if base(&heading) == "Sources" {
             let (head, rows) = table(&lines);
@@ -128,25 +139,24 @@ pub fn sources_table(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
                 .iter()
                 .map(|cell| cell.to_lowercase())
                 .collect::<Vec<_>>();
-            return rows
-                .into_iter()
-                .filter(|row| !row.is_empty() && !row[0].is_empty())
-                .map(|row| {
-                    let id = row[0].clone();
-                    let values = columns
-                        .iter()
-                        .cloned()
-                        .zip(row.iter().cloned())
-                        .collect::<BTreeMap<_, _>>();
-                    (id, values)
-                })
-                .collect();
+            let mut sources = Sources::new();
+            for row in rows {
+                let Some(id) = row.first().filter(|id| !id.is_empty()).cloned() else {
+                    continue;
+                };
+                let values = columns.iter().cloned().zip(row).collect();
+                match sources.iter_mut().find(|(known, _)| *known == id) {
+                    Some(seen) => seen.1 = values,
+                    None => sources.push((id, values)),
+                }
+            }
+            return sources;
         }
     }
-    BTreeMap::new()
+    Sources::new()
 }
 
-pub fn source_problems(sources: &BTreeMap<String, BTreeMap<String, String>>) -> Vec<String> {
+pub fn source_problems(sources: &Sources) -> Vec<String> {
     let locator = Regex::new(r"^(https?://\S+|[A-Z][A-Z0-9]+-\d+|doc-[\p{L}\p{N}_-]+|[\p{L}\p{N}_./-]+@[0-9a-f]{7,40}|[\p{L}\p{N}_.-]*/[\p{L}\p{N}_./-]*|[\p{L}\p{N}_-]+\.[\p{L}\p{N}_]+)$").expect("locator");
     let read = Regex::new(r"^(\d{4}-\d{2}-\d{2}|[0-9a-f]{7,40})$").expect("read");
     let mut problems = Vec::new();
@@ -244,14 +254,14 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
                 continue;
             }
             for id in &ids {
-                if !sources.contains_key(id) {
+                if source(&sources, id).is_none() {
                     problems.push(format!("{name}: cites {id}, which is not in Sources"));
                 }
             }
-            if ids.iter().all(|id| sources.contains_key(id))
+            if ids.iter().all(|id| source(&sources, id).is_some())
                 && ids.iter().all(|id| {
-                    sources[id]
-                        .get("kind")
+                    source(&sources, id)
+                        .and_then(|row| row.get("kind"))
                         .is_some_and(|kind| kind.to_lowercase() == "lead")
                 })
             {
@@ -377,7 +387,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
             }
         }
     }
-    for id in sources.keys() {
+    for (id, _) in &sources {
         if !used.contains(id) {
             problems.push(format!("Sources {id}: unused (cite it or remove it)"));
         }

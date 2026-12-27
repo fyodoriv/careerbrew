@@ -2214,10 +2214,16 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     Some(written > wrap)
 }
 
-/// A setting Python reads with `int(config.get(key))`: absent or an int.
+/// A setting Python reads with `int(config.get(key))`: absent, an int, or a
+/// quoted number.
 fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
     match get(settings, key) {
         None => Some(default),
+        Some(Canon::Str(text))
+            if !text.trim().is_empty() && text.trim().bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            text.trim().parse().ok()
+        }
         value => int(value),
     }
 }

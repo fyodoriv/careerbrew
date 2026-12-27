@@ -285,6 +285,14 @@ fn time_baseline_matches_python() {
             ["time", "baseline", "evidence", "7.5"],
             "time.baseline fraction",
         ),
+        (
+            ["time", "baseline", "pm_update", "١٢"],
+            "time.baseline digits outside ASCII",
+        ),
+        (
+            ["time", "baseline", "pm_update", "７００"],
+            "time.baseline digits out of range",
+        ),
     ] {
         same(&home, &args, label);
     }
@@ -6697,8 +6705,6 @@ fn project_text_outside_ascii_matches_python() {
         &["work", "project", "set", "beta", "--group", "Équipe 東京"],
         &["work", "project", "set", "beta", "--title", &fits],
         &["work", "project", "set", "beta", "--title", &long],
-        &["work", "project", "show", "beta"],
-        &["work", "project", "show", "beta", "--json"],
         &["work", "project", "update", "beta", "team", "Prêt — relu"],
         &[
             "work",
@@ -6710,6 +6716,101 @@ fn project_text_outside_ascii_matches_python() {
         ],
     ] {
         same(&home, args, "project text outside ASCII");
+    }
+    // Each command restores the fixture: plant the accented records to show.
+    plant(
+        &home,
+        "work/projects.yaml",
+        "projects:\n  delta:\n    title: Étude — café 🚀\n    group: équipe 東京\n",
+    );
+    for args in [
+        &["work", "project", "show", "delta"][..],
+        &["work", "project", "show", "delta", "--json"],
+    ] {
+        same(&home, args, "project text outside ASCII");
+    }
+}
+
+/// #2767: an update whose write receipt fails is saved once and never goes to
+/// Python, which would save it again.
+#[test]
+fn an_update_with_a_failed_receipt_is_saved_once() {
+    strict(NOW);
+    let mut home = writers_home("update-receipt");
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    restore(&home);
+    let seen = observe_current(
+        &home,
+        &[
+            "work",
+            "project",
+            "update",
+            "beta",
+            "team",
+            "synthetic once",
+        ],
+        &Side::Native,
+    );
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let text = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert_eq!(text.matches("synthetic once").count(), 1, "{text}");
+}
+
+/// #2767: `--prd --check` reads any decimal digit, and names source rows in the
+/// order of the table; the last row of a doubled id wins.
+#[test]
+fn prd_numbers_and_sources_are_checked_as_python_checks_them() {
+    strict(NOW);
+    let home = writers_home("prd-digits");
+    let doc = "Plan slot: ٢ dev weeks\n\n## Problem\n\nUn café [S1].\n\n\
+        ## Requirements\n\n| Id | Requirement | Estimate | Source |\n|---|---|---|---|\n\
+        | R1 | Un | ５ dev weeks | [S1] |\n\n## Sources\n\n\
+        | Id | Kind | Locator | Read |\n|---|---|---|---|\n\
+        | S2 | rumor | b.md | 2026-10-27 |\n| S1 | rumor | a.md | 2026-10-27 |\n\
+        | S3 | primary | c.md | 2026-10-27 |\n| S3 | rumor | c.md | 2026-10-27 |\n";
+    plant(&home, "draft.md", doc);
+    let path = home.data.join("draft.md");
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "prd",
+            "alpha",
+            "--check",
+            path.to_str().unwrap(),
+        ],
+        "work.project.prd digits and sources",
+    );
+}
+
+/// #2767: a saved quiet date in any form `date.fromisoformat` reads.
+#[test]
+fn a_compact_or_week_quiet_date_is_read_as_python_reads_it() {
+    strict(NOW);
+    let home = writers_home("quiet-forms");
+    // Each saved day is in the future: no new random generation is made.
+    for saved in ["20991201", "2099-W10-2", "2099W10"] {
+        plant(
+            &home,
+            "work/projects.yaml",
+            &format!(
+                "projects:\n  alpha:\n    quiet_until: '{saved}'\n    \
+                 quiet_generation: ffffffffffffffffffffffffffffffff\n"
+            ),
+        );
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                "set",
+                "alpha",
+                "--quiet-until",
+                "2099-12-31",
+            ],
+            saved,
+        );
     }
 }
 

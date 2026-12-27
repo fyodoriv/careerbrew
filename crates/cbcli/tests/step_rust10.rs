@@ -1657,7 +1657,6 @@ fn work_agent_event_outside_ascii_matches_python() {
             "work.agent.event: outside ASCII",
         );
     }
-    check(&home, &["work", "agent", "show"], true, "agent show");
     // `urlsplit` normalizes this sign into two characters: Python decides.
     check(
         &home,
@@ -1675,6 +1674,45 @@ fn work_agent_event_outside_ascii_matches_python() {
     );
 }
 
+/// #2767: a saved row with a literal nonbreaking space is read natively, and a
+/// log only Python reads hands over before the lock file is made.
+#[test]
+fn a_saved_agent_log_is_checked_before_the_lock() {
+    strict(NOW);
+    const ACCENTED: &str = "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"Éditeur\u{a0}café 🚀\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"relu\u{a0}: prêt\", \"url\": \"\"}\n";
+    let home = prepare_setup(&Setup {
+        id: "agent-nbsp",
+        cli: &[&["config", "set", "timezone", "America/New_York"]],
+        files: &[("work/agents/events.jsonl", ACCENTED)],
+    });
+    for words in [
+        &["work", "agent", "show"][..],
+        &["work", "agent", "show", "--json"],
+        &["work", "agent", "event", "bot", "next"],
+    ] {
+        check(&home, words, true, "a nonbreaking space in the log");
+    }
+    let float = prepare_setup(&Setup {
+        id: "agent-float",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/agents/events.jsonl",
+                "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"n\": 1.5}\n",
+            ),
+        ],
+    });
+    restore(&float);
+    let seen = observe_current(
+        &float,
+        &["work", "agent", "event", "bot", "next"],
+        &Side::Native,
+    );
+    assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert!(!float.data.join("work/agents/.lock").exists());
+}
+
 /// #2767: a number a person quoted in settings.yaml is a number to Python.
 #[test]
 fn quoted_agent_settings_match_python() {
@@ -1685,7 +1723,7 @@ fn quoted_agent_settings_match_python() {
         files: &[
             (
                 "settings.yaml",
-                "timezone: Etc/UTC\nagent_keep_days: \"3\"\nagent_quiet_minutes: \" 7 \"\n",
+                "timezone: Etc/UTC\nagent_keep_days: \"3\"\nagent_quiet_minutes: \" 7 \"\nwork_session_cap: \"2\"\n",
             ),
             ("work/agents/events.jsonl", OLD_AGENTS),
         ],
@@ -1694,6 +1732,8 @@ fn quoted_agent_settings_match_python() {
         &["work", "agent", "show"][..],
         &["work", "agent", "show", "--json"],
         &["work", "agent", "event", "bot", "next"],
+        &["work", "session", "list"],
+        &["work", "session", "list", "--json"],
     ] {
         check(&home, words, true, "quoted settings");
     }
