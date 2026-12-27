@@ -16270,10 +16270,15 @@ A missing ladder leaves the plan without promotion bonuses. PM grading reports t
 
 The CLI checks a command's inputs before the handler can write.
 The hosted reader table varies each setting in a synthetic home and records the pinned command's exit status, traceback flag and stable output digest.
+Each row names the conversion and a normal input. Rows without an observable difference give the reason and do not count as proof.
+The claim control uses a live session in a saved project. Startup reuses a test server and a held watcher lock.
+If a calendar disappears during refresh, startup records the calendar error and finishes the second log save.
 The registry census starts `serve` on a free port, checks its authenticated ping and stops it for every variation.
 It reports and counts command forms that never read settings.
 
-The planner requires text hours. The wrap clock also reads a whole ISO hour such as `17` as 17:00.
+The planner requires text hours. The wrap clock also reads `17` as 17:00 and `"1730"` as 17:30.
+Wrap minutes use integer conversion, so `3.0` means three minutes.
+An empty Slack destination, including a saved zero, stops the send before a request.
 Empty quiet hours disable the quiet period. An empty standup zone uses local time and an empty window uses the previous day.
 These defaults also apply to a saved zero.
 A zero-minute standup proof window admits no older proof.
@@ -16282,7 +16287,7 @@ A conversion failure that would reveal the value gives a repair before any event
 A source-only update reads checkouts and step declarations. It still refreshes a stale declaration's sources and leaves the success stamp unset.
 Both day run formats use the same plan. JSON keeps the declared timeout even when no step is running.
 Disabling the watcher at start still permits the requested refresh. A single watcher turn skips the sleep interval.
-A numeric flag such as `run_pages: 1` enables the flag. Empty timezone and mail settings are unset.
+A numeric flag such as `run_pages: 1` enables the flag. An empty timezone selects local time.
 An unquoted hour can become an integer in YAML. Run `careerbrew config set work_start "08:00"` to save a time as text.
 For a boolean in a whole-number setting, the error shows the parser's range and a command that saves its default.
 The typed view lasts for one call and applies only to the same file contents.

@@ -589,14 +589,10 @@ pub(crate) fn fail(message: &str, story: &str) -> Outcome {
 // ---------- day wrap ----------
 
 pub(super) fn wrap_clock_form(text: &str) -> bool {
-    clock_form(text)
-        || (text.len() == 2 && digits(text.as_bytes()) && text <= "23")
-        || (text.len() == 8
-            && text.is_ascii()
-            && clock_form(&text[..5])
-            && text.as_bytes()[5] == b':'
-            && digits(&text.as_bytes()[6..])
-            && &text[6..] <= "59")
+    matches!(
+        careerbrew_workexec::parse_iso(&format!("2000-01-01T{text}")),
+        Some(careerbrew_workexec::Stamp::Naive(_))
+    )
 }
 
 fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> {

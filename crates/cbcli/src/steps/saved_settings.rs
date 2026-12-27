@@ -59,6 +59,62 @@ fn inputs(name: &str, args: &Parsed) -> &'static [&'static str] {
     }
 }
 
+// Decide fallback on the YAML value. str(0) and str([]) are both nonempty.
+fn text(value: &Canon, fallback: Option<&str>) -> Option<Canon> {
+    if let Some(default) = fallback.filter(|_| !truthy(value)) {
+        return Some(Canon::Str(default.into()));
+    }
+    careerbrew_day::py_str_ordered(value).map(Canon::Str)
+}
+
+// Do not turn a saved yes/no into a count. For numbers int() truncates
+// toward zero, while decimal text must contain a whole number.
+fn integer(value: &Canon) -> Option<Canon> {
+    let n = match value {
+        Canon::Int(n) => return Some(Canon::Int(n.clone())),
+        Canon::Str(s) => careerbrew_projects::views::int_text(s)?,
+        Canon::Float(f) if f.is_finite() => format!("{:.0}", f.trunc()).parse::<i64>().ok()?,
+        _ => return None,
+    };
+    Some(Canon::Int(n.into()))
+}
+
+fn iso_time(value: &Canon) -> Option<Canon> {
+    let raw = careerbrew_day::py_str_ordered(value)?;
+    let clock = raw.strip_prefix('T').unwrap_or(&raw);
+    // datetime.combine uses the schedule zone, discarding a time's offset.
+    let (at, _) = careerbrew_vault::clock::parse(&format!("2000-01-01T{clock}")).ok()?;
+    let time = at.time().to_string();
+    Some(Canon::Str(
+        time.strip_suffix(":00").unwrap_or(&time).to_owned(),
+    ))
+}
+
+fn hour(value: &Canon) -> Option<Canon> {
+    let Canon::Str(s) = value else { return None };
+    let (h, m) = careerbrew_day::watch::python_hour(s)?;
+    Some(Canon::Str(format!("{h:02}:{m:02}")))
+}
+
+fn sequence(value: &Canon) -> Option<Canon> {
+    if !truthy(value) {
+        return Some(Canon::List(vec![]));
+    }
+    Some(match value {
+        Canon::Str(s) => Canon::List(s.chars().map(|c| Canon::Str(c.to_string())).collect()),
+        Canon::Map(pairs) => Canon::List(pairs.iter().map(|(k, _)| k.clone()).collect()),
+        Canon::List(_) => value.clone(),
+        _ => return None,
+    })
+}
+
+fn zone(value: &Canon) -> Option<Canon> {
+    let Canon::Str(name) = text(value, Some(""))? else {
+        return None;
+    };
+    (name.is_empty() || careerbrew_career::when::zone(&name).is_ok()).then_some(Canon::Str(name))
+}
+
 fn quiet_range(value: &Canon) -> bool {
     let Canon::Str(text) = value else {
         return false;
@@ -166,24 +222,19 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         };
         use careerbrew_purevec::SettingType::*;
         let kind = careerbrew_purevec::setting_type(key);
-        let as_text = |v| careerbrew_day::py_str_ordered(v).map(Canon::Str);
         let new = match (key.as_str(), kind, &value) {
-            // Python enables the adapter by truthiness, then splits str(command).
-            ("indie_agent_time_command", _, v) if used => {
-                if truthy(v) {
-                    as_text(v)
-                } else {
-                    Some(Canon::Str(String::new()))
-                }
-            }
             ("work_step_timeout", _, _) if name == "day.run" => Some(value.clone()),
-            ("indie_roots" | "indie_repos" | "indie_session_model" | "indie_session_effort" | "notify_backend" | "target_level", _, v) if used => as_text(v),
-            ("timezone", _, v) if used && !truthy(v) => Some(Canon::Str(String::new())),
-            ("timezone", _, v) if used && !matches!(v,Canon::Str(z) if careerbrew_career::when::zone(z).is_ok()) => {
-                return Err(invalid("an IANA time zone such as Europe/Berlin", "Europe/Berlin"))
+            ("web_server", _, _) if name == "start" => None,
+            ("indie_agent_time_command" | "pm_slack" | "pro_data_url", _, v) if used => text(v, Some("")),
+            ("standup_window", _, v) if used => text(v, Some("previous-day")),
+            ("indie_roots" | "indie_repos" | "indie_session_model" | "indie_session_effort" | "notify_backend" | "target_level" | "pm_email" | "pm_report_title", _, v)
+                if used =>
+            {
+                text(v, None)
             }
+            ("timezone" | "standup_tz", _, v) if used => Some(zone(v).ok_or_else(|| invalid("an IANA time zone such as Europe/Berlin", "Europe/Berlin"))?),
             ("ladder", _, Canon::Map(_) | Canon::List(_)) if used => return Err(invalid("a ladder name", "generic-swe")),
-            ("ladder", _, v) if used => as_text(v),
+            ("ladder", _, v) if used => text(v, None),
             ("standup_days", _, v) if used && !truthy(v) => {
                 return Err(Outcome {
                     stdout: "error: no standup day is set (fix: careerbrew config set standup_days 0,1,2,3,4)\n".into(),
@@ -193,14 +244,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 })
             }
             ("work_days", _, Canon::Map(m)) if used && m.is_empty() => Some(Canon::List(vec![])),
-            ("work_start" | "work_end" | "standup_time", _, Canon::Str(s)) if used => {
-                if key == "work_end" && !reads("work_start") && super::rust16::wrap_clock_form(s) {
-                    Some(value.clone())
-                } else if let Some((h, m)) = careerbrew_day::watch::python_hour(s) {
-                    Some(Canon::Str(format!("{h:02}:{m:02}")))
-                } else {
-                    return Err(invalid("HH:MM, for example 09:00", r#""08:00""#));
-                }
+            ("work_start" | "work_end" | "standup_time", _, v) if used => {
+                let at = if key == "work_end" && !reads("work_start") { iso_time(v) } else { hour(v) };
+                Some(at.ok_or_else(|| invalid("HH:MM, for example 09:00", r#""08:00""#))?)
             }
             ("selected_team", _, Canon::Str(_)) if !used && name.starts_with("day.question.") => None,
             ("selected_team", _, Canon::Null | Canon::Str(_)) => Some(value.clone()),
@@ -215,36 +261,11 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("selected_team", _, _) => None,
             (_, Some(Flag), v) if used => Some(Canon::Bool(truthy(v))),
             (_, Some(Flag), Canon::Int(n)) => Some(Canon::Bool(n != &0.into())),
-            (_, Some(Number { low, high, example }), v) if used && !matches!(v, Canon::Int(_)) => {
-                if let Canon::Str(s) = v {
-                    if let Ok(n) = s.trim().parse::<i64>() {
-                        changed = true;
-                        values.push((field, Canon::Int(n.into())));
-                        continue;
-                    }
-                }
-                return Err(invalid(&format!("a whole number from {low} to {high}"), &example.to_string()));
+            (_, Some(Number { low, high, example }), v) if used => {
+                Some(integer(v).ok_or_else(|| invalid(&format!("a whole number from {low} to {high}"), &example.to_string()))?)
             }
             (_, Some(Number { .. }), Canon::Bool(_)) => None,
-            ("work_end", _, Canon::Int(n)) if used && !reads("work_start") => {
-                let clock = n.to_string();
-                let time = match clock.len() {
-                    2 => format!("{clock}:00"),
-                    4 => format!("{}:{}", &clock[..2], &clock[2..]),
-                    6 => format!("{}:{}:{}", &clock[..2], &clock[2..4], &clock[4..]),
-                    _ => clock,
-                };
-                if !super::rust16::wrap_clock_form(&time) {
-                    return Err(invalid("HH:MM, for example 09:00", r#""08:00""#));
-                }
-                Some(Canon::Str(time))
-            }
-            ("work_start" | "work_end" | "standup_time", _, v) if !matches!(v, Canon::Str(_)) => {
-                if used {
-                    return Err(invalid("HH:MM, for example 09:00", r#""08:00""#));
-                }
-                None
-            }
+            ("work_start" | "work_end" | "standup_time", _, v) if !matches!(v, Canon::Str(_)) => None,
             ("work_days" | "standup_days", _, v) if !matches!(v, Canon::List(_) | Canon::Map(_)) => {
                 if used {
                     return Err(invalid("weekday numbers 0-6 (Monday=0), comma-separated, for example 0,1,2,3,4", "0,1,2,3,4"));
@@ -263,13 +284,12 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 error.emit_event = false;
                 return Err(error);
             }
-            ("work_checkouts" | "project_priority" | "standup_me", _, v) if used && !truthy(v) => Some(Canon::List(Vec::new())),
+            ("work_checkouts", _, v) if used && !truthy(v) => Some(Canon::List(Vec::new())),
             // A scalar path would refresh one directory per letter.
             ("work_checkouts", _, v) if used && !matches!(v, Canon::List(_)) => {
                 return Err(invalid("a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes", "careerbrew"))
             }
-            ("project_priority" | "standup_me", _, Canon::Str(s)) if used => Some(Canon::List(s.chars().map(|c| Canon::Str(c.to_string())).collect())),
-            ("project_priority" | "standup_me", _, v) if used && !matches!(v, Canon::List(_) | Canon::Map(_)) => return Err(invalid("a comma-separated list", "sample")),
+            ("project_priority" | "standup_me", _, v) if used => Some(sequence(v).ok_or_else(|| invalid("a comma-separated list", "sample"))?),
             ("feed_tool_sources", _, Canon::Str(s)) if used && s.is_empty() => Some(Canon::List(vec![])),
             ("feed_tool_sources", _, Canon::Map(m)) if used && m.is_empty() => Some(Canon::List(vec![])),
             ("feed_tool_sources", _, v) if used && !matches!(v, Canon::List(_)) => return Err(invalid("glob=source, for example mcp__chat__*=chat", "'mcp__chat__*=chat'")),
@@ -277,21 +297,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("ladder" | "target_level", _, _) if name.starts_with("day.question.") && !used => None,
             ("timezone" | "pm_email" | "stt_command", _, Canon::Null) => Some(Canon::Str(String::new())),
             ("pm_send_via", _, v) if used && !matches!(v,Canon::Str(s) if s=="email") => Some(Canon::Str("slack".into())),
-            ("pm_slack" | "pm_email" | "pm_report_title", _, v) if used => as_text(v),
-            ("work_signin_probe" | "standup_tz" | "notify_quiet_hours", _, v) if used && !truthy(v) => Some(Canon::Str(String::new())),
-            ("standup_window", _, v) if used => {
-                if truthy(v) {
-                    as_text(v)
-                } else {
-                    Some(Canon::Str("previous-day".into()))
-                }
-            }
+            ("work_signin_probe" | "notify_quiet_hours", _, v) if used && !truthy(v) => text(v, Some("")),
             ("work_signin_probe", _, Canon::Int(_)) if used => return Err(invalid("a command on one line", "''")),
             ("notify_quiet_hours", _, v) if used && !quiet_range(v) => return Err(invalid("HH:MM-HH:MM, for example 19:00-08:00", "19:00-08:00")),
-            ("standup_tz", _, v) if used && !matches!(v,Canon::Str(z) if careerbrew_career::when::zone(z).is_ok()) => {
-                return Err(invalid("an IANA time zone such as Europe/Berlin", "Europe/Berlin"))
-            }
-            ("web_server", _, Canon::Int(_)) if used && !args.flag("no_web") => return Err(invalid("native", "native")),
             ("web_server", _, Canon::Int(_)) => None,
             (_, Some(Text), Canon::Int(n)) if used => Some(Canon::Str(n.to_string())),
             (_, Some(Text), Canon::Int(_)) => None,
