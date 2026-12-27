@@ -495,7 +495,7 @@ Replay failures still fail the job. This run cannot satisfy `local-gate`.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
 - **Success**: 8 share reports, at least 95% of calls with a suite, story or named gate step, and an unchanged count in the caller control.
 - **Pivot**: Below 80% attribution, have the runner write a marker for each executing suite. Report missing shares separately.
-- **Anchor**: [Python removal steps 9 to 11](https://github.com/fyodoriv/careerbrew/issues/2767).
+- **Anchor**: Python removal steps 9 to 11 (#2767).
 
 ### How the parts run
 

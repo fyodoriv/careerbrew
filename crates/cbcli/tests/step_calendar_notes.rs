@@ -502,6 +502,7 @@ fn a_subscribed_link_is_like_python() {
         calendars.to_owned(),
         &[],
     );
+    h.aliases.push((base.clone(), RECORDED_BASE));
     with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/empty.ics"));
     put(&h, "cal.ics", Some(EVENT.as_bytes()));
     compare_live(&h, &["day", "plan"], true, "link then file");
