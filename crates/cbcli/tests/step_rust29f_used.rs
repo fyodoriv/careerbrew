@@ -128,6 +128,7 @@ fn start_uses_personal_then_team_then_plugin_hours() {
         ("chosen-no-plugin", SELECTED, None),
         ("future-team", SELECTED, Some("example:\n  future_setting: enabled\n")),
         ("chosen-hours", SELECTED, Some(HOURS)),
+        ("chosen-missing-hours", "selected_team: absent\n", Some(HOURS)),
         ("chosen-workflow", SELECTED, Some("example:\n  work_days: [0, 2, 4]\n  standup_minutes: 10\n  notify_min_priority: 2\n")),
         ("chosen-null", "selected_team: null\n", Some(HOURS)),
         (
