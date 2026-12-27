@@ -187,6 +187,7 @@ struct Inbox {
 struct Work {
     inbox: crate::steps::rust13::watch::Inbox,
     wall: i64,
+    invalid_hour: bool,
 }
 
 /// One planned cycle, checked before any write.
@@ -570,6 +571,7 @@ pub(super) fn plan_work(
     watch_on: bool,
     watched: bool,
     also: &dyn Fn(&str) -> bool,
+    expected_day: Option<&str>,
 ) -> Option<Refresh> {
     // The checks of the rebuild: the log and the inbox of `day`.
     let checked = |day: &str| -> Option<Work> {
@@ -586,11 +588,18 @@ pub(super) fn plan_work(
         if pops_up() && which("osascript").is_none() {
             return None;
         }
-        Some(Work { inbox, wall })
+        Some(Work {
+            inbox,
+            wall,
+            invalid_hour: false,
+        })
     };
     // A source can add rows, and its plan starts `git`: check before that.
     let mut work = None;
     let mut early = |day: &str| {
+        if expected_day.is_some_and(|expected| day != expected) {
+            return None;
+        }
         work = Some(checked(day)?);
         Some(())
     };
@@ -602,6 +611,32 @@ pub(super) fn plan_work(
         work = Some(checked(&cycle.day)?);
     }
     cycle.work = work;
+    Some(cycle)
+}
+
+/// An explicit interval still runs the sources when a work hour
+/// would raise ValueError during the optional plan and log steps.
+pub(super) fn interval_cycle(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Refresh> {
+    let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+    if pops_up() && which("osascript").is_none() {
+        return None;
+    }
+    let wall = crate::steps::rust28c::wall_now(ctx)?;
+    let day = chrono::DateTime::from_timestamp_micros(wall)?
+        .date_naive()
+        .to_string();
+    let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date| {
+        (date == day).then_some(())
+    })?;
+    cycle.work = Some(Work {
+        inbox,
+        wall,
+        invalid_hour: true,
+    });
     Some(cycle)
 }
 
@@ -1082,6 +1117,8 @@ fn plan_as(
         (None, stored_goal(store, root)?)
     };
     let projects = projects_ready(ctx, store, root)?;
+    crate::steps::rust14::watch_notify_readable(root).then_some(())?;
+    let backend = backend(store)?;
     // A home with no work and saved evidence or a feed hands over.
     let sourced = !quiet && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
@@ -1108,11 +1145,7 @@ fn plan_as(
         rebuild,
         work: None,
         projects,
-        backend: {
-            // The cycle sends pop-ups: only a home it reads as Python does.
-            crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-            backend(store)?
-        },
+        backend,
         goal,
     })
 }
@@ -1489,11 +1522,16 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            let mut why = "OSError";
-            let saved =
-                crate::steps::rust28c::daylog::save_for_watch_why(ctx, wall, &also, true, &mut why);
-            if saved != Some(true) {
-                step_failed(root, "log", why);
+            if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
+                step_failed(root, "log", "ValueError");
+            } else {
+                let mut why = "OSError";
+                let saved = crate::steps::rust28c::daylog::save_for_watch_why(
+                    ctx, wall, &also, true, &mut why,
+                );
+                if saved != Some(true) {
+                    step_failed(root, "log", why);
+                }
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);

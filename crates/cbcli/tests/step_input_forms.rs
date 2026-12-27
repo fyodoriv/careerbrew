@@ -203,7 +203,6 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
         for args in [
             &["day", "plan"][..],
             &["day", "watch", "once"],
-            &["day", "watch", "status"],
             &["start", "--no-watch", "--no-web"],
         ] {
             refuses(root,args,&format!("{file}, line {n}: invalid calendar component at key {key} (fix: restore it from a backup)"));
@@ -220,7 +219,8 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
         "1.5",
     ] {
         put(root, config, &format!("{settings}  me: {bad}\n"));
-        refuses(root,&["day","watch","status"],"day/calendars.yaml, line 4: key me needs addresses (fix: write me as a list of email addresses)");
+        repaired(root, &["day", "watch", "status"]);
+        refuses(root,&["day","watch","once"],"day/calendars.yaml, line 4: key me needs addresses (fix: write me as a list of email addresses)");
     }
     put(
         root,

@@ -626,7 +626,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     };
     crate::handover::clear_blame();
     let checks_calendar = matches!(name, "start" | "day.plan" | "day.next" | "work.focus")
-        || (name == "day.watch" && matches!(parsed.text("action"), Some("status" | "once")));
+        || (name == "day.watch" && parsed.text("action") == Some("once"));
     if checks_calendar {
         if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
             if let Some(error) = careerbrew_day::meetings::damage::local_problem(

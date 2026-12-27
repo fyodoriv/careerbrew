@@ -1411,11 +1411,7 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
-pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
-    damaged_day(store, root, DayCommand::Plan).or_else(|| damaged_loop(store, root))
-}
-
-fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
+pub(super) fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::Record;
     let record = Record::read(store, root, "day/loops.json")?;
     let state: serde_json::Value = serde_json::from_str(record.text()).ok()?;
