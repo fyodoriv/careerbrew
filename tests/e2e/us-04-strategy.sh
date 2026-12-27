@@ -16,7 +16,7 @@ plan="$CAREERBREW_HOME/out/strategy.md"
 [ -f "$plan" ] || fail "strategy.md written"
 expect "$(cat "$plan")" "## Dream companies" "plan has tiers"
 expect "$(cat "$plan")" "| Example Shop |" "the chosen company is in the plan"
-dups="$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)["tiers"]; c=[r["company"] for v in t.values() for r in v]; print(len(c)-len(set(c)))')"
+dups="$(cb jobs strategy --json | jq '[.tiers[][].company] | length - (unique | length)')"
 [ "$dups" = 0 ] || fail "a company appears in two tiers"
 # Issue 835: a rejection before any interview spends no loop; a rejection after a screen does.
 cb jobs log "Example Shop" dream applied >/dev/null

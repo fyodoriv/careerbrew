@@ -84,6 +84,36 @@
       ],
       "start": "1be8782d35ae35b17caf4dc6936d8a3393defc4dc5ab8fb3d021e219b6e3f280"
     },
+    "a read-only folder": {
+      "answer": [
+        2,
+        "error: [Errno 13] Permission denied: '<home>/.config/careerbrew/pair.key'\n",
+        [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ]
+      ],
+      "start": "84b9272aad01985f9236836ec622cfbc867a1345b6d83033ca602d69ae973565"
+    },
+    "a read-only key": {
+      "answer": [
+        2,
+        "error: [Errno 13] Permission denied: '<home>/.config/careerbrew/pair.key'\n",
+        [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ]
+      ],
+      "start": "c4b8eb7f81ac1cd78f1e8440b3ebcc53ff0cc1c7cecbc8d79671d30685078e36"
+    },
     "an_init_home_gets_pythons_answers#0": {
       "args": [
         "import",
@@ -814,6 +844,60 @@
       ],
       "start": "c1667f353d75786b2e46eb4aeaaba776e7dcc6cc49edee33b11a0bf9b71c3a6d"
     },
+    "init-dangling-pair-key": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      },
+      "start": "ab11d1f3fac39de686af1d511c56a87cac9185a73a84b90e25a0394d3662e7ad"
+    },
+    "init-existing-pair-key": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      },
+      "start": "eaba2134b0e4dd0b609ab135b78c8e906ad591f21cb8969415cdcbe69e4b52ba"
+    },
+    "join-linked-key": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "paired\n"
+      },
+      "start": "d3d28fda40bd3d069fa08dd3ef00883f93f831cb05be5bb4a518480e5c32fc2d"
+    },
     "junk inside": {
       "answer": [
         {
@@ -1061,5 +1145,5 @@
       "start": "b92e07a5e05583da5d5084674fec427bd0f55d9ffaee488ed85b8a31a52c303f"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

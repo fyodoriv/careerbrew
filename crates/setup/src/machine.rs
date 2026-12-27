@@ -692,10 +692,14 @@ pub fn readiness_rows(facts: &Value) -> Vec<Value> {
                 .and_then(Value::as_u64)
                 .unwrap_or(0)
         ),
-        format!(
-            "move company content out of: {}; it belongs in the plugin",
-            files[..files.len().min(5)].join(", ")
-        ),
+        if flag("scan_incomplete") {
+            "the company terms scan did not finish. Check the Git index and working tree, then run careerbrew machine ready again".into()
+        } else {
+            format!(
+                "move company content out of: {}; it belongs in the plugin",
+                files[..files.len().min(5)].join(", ")
+            )
+        },
     );
     rows
 }

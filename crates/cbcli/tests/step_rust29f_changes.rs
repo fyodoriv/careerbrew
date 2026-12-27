@@ -341,6 +341,40 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+/// Older code could store one evidence id twice. The turn keeps the last copy.
+#[test]
+fn a_work_turn_with_an_evidence_id_kept_twice_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-twice",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let row = |title: &str| {
+        format!("{{\"id\": \"e1\", \"at\": \"2026-11-30T08:00:00+00:00\", \"kind\": \"feed\", \"title\": \"{title}\"}}\n")
+    };
+    for (rel, text) in [
+        ("work/tasks.yaml", TASKS.to_owned()),
+        ("work/evidence.jsonl", row("First copy") + &row("Last copy")),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-twice");
+    one_turn(&h, &Side::Native);
+    let kept = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(
+        kept.contains("Last copy") && !kept.contains("First copy"),
+        "{kept}"
+    );
+}
+
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
@@ -1256,6 +1290,28 @@ fn a_work_turn_reads_kept_records_like_python() {
         age_cursors(&h);
         same_turn(&h, id);
     }
+}
+
+/// A work hour with one hour digit is a time, as `planner._at` reads it.
+#[test]
+fn a_work_turn_with_a_short_work_hour_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-work-short-hour";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + "work_start: '9:00'\nwork_end: '17:5'\n").unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, id);
 }
 
 /// The turn's evidence source: a marked event of today joins the evidence,
@@ -3019,4 +3075,78 @@ fn a_work_turn_runs_two_connectors_like_python() {
     replies(&mut h, FOUND);
     age_cursors(&h);
     connector_turn(&h, id, "connector.run", true);
+}
+
+/// A running watcher with no work, ready for one turn. `keep` the home after
+/// each later edit: a turn starts from the kept copy.
+fn idle(id: &'static str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+#[test]
+fn a_turn_beside_an_empty_feed_or_evidence_file_matches_python() {
+    strict(NOW);
+    for (id, rel) in [
+        ("rust29f-empty-evidence", "work/evidence.jsonl"),
+        ("rust29f-empty-feed", "work/feed/events.jsonl"),
+    ] {
+        let h = idle(id);
+        plant(&h, &[(rel, "")]);
+        keep(&h);
+        same_turn(&h, rel);
+    }
+}
+
+/// `inbox.candidates` reads an absent title as empty text.
+#[test]
+fn a_turn_that_rebuilds_beside_a_note_with_no_title_matches_python() {
+    strict(NOW);
+    let h = idle("rust29f-untitled-note");
+    plant(
+        &h,
+        &[
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n",
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"n1\", \"impact\": \"half the time\", \
+                 \"kind\": \"note\"}\n",
+            ),
+            // A shipped result: the empty title must not answer its impact question.
+            ("day/2026-11-30.jsonl", SHIPPED),
+        ],
+    );
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    keep(&h);
+    same_turn(&h, "a note with no title");
+}
+
+/// `int(version)` takes a bool and a float, and no turn reads the saved pid.
+#[test]
+fn a_turn_on_an_odd_watcher_state_matches_python() {
+    strict(NOW);
+    for (id, name, value) in [
+        ("rust29f-version-bool", "version", serde_json::json!(true)),
+        ("rust29f-version-float", "version", serde_json::json!(2.0)),
+        ("rust29f-pid-text", "pid", serde_json::json!("x")),
+        ("rust29f-pid-zero", "pid", serde_json::json!(0)),
+    ] {
+        let h = idle(id);
+        edit_state(&h, |state| {
+            state.insert(name.into(), value.clone());
+        });
+        keep(&h);
+        same_turn(&h, id);
+    }
 }
