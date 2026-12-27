@@ -962,6 +962,35 @@ fn proxied_subscription_hands_over_before_the_keychain_or_request() {
 }
 
 #[test]
+fn local_file_subscription_forms_keep_the_meeting() {
+    for prefix in ["file:", "file://", "file://localhost", "FILE:"] {
+        let mut h = linked_only();
+        let path = h.home.join("work.ics");
+        let url = format!("{prefix}{}", path.display());
+        with_env(&mut h, "SYNTH_ICS", &url);
+        plant(
+            &h,
+            &[(
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n",
+            )],
+        );
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{prefix}: {:?}", got.events);
+        assert!(
+            !got.events
+                .iter()
+                .any(|event| event.contains("calendar.error")),
+            "{prefix}: {:?}",
+            got.events
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"), "{prefix}: {rows}");
+    }
+}
+
+#[test]
 fn an_invalid_subscription_keeps_the_other_calendars_results() {
     let calendars =
         "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n- {kind: ics, path: ~/work.ics}\n";

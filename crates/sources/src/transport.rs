@@ -1600,7 +1600,7 @@ pub(crate) fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>
 }
 
 /// `urllib.parse.unquote`: bytes that are not UTF-8 become U+FFFD.
-pub(crate) fn unquoted(text: &str) -> String {
+pub fn unquoted(text: &str) -> String {
     let mut parts = text.split('%');
     let mut out = parts.next().unwrap_or("").as_bytes().to_vec();
     for part in parts {

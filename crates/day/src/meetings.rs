@@ -368,6 +368,34 @@ enum Located {
     Read(Read),
 }
 
+/// Python reads a literal file:// path directly. Other spellings go through
+/// check_host and urllib, which removes fragments and decodes the path.
+fn file_link(url: &str, rest: &str, allowed: Option<&[String]>) -> Option<Read> {
+    let direct = url.starts_with("file:///");
+    let rest = if direct {
+        rest
+    } else {
+        rest.split('#').next()?
+    };
+    let (host, path) = match rest.strip_prefix("//") {
+        Some(address) => address.split_at(address.find('/').unwrap_or(address.len())),
+        None => ("", rest),
+    };
+    let host = host.to_ascii_lowercase();
+    if !matches!(host.as_str(), "" | "localhost" | "127.0.0.1" | "[::1]") {
+        return Some(Err("URLError"));
+    }
+    if direct {
+        return file_text(Path::new(path));
+    }
+    let policy_host = if rest.starts_with("//") { &host } else { url };
+    if !careerbrew_sources::http::host_allowed(policy_host, allowed) {
+        return Some(Err("ConnectorError"));
+    }
+    let path = transport::unquoted(path);
+    file_text(Path::new(&path)).map(|result| result.map_err(|_| "URLError"))
+}
+
 /// The `url` of a row, resolved. None when only Python can fetch it. With
 /// `kept`, an unreadable subscription is a source error after a watcher
 /// preflight, a secret command or a day-end claim.
@@ -387,9 +415,12 @@ fn located(
         Ok(url) => url,
         Err(class) => return Some(Located::Read(Err(class))),
     };
-    if let Some(path) = url.strip_prefix("file://") {
-        let read = file_text(Path::new(path)).or(kept.then_some(Err("OSError")));
-        return read.map(Located::Read);
+    if let Some((scheme, rest)) = url.split_once(':') {
+        if scheme.eq_ignore_ascii_case("file") {
+            return file_link(&url, rest, allowed)
+                .or(kept.then_some(Err("OSError")))
+                .map(Located::Read);
+        }
     }
     // Neither the policy check nor the request sees the part after `#`.
     let url = url
