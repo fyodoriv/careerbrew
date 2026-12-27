@@ -191,7 +191,7 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     && error.message.ends_with(" is not in the plugin policy allowed_hosts") => {
                     return sheet_refusal(ctx, &error.message);
                 }
-                Err(error) => match error.status {
+                Err(error) => match error.http_error_status() {
                     Some(status) => Err(format!("the sheet answered HTTP {status} ({SHARE})")),
                     None => Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class)),
                 },

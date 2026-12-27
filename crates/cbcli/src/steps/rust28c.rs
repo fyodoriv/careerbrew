@@ -210,6 +210,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
     let (page, story) = match name {
+        "work.focus" if after_work_hours(ctx) == Some(true) => {
+            (inputs::Page::FocusAfterHours, "US-88")
+        }
         "work.focus" => (inputs::Page::Focus, "US-88"),
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
@@ -381,7 +384,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
         },
-        SavedPlan::Read,
+        if page == inputs::Page::FocusAfterHours {
+            SavedPlan::Unread
+        } else {
+            SavedPlan::Read
+        },
         false,
     );
     // Asked before either draft is built, so a hand-over writes nothing.
@@ -1416,12 +1423,11 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
 }
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
-    damaged_day(store, root, DayCommand::Plan)
-        .or_else(|| damaged_loop(store, root))
-        .or_else(|| {
-            let day = wall_day(local_now(root)?);
-            inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
-        })
+    // watch_damage::turn already checked tasks and goals.
+    damaged_loop(store, root).or_else(|| {
+        let day = wall_day(local_now(root)?);
+        inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
+    })
 }
 
 fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
@@ -1797,8 +1803,13 @@ fn home(
                 study_ends.push((task.clone(), study_end(root, end)?));
             }
             if task.starts_with("goal:") || task.starts_with("gate:") {
-                if let Some(Canon::Str(title)) = get("title") {
-                    block_titles.push((task.clone(), title.clone()));
+                if let Some(title) = get("title") {
+                    let text = if careerbrew_day::inbox::truthy(title) {
+                        super::rust19levels::py_str(title)
+                    } else {
+                        String::new()
+                    };
+                    block_titles.push((task.clone(), text));
                 }
             }
             ids.push(task.clone());
@@ -2082,9 +2093,10 @@ fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
     dated(rel, "day/work-")
         && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
             serde_json::from_str::<Value>(text).is_ok_and(|data| {
-                rows(&data, "questions")
-                    .iter()
-                    .all(|q| !q["id"].is_array() && !q["id"].is_object())
+                rows(&data, "questions").iter().all(|q| {
+                    !careerbrew_day::truthy(q.get("id"))
+                        || (!q["id"].is_array() && !q["id"].is_object())
+                })
             })
         })
         .is_ok()

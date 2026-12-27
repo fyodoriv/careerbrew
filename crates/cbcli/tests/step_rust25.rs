@@ -2255,18 +2255,17 @@ fn cited_page_home(sealed: bool) -> common::Home {
     home
 }
 
-/// Move `data/<name>` out of the data folder and link to it.
+/// Move a folder and link to it from its original path.
 #[cfg(unix)]
-fn link_folder_out(home: &common::Home, name: &str) {
-    let snap = home._dir.path().join("snap");
-    let data = snap.join("data");
-    let kept = snap.join(format!("kept-{name}"));
+fn link_folder(home: &common::Home, name: &str, target: &str) {
+    let data = home._dir.path().join("snap/data");
+    let kept = data.join(target);
     if data.join(name).exists() {
         std::fs::rename(data.join(name), &kept).unwrap();
     } else {
         std::fs::create_dir_all(&kept).unwrap();
     }
-    std::os::unix::fs::symlink(format!("../kept-{name}"), data.join(name)).unwrap();
+    std::os::unix::fs::symlink(target, data.join(name)).unwrap();
 }
 
 /// A file after a run: whether it is a link, whether it is sealed, its text.
@@ -2287,25 +2286,32 @@ fn fetch_states(home: &Home, rels: &[&str]) -> Vec<(bool, bool, String)> {
     rels.iter().map(|rel| state(home, rel)).collect()
 }
 
-/// Python writes through a linked `changes` or `prep` folder, and so does the
-/// binary, in a plain and in a sealed home.
+/// A linked changes or prep folder keeps the vault policy of its target.
 #[cfg(unix)]
 #[test]
 fn changes_replan_writes_through_linked_folders_like_python() {
     strict(NOW);
-    for sealed in [false, true] {
+    for (sealed, inside) in [(false, false), (true, false), (true, true)] {
         let home = cited_page_home(sealed);
-        link_folder_out(&home, "changes");
-        link_folder_out(&home, "prep");
+        let base = if inside { "data/" } else { "" };
+        let parent = if inside { "" } else { "../" };
+        link_folder(&home, "changes", &format!("{parent}kept-changes"));
+        link_folder(&home, "prep", &format!("{parent}kept-prep"));
         let got = fetch_states(
             &home,
             &[
-                "kept-prep/stale.json",
-                "kept-changes/snapshot.json",
-                "kept-changes/events.jsonl",
+                &format!("{base}kept-prep/stale.json"),
+                &format!("{base}kept-changes/snapshot.json"),
+                &format!("{base}kept-changes/events.jsonl"),
             ],
         );
-        assert!(got.iter().all(|(_, encrypted, _)| *encrypted == sealed));
+        for (_, encrypted, _) in &got {
+            assert_eq!(
+                *encrypted,
+                sealed && inside,
+                "sealed home: {sealed}, inside: {inside}"
+            );
+        }
         assert!(got[0].2.contains("\"stripe\""), "{got:?}");
         assert!(!got[1].2.contains("1111111111111111"), "{got:?}");
         assert!(got[2].2.contains("stripe-stripe-jobs"), "{got:?}");

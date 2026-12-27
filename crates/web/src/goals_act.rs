@@ -4,8 +4,8 @@
 //!
 //! Preflight checks the plan before the first write. None forwards the request
 //! to the Python handler, which then answers it, errors included:
-//! - a body that does not hold exactly one of `long_term`, `upcoming` and
-//!   `queue`, or a value of an unexpected type;
+//! - an unknown field or unexpected type. A queue save can also replace
+//!   the long-term goals in the same request;
 //! - a change Python refuses (a bad kind, title, date or minutes, two equal
 //!   titles). A job-hunt goal on a corporate machine is refused here, with
 //!   Python's sentence;
@@ -239,9 +239,6 @@ fn updated(ctx: &Context, status: &str, items: usize) {
 
 /// The served body shapes; None forwards the request.
 pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> Option<Answer> {
-    if body.len() != 1 {
-        return None;
-    }
     let teacher = teacher(&repo)?;
     if teacher.root != ctx.root {
         return None;
@@ -250,6 +247,14 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let path = sub(&ctx.root, "goals.yaml")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
+    if body.len() == 2 {
+        let queue = body.get("queue")?.as_array()?;
+        let long_term = long_term_rows(body.get("long_term")?.as_array()?)?;
+        return set_queue(ctx, &teacher, data, queue, Some(long_term), &now);
+    }
+    if body.len() != 1 {
+        return None;
+    }
     let (key, value) = body.iter().next()?;
     match key.as_str() {
         "long_term" => set_long_term(
@@ -258,10 +263,10 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
             || reload_long_term(ctx, &path, &data, now.date_naive()),
             value.as_array()?,
         ),
-        "queue" => set_queue(ctx, &teacher, data, value.as_array()?, &now),
+        "queue" => set_queue(ctx, &teacher, data, value.as_array()?, None, &now),
         "upcoming" => {
             let queue = with_upcoming(&data, value)?;
-            set_queue(ctx, &teacher, data, &queue, &now)
+            set_queue(ctx, &teacher, data, &queue, None, &now)
         }
         _ => None,
     }
@@ -485,6 +490,20 @@ fn set_long_term(
     read_for_save: impl FnOnce() -> Option<Saved>,
     items: &[Value],
 ) -> Option<Answer> {
+    let rows = long_term_rows(items)?;
+    let count = rows.len();
+    let mut data = read_for_save()?;
+    data.long_term = Canon::List(rows);
+    let answer = json::obj(saved_fields(&data)?);
+    let text = file_text(&data)?;
+    if let Err(e) = save(ctx, path, &text) {
+        return Some(Err(e));
+    }
+    updated(ctx, "long_term", count);
+    Some(Ok(answer))
+}
+
+fn long_term_rows(items: &[Value]) -> Option<Vec<Canon>> {
     let mut rows = Vec::new();
     for item in items {
         let item = item.as_object()?;
@@ -522,16 +541,7 @@ fn set_long_term(
             ),
         ]));
     }
-    let count = rows.len();
-    let mut data = read_for_save()?;
-    data.long_term = Canon::List(rows);
-    let answer = json::obj(saved_fields(&data)?);
-    let text = file_text(&data)?;
-    if let Err(e) = save(ctx, path, &text) {
-        return Some(Err(e));
-    }
-    updated(ctx, "long_term", count);
-    Some(Ok(answer))
+    Some(rows)
 }
 
 /// A goal sent without `set_at` under a stored title keeps that goal's date,
@@ -570,6 +580,7 @@ fn set_queue(
     teacher: &careerbrew_teacher::Ctx,
     data: Saved,
     queue: &[Value],
+    long_term: Option<Vec<Canon>>,
     now: &DateTime<FixedOffset>,
 ) -> Option<Answer> {
     let rows = kept_dates(queue, &data.queue);
@@ -577,13 +588,27 @@ fn set_queue(
         let text = format!("bad request: {}", goals::CORPORATE_JOB_HUNT);
         return Some(Err((400, text)));
     }
+    let long_count = long_term.as_ref().map(Vec::len);
     apply_queue(
         ctx,
         teacher,
-        || reload_queue(ctx, &data, now),
+        || {
+            let mut latest = reload_queue(ctx, &data, now)?;
+            if let Some(items) = long_term {
+                if latest.long_term != data.long_term {
+                    return None;
+                }
+                latest.long_term = Canon::List(items);
+            }
+            Some(latest)
+        },
         &rows,
         now,
-        || {},
+        || {
+            if let Some(count) = long_count {
+                updated(ctx, "long_term", count);
+            }
+        },
         |saved, answer, _| {
             let mut fields = saved_fields(saved)?;
             fields.push(("plan", answer));

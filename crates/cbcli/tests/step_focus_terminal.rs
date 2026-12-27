@@ -171,7 +171,13 @@ fn the_terminal_form_matches_python() {
         "tty-focus-untitled",
         &[PLAIN, SETTINGS, TASKS, LEARN, UNTITLED],
     );
-    native_tty_refusal(&untitled, FOCUS, "a kept block with no title");
+    let message = "error: day/plan-2026-11-30.json, item 1, key title: invalid title (fix: restore it from a backup). Nothing was changed.";
+    common::assert_damage(&untitled, FOCUS, message);
+    let before = common::data_tree(&untitled.data);
+    let terminal = common::terminal_current(&untitled, FOCUS);
+    assert_eq!(terminal.code, Some(1));
+    assert_eq!(terminal.stdout, format!("{message}\n"));
+    assert_eq!(common::data_tree(&untitled.data), before);
     // Python cannot print a title where stdout is not UTF-8.
     let mut latin = home("tty-focus-latin", &[PLAIN, SETTINGS, TASKS]);
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");

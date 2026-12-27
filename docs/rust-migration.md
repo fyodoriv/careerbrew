@@ -13768,9 +13768,13 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 
 `work feed add FILE` checks all JSON lines before storing a batch, including a plugin's namespaced events.
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
-A malformed later line hands over before the first row is written.
-Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
-A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, when it is the first thing wrong in the line.
+A malformed JSON line after a valid event stops the whole import before any write.
+The error names the file and line and explains how to repair the event.
+The CLI reads a file or stdin. A missing path reports the same file error as Python.
+For JSON lines, native uses Python's text form for event fields and keeps the original JSON types (#2088).
+For example, an id of `true` becomes `True` and `1.50` becomes `1.5`.
+A missing required field, invalid source or invalid time stops the batch before a write.
+The repair names the line and key without quoting the saved value.
 
 #### Review cases for feed import (#1714)
 
@@ -14297,6 +14301,8 @@ An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
 A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
+A watcher turn keeps these marks even when a connector collects evidence in the same turn.
+After removing the three company pivots, the daily results must match the recorded connector-only turn byte for byte.
 The watcher and explicit check share a lock for the snapshot and prep marks.
 The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
 They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.
@@ -15358,6 +15364,8 @@ A false value such as `[]` holds no projects.
 
 ### `metrics weekly` over an output link (#2592)
 
+The link-swap check compares the entire protected tree with its contents before collection, including existing task and evidence files.
+
 Rust refused every output file that was a link, and the message did not name the link.
 Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
 The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
@@ -15635,6 +15643,43 @@ The browser still checks confirmation, reopens the promise and reads both due da
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: issue #2246 (2026)
 
+### Repairing startup and watcher inputs (#1835 and #2083)
+
+With run pages off, startup checks the checklist, inbox and project sources
+before it prints steps. An invalid record stops the command with exit 1.
+The message identifies a file and a line or item without quoting saved data.
+Restore the named file from a backup and retry. The web watcher control
+returns the same repair in the error box before it starts a process.
+
+Startup replaces an unreadable token under the web lock and treats empty
+server state as a fresh start. If the local web server cannot start, run
+`careerbrew start --no-web` to continue without the web app.
+
+A watcher turn checks the saved work records, results, tasks, goals,
+day plan, mail cursor and user sources before it collects anything.
+An empty evidence time means no time. A null time needs repair.
+Broken notification JSON only interrupts the steps that use it.
+The watcher uses the same date text for planning, blockers and risks,
+even when a task stores the date as a number.
+A calendar export with a byte-order mark keeps its usual parsing note.
+A damaged work record leaves the turn idle. The watcher logs one repair per
+turn and retries on the next turn. Check the watcher log for the repair.
+A turn and `day watch once` check focus inputs, including task scores, before collection.
+Status reads watcher state, cursors and results even if a work record is broken.
+With an explicit `--interval`, the loop skips the work-hours gate.
+An invalid hour can still prevent planning without stopping collection.
+For sealed records the message identifies an item and a key because
+the encrypted file has no editable line numbers.
+
+Watcher status counts today's results by kind even when a row has no ID.
+A refresh needs each ID to match saved results before it appends new rows.
+With a saved plan and a usable end hour, an interval turn can still suggest
+a task despite a malformed start hour. Python handles that turn before any
+native collection. The web watcher checks that the source and connector
+files are readable and their collections are lists before starting.
+If the watcher cannot open a sealed record, restore the matching backup
+key. The watcher keeps the sealed file and retries on the next turn.
+
 ### GitHub delivery evidence (#2560)
 
 For `day inbox`, a GitHub row with a pull request link can suggest that work
@@ -15718,3 +15763,26 @@ Review follow-up for #2276
 - **Success**: 0 private values sent, 0 partial saves and 1 reader invocation on timeout and 0 failed focused tests.
 - **Pivot**: Revisit the fixture if 1 assertion misses its target.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+### Train CE replay of daily commands and feed imports (#2824)
+
+- **Hypothesis**: Python converts a feed ID or title to text while keeping the original JSON value. Native imports can match this behavior and stop before writes on damaged daily records.
+- **Measurement**: Replay the affected suites with hosted native-cli. Compare saved files and error messages on the synthetic homes.
+- **Success**: 0 mismatches and 0 changed files on damage.
+- **Pivot**: 1 mismatch means check the reader and the saved representation before expanding the accepted forms.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+PM grading and sending now identify an unreadable work record, a bad session or claim field, or a question ID that cannot index the open questions. They stop before updating the draft or sending a message. Empty question IDs are skipped as in Python. A sealed record uses the item and key when the line is unavailable.
+
+For focus and PM commands, a note that matches no ladder competency needs no time comparison. An unparseable time string falls back to the assessment time. A matching note with an offset-free date still stops before any write.
+
+### Saved shapes in the CE replay (#2824)
+
+- **Hypothesis**: Checking only fields a command reads preserves Python answers for empty iterables and gives a repair message for damaged saved goals and calendar owners.
+- **Measurement**: Run focus_saved_shapes and day_hand_over_writes with native-cli on hosted Linux. Compare the synthetic data folders before and after each stop.
+- **Success**: 0 changed files on a damaged record and 0 mismatches on readable records.
+- **Pivot**: 1 mismatch means check when Python opens the record and which value it uses.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+Focus skips the kept plan after work. Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
+Focus, PM grading and sending read links on closed tasks too. A damaged links field stops the command before a write.

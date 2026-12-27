@@ -1953,7 +1953,7 @@ fn work_commands_consume_stdin_like_python() {
 }
 
 #[test]
-fn stdin_reaches_python_after_native_validation_refuses() {
+fn stdin_feed_normalizes_decimal_ids_like_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
         id: "work-piped-handover",
@@ -1961,27 +1961,11 @@ fn stdin_reaches_python_after_native_validation_refuses() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     let args = ["work", "feed", "add", "-"];
-    // Python prints the ID `1.50` as `1.5`. Rust leaves that input to Python
-    // after parsing the stream and before writing the feed.
     let body = concat!(
         r#"{"id":1.50,"at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
         "\n",
     );
-    let native = observe_piped(&home, &args, body, &Side::Native);
-    assert_eq!(native.code, Some(64), "{native:?}");
-    assert!(native.events.is_empty());
-    assert!(!home.data.join("work/feed").exists());
-    let want = observe_piped(&home, &args, body, &Side::Python);
-    assert_eq!(want.code, Some(0), "{want:?}");
-    assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
-    let mut console = observe_piped(&home, &args, body, &Side::Console);
-    let handover = console
-        .events
-        .iter()
-        .position(|row| row.contains("cli.native_unsupported"))
-        .unwrap();
-    console.events.remove(handover);
-    assert_eq!(console, want);
+    assert_piped_parity(&home, &args, body);
 }
 
 #[test]
