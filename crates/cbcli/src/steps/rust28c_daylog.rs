@@ -12,7 +12,7 @@ use careerbrew_career::py::Re;
 use careerbrew_day::loader::Plan;
 use careerbrew_day::planner as plan;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
-use careerbrew_projects::{priorities, projects};
+use careerbrew_projects::{priorities, projects, views::Reading};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
@@ -117,22 +117,12 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
-fn stale_sources(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<Vec<StaleSource>> {
-    // Resolve the plugin policy once per list, only if a URL needs it.
-    let reading = std::cell::OnceCell::new();
-    let tracks_url = |reference: &str| {
-        if !ctx.plugins_present() {
-            return Some(true);
-        }
-        let reader = reading
-            .get_or_init(|| {
-                let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-                crate::steps::rust24::project_reading(ctx, &policy)
-            })
-            .as_ref()?;
-        let host = crate::steps::rust28absorb::refs::python_host(reference)?.to_lowercase();
-        Some(reader.host_reason(&host, "url").is_empty())
-    };
+/// The caller decides which unmarked URLs have a reader under the plugin policy.
+fn stale_sources(
+    file: &Canon,
+    now: DateTime<FixedOffset>,
+    tracks_url: impl Fn(&str) -> Option<bool>,
+) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
         return None;
@@ -209,17 +199,40 @@ pub(in crate::steps) fn stale_for_start(
 ) -> Option<Vec<(String, String, String)>> {
     let now = careerbrew_teacher::now_local(&ctx.root);
     Some(
-        stale_sources(file, now, ctx)?
+        stale_sources(file, now, tracked_urls(ctx))?
             .into_iter()
             .map(|s| (s.project, s.kind, s.reference))
             .collect(),
     )
 }
 
+/// Which unmarked URLs the project view's host policy and delegated readers
+/// track. The plugin policy is resolved once, and only if a URL needs it.
+fn tracked_urls<'a>(ctx: &'a Ctx<'a>) -> impl Fn(&str) -> Option<bool> + 'a {
+    let reading = std::cell::OnceCell::<Option<Reading>>::new();
+    move |reference| {
+        if !ctx.plugins_present() {
+            return Some(true);
+        }
+        let reader = reading
+            .get_or_init(|| {
+                let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+                crate::steps::rust24::project_reading(ctx, &policy)
+            })
+            .as_ref()?;
+        let host = crate::steps::rust28absorb::refs::python_host(reference)?.to_lowercase();
+        Some(reader.host_reason(&host, "url").is_empty())
+    }
+}
+
 /// The five stalest sources, one housekeeping line each.
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<Vec<String>> {
+fn housekeeping(
+    file: &Canon,
+    now: DateTime<FixedOffset>,
+    tracks_url: impl Fn(&str) -> Option<bool>,
+) -> Option<Vec<String>> {
     Some(
-        stale_sources(file, now, ctx)?
+        stale_sources(file, now, tracks_url)?
             .into_iter()
             .take(5)
             .map(|s| {
@@ -236,15 +249,15 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<V
 }
 
 pub(in crate::steps) fn stale_warnings(
+    ctx: &Ctx,
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
-    ctx: &Ctx,
     terms: &[String],
 ) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, ctx)?;
+    let notes = stale_sources(file, now, tracked_urls(ctx))?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {
@@ -628,7 +641,7 @@ fn save<T>(
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
-        Some(file) => housekeeping(&file, now, ctx)?,
+        Some(file) => housekeeping(&file, now, tracked_urls(ctx))?,
         None => Vec::new(),
     };
     // Python's log names no checks from a list that cannot be read.

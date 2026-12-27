@@ -61,17 +61,23 @@ pub fn next_wait(base: u64, wait: u64, added: u64) -> u64 {
 }
 
 /// A work hour as `planner._at` reads it: two numbers around one colon, each
-/// as Python's `int` takes ASCII text, so `9:00` and `09 : 5` are times.
-/// None for a text that Python raises on. Other scripts' digits give None too.
+/// as Python's `int` takes it, including Unicode decimal digits.
 pub fn python_hour(text: &str) -> Option<(u32, u32)> {
     let number = |part: &str| {
-        let part = part.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
+        let part = part.trim();
         let digits = part.strip_prefix(['+', '-']).unwrap_or(part);
         digits
             .split('_')
             .all(|run| !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()))
             .then(|| part.replace('_', "").parse::<i64>().ok())
             .flatten()
+    };
+    let normalized;
+    let text = if text.is_ascii() {
+        text
+    } else {
+        normalized = careerbrew_policy::text::ascii_digits(text);
+        &normalized
     };
     let (hour, minute) = text.split_once(':')?;
     let (hour, minute) = (number(hour)?, number(minute)?);

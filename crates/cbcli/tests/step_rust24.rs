@@ -1025,6 +1025,42 @@ fn work_project_quiz_and_gate_match_python() {
 }
 
 #[test]
+fn project_writers_keep_another_projects_changes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "project-writers",
+        cli: &[],
+        files: &[PLAIN, ("work/.projects.yaml.lock", ""), ("work/projects.yaml",
+            "projects:\n  alpha:\n    sources: [{kind: doc, ref: doc-9}]\n  beta:\n    updates: [{kind: project, text: separate edit}]\n")],
+    });
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "update",
+            "alpha",
+            "project",
+            "update from alpha",
+        ],
+        "US-77 append",
+    );
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "doc-9",
+            "--status",
+            "seen by alpha",
+        ],
+        "US-77 check",
+    );
+}
+
+#[test]
 fn work_project_update_source_check_and_prd_match_python() {
     strict(NOW);
     let home = projects_home("update");

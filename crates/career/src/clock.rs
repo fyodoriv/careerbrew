@@ -23,10 +23,19 @@ pub fn as_map(value: &Value) -> Option<Map> {
     }
 }
 
+fn localtime_zone(path: &Path) -> Option<String> {
+    let link = std::fs::canonicalize(path).ok()?;
+    Some(
+        link.to_str()?
+            .split_once("/zoneinfo/")
+            .map_or("UTC", |(_, zone)| zone)
+            .to_owned(),
+    )
+}
+
 /// The zone name `calendar.local_tz()` uses: the `timezone` setting, else
-/// `TZ`, else the `/etc/localtime` link. None when Python would raise or fall
-/// back to UTC with a warning, or when the name is not one the Rust zone
-/// table holds.
+/// `TZ`, else the `/etc/localtime` link. A copied zone file gives no
+/// IANA name, so `system_tz()` uses UTC. Reject unknown explicit names.
 pub fn zone_name(root: &Path) -> Option<String> {
     let settings = read_map_yaml(&root.join("settings.yaml"))?;
     let setting = settings.get("timezone");
@@ -36,9 +45,11 @@ pub fn zone_name(root: &Path) -> Option<String> {
         let env = std::env::var("TZ").unwrap_or_default();
         let env = env.trim_start_matches(':').to_owned();
         if env.is_empty() {
-            let link = std::fs::canonicalize("/etc/localtime").ok()?;
-            let link = link.to_str()?.to_owned();
-            link.split_once("/zoneinfo/")?.1.to_owned()
+            // Only a pinned clock can substitute a synthetic localtime file.
+            let path = careerbrew_vault::clock::text()
+                .and_then(|_| std::env::var_os("CAREERBREW_TEST_LOCALTIME"))
+                .unwrap_or_else(|| "/etc/localtime".into());
+            localtime_zone(Path::new(&path))?
         } else {
             env
         }
@@ -80,6 +91,14 @@ pub fn py_now_utc(root: &Path) -> Option<when::At> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_copied_localtime_file_without_a_zone_name_means_utc() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("localtime");
+        std::fs::write(&path, b"regular file").unwrap();
+        assert_eq!(super::localtime_zone(&path).as_deref(), Some("UTC"));
+    }
+
     #[test]
     fn the_unpinned_clock_keeps_microseconds() {
         let since = std::time::Duration::new(1_795_168_800, 123_456_789);

@@ -65,6 +65,9 @@ fn run_env(h: &Home, args: &[&str], extra: &[(&str, &str)]) -> (Option<i32>, Str
         .current_dir(repo())
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &h.home)
+        .env("CAREERBREW_NATIVE_REPO", repo())
+        .env("CAREERBREW_NATIVE_PYTHON", "off")
+        .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_HOME", &h.data)
         .env("CAREERBREW_KEY_FILE", &h.key)
         .env("CAREERBREW_EVENTS", "off")
@@ -282,9 +285,7 @@ fn a_null_subject_does_not_hide_the_interview_from_the_other_account() {
 
 // ---------- #52: review count, replaced row, PM draft ----------
 
-/// Runs `work collect` with recorded GitHub answers and returns the review
-/// rows of the evidence file. `submitted` holds the reviews of pull request 7.
-fn collect_reviews(pulls: &[(u32, Value)], seeded: &str) -> Vec<Value> {
+fn review_home(pulls: &[(u32, Value)], seeded: &str) -> Home {
     let h = home("2026-10-16T16:00:00", true);
     put(&h, "settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
     put(
@@ -311,6 +312,12 @@ fn collect_reviews(pulls: &[(u32, Value)], seeded: &str) -> Vec<Value> {
         let name = format!("repos_o_r_pulls_{number}_reviews.json");
         fs::write(api.join(name), reviews.to_string()).unwrap();
     }
+    h
+}
+
+fn collect_reviews(pulls: &[(u32, Value)], seeded: &str) -> Vec<Value> {
+    let h = review_home(pulls, seeded);
+    let fixtures = h.dir.path().join("fixtures");
     let (code, out) = run_env(
         &h,
         &["work", "collect"],
@@ -399,6 +406,111 @@ fn a_repeated_id_with_a_new_title_replaces_the_stored_row() {
     let rows = collect_reviews(&pulls, &format!("{old}\n"));
     let titles: Vec<&str> = rows.iter().map(|r| r["title"].as_str().unwrap()).collect();
     assert_eq!(titles, ["Reviewed 4 pull requests"]);
+}
+
+#[test]
+fn watcher_repairs_stale_titles_kinds_and_duplicate_ids_once() {
+    let pulls: Vec<_> = (1..=4)
+        .map(|n| (n, json!([review("me", "2026-10-16T08:00:00Z")])))
+        .collect();
+    for duplicate in [false, true] {
+        let old = json!({"id":"github:reviews-2026-10-16","kind":"github","title":"Reviewed 1411 pull requests","at":"2026-10-16T12:00:00+00:00","tags":[],"origin":"user"});
+        let plugin = json!({"id":"synth:42","kind":"external","title":"feat: invoice export","at":"2026-10-16T11:00:00+00:00","tags":[],"origin":"plugin:synth"});
+        let second = if duplicate { &old } else { &plugin };
+        let h = review_home(&pulls, &format!("{old}\n{second}\n"));
+        let mut day = String::new();
+        for mut row in [old, plugin]
+            .into_iter()
+            .take(if duplicate { 1 } else { 2 })
+        {
+            row["source"] = json!("evidence");
+            day.push_str(&format!("{row}\n"));
+        }
+        let results = "day/2026-10-16.jsonl";
+        put(&h, results, &day);
+        let done = || {
+            let view: Value = serde_json::from_str(&ok(&h, &["__web-daylog"])).unwrap();
+            view["log"]["done"].clone()
+        };
+        let before = done();
+        assert_eq!(before["Shipped"], json!(["Reviewed 1411 pull requests"]));
+        if !duplicate {
+            assert_eq!(before["Other work"], json!(["feat: invoice export"]));
+        }
+        if !duplicate {
+            put(
+                &h,
+                "plugins.lock.json",
+                r#"{"plugins":{"synth":{"name":"synth","origin":"plugin:synth","exec_allowed":true,"tree_sha256":"0"}}}"#,
+            );
+            put(
+                &h,
+                "plugins/synth/careerbrew-plugin.yaml",
+                "name: synth\nversion: 0.1.0\nprovides:\n  evidence_sources: evidence.yaml\n",
+            );
+            put(
+                &h,
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/cat rows.jsonl\n",
+            );
+            put(&h,"plugins/synth/rows.jsonl","{\"id\":\"42\",\"kind\":\"pr\",\"title\":\"feat: invoice export\",\"at\":\"2026-10-16T11:00:00+00:00\"}\n");
+        }
+        let fixtures = h.dir.path().join("fixtures");
+        for added in [if duplicate { 1 } else { 2 }, 0, 0] {
+            let (code, out) = run_env(
+                &h,
+                &["day", "watch", "once"],
+                &[
+                    ("CB_T", "x"),
+                    ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+                ],
+            );
+            assert_eq!(code, Some(0), "{out}");
+            assert!(
+                out.starts_with(&format!("cycle: {added} new result")),
+                "{out}"
+            );
+        }
+        for name in ["work/evidence.jsonl", results] {
+            let rows: Vec<Value> = get(&h, name)
+                .lines()
+                .map(|s| serde_json::from_str(s).unwrap())
+                .collect();
+            assert_eq!(
+                rows.iter()
+                    .filter(|r| r["id"] == "github:reviews-2026-10-16")
+                    .map(|r| &r["title"])
+                    .collect::<Vec<_>>(),
+                [&json!("Reviewed 4 pull requests")]
+            );
+            if !duplicate {
+                assert!(
+                    rows.iter()
+                        .any(|r| r["id"] == "synth:42" && r["kind"] == "pr"),
+                    "{rows:?}"
+                );
+            }
+        }
+        let after = done();
+        if !duplicate {
+            assert_eq!(after["Other work"], json!([]));
+            let mut shipped: Vec<String> =
+                serde_json::from_value(after["Shipped"].clone()).unwrap();
+            shipped.sort();
+            assert_eq!(
+                shipped,
+                ["Reviewed 4 pull requests", "feat: invoice export"]
+            );
+        }
+        let log = get(&h, "day/log-2026-10-16.md");
+        assert!(
+            log.contains("Reviewed 4 pull requests") && !log.contains("1411"),
+            "{log}"
+        );
+        if !duplicate {
+            assert!(log.contains("feat: invoice export"), "{log}");
+        }
+    }
 }
 
 #[test]

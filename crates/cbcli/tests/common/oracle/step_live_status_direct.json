@@ -561,6 +561,51 @@
       "served": true,
       "start": "02a19fa9d992488198ffbf691ff4d41cc41866279c21ab7322853ab1d946a497"
     },
+    "adapter_status_without_a_direct_cycle#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "US-97 adapter status after a cycle",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/cycles.jsonl 591 e76d9286a5b1cc3b",
+          "work/live/state.json 439 ad40f72de59cab84"
+        ],
+        "stdout": "live feed: running; 4 cycle(s); last 4 failed at 2026-11-20T08:57:00+00:00\nsource health: unknown; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live cycle\n  not_stored: chat\n  chat       chat     required  file; since c-7; last cycle stored  (user)\nnext 1. pull chat again é — now\nnext 2. second\n"
+      },
+      "served": true,
+      "start": "765a330e62ba945814a8a91d2396612e654b38dfcba573c7b4706d1e30229ad2"
+    },
+    "adapter_status_without_a_direct_cycle#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "US-97 adapter status after a cycle",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/cycles.jsonl 591 e76d9286a5b1cc3b",
+          "work/live/state.json 439 ad40f72de59cab84"
+        ],
+        "stdout": "{\n  \"actions\": [\n    \"pull chat again \\u00e9 \\u2014 now\",\n    \"second\"\n  ],\n  \"cycles\": 4,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live cycle\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": null,\n    \"reason\": \"required-gap\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": null,\n      \"checked_at\": null,\n      \"max_age_minutes\": 60,\n      \"status\": \"unknown\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": \"2026-11-20T08:57:00+00:00\",\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"unknown\",\n    \"version\": 1\n  },\n  \"last\": {\n    \"at\": \"2026-11-20T08:57:00+00:00\",\n    \"counts\": {\n      \"ask\": 1,\n      \"noise\": 0\n    },\n    \"n\": 4,\n    \"not_stored\": [\n      \"chat\"\n    ],\n    \"status\": \"failed\"\n  },\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": true,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"c-7\"\n    }\n  ],\n  \"started_at\": \"2026-11-20T08:00:00Z\"\n}\n"
+      },
+      "served": true,
+      "start": "0b05895df995a08aac43badb46c0578d5679e4a72d4af9f03c4ed2c7c8e04004"
+    },
     "an_inbox_file_time_of_any_year_is_shown_like_python#0": {
       "args": [
         "work",
@@ -1753,6 +1798,28 @@
       },
       "served": true,
       "start": "d24cd91a17820eb4e30a750381f5eb9bd9747f6aa98fb5c2c3c598904ef5baff"
+    },
+    "invalid_kind_leaves_live_stopped#0": {
+      "args": [
+        "work",
+        "live",
+        "start",
+        "--sources",
+        "<root>/live/data/bad.yaml"
+      ],
+      "label": "US-97 bad source kind",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.yaml 62 a938c193770463aa"
+        ],
+        "stdout": "error: the source config source 1 (chat): kind must be one of chat, tickets, code, mail, calendar, paging\n"
+      },
+      "served": true,
+      "start": "d0d204aa1835aa7dcd472e49b3aaee8a181e54e51658adce855b0e395f9c6885"
     },
     "saved_cycles_are_shown_like_python#0": {
       "args": [

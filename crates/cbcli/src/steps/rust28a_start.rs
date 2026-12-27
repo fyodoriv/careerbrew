@@ -1088,9 +1088,9 @@ fn text_lists(
         .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
         .ok()?;
     let stale = super::super::rust28c::daylog::stale_warnings(
+        ctx,
         Some(&projects).filter(|file| **file != Canon::Null),
         careerbrew_teacher::now_local(root),
-        ctx,
         terms,
     )?;
     lines.push_str(&stale);

@@ -20,6 +20,28 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
 
+## Native story handovers (#2246, #2767)
+
+Use the hosted `e2e` part with `no_python=true` to check the commands in `tests/e2e/handovers.tsv`.
+Read the blocked run's story report as well as the job result.
+An ignored exit status can hide a handover even when the story finishes.
+The planner compares the pinned instant with local work hours when both clocks name the same day.
+The inbox accepts notification settings, and saving a task migrates its old link.
+Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
+An empty legacy link, including false or zero, adds no URL on save.
+A false or zero live adapter uses the file inbox.
+Standup actions turn numeric titles into text and fold whitespace in row names.
+The CLI checks each talking point's row before its bullets and gives the repair without printing the row name.
+Outlook can show a device prompt on a pipe only with recorded HTTP responses in a marked test home.
+Live status checks the saved receipts for file adapters and direct cycles.
+Without a direct cycle, an unreadable check time gives no evidence of a recent check.
+The CLI names invalid feed filters and source kinds before saving anything.
+The ambiguous `jobs search` command prints both alternatives on standard error.
+Project updates and source checks take the existing project lock before reading the records.
+[US-77](../tests/e2e/us-77-project-watch.sh) checks that the concurrent import and project writers keep each other's edits.
+The project view and day warnings use the same plugin host rules.
+An unmarked URL outside the allowed hosts stays a reference unless the plugin delegates URL reads to the agent.
+
 ## CLI reference and session checks (#2767)
 
 The hosted `record-steps` job for `cli` reads the original parser probes from revision `58dc01c8`.
@@ -44,6 +66,32 @@ The driver paths below describe historical recordings. For rust-04 use the check
 - **Anchor**: issue #2767 (2026)
 
 ## Follow-up audit of native tests (#2276)
+
+### Unit files on CF-next (26 December 2026)
+
+The map and proofs track files that still exist. These are the callers, native checks and remaining gaps at the time of removal.
+Test names below refer to `crates/cbcli/tests`.
+
+| Python file | Caller and Rust coverage | Decision |
+| --- | --- | --- |
+| `test_checkup.py` | The plugin wrapper calls checkup. `checkup_history::the_built_program_works_from_any_folder_without_python_or_cargo` checks plugin paths and saved history. | Remove. Forwarding arguments and the Cargo status through Python only tested the wrapper. |
+| `test_issue_73.py` | Watcher collection and day logs. `python_ports_303::watcher_repairs_stale_titles_kinds_and_duplicate_ids_once` checks both stores and the next turns. | Remove after covering the command source and duplicate IDs. |
+| `test_issue_147.py` | Inbox research and group decisions. `map_issue_147::https_research_keeps_both_ticket_links` and `the_web_app_needs_yes_for_a_group` cover HTTPS and numbered titles. | Remove. Both inputs now have direct checks. |
+| `test_issue_239.py` | The PM draft reads calendar results. `rows_issue_239::a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project` checks the saved local calendar turn. | Remove. The original case used a local ICS file. |
+| `watch_gate_child.py` | No caller remains. `watch_loop::a_scripted_day_starts_python_at_most_once_a_turn` exercises the native watcher. | Remove the unused Python resource probe. |
+| `test_issue_72.py` | Feed marks and PM text. `map_72::a_marked_page_leaves_the_day_log` covers pages. | Keep for Outlook and Slack marks together in a watcher turn (#2844). |
+| `test_watch_mail_plan.py` | `day_rows::the_plan_and_prep_gate_notices_are_private_and_run_once` checks notices. `story_outcomes` checks repeated inbox IDs. | Keep for configured mail, retries and corporate filtering (#2844). |
+| `test_exercise_complexity.py` | Learner submissions. `exercise_growth_rows::a_cubic_solution_fails_the_quadratic_check` checks growth. | Keep pending the owner's decision about timing. |
+| `conftest.py` | Pytest isolates homes for the remaining tests. Native tests create their own homes. | Keep until those tests leave. |
+| `__init__.py` | Pytest imports the unit package. Rust needs no package marker. | Keep with the fixtures. |
+
+The native proofs also check how data reaches the output.
+
+- `upsert_rows::two_writers_lose_no_row` starts separate processes against the same day file and compares every saved ID, including the shared one.
+- `wrong_answers_1812c::a_kept_promise_keeps_its_chore_in_a_crowded_line` reads the pull request URL from evidence. Only a completed promise with that exact URL keeps the chore visible in a crowded PM draft.
+- `day_rows::the_plan_and_prep_gate_notices_are_private_and_run_once` checks the captured notices for both a profile marker and a separate task title marker.
+
+### Earlier review
 
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
 - Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
@@ -4605,8 +4653,8 @@ keeps locked (#1498).
 `logs/watcher.log` says `watcher: paused` at each paused pass, and says when a
 stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
-`day watch on` hands over before any write when the native clock gives no
-answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
+`day watch on` uses UTC when there is no saved zone, no `TZ`, and
+`/etc/localtime` is a regular file outside the zoneinfo tree.
 At this step, 2 of the 3 watcher rows were native. The signed-plugin home
 still started Python. `tests/oracles/day_watch_loop.py` records the
 expected answers.
@@ -11051,7 +11099,7 @@ on train D in each home.
 - `src/careerbrew/day/` (10): `__init__.py`, `done_elsewhere.py`, `handoff.py`, `inbox.py`, `log.py`, `planner.py`, `pm_learn.py`, `pm_promises.py`, `results.py`, `watch.py`
 - `tests/fixtures/pm-promise-outcomes/` (2): `histories.json`, `skipped-workday.json`
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_issue_239.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`
 
 #### Learning from a shown update in an encrypted home (#1277)
 
@@ -11082,7 +11130,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
 - `tests/fixtures/standup/` (2): `extra.json`, `proof.json`
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_72.py`, `test_issue_73.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_72.py`
 
 - Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
@@ -11153,7 +11201,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_issue_147.py`
+- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11173,7 +11221,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
 
 #### rust-27: Port developer tools, test harnesses, installers and release checks (431 files)
 
-- **rust-27a, shared test harness** (246 files):
+- **rust-27a, shared test harness** (241 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
   - `tests/` (1): `__init__.py`
   - `tests/fixtures/claims/candidates/` (1): `records.json`
@@ -11183,7 +11231,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (10): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
+  - `tests/unit/` (5): `__init__.py`, `conftest.py`, `test_exercise_complexity.py`, `test_issue_72.py`, `test_watch_mail_plan.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -15016,6 +15064,11 @@ On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
 The native work day reads live feed records, PM edits and growth metrics beside the plan.
 A missing growth helper leaves the rest of the plan available.
 PM reports and day end keep the explicit offset of the pinned clock.
+An explicit day end saves the pin's date and time even when the configured zone is still on the previous day.
+The PM edit keeps its own modification time in the configured zone.
+Before ending a day, the CLI checks that each nonblank line of `day/pm-edits.jsonl` is a JSON object.
+If a line is damaged, it names the line and the repair on stderr without showing the draft or writing any records.
+Question validation reports a bad step, empty question or invalid choice before checking the recheck command.
 An unclosed question command and a job-hunt goal on a work machine return their ledger repairs directly.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
 `scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
@@ -15543,9 +15596,25 @@ The hosted `step_calendar_blocks` and `step_calendar_notes` suites compare the c
 ## Odd calendar `me` values (#1995)
 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
+An owner value of `0.0` gives no addresses.
+Calendar files accept a carriage return as a line ending. A subscription keeps it inside a value.
+Folded properties can cross a blank line, and component markers can have parameters.
+Damage reports use the original line numbers. A zone name with no mapping or definition uses local time.
+With `X-WR-TIMEZONE`, a UTC instant keeps its place in the repeated hour when clocks go back.
+The pinned Python reader moves 06:30 UTC to 05:30 UTC on 1 November 2026 with a Toronto calendar default.
+Native keeps the explicit 06:30 UTC start. The recorded test compares the resulting plan with the same UTC event without the default.
+Timed durations run from each occurrence’s instant. A 15-minute meeting at the second 01:30 ends at the second 01:45.
+Exclusions and overrides use the full instant. All-day events still end at local midnight, even on a 25-hour day.
+Local files and subscriptions can contain nested calendars. The reader walks their events in file order and fetches each subscription once.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
 Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
+
+## A replacement promotion ladder (#2391)
+
+`day send` and `day pm-grade` read the installed ladder even if it has the built-in name.
+When the replacement omits the target level, sending skips the grade event.
+Grading saves the draft and reports which levels the ladder offers.
 
 ## A feed import next to an odd project file (#2496)
 
@@ -15952,9 +16021,16 @@ the encrypted file has no editable line numbers.
 
 Watcher status counts today's results by kind even when a row has no ID.
 A refresh needs each ID to match saved results before it appends new rows.
-With a saved plan and a usable end hour, an interval turn can still suggest
-a task despite a malformed start hour. Python handles that turn before any
-native collection. The web watcher checks that the source and connector
+With today's saved plan and a usable end hour, the pinned Python watcher
+could silently suggest a task despite an invalid `work_start`.
+The native interval launcher stops before writing or collecting and exits 1.
+The repair names the setting in `settings.yaml`. Set it to a quoted time such as `'09:00'`.
+A running interval watcher logs the repair and retries on the next turn.
+It keeps retrying across a reload, including one requested with SIGUSR2.
+With no configured zone or `TZ`, a regular localtime file outside the zoneinfo tree means UTC.
+Quoted hours accept Unicode decimal digits, signed zero and underscores between digits.
+`POST /api/watch/on` returns the same repair with HTTP 400 before starting the watcher.
+The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.
 If the watcher cannot open a sealed record, restore the matching backup
 key. The watcher keeps the sealed file and retries on the next turn.

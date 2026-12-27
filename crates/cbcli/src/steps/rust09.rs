@@ -8,8 +8,7 @@
 //!   writes for the value it reads, or a hand-written text that
 //!   `plain_document` reads to the same value (Python's rewrite formats it
 //!   anew too). The value is a mapping whose `tasks` is a
-//!   list of mappings, each with an `id`, and none with an old `link`
-//!   (which `priorities.load` would migrate);
+//!   list of mappings, each with an `id`. Migrate a legacy `link` on load;
 //! - every value they print is an int, a plain text, or a float whose
 //!   `repr` this module writes the same way (0, or 0.001 to 1e15);
 //! - every argument is printable ASCII, and the task id holds no quote
@@ -200,13 +199,20 @@ fn load(ctx: &Ctx) -> Option<Tasks> {
                     let mut out = Vec::new();
                     for item in items {
                         let Canon::Map(t) = item else { return None };
-                        if !work::keys_unique(t)
-                            || get(t, "id").is_none()
-                            || get(t, "link").is_some()
-                        {
+                        if !work::keys_unique(t) || get(t, "id").is_none() {
                             return None;
                         }
-                        out.push(t.clone());
+                        let mut task = t.clone();
+                        if get(t, "link").is_some() {
+                            use careerbrew_setup::value::{from_canon, to_canon};
+                            let mut migrated = from_canon(item);
+                            careerbrew_projects::priorities::migrate_link(&mut migrated);
+                            task.retain(|(k, _)| !matches!(k, Canon::Str(k) if k == "link"));
+                            if let Some(links) = migrated.get("links") {
+                                set(&mut task, "links", to_canon(links));
+                            }
+                        }
+                        out.push(task);
                     }
                     out
                 }

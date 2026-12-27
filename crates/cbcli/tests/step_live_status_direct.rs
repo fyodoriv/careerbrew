@@ -96,6 +96,36 @@ fn cycled(at: &str, health: &str, running: bool) -> [(&'static str, &'static str
 }
 
 #[test]
+fn adapter_status_without_a_direct_cycle() {
+    strict(NOW);
+    let files = cycled("2026-11-20T08:57:00+00:00", "healthy", true);
+    let home = prepare_setup(&Setup {
+        id: "adapter-status",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    like_python(&home, "US-97 adapter status after a cycle");
+}
+
+#[test]
+fn invalid_kind_leaves_live_stopped() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "invalid-live-kind",
+        cli: &[],
+        files: &[(
+            "bad.yaml",
+            "sources: [{name: chat, kind: pager, adapter: file, inbox: x}]\n",
+        )],
+    });
+    let path = home.data.join("bad.yaml");
+    let args = ["work", "live", "start", "--sources", path.to_str().unwrap()];
+    let (got, _) = oracle::compare_live(&home, &args, true, "US-97 bad source kind");
+    assert_eq!(got.code, Some(2));
+    assert!(!home.data.join(SOURCES).exists());
+}
+
+#[test]
 fn saved_cycles_are_shown_like_python() {
     strict(NOW);
     for (label, at, health, running) in [

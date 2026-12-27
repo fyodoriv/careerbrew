@@ -11,24 +11,35 @@ finish() {
     mv "$report/venv" .venv
   fi
   while read -r target; do sudo -n umount "$target"; done < "$report/mounts"
-  echo "no-python: blocked calls (count, step, case, caller chain, arguments)"
+  echo "no-python: blocked calls (count, step, suite or story, test thread)"
   sort "$report/calls" | uniq -c | sed 's/^/blocked /'
   echo "no-python: total $(wc -l < "$report/calls")"
   rm -rf "$report"
 }
 
 start() {
+  local cargo_target target stub probe hash role host
+  cargo_target=$(cargo metadata --locked --offline --no-deps --format-version 1 | jq -er .target_directory)
+  mkdir -p "$cargo_target"
+  cargo_target=$(realpath "$cargo_target")
   mkdir "$report"
+  mkdir "$report/suites"
   : > "$report/mounts"
   : > "$report/calls"
   echo replay > "$report/step"
   trap finish EXIT
   stub="$report/stand-in"
-  {
-    printf '#!/bin/bash\nreport=%q\nworkspace=%q\n' "$report" "$PWD"
-    cat scripts/no-python-call.sh
-  } > "$stub"
-  chmod +x "$stub"
+  for role in stand-in runner; do
+    {
+      printf '#!/bin/bash\nreport=%q\ntarget=%q\nrole=%q\n' "$report" "$cargo_target" "$role"
+      cat scripts/no-python-call.sh
+    } > "$report/$role"
+    chmod +x "$report/$role"
+  done
+  host=$(rustc -vV | awk '/^host:/ {print $2}')
+  [[ $host =~ ^[a-z0-9_]+(-[a-z0-9_]+)+$ ]]
+  runner_var=CARGO_TARGET_${host^^}_RUNNER
+  runner_var=${runner_var//-/_}
   git ls-files 'tests/e2e/us-*.sh' > "$report/stories"
 
   # Cover absolute paths and cleared environments. Mount over the canonical
@@ -54,20 +65,31 @@ start() {
       cp "$stub" ".venv/bin/${file##*/}"
     done
   fi
-  # A successful parent must not hide a blocked child. Exclude these controls.
-  cp /bin/bash "$report/probe-0123456789abcdef"
-  printf '%s\n' '/usr/bin/env -i /usr/bin/python3 --version || :' > "$report/control"
-  "$report/probe-0123456789abcdef" "$report/control" --exact logs_case
-  grep -q $'\tprobe::logs_case\t' "$report/calls"
-  echo "no-python: attributed a blocked child of a passing test"
+  # Call the stand-in from the same control inside and outside the verified
+  # binary directory. A passing parent must still contribute one call.
+  printf -v hash '%016x' "$$"
+  probe="$cargo_target/debug/build/rehearsal-probe/$hash/out/rehearsal_probe-$hash"
+  mkdir -p "${probe%/*}"
+  cp /bin/bash "$probe"
+  printf '%s\n' '[[ ${LC_ALL:-} == C.UTF-8 ]] || exit 1' 'printf logs_case > "/proc/$$/comm"' \
+    '/usr/bin/env -i /usr/bin/python3 --token privatevalue --token=joinedvalue positional file.py || :' > "$report/control"
+  LC_ALL=C.UTF-8 "$report/runner" "$probe" "$report/control"
+  if [[ ! -f "$report/suites/rehearsal_probe" ||
+        $(<"$report/calls") != $'replay\trehearsal_probe\tlogs_case' ]]; then
+    echo "no-python: suite marker control failed" >&2
+    return 1
+  fi
   : > "$report/calls"
-  # A caller can choose argv[0], a script name and values that look like commands.
-  printf '%s\n' '"$1" --token privatevalue --token=joinedvalue positional file.py --unknownflag || :' > "$report/privatecaller.sh"
-  cp "$stub" "$report/privateprogram"
-  (exec -a privatecaller /bin/bash "$report/privatecaller.sh" "$report/privateprogram")
-  grep -q $'\tother --token _ --token=_ _ _ _$' "$report/calls"
-  if grep -Eq 'private|joinedvalue|positional|file\.py|unknownflag' "$report/calls"; then exit 1; fi
-  echo "no-python: masked positional values, both flag forms and unknown programs"
+  LC_ALL=C.UTF-8 "$probe" "$report/control"
+  rm -f "$probe"
+  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  : > "$report/calls"
+  (export LC_ALL=C.UTF-8; exec -a rehearsal_probe /bin/bash "$report/control")
+  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  echo "no-python: counted one blocked call with and without a named caller"
+  echo "no-python: preserved the test locale"
+  echo "no-python: attributed a blocked child of a passing test"
+  echo "no-python: wrote only step and caller names"
   : > "$report/calls"
   for file in python python3 uv uvx .venv/bin/python; do
     command -v "$file" >/dev/null || continue
@@ -84,7 +106,11 @@ measure_steps() {
   for step in ${CHECK_STEPS:?}; do
     echo "$step" > "$report/step"
     status=0
-    CHECK_STEPS="$step" "$@" || status=$?
+    if [[ $step == rust-test ]]; then
+      env "$runner_var=$report/runner" CHECK_STEPS="$step" "$@" || status=$?
+    else
+      CHECK_STEPS="$step" "$@" || status=$?
+    fi
     echo "no-python: $step exit $status"
     if (( first == 0 )); then first=$status; fi
   done
