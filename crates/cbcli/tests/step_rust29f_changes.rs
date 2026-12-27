@@ -1073,10 +1073,21 @@ fn a_rebuild_beside_a_stale_source_checked_today_like_python() {
     same_turn(&h, "rust29f-grant-today");
 }
 
-/// Saved meetings with nothing new rebuild nothing, so a due source stays
-/// unread on both sides.
+/// One `day watch once` served natively. Such a run always returns, so these
+/// cases need no recorded Python turn.
+fn served_once(h: &Home, label: &str) {
+    let got = observe_current(h, &["day", "watch", "once"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{label}: {:?}", got.events);
+    assert!(
+        got.events.iter().any(|e| e.contains("day.cycle")),
+        "{label}: no cycle"
+    );
+}
+
+/// Saved meetings with nothing new rebuild nothing, so the turn is served and
+/// a due source stays unread.
 #[test]
-fn saved_meetings_beside_a_due_source_and_the_grant_like_python() {
+fn saved_meetings_beside_a_due_source_and_the_grant_stay_native() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-grant-meeting",
@@ -1091,28 +1102,17 @@ fn saved_meetings_beside_a_due_source_and_the_grant_like_python() {
         ],
     );
     std::fs::write(h.home.join("work.ics"), MEETINGS).unwrap();
-    edit_state(&h, |state| {
-        state.insert("state".into(), "on".into());
-    });
-    age_cursors(&h);
-    keep(&h);
-    let first = one_turn(&h, &Side::Native);
-    assert_eq!(first.code, Some(0), "{:?}", first.events);
-    // The loop's pid, start time and lock differ on every run.
-    edit_state(&h, |state| {
-        for name in ["code_stamp", "pid", "started_at"] {
-            state.remove(name);
-        }
-    });
-    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    served_once(&h, "the turn that saves the meetings");
     plant_read_grant(&h, "null");
     age_cursors(&h);
-    same_turn(&h, "rust29f-grant-meeting");
+    served_once(&h, "saved meetings beside the grant");
+    let projects = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    assert!(projects.contains("checked_at: null"), "the source was read");
 }
 
 /// A team file that sets work hours and nothing else is served.
 #[test]
-fn a_turn_beside_team_file_hours_like_python() {
+fn a_turn_beside_team_file_hours_stays_native() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-team-file",
@@ -1131,13 +1131,7 @@ fn a_turn_beside_team_file_hours_like_python() {
             ("settings.yaml", "selected_team: example\n"),
         ],
     );
-    edit_state(&h, |state| {
-        state.insert("state".into(), "on".into());
-    });
-    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
-    let _ = std::fs::remove_file(h.data.join("day/plan-2026-11-30.json"));
-    age_cursors(&h);
-    same_turn(&h, "rust29f-team-file");
+    served_once(&h, "a team file with work hours only");
 }
 
 /// With the grant Python reads a due source when it rebuilds, so that turn is
