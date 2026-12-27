@@ -175,7 +175,17 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     std::os::unix::fs::symlink(&documents, &link).unwrap();
     let alias = link.join("notes.md");
     let alias = alias.to_str().unwrap();
-    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "add",
+            "billing",
+            "--memory",
+            "work/notes.md",
+        ],
+    );
     home.ok(NOW, &["work", "project", "source", "billing", "doc", alias]);
     let saved = home.data.join("work/projects.yaml");
     let snapshot = || {
@@ -184,16 +194,29 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
             fs::metadata(&saved).unwrap().modified().unwrap(),
         )
     };
-    assert!(home
-        .read("work/projects.yaml")
-        .contains(actual.to_str().unwrap()));
+    assert_eq!(billing_source(&home)["ref"], actual.to_str().unwrap());
     fs::remove_file(&actual).unwrap();
+    // A metadata-only lookup must not depend on readable project memory.
+    fs::write(home.data.join("work/notes.md"), [0xff, 0xfe]).unwrap();
     let before = snapshot();
     let out = home.ok(
         NOW,
         &["work", "project", "check", "billing", alias, "--since"],
     );
-    assert!(out.contains("never checked"), "{out}");
+    let lines: Vec<_> = out.lines().collect();
+    let [_, row, summary] = lines.as_slice() else {
+        panic!("{out}")
+    };
+    assert_eq!(
+        *row,
+        format!(
+            "  {:<10} {:<8} {}  never checked",
+            "never read",
+            "doc",
+            actual.display()
+        )
+    );
+    assert!(summary.starts_with("read these 1 of 1 "), "{out}");
     assert_eq!(snapshot(), before);
     let unrelated = link.join("unrelated.md");
     let (code, out, err) = home.run(

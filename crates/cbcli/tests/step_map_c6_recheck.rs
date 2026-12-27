@@ -93,7 +93,11 @@ fn a_command_recheck_stores_the_command_and_gives_it_no_stdio() {
 
         let question = stored(&home);
         assert_eq!(question["recheck"], command);
-        assert_eq!(question["closed"] != "", closed, "{question}");
+        assert_eq!(
+            !question["closed"].as_str().unwrap().is_empty(),
+            closed,
+            "{question}"
+        );
         if closed {
             assert_eq!(result["dropped"][0]["why"], "recheck: closed (exit 1)");
         } else {
@@ -152,6 +156,7 @@ fn test_tls(dir: &Path) -> Arc<rustls::ServerConfig> {
 struct Script {
     answers: Vec<(u64, String, Duration)>,
     seen: Vec<(String, bool)>,
+    replacement: Option<(std::path::PathBuf, String)>,
 }
 
 /// An HTTPS GitHub that answers from the script, then with 403.
@@ -178,6 +183,11 @@ fn origin(tls: Arc<rustls::ServerConfig>, script: Arc<Mutex<Script>>) -> String 
             let (status, body, delay) = {
                 let mut script = script.lock().unwrap();
                 script.seen.push((first, auth));
+                if let Some((path, replacement)) = script.replacement.take() {
+                    let mut day: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                    day["questions"][0]["recheck"] = json!(replacement);
+                    fs::write(path, day.to_string()).unwrap();
+                }
                 match script.answers.is_empty() {
                     true => (403, String::new(), Duration::ZERO),
                     false => script.answers.remove(0),
@@ -231,7 +241,7 @@ fn a_review_recheck_reads_the_secret_once_and_sends_the_recorded_requests() {
             ("NO_PROXY", "*".to_owned()),
         ]
     };
-    let ask = |home: &Home, answers: Vec<(u64, String, Duration)>| {
+    let ask = |home: &Home, answers: Vec<(u64, String, Duration)>, changed: Option<&str>| {
         let envs = envs_of(home);
         let envs: Vec<_> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
         script.lock().unwrap().answers.clear();
@@ -240,18 +250,20 @@ fn a_review_recheck_reads_the_secret_once_and_sends_the_recorded_requests() {
         *script.lock().unwrap() = Script {
             answers,
             seen: Vec::new(),
+            replacement: changed.map(|url| {
+                (
+                    home.data.join("day/work-2026-11-03.json"),
+                    format!("careerbrew:review-pr {}", local(url)),
+                )
+            }),
         };
         let result = recheck(home, &envs);
         let reads = fs::read_to_string(home.base.join("op.log")).unwrap();
         assert_eq!(reads, "read op://synthetic/item/token\n");
         result
     };
-    // The case that changes the question during the read is proved in
-    // `step_map_c4_review.rs`.
     for case in fixture["cases"].as_array().unwrap() {
-        if case.get("before_return_replace_recheck").is_some() {
-            continue;
-        }
+        let changed = case["before_return_replace_recheck"].as_str();
         let name = case["id"].as_str().unwrap();
         let calls = case["calls"].as_array().unwrap();
         let answers = calls
@@ -262,7 +274,15 @@ fn a_review_recheck_reads_the_secret_once_and_sends_the_recorded_requests() {
             })
             .collect();
         let home = home_of();
-        let result = ask(&home, answers);
+        let result = ask(&home, answers, changed);
+        if let Some(url) = changed {
+            assert_eq!(calls.len(), 1);
+            assert_eq!(result["ask"][0]["state"], "unknown");
+            assert_eq!(
+                stored(&home)["recheck"],
+                format!("careerbrew:review-pr {}", local(url))
+            );
+        }
         let wanted: Vec<_> = calls
             .iter()
             .map(|call| {
@@ -273,13 +293,17 @@ fn a_review_recheck_reads_the_secret_once_and_sends_the_recorded_requests() {
             .collect();
         assert_eq!(script.lock().unwrap().seen, wanted, "{name}");
         let closed = case["outcome"] == "closed";
-        assert_eq!(stored(&home)["closed"] != "", closed, "{name}: {result}");
+        assert_eq!(
+            !stored(&home)["closed"].as_str().unwrap().is_empty(),
+            closed,
+            "{name}: {result}"
+        );
     }
     let body = json!({"html_url": pr, "merged": false, "number": 41, "state": "closed"});
     let home = home_of();
     let started = Instant::now();
     let late = vec![(200, body.to_string(), Duration::from_secs(45))];
-    let result = ask(&home, late);
+    let result = ask(&home, late, None);
     assert_eq!(result["ask"][0]["state"], "unknown", "{result}");
     assert!(started.elapsed() >= Duration::from_secs(28));
 }
