@@ -103,6 +103,11 @@ const LONG_HISTORY: (&str, &str) = (
 /// Two goals on one date: the first in the queue is current.
 const SAME_DATE: &str = r#"{"queue": [{"title": "Zorblatt second", "date": "2026-12-04"}, {"title": "Quibblefrost first", "date": "2026-12-04", "kind": "learn"}]}"#;
 
+/// Compact and week dates, in each body that holds a date.
+const COMPACT_LONG: &str = r#"{"long_term": [{"text": "Staff engineer", "by": "20270601"}, {"text": "Lead", "by": "2027-W22-3"}, {"text": "Mentor", "by": 20270601}]}"#;
+const COMPACT_QUEUE: &str = r#"{"queue": [{"title": "First", "date": "20261204"}, {"title": "Second", "date": "2026-W50-1"}]}"#;
+const COMPACT_UP: &str = r#"{"upcoming": {"kind": "learn", "title": "Evals", "date": "2026W501"}}"#;
+
 const ALL: &[&str] = &[
     LONG,
     UP_LEARN,
@@ -394,6 +399,12 @@ fn goal_saves_match_the_python_handler() {
     same(&filled, "UTC", false, &[UP_COMPANY, UP_KNOWN_COMPANY]);
     // A changed goal replans at once and keeps the old one in history.
     same(&empty, "UTC", false, &[UP_LEARN, UP_PROMOTION]);
+    same(
+        &filled,
+        "UTC",
+        false,
+        &[COMPACT_LONG, COMPACT_QUEUE, COMPACT_UP],
+    );
     // A plugin's sources are inputs of the day plan.
     let plugin = home(
         "web-goals-plugin",

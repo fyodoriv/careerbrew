@@ -229,7 +229,14 @@ fn feedback(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Optio
         (Canon::Str("rating".into()), Canon::Null),
     ]);
     let path = vault.root.join("teach/feedback.jsonl");
-    vault.store().append_jsonl(&path, &[row]).ok()?;
+    // The append makes the folder and the lock first and can write a part of
+    // the row, so a failure ends here: a hand-over would write it again.
+    if vault.store().append_jsonl(&path, &[row]).is_err() {
+        return ok(
+            "error: could not save the feedback; check teach/feedback.jsonl, then retry\n".into(),
+            1,
+        );
+    }
     let fields = Canon::Map(vec![(
         Canon::Str("status".into()),
         Canon::Str("written".into()),
@@ -461,7 +468,7 @@ fn owner_goal(
     if matches!(goal["kind"].as_str(), Some("interview" | "job-search"))
         && matches!(vault.role(), Ok(careerbrew_vault::sync::Role::Corporate))
     {
-        return ok("This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.\n".to_owned(),1);
+        return ok("interview and job-search goals are personal-only and this machine's role is corporate. Set them on your personal machine (job-hunt data never goes on employer hardware).\n".to_owned(),1);
     }
     match careerbrew_web::goals_act::set_owner_goal(
         vault,
@@ -1131,7 +1138,12 @@ fn teach_complete(
         None if piped > 0 => return refused("this step could not run here; pass a file, not -"),
         None => return None,
     };
-    let next = full_teacher(vault)?;
+    // The step is saved: a hand-over here would record it a second time.
+    let Some(next) = full_teacher(vault) else {
+        return refused(
+            "the step is saved, but the next step cannot be read; run `careerbrew teach next`",
+        );
+    };
     if let Some(J::Obj(fields)) = field_of(&mut done, "next") {
         fields.push(("id".into(), J::Str(next.id.clone())));
     }

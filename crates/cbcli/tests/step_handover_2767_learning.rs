@@ -1,11 +1,15 @@
 //! Learning and settings inputs of #2767 that handed over to Python: `teach`
 //! and `research stale` on a corporate machine, goal dates and errors, and
 //! `config set` with a byte order mark, other letters or an unknown key.
-//! Each case compares the native answer with Python's recorded one.
+//! Each case compares the native answer with Python's recorded one, or says
+//! why Python has none. The recorded answers hold no stderr, so the native
+//! run is also checked to print nothing there.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 use oracle::{assert_same, compare_live, prepare_setup};
+use std::path::Path;
+use std::process::Command;
 
 use common::{strict, Home, Setup};
 
@@ -25,9 +29,28 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
     })
 }
 
+/// Run the native program again and require an empty stderr.
+fn quiet(home: &Home, program: &Path, args: &[&str]) -> (Option<i32>, String) {
+    common::restore(home);
+    let mut cmd = Command::new(program);
+    common::base(&mut cmd, home);
+    let out = cmd.args(args).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{args:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    (out.status.code(), stdout)
+}
+
+fn native() -> &'static Path {
+    Path::new(common::BIN)
+}
+
 /// A home whose caller counts as the owner, as a terminal does.
 fn owner(id: &'static str) -> Home {
-    let mut h = home(id, &[PLAIN]);
+    owner_with(id, &[PLAIN])
+}
+
+fn owner_with(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut h = home(id, files);
     common::mark_test_owner(&h.data);
     common::keep(&h);
     h.oracle_inputs
@@ -115,4 +138,97 @@ fn a_refused_setting_with_other_letters_or_an_unknown_key_matches_python() {
     ] {
         assert_same(&h, &["config", "set", key, value], true, "2767 config.set");
     }
+}
+
+/// A work machine saves no job-hunt goal and says it in Python's words, also
+/// for a compact date.
+#[test]
+fn a_job_hunt_goal_on_a_work_machine_matches_python() {
+    strict(NOW);
+    let h = owner_with("h2767-goal-corporate", &[PLAIN, CORPORATE]);
+    let args = [
+        "goals",
+        "set",
+        "Screen",
+        "--kind",
+        "interview",
+        "--date",
+        "20261220",
+    ];
+    compare_live(&h, &args, true, "2767 corporate goal");
+    let (code, out) = quiet(&h, native(), &args);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.starts_with("interview and job-search goals are personal-only"),
+        "{out}"
+    );
+}
+
+/// Python takes a `telemetry.json` that is not a map as empty.
+#[test]
+fn telemetry_off_with_a_list_in_the_state_file_matches_python() {
+    strict(NOW);
+    const LIST: (&str, &str) = ("telemetry.json", "[1]\n");
+    let h = home("h2767-telemetry-list", &[PLAIN, LIST]);
+    let args = ["telemetry", "off"];
+    assert_same(&h, &args, true, "2767 telemetry list");
+    let (code, out) = quiet(&h, native(), &args);
+    assert_eq!(code, Some(0), "{out}");
+}
+
+/// A feedback row that cannot be appended ends here: the append may have
+/// written a part of it, so Python must not write it again. Python stops with
+/// a traceback, so there is no answer to record.
+#[test]
+fn a_failed_feedback_append_does_not_hand_over() {
+    strict(NOW);
+    let h = home("h2767-feedback-folder", &[PLAIN]);
+    std::fs::create_dir_all(h.data.join("teach/feedback.jsonl")).unwrap();
+    common::keep(&h);
+    let (code, out) = quiet(&h, native(), &["teach", "feedback", "slower please"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.starts_with("error: could not save the feedback"),
+        "{out}"
+    );
+}
+
+/// `checked:` as a number or as a week date is a date to Python. The source
+/// list comes from the program's own checkout, so the program runs from a
+/// made-up one. The recorder has no such checkout: the ages are fixed here.
+#[test]
+fn stale_research_reads_every_date_form() {
+    strict(NOW);
+    let h = home("h2767-stale-forms", &[PLAIN]);
+    let checkout = h._dir.path().join("checkout");
+    for folder in ["config", "knowledge", "target/debug"] {
+        std::fs::create_dir_all(checkout.join(folder)).unwrap();
+    }
+    for entry in std::fs::read_dir(common::repo().join("config")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_file() {
+            std::fs::copy(
+                entry.path(),
+                checkout.join("config").join(entry.file_name()),
+            )
+            .unwrap();
+        }
+    }
+    std::fs::write(checkout.join("Cargo.toml"), "").unwrap();
+    std::fs::write(
+        checkout.join("knowledge/sources.yaml"),
+        "sources:\n  number: {url: 'https://example.com/a', checked: 20261101}\n  week: {url: 'https://example.com/b', checked: '2026-W44-7'}\n",
+    )
+    .unwrap();
+    let program = checkout.join("target/debug/careerbrew-native");
+    // A link leaves no writer open when the program starts.
+    if std::fs::hard_link(native(), &program).is_err() {
+        std::fs::copy(native(), &program).unwrap();
+    }
+    let (code, out) = quiet(&h, &program, &["research", "stale", "--days", "10"]);
+    assert_eq!(code, Some(0), "{out}");
+    for id in ["number", "week"] {
+        assert!(out.contains(id), "{out}");
+    }
+    assert_eq!(out.matches("  29d  ").count(), 2, "{out}");
 }

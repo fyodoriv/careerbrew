@@ -651,10 +651,10 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option
     let mut rows: Vec<StaleRow> = Vec::new();
     for (sid, s) in &srcs {
         let checked = text_or(s, "checked", "1970-01-01")?;
-        if checked.starts_with("0000") {
-            return None;
-        }
-        let date = careerbrew_career::when::date(&checked).ok()?;
+        // `date.fromisoformat` also takes the compact and the week forms.
+        let date = super::rust16::iso_date(&checked)?
+            .parse::<chrono::NaiveDate>()
+            .ok()?;
         let age = (today - date).num_days();
         if age > days {
             let url = py_text(get(s, "url")?)?;

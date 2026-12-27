@@ -237,8 +237,39 @@ fn updated(ctx: &Context, status: &str, items: usize) {
     );
 }
 
+/// `goals._date` takes every form of `date.fromisoformat` and saves one form.
+/// A value it refuses stays as it was sent.
+fn iso_in(row: &mut Value, field: &str) {
+    let Some(value) = row.get_mut(field) else {
+        return;
+    };
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Number(n) if n.is_i64() => n.to_string(),
+        _ => return,
+    };
+    if let Some(day) = crate::day_views::iso_day(&text) {
+        *value = Value::String(day.format("%Y-%m-%d").to_string());
+    }
+}
+
+/// The body with each sent goal date in the saved form.
+fn with_iso_dates(body: &Map<String, Value>) -> Map<String, Value> {
+    let mut body = body.clone();
+    for (key, value) in &mut body {
+        match (key.as_str(), value) {
+            ("queue", Value::Array(rows)) => rows.iter_mut().for_each(|r| iso_in(r, "date")),
+            ("long_term", Value::Array(rows)) => rows.iter_mut().for_each(|r| iso_in(r, "by")),
+            ("upcoming", goal) => iso_in(goal, "date"),
+            _ => {}
+        }
+    }
+    body
+}
+
 /// The served body shapes; None forwards the request.
 pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> Option<Answer> {
+    let body = &with_iso_dates(body);
     let teacher = teacher(&repo)?;
     if teacher.root != ctx.root {
         return None;
