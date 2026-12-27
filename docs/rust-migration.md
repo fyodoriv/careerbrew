@@ -15984,3 +15984,11 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Success**: 0 handovers on damaged records and 0 changed files. The oldest bad question in the window is named first.
 - **Pivot**: 1 wrong file, changed byte or refusal after repair means revisit the read order and window boundaries.
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+### Startup with mail and subscribed calendars (#1835)
+
+- **Hypothesis**: Sharing the watcher readers keeps startup native when a mail account or calendar subscription is due, fresh or unavailable.
+- **Measurement**: Run the hosted `step_rust29f_used` comparisons against the pinned Python revision. Check daily rows, mail inbox, cursors, events and the startup report.
+- **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests.
+- **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1835
