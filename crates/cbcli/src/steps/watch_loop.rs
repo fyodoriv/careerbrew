@@ -69,6 +69,7 @@ fn settings_served(store: &Store<'_>, watched: bool, interval: bool) -> Option<b
             return false;
         };
         let typed = match name.as_str() {
+            "selected_team" => matches!(value, Canon::Str(_) | Canon::Null),
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
@@ -210,9 +211,12 @@ pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
 
 /// `careerbrew day watch on [--interval N]`.
 pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let terms = ctx.say_terms()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    if let Some(problem) = careerbrew_web::watch_input::plugin_lock(&store, &ctx.root) {
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    let terms = ctx.say_terms()?;
     // Python stops on this file too: say what to do, before any write.
     if state_stops_python(&store, &ctx.root) {
         return stopped_watcher(ctx, &store, &ctx.root, "day.watch");
@@ -872,6 +876,10 @@ fn turn(
     }
     if interval.is_none() {
         let Some(s) = settings(ctx, store) else {
+            if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
+                log(&problem);
+                return Some(0);
+            }
             return python_turn(store, &ctx.root, interval, lock);
         };
         let now = crate::steps::rust18::py_now(ctx)?.naive_local();

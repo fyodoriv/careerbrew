@@ -222,6 +222,13 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(body["error"],"error: day/watch.json, item 1, key state: cannot read the watcher state (fix: restore it from a backup). Nothing was changed.");
     assert_eq!(snapshot(&h.data), before);
     h.write("day/watch.json", r#"{"state":"off","version":2}"#);
+    h.write("plugins.lock.json", "{\n  \"plugins\": []\n}");
+    let before = snapshot(&h.data);
+    let (status, body) = post("on");
+    assert_eq!(status, 400);
+    assert_eq!(body["error"], "error: plugins.lock.json, line 2: plugins must map names to objects (fix: restore it from a backup). Nothing was changed.");
+    assert_eq!(snapshot(&h.data), before);
+    fs::remove_file(h.data.join("plugins.lock.json")).unwrap();
     for (file, raw, why) in [
         (
             "work/sources.yaml",
@@ -259,6 +266,16 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(stopped.0, 200);
 }
 
+#[test]
+fn damaged_plugin_lock_stops_before_a_turn_and_recovers() {
+    check_turn(
+        "plugins.lock.json",
+        r#"{"plugins":["private-canary"]}"#,
+        "item 1, key plugins",
+        "plugins must map names to objects",
+    );
+}
+
 fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     let h = Home::new(&[]);
     for name in [
@@ -274,6 +291,10 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
             .join(name);
         h.write(name, &fs::read_to_string(path).unwrap());
     }
+    if file == "plugins.lock.json" {
+        fs::create_dir_all(h.data.join("plugins")).unwrap();
+        h.write(file, r#"{"plugins":{}}"#);
+    }
     let path = h.data.join(file);
     let backup = fs::read(&path).ok();
     h.write(file, raw);
@@ -284,7 +305,11 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     };
     let message = format!("error: {file}, {place}: {why} (fix: {repair}). Nothing was changed.\n");
     guarded(&h, &["day", "watch", "once"], &message);
-    if file == "day/2026-10-19.jsonl" {
+    if file == "plugins.lock.json" {
+        guarded(&h, &["day", "watch", "on"], &message);
+        // Status loads the plugin's redaction terms before it prints anything.
+        guarded(&h, &["day", "watch", "status"], &message);
+    } else if file == "day/2026-10-19.jsonl" {
         // Summary counts by kind, even for rows an append cannot match.
         let status = h.ok(NOW, &["day", "watch", "status"]);
         assert!(
@@ -306,6 +331,9 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
         fs::remove_file(path).unwrap()
     }
     assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
+    if file == "plugins.lock.json" {
+        assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
+    }
 }
 
 #[test]

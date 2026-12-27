@@ -66,6 +66,7 @@ const SOURCES: [(&str, i64); 6] = [
 /// The settings keys a served `settings.yaml` may hold: the ones a turn
 /// reads as Python does, and the ones no turn reads.
 pub(super) const GAP_KEYS: &[&str] = &[
+    "selected_team",
     "ladder",
     "target_level",
     "timezone",
@@ -796,7 +797,7 @@ fn weekly_metrics(ctx: &Ctx) {
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
 /// so a stored pause no longer holds. `watched`: the watcher's turn,
-/// which takes a plugin that `redaction::watch_served` accepts.
+/// which checks company settings with `watcher_plugin`.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
@@ -904,6 +905,37 @@ fn meetings(
     Some((rows, notes))
 }
 
+/// Installed manifests have already passed plugin validation. Check the raw
+/// keys here because team_settings::layers drops unknown keys. The source
+/// and policy readers check their own inputs before the turn runs.
+fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
+    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
+    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
+    if let Some(defaults) = plugin
+        .manifest
+        .get("settings_defaults")
+        .filter(|v| !v.is_null())
+    {
+        if !defaults
+            .as_object()
+            .is_some_and(|map| map.keys().all(|k| known(k)))
+        {
+            return false;
+        }
+    }
+    let Some(file) = plugin.manifest.get("team_settings") else {
+        return true;
+    };
+    file.as_str()
+        .and_then(|path| read_team_settings(&plugin.root, path))
+        .is_some_and(|teams| {
+            teams.iter().all(|(_, settings)| {
+                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
+                matches!(key, Canon::Str(name) if known(name))))
+            })
+        })
+}
+
 /// `quiet`: the rebuild and the page's goal of a home with no work.
 /// `early`: the caller's checks, run before a configured source starts `git`.
 fn plan_as(
@@ -942,7 +974,7 @@ fn plan_as(
                 plugin.manifest.as_object_mut()?.remove("policy");
             }
             let takes = if watched {
-                careerbrew_setup::redaction::watch_served
+                watcher_plugin
             } else {
                 careerbrew_setup::redaction::terms_and_sources_only
             };
@@ -951,9 +983,9 @@ fn plan_as(
             }
         }
         // A team file can set more than the manifest does.
-        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
-        if watched && !ctx.team_layers()?.keys().all(hours) {
-            return None;
+        if watched {
+            ctx.team_layers()?;
+            careerbrew_setup::plugins::effective_policy().ok()?;
         }
     }
     // A home with no work collects no source.

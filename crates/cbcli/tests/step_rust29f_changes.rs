@@ -1365,6 +1365,63 @@ fn a_turn_beside_team_work_hours_like_python() {
     same_turn(&h, "rust29f-team-hours");
 }
 
+/// The saved team overrides the manifest's work start. A watcher that
+/// ignores the selection schedules the first task at 09:00 instead.
+#[test]
+fn selected_team_sets_the_first_work_block_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-selected-team",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_team_hours(&h, "09:00", "17:00");
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  work_start: '10:30'\n  target_level: staff\n  pm_report_title: Team update\n",
+            ),
+            ("plugins/demo/evidence.yaml", "sources: []\n"),
+            ("plugins/demo/commands/sync.md", "List the current tasks.\n"),
+            ("plugins/demo/team.yaml", "team: []\n"),
+            ("plugins/demo/careerbrew-plugin.yaml", r#"name: demo
+version: '1'
+team_settings: teams.yaml
+settings_defaults:
+  work_start: '09:00'
+  work_end: '17:00'
+  ladder: generic-swe
+  standup_minutes: 15
+provides:
+  evidence_sources: evidence.yaml
+  commands: commands/
+connector_defaults:
+  jira: {base_url: https://jira.example.com}
+live: {team: team.yaml}
+policy:
+  agent_may_read_business: false
+  allowed_routes: [local]
+"#,
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for rel in ["day/log-2026-11-30.md", "day/plan-2026-11-30.json"] {
+        let _ = std::fs::remove_file(h.data.join(rel));
+    }
+    age_cursors(&h);
+    same_turn(&h, "rust29f-selected-team");
+    let saved = std::fs::read(h.data.join("day/plan-2026-11-30.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(plan["schedule"][0]["start"], "2026-11-30T10:30+00:00");
+}
+
 /// A company plugin that lets an agent read business data, and one project
 /// source last checked at `checked`.
 fn plant_read_grant(h: &Home, checked: &str) {
@@ -1497,9 +1554,9 @@ fn a_turn_beside_team_file_hours_like_python() {
     same_turn(&h, "rust29f-team-file");
 }
 
-/// A granted source runs natively. Other team settings still hand over.
+/// A granted source runs natively. Only known team settings can pass preflight.
 #[test]
-fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
+fn a_rebuild_reads_due_sources_but_hands_over_unknown_team_keys() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1513,23 +1570,20 @@ fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
     };
     let due = home();
     plant_read_grant(&due, "null");
-    // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
     assert_eq!(run(&due, args, &Side::Native, false).code, Some(0));
+
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
-    plant(
-        &team,
-        &[
-            (
-                "plugins/demo/teams.yaml",
-                "example:\n  target_level: staff\n",
-            ),
-            ("settings.yaml", "selected_team: example\n"),
-        ],
-    );
+    // Validate raw settings even for a team that is not selected.
+    let teams = "plugins/demo/teams.yaml";
+    plant(&team, &[(teams, "example:\n  target_level: staff\n")]);
     keep(&team);
-    assert_refused_unwritten(&team, args, "a team value besides work hours");
+    assert_eq!(run(&team, args, &Side::Native, false).code, Some(0));
+    restore(&team);
+    plant(&team, &[(teams, "example:\n  future_setting: 1\n")]);
+    keep(&team);
+    assert_refused_unwritten(&team, args, "an unknown team setting");
 }
 
 /// Without an interval the loop turns only in work hours. 07:00 is inside the
