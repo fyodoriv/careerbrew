@@ -2254,3 +2254,70 @@ fn a_review_time_that_does_not_exist_hands_over_before_the_first_prompt() {
         assert_eq!(before, after, "{at}");
     }
 }
+
+/// Normal hand-made inputs these commands once handed to Python (#2905).
+#[test]
+fn cards_and_drill_read_hand_made_inputs_as_python() {
+    strict(NOW);
+    let accented = prepare_setup(&Setup {
+        id: "accented-level",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: s\u{e9}nior\n")],
+    });
+    assert_same(&accented, &["drill", "next"], true, "accented level");
+
+    let linked = prepare_setup(&Setup {
+        id: "linked-tutor",
+        cli: &[],
+        files: &[PLAIN, ("kept-tutor/gap-items.yaml", GAP_ITEMS.1)],
+    });
+    std::os::unix::fs::symlink("kept-tutor", linked.data.join("tutor")).unwrap();
+    common::keep(&linked);
+    let args = ["drill", "next", "--json"];
+    assert_same(&linked, &args, true, "linked tutor folder");
+
+    let mut named = prepare_setup(&Setup {
+        id: "localtime-tz",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    common::with_env(&mut named, "TZ", ":/etc/localtime");
+    assert_same(&named, &["drill", "next"], true, "drill.next TZ file");
+    assert_same(&named, &["cards", "stats"], true, "cards.stats TZ file");
+
+    let locked = prepare_setup(&Setup {
+        id: "editor-lock",
+        cli: &[],
+        files: &[PLAIN, ("tutor/decks/mine.yaml", MANY_TOPICS)],
+    });
+    let lock = locked.data.join("tutor/decks/.#mine.yaml");
+    std::os::unix::fs::symlink("writer@host.123:1700000000", lock).unwrap();
+    common::keep(&locked);
+    assert_same(&locked, &["cards", "next"], true, "cards.next lock link");
+    assert_same(&locked, &["cards", "stats"], true, "cards.stats lock link");
+
+    // Python finds a zone file in any case on a Mac, where the name is typed,
+    // and fails on Linux. So the answer is checked against the exact name's.
+    let saved = prepare_setup(&Setup {
+        id: "zone-case",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "timezone: Europe/Berlin\n"),
+            ("tutor/decks/mine.yaml", MANY_TOPICS),
+            ("tutor/card-reviews.jsonl", REVIEWS),
+            ("tutor/card-state.json", STATES),
+        ],
+    });
+    let args = ["cards", "stats"];
+    assert_same(&saved, &args, true, "cards.stats named zone");
+    let want = common::observe(&saved, &args, &common::Side::Native);
+    std::fs::write(
+        saved.data.join("settings.yaml"),
+        "timezone: europe/berlin\n",
+    )
+    .unwrap();
+    common::keep(&saved);
+    let got = common::observe(&saved, &args, &common::Side::Native);
+    assert_eq!((got.code, got.stdout), (Some(0), want.stdout));
+}
