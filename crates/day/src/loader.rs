@@ -405,6 +405,10 @@ fn planner_settings(
                 cfg.inputs.project_priority = entries;
             }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
+            // A log or plan reads only its own settings. Keep the guards above
+            // for recognized keys whose values did not pass validation.
+            "selected_team" | "timezone" | "pm_slack" => return None,
+            _ if web => {}
             _ => return None,
         }
     }

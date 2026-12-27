@@ -380,9 +380,7 @@ fn supported_sources(text: &str) -> bool {
         Ok(Canon::Null) => true,
         Ok(saved @ Canon::Map(_)) => match super::field(&saved, "sources") {
             None => true,
-            Some(Canon::List(rows)) => rows
-                .iter()
-                .all(|row| matches!(super::field(row, "kind"), Some(Canon::Str(_)))),
+            Some(Canon::List(_)) => true,
             _ => false,
         },
         _ => false,

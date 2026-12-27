@@ -516,7 +516,7 @@ fn regenerate(
     for _ in 0..90 {
         when = when.succ_opt()?;
     }
-    let fresh = match crate::steps::rust13::top_gap_with(ctx, at, GAP_KEYS)? {
+    let fresh = match crate::steps::rust13::top_gap_with(ctx, at)? {
         None => None,
         Some(gap) => Some(crate::steps::rust13::goal_item(gap, when.to_string())?),
     };
@@ -565,7 +565,7 @@ pub(super) fn plan_work(
         if calendar_ok && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
             return None;
         }
-        let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+        let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
         if pops_up() && which("osascript").is_none() {
             return None;
         }
@@ -602,7 +602,7 @@ pub(super) fn interval_cycle(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Refresh> {
-    let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+    let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
     if pops_up() && which("osascript").is_none() {
         return None;
     }
@@ -903,35 +903,14 @@ fn meetings(
     Some((rows, notes))
 }
 
-/// Installed manifests have already passed plugin validation. Check the raw
-/// keys here because team_settings::layers drops unknown keys. The source
-/// and policy readers check their own inputs before the turn runs.
+/// Python takes only workflow keys from each team's defaults. The team
+/// loader checks those values and the manifest reader checks the file.
 fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
-    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
-    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
-    if let Some(defaults) = plugin
-        .manifest
-        .get("settings_defaults")
-        .filter(|v| !v.is_null())
-    {
-        if !defaults
-            .as_object()
-            .is_some_and(|map| map.keys().all(|k| known(k)))
-        {
-            return false;
-        }
-    }
-    let Some(file) = plugin.manifest.get("team_settings") else {
-        return true;
-    };
-    file.as_str()
-        .and_then(|path| read_team_settings(&plugin.root, path))
-        .is_some_and(|teams| {
-            teams.iter().all(|(_, settings)| {
-                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
-                matches!(key, Canon::Str(name) if known(name))))
-            })
-        })
+    plugin.manifest.get("team_settings").is_none_or(|file| {
+        file.as_str()
+            .and_then(|path| careerbrew_setup::plugins::read_team_settings(&plugin.root, path))
+            .is_some()
+    })
 }
 
 /// `quiet`: the rebuild and the page's goal of a home with no work.
@@ -1390,7 +1369,9 @@ impl Refresh {
                 "evidence" => {
                     if self.evidence.collects() {
                         // The step logs its own rows.
-                        crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
+                        failed = crate::steps::rust28b2_collect::collect_turn(ctx)
+                            .ok_or("refresh")?
+                            .map(str::to_owned);
                     } else {
                         let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
                         emit_fields(
@@ -1403,10 +1384,12 @@ impl Refresh {
                             ],
                         );
                     }
-                    added += self
-                        .evidence
-                        .append(ctx, store, &self.day)
-                        .ok_or("refresh")?;
+                    if failed.is_none() {
+                        added += self
+                            .evidence
+                            .append(ctx, store, &self.day)
+                            .ok_or("refresh")?;
+                    }
                 }
                 "memory" => {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
@@ -1538,7 +1521,7 @@ impl Refresh {
             let inbox = match &self.work {
                 Some(work) if added == 0 && !self.projects => Some(&work.inbox),
                 _ => {
-                    fresh = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS);
+                    fresh = crate::steps::rust13::watch::plan(ctx, store);
                     fresh.as_ref()
                 }
             };

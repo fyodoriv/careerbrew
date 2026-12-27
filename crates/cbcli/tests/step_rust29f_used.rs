@@ -221,36 +221,31 @@ fn start_checks_the_other_saved_inputs_with_a_chosen_team() {
 }
 
 #[test]
-fn start_reports_unsupported_inputs_before_writing() {
+fn start_serves_extra_keys_and_a_failed_source_natively() {
     strict(NOW);
-    for (id, file, text, reason) in [
+    for (id, file, text) in [
         (
             "future-setting",
             "settings.yaml",
             "future_setting: enabled\n",
-            "handler",
         ),
         (
             "untyped-source",
             "work/sources.yaml",
             "sources:\n- kind: []\n",
-            "handler",
         ),
         (
             "future-team",
             "plugins/demo/teams.yaml",
             "example:\n  future_setting: enabled\n",
-            "team",
         ),
     ] {
         let h = chosen_team(id, SELECTED, Some(HOURS));
         std::fs::write(h.data.join(file), text).unwrap();
-        let before = data_tree(&h.data);
         let got = start_reason(&h);
-        assert_eq!(got.status.code(), Some(64), "{id}: {got:?}");
-        assert_eq!(String::from_utf8(got.stderr).unwrap(), reason, "{id}");
-        assert!(got.stdout.is_empty());
-        assert_eq!(before, data_tree(&h.data), "{id}");
+        assert!(got.status.success(), "{id}: {got:?}");
+        assert!(got.stderr.is_empty(), "{id}: {got:?}");
+        assert!(h.data.join("day/plan-2026-11-30.json").is_file());
     }
 }
 
@@ -826,9 +821,9 @@ fn a_later_connector_error_keeps_git_results() {
     same(&h, ARGS, false, id);
 }
 
-/// A handover for an unsupported author must precede the first git command.
+/// Python records the argument type error on the evidence cursor.
 #[test]
-fn a_later_source_hands_over_before_git_runs() {
+fn a_later_source_error_keeps_the_earlier_git_call() {
     strict(NOW);
     let id = "rust29f-used-git-unsupported";
     let h = watched_git(
@@ -842,8 +837,13 @@ fn a_later_source_hands_over_before_git_runs() {
             ),
         ],
     );
-    assert_refused_unwritten(&h, ARGS, id);
-    assert_no_git_log(&h, id);
+    let got = start_reason(&h);
+    assert!(got.status.success(), "{id}: {got:?}");
+    assert!(std::fs::read_to_string(h.home.join("git-calls"))
+        .unwrap()
+        .contains("sample-repo"));
+    let cursors = std::fs::read_to_string(h.data.join("day/cursors.json")).unwrap();
+    assert!(cursors.contains("TypeError"), "{cursors}");
 }
 
 /// A damaged later source stops the start before git has run for the
@@ -882,9 +882,9 @@ fn assert_no_git_log(h: &Home, id: &str) {
     assert!(!calls.contains("sample-repo"), "{id}: {calls}");
 }
 
-/// A bad cache entry hands over before git starts.
+/// A malformed cache entry fails only its repository.
 #[test]
-fn a_bad_cache_entry_hands_over_before_any_git_log() {
+fn a_bad_cache_entry_keeps_the_other_git_source() {
     strict(NOW);
     let mut h = used(
         "rust29f-used-git-cache",
@@ -907,8 +907,20 @@ fn a_bad_cache_entry_hands_over_before_any_git_log() {
     std::fs::write(h.data.join("work/sources.yaml"), TWO_AUTHORS).unwrap();
     std::fs::remove_file(h.home.join("git-calls")).unwrap();
     age_cursors(&h);
-    assert_refused_unwritten(&h, ARGS, "rust29f-used-git-cache");
-    assert!(!h.home.join("git-calls").exists());
+    let got = observe(&h, ARGS, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(
+        got.events
+            .iter()
+            .any(|event| event.contains("work.collect.error")),
+        "{got:?}"
+    );
+    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap();
+    assert_eq!(
+        calls.lines().filter(|line| line.contains(" log ")).count(),
+        1,
+        "{calls}"
+    );
 }
 
 /// A home with no work still collects its repository at a start.

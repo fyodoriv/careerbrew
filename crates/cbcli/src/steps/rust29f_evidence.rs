@@ -88,7 +88,7 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
     found(ctx, store, &[])?;
     let held = results::load(&ctx.root, day).ok()?;
     // Every check of `work collect` comes before its first `git` call.
-    let ready = || crate::steps::rust28b2_collect::collect_ready(ctx);
+    let ready = || crate::steps::rust28b2_collect::turn_ready(ctx);
     let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store, &ready)?;
     for item in found(ctx, store, &git.rows)? {
         let item = careerbrew_setup::value::from_canon(&item);

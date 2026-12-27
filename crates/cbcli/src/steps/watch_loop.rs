@@ -83,13 +83,13 @@ fn settings_served(store: &Store<'_>, watched: bool, interval: bool) -> Option<b
             "feed_tool_sources" => text_list(value),
             other => daily_setting(other, value),
         };
-        typed && refresh::GAP_KEYS.contains(&name.as_str())
+        typed && (watched || refresh::GAP_KEYS.contains(&name.as_str()))
     }))
 }
 
 /// A setting of daily use that no turn reads, or that the native turn
-/// honors, holds the type `config set` writes. Any other name passes here and
-/// `GAP_KEYS` decides.
+/// honors, holds the type `config set` writes. Startup ignores extra keys. The interval loop
+/// still checks its supported keys.
 fn daily_setting(name: &str, value: &Canon) -> bool {
     let list =
         |item: fn(&Canon) -> bool| matches!(value, Canon::List(items) if items.iter().all(item));

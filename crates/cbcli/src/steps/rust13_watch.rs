@@ -317,8 +317,7 @@ fn project_question(reference: &str) -> Option<(String, Pairs)> {
 }
 
 /// `inbox.candidates` in this home, merged once to refuse before any write.
-/// `keys`: every key `settings.yaml` may hold.
-pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Option<Inbox> {
+pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let root = ctx.root.as_path();
     let at = super::super::rust18::py_now(ctx)?;
     let day = at.date_naive();
@@ -440,7 +439,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     let refs = has_projects.then_some(&saved_refs);
     fresh.extend(proposals);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
-        if let Some(gap) = top_gap(ctx, &at, keys, None)? {
+        if let Some(gap) = top_gap(ctx, &at, None, None)? {
             let mut when = day;
             for _ in 0..90 {
                 when = when.succ_opt()?;

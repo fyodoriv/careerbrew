@@ -15257,18 +15257,14 @@ file means no sources. The run summary and terminal use the same
 privacy terms as the open command. An unregistered source kind is skipped.
 A missing connector token fails that source and keeps the other results.
 
-The general startup row stays open. The probes use the native binary with
-Python unavailable and check that a handover leaves all data untouched.
-
-| Startup input | Recorded diagnostic |
-| --- | --- |
-| An unrecognized key in `settings.yaml` | `handler` |
-| A list instead of a text source kind in `work/sources.yaml` | `handler` |
-| An unrecognized key in the selected plugin team | `team` |
-
-Source preflight also leaves a damaged Git cache or a list in the
-`gh` author field to Python before starting Git. Remote mail and
-calendar collection have a separate ledger row.
+Startup ignores extra settings and still applies the selected team's
+workflow keys. The saved settings stay intact. Evidence collection skips
+unregistered scalar source kinds. A missing kind, a list or map used as a
+kind, or a non-text gh author fails the evidence step. Startup saves its
+error class in the cursor and continues planning. Earlier sources keep
+their cache writes. A Git source with invalid JSON in its own cache
+records a collection error and the other repositories still run.
+Remote mail and calendar collection have a separate ledger row.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.

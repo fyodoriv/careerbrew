@@ -3235,14 +3235,9 @@ pub(super) fn memory_questions(store: &Store<'_>, root: &Path) -> Option<Vec<(St
 /// One gap: its id, name and coverage.
 pub(super) type Gap = (String, String, f64);
 
-/// `top_gap` for a caller that knows more settings keys leave the gap as
-/// it is (`keys`: every key `settings.yaml` may hold).
-pub(super) fn top_gap_with(
-    ctx: &Ctx,
-    at: &careerbrew_career::when::At,
-    keys: &[&str],
-) -> Option<Option<Gap>> {
-    top_gap(ctx, at, keys, None)
+/// A refresh reads its promotion settings and leaves unrelated keys alone.
+pub(super) fn top_gap_with(ctx: &Ctx, at: &careerbrew_career::when::At) -> Option<Option<Gap>> {
+    top_gap(ctx, at, None, None)
 }
 
 /// The top promotion gap as `inbox.candidates` reads it:
@@ -3252,12 +3247,12 @@ pub(super) fn top_gap_with(
 fn top_gap(
     ctx: &Ctx,
     at: &careerbrew_career::when::At,
-    keys: &[&str],
+    keys: Option<&[&str]>,
     evidence: Option<&[Value]>,
 ) -> Option<Option<Gap>> {
     use careerbrew_career::promo;
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if settings.keys().any(|key| !keys.contains(&key.as_str())) {
+    if keys.is_some_and(|keys| settings.keys().any(|key| !keys.contains(&key.as_str()))) {
         return None;
     }
     let team = ctx.team_layers()?;
@@ -3825,7 +3820,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // The assigned tickets go here, before the project sources.
     let tickets_at = fresh.len();
     fresh.extend(proposed_sources);
-    let gap = top_gap(ctx, &at, &INBOX_SETTINGS, Some(&evidence))?;
+    let gap = top_gap(ctx, &at, Some(&INBOX_SETTINGS), Some(&evidence))?;
     if let (Some(passed), Some(gap)) = (goals, gap) {
         let (id, text, mut why, data) = goal_item(gap, when.to_string())?;
         if passed {
