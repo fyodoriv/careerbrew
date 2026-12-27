@@ -3,6 +3,7 @@
 
 record_driver_fixtures() (
     local pin=$1 scratch=$2 reference="$2/reference" driver file changed=false
+    local out="${RUNNER_TEMP:?}/step-answers"
     local cli=crates/cbcli/tests/fixtures day=crates/day/tests/fixtures
     local web=crates/web/tests/fixtures
     mkdir "$reference"
@@ -44,6 +45,11 @@ record_driver_fixtures() (
             else
                 echo "$file: missing or changed" >&2
                 changed=true
+                if [[ -f $reference/$file ]]; then
+                    check_answer "$reference/$file"
+                    mkdir -p "$out"
+                    cp "$reference/$file" "$out/"
+                fi
             fi
         done
     done
@@ -54,7 +60,12 @@ record_driver_fixtures() (
         echo 'xtask/tests/fixtures/oracle/web.json: missing or changed' >&2
         changed=true
     fi
-    [[ $changed == false ]]
+    if [[ $changed == true ]]; then
+        touch "$scratch/driver-mismatch"
+        if compgen -G "$out/*.json" > /dev/null; then
+            echo 'changed=true' >> "${GITHUB_OUTPUT:?}"
+        fi
+    fi
 )
 
 replay_driver_fixtures() {

@@ -380,6 +380,10 @@ replay|hosted)
     done
     (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
     if [[ $mode == hosted ]]; then
+        if [[ -f "$scratch/driver-mismatch" ]]; then
+            echo 'The standalone recordings differ from committed fixtures' >&2
+            exit 1
+        fi
         stage_answers
     fi
     ;;
