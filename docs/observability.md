@@ -415,6 +415,7 @@ The launcher skips the release that returned 64. With no pinned Rust, set `CAREE
 The report scripts do not install updates. If the launcher declines (64) or cannot start the renderer because the program and Cargo are missing (127), the shell writes recovery steps without any log or title text.
 This plain page does not enter the report history. A write error still makes the checkup print the sections as text.
 The shell cases in `map_2531_run_pages.rs` cover page output, P0 lookup failures, wrap-up actions, text mode and telemetry privacy.
+Each telemetry fixture checks that the shell starts no project interpreter and creates no install ID, even if an old interpreter could print a plausible summary.
 
 For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.
 For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.

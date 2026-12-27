@@ -1193,37 +1193,29 @@ fn the_checkup_line_makes_no_plugin_folder() {
     assert!(!home.data.join("plugins").exists(), "{said}");
 }
 
-/// A `.venv` that cannot import careerbrew leaves the line to the built
-/// program, and its error text stays off the page. A current built program
-/// answers before the `.venv`.
+/// A broken interpreter and one offering a plausible line must both stay idle.
 #[test]
 fn checkup_sh_keeps_a_broken_venv_off_the_page() {
-    let checkup = Checkup::new();
-    let root = checkup.home.base.join("repo");
-    let renderer = format!(
-        "'-m careerbrew.report html '*) shift 3; exec '{BIN}' __report-html html \"$@\" ;;"
-    );
-    script(
-        &root.join(".venv/bin").join("python"),
-        &format!(
-            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'synthetic-marker-2699' >&2; exit 1 ;;\nesac"
-        ),
-    );
-    let line = |checkup: &Checkup| {
-        let (_, out, err) = checkup.run(&[]);
+    for reply in [
+        "echo synthetic-marker-2699 >&2; exit 1",
+        "echo 'telemetry: synthetic-marker-2699'",
+    ] {
+        let checkup = Checkup::new();
+        script(
+            &checkup.home.base.join("repo/.venv/bin/python"),
+            &format!("touch \"$HOME/python-started\"\n{reply}"),
+        );
+        let (code, out, err) = checkup.run(&[]);
+        assert!(
+            !checkup.home.base.join("python-started").exists(),
+            "{reply}"
+        );
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(!checkup.home.data.join("telemetry.json").exists());
         let page = checkup.home.read("out/reports/latest.html");
         assert!(!page.contains("synthetic-marker"), "{out}{err}{page}");
         assert!(page.contains("pending: 0 event(s)"), "{out}{err}{page}");
-    };
-    line(&checkup);
-    script(&root.join("scripts/build-native.sh"), "exit 0");
-    script(
-        &root.join(".venv/bin").join("python"),
-        &format!(
-            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'telemetry: synthetic-marker-2699' ;;\nesac"
-        ),
-    );
-    line(&checkup);
+    }
 }
 
 /// The page runs no script and asks the network for nothing.

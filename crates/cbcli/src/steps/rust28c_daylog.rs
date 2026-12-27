@@ -135,12 +135,18 @@ fn stale_sources(
         if careerbrew_day::truthy(project.get("archived_at")) {
             continue;
         }
+        // Python iterates an empty mapping or string without visiting a source.
+        let sources = match &project["sources"] {
+            Value::Object(rows) if rows.is_empty() => continue,
+            Value::String(text) if text.is_empty() => continue,
+            value => value.as_array()?,
+        };
         let limit = match project.get("stale_after_days") {
             None => 7,
             Some(Value::String(days)) => careerbrew_projects::views::int_text(days)?,
             Some(value) => value.as_i64()?,
         };
-        for source in project["sources"].as_array()? {
+        for source in sources {
             let explicit = match source.get("reference") {
                 None | Some(Value::Null) => None,
                 Some(value) => Some(value.as_bool()?),

@@ -348,54 +348,6 @@
       "served": true,
       "start": "c2ee75d0a2f2ef8b143056dc5cd4f9db1422209f6698b755b5ef02c5de2c1872"
     },
-    "a_subscribed_link_is_like_python#11": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "link mixed-zones",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 590 38ce73bf18223bb9",
-          "settings.yaml 35 b9d1fc057ec69422",
-          "work/tasks.yaml 66 998482bec88a8454"
-        ],
-        "stdout": "plan for 2026-11-30: 3 meeting(s), 270 free min, 216 focus min, estimates x1.0\n"
-      },
-      "served": true,
-      "start": "261bee63d16d3e086ad4895cd638e7f0abe0f19ceff9a03165a3ef9a90b66336"
-    },
-    "a_subscribed_link_is_like_python#12": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "link repeated-hour",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 51 f3c1322932175cf9",
-          "day/plan-2026-11-30.json 332 1cddb487a4a6dfb2",
-          "settings.yaml 35 b9d1fc057ec69422",
-          "work/tasks.yaml 66 998482bec88a8454"
-        ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 240 free min, 192 focus min, estimates x1.0\n"
-      },
-      "served": true,
-      "start": "171acdd2f8bb1c7483f8e0f411c1d4b4a3eb1c68cb365812dd74a2fe05fb40fe"
-    },
     "a_subscribed_link_is_like_python#13": {
       "args": [
         "day",
@@ -1242,6 +1194,54 @@
       },
       "served": true,
       "start": "b20549379a26813d25bec0ff11389004e374ecddc0330d6944f7366970f50079"
+    },
+    "a_subscribed_link_is_like_python#11": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link mixed-zones",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 3;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 590 38ce73bf18223bb9",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 3 meeting(s), 270 free min, 216 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "261bee63d16d3e086ad4895cd638e7f0abe0f19ceff9a03165a3ef9a90b66336"
+    },
+    "a_subscribed_link_is_like_python#12": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "link repeated-hour",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 51 f3c1322932175cf9",
+          "day/plan-2026-11-30.json 332 1cddb487a4a6dfb2",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 66 998482bec88a8454"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 240 free min, 192 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "171acdd2f8bb1c7483f8e0f411c1d4b4a3eb1c68cb365812dd74a2fe05fb40fe"
     },
     "refresh/calendar-bytes": {
       "answer": {

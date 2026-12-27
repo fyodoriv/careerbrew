@@ -82,10 +82,11 @@ fn plugin_ids_are_scoped_and_bad_lines_do_not_change_the_store() {
         ),
     ]);
     let file = h.data.join("in/events.jsonl");
-    assert_refused_unwritten(
+    restore(&h);
+    assert_damage(
         &h,
         &["work", "feed", "add", file.to_str().unwrap()],
-        "invalid second line",
+        "error: in/events.jsonl, line 2: invalid JSON (fix: write one JSON object per line with id, at and title). Nothing was changed.",
     );
 }
 
