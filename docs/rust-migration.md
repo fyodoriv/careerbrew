@@ -16265,3 +16265,5 @@ The reader follows the choices on each stored help page, including lists that wr
 A group with a default action still runs that action.
 Bare startup still starts the app.
 The `group_usage` suite walks the registry and compares the exit status and both streams with the pinned CLI.
+The console handles `where` and `--version` before the root parser reads startup switches and their unique prefixes.
+The table repeats each group after every startup switch and checks the whole home with events enabled for invalid calls.

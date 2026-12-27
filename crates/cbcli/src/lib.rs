@@ -120,7 +120,6 @@ fn group_input(args: &[String], env: &Env, reg: &registry::Registry) -> Option<O
             Some(flag) if flag.starts_with('-') => {
                 if !words.as_slice().is_empty()
                     || matches!(flag, "-h" | "--h" | "--he" | "--hel" | "--help")
-                    || (path.is_empty() && args::START_FLAGS.contains(&flag))
                 {
                     return None;
                 }
@@ -138,24 +137,66 @@ fn group_input(args: &[String], env: &Env, reg: &registry::Registry) -> Option<O
             ),
             None => format!("the following arguments are required: {dest}"),
         };
-        let prog = if path.is_empty() {
-            "careerbrew".to_owned()
-        } else {
-            format!("careerbrew {path}")
-        };
-        let mut usage = reg.help(&path)?.split_once("\n\n")?.0.to_owned();
-        if !help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-            usage = help::usage_at(&usage, &prog, help::columns(env.columns.as_deref()), |_| {
-                false
-            })?;
-        }
-        return Some(Outcome {
-            stdout: String::new(),
-            stderr: format!("{usage}\n{prog}: error: {message}\n"),
-            code: 2,
-            emit_event: false,
-        });
+        return usage_error(&path, &message, reg, env);
     }
+}
+
+fn usage_error(path: &str, message: &str, reg: &registry::Registry, env: &Env) -> Option<Outcome> {
+    let prog = if path.is_empty() {
+        "careerbrew".to_owned()
+    } else {
+        format!("careerbrew {path}")
+    };
+    let mut usage = reg.help(path)?.split_once("\n\n")?.0.to_owned();
+    if !help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+        usage = help::usage_at(&usage, &prog, help::columns(env.columns.as_deref()), |_| {
+            false
+        })?;
+    }
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!("{usage}\n{prog}: error: {message}\n"),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// Startup switches belong to the root parser. Keep them for bare startup
+/// and leave only the group and its arguments for an explicit command.
+fn global_options<'a>(
+    args: &'a [String],
+    reg: &registry::Registry,
+    env: &Env,
+) -> Result<std::borrow::Cow<'a, [String]>, Outcome> {
+    use std::borrow::Cow;
+    let mut startup = Vec::new();
+    for (index, word) in args.iter().enumerate() {
+        if !word.starts_with("--") || word == "--" {
+            return Ok(Cow::Borrowed(&args[index..]));
+        }
+        let matches: Vec<_> = args::START_FLAGS
+            .iter()
+            .copied()
+            .chain(["--version", "--help"])
+            .filter(|flag| flag.starts_with(word.as_str()))
+            .collect();
+        match matches.as_slice() {
+            [] => return Ok(Cow::Borrowed(&args[index..])),
+            ["--version"] => return Err(done(format!("careerbrew {}\n", events::version()))),
+            ["--help"] => return Ok(Cow::Owned(vec!["--help".into()])),
+            [flag] => startup.push((*flag).to_owned()),
+            _ => {
+                let message = format!(
+                    "ambiguous option: {word} could match {}",
+                    matches.join(", ")
+                );
+                return Err(
+                    usage_error("", &message, reg, env).unwrap_or_else(|| unsupported(args, reg))
+                );
+            }
+        }
+    }
+    Ok(Cow::Owned(startup))
 }
 
 /// The environment one run reads.
@@ -400,6 +441,19 @@ fn gone_stop() -> Option<Outcome> {
 }
 
 fn serve(args: &[String], env: &Env) -> Outcome {
+    // The console reserves these queries, including incomplete dispatches.
+    match args.first().map(String::as_str) {
+        Some("where") if args.len() == 1 => {
+            return checkout()
+                .map(|root| done(format!("{root}\n")))
+                .unwrap_or_else(|| handover::refuse("argv", "route"))
+        }
+        Some("--version") if args.len() == 1 => {
+            return done(format!("careerbrew {}\n", events::version()))
+        }
+        Some("where" | "--version") => return handover::refuse("argv", "route"),
+        _ => {}
+    }
     // As in cli.main, this hint precedes argument parsing and event emission.
     if args
         .get(..2)
@@ -415,19 +469,15 @@ fn serve(args: &[String], env: &Env) -> Outcome {
     if args == ["metrics", "field", "--handovers"] {
         return handover::report(env);
     }
-    // Like console.main, both exact queries bypass parsing and event emission.
-    if args == ["--version"] {
-        return done(format!("careerbrew {}\n", events::version()));
-    }
-    if args == ["where"] {
-        if let Some(root) = checkout() {
-            return done(format!("{root}\n"));
-        }
-    }
     let reg = match registry::Registry::load() {
         Ok(reg) => reg,
         Err(_) => return handover::refuse("registry", "registry"),
     };
+    let parsed = match global_options(args, &reg, env) {
+        Ok(words) => words,
+        Err(outcome) => return outcome,
+    };
+    let args = parsed.as_ref();
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);
     }
