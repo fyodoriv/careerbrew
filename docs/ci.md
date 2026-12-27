@@ -960,6 +960,11 @@ separate historical pins that own their fixture formats. The driver job
 also checks the frozen web fixture, replays the Rust fixture tests with
 process tracing and runs the archive suite through the normal step recorder.
 
+The work-lane walks use a Rust fixture runner for the catalog solutions.
+They still check the web route, course order and saved progress. The web-action
+census dispatches the exercise check against an empty catalog. Tests of
+learner-code execution cover the practice interpreter separately.
+
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints
 `<suite>: unchanged`. If all are unchanged, there is no artifact to fetch.

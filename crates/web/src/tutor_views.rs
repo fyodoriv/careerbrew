@@ -125,9 +125,21 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 
 /// A served POST act (after the front's length and JSON checks), or None.
 pub fn act(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
-    std::panic::catch_unwind(AssertUnwindSafe(|| serve_post(ctx, dist, path, body)))
-        .ok()
-        .flatten()
+    act_with_practice(ctx, dist, path, body, None)
+}
+
+pub(crate) fn act_with_practice(
+    ctx: &Context,
+    dist: &Path,
+    path: &str,
+    body: &Value,
+    practice: Option<crate::teach_view::PracticeRunnerFactory>,
+) -> Option<Answer> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| {
+        serve_post(ctx, dist, path, body, practice)
+    }))
+    .ok()
+    .flatten()
 }
 
 fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
@@ -147,14 +159,26 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     }
 }
 
-fn serve_post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
+fn serve_post(
+    ctx: &Context,
+    dist: &Path,
+    path: &str,
+    body: &Value,
+    practice: Option<crate::teach_view::PracticeRunnerFactory>,
+) -> Option<Answer> {
     let body = body.as_object()?;
     if path == "/api/goals" {
         return crate::goals_act::post(ctx, repo(dist)?, body);
     }
     if path == "/api/teach/complete" {
         let body = Value::Object(body.clone());
-        return crate::teach_view::complete(ctx, repo(dist)?, public_dir(dist)?, &body);
+        return crate::teach_view::complete_with_practice(
+            ctx,
+            repo(dist)?,
+            public_dir(dist)?,
+            &body,
+            practice,
+        );
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),

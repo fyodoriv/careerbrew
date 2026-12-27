@@ -410,21 +410,26 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
         store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
         let fixtures = repo().join("tests/fixtures/http");
         let commands = home.home.join("commands");
-        let envs = [
+        let empty_catalog = home.home.join("empty-exercise-catalog");
+        let mut envs = vec![
             ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
             ("CAREERBREW_NOTIFY", "off"),
             ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
             ("BROWSER", "/bin/false"),
         ];
+        if name == "exercises.check" {
+            // The route census checks dispatch and the reply. Exercise
+            // execution has separate tests, so give this action no code to run.
+            std::fs::create_dir(&empty_catalog).unwrap();
+            envs.push(("CAREERBREW_EXERCISES", empty_catalog.to_str().unwrap()));
+        }
         // Python pins a time with no offset; the planner reads no other pin.
         let server = serve_with(&home, NOW.trim_end_matches("+00:00"), &envs);
         // A read past its time limit panics; the other actions still run.
         let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            // `exercises.check` runs every reference solution.
-            let seconds = if name == "exercises.check" { 240 } else { 60 };
             let path = format!("/api/actions/{name}");
             let body = json!({"values": {}}).to_string();
-            ask_within(&server, seconds, "POST", &path, &[token(TOKEN)], &body)
+            ask_within(&server, 60, "POST", &path, &[token(TOKEN)], &body)
         }));
         if name == "work.live.start" {
             let _ = command(&home, NOW, &["work", "live", "stop"]).output();
@@ -437,6 +442,20 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
         let ended = reply.status == 200
             && done["exit"].is_i64()
             && !done["output"].as_str().unwrap_or("").contains("panicked");
+        if ended && name == "exercises.check" {
+            let out = done["output"].as_str().unwrap();
+            match done["exit"].as_i64().unwrap() {
+                0 => assert_eq!(out, "exercises: 0 checked, 0 problem(s)\n"),
+                1 => assert_eq!(
+                    out,
+                    format!(
+                        "error: {}\n",
+                        careerbrew_exercises::runner::NO_PRACTICE_PYTHON
+                    )
+                ),
+                code => panic!("exercises.check exited {code}: {out}"),
+            }
+        }
         if !ended {
             // #2539: one 502 had no recorded cause. Ask the program the same
             // thing again, and list the home it saw.
