@@ -191,7 +191,7 @@ fn main() {
     if outcome.code != careerbrew_cli::UNSUPPORTED
         && args != ["--version"]
         && args != ["where"]
-        && !(args.first().is_some_and(|arg| arg == "backup") && !outcome.emit_event)
+        && group != Some("backup")
     {
         let command = careerbrew_cli::command_name(&args).unwrap_or(
             if args.first().map(String::as_str) == Some("actions") {

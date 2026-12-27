@@ -755,3 +755,36 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn retired_launcher_refusals_offer_no_python_rollback() {
+    use std::os::unix::ffi::OsStrExt;
+    let home = tempfile::tempdir().unwrap();
+    let run = |args: &[&std::ffi::OsStr]| {
+        Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .env_clear()
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path().join("data"))
+            .env("CAREERBREW_FROM_LAUNCHER", "1")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let invalid = std::ffi::OsStr::from_bytes(b"SYNTHCANARY\xff");
+    let bad_arg = run(&[invalid]);
+    assert!(String::from_utf8_lossy(&bad_arg.stderr).contains("re-enter it using a UTF-8 terminal"));
+    let backup = run(&["backup".as_ref(), "create".as_ref(), "--unknown".as_ref()]);
+    for out in [bad_arg, backup] {
+        assert_eq!(out.status.code(), Some(64));
+        assert!(out.stdout.is_empty());
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(error.contains("refused:"));
+        assert!(!error.contains("SYNTHCANARY"));
+        assert!(!error.contains("--python"));
+    }
+    assert_eq!(
+        run(&["__handovers".as_ref()]).stdout,
+        b"Hand-overs: no calls counted in the last 7 days.\n"
+    );
+}
