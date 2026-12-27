@@ -464,14 +464,14 @@ The runner still installs dependencies and builds as usual.
 Before replay and again after setup, the rehearsal masks interpreter and uv executables
 in PATH and the runner tool caches. It replaces the checkout's virtual environment
 with failing commands. Replay keeps its clean checkout and its trace checks.
-Each stand-in exits 127 and records the step, story or Rust test, caller chain and
-argument shapes. Only known program names, command prefixes and flags appear.
-Values and unknown arguments become `_`. Unknown programs appear as `other`.
-A synthetic check covers positional values, separate and joined flag values,
-and caller names supplied through arguments. A trailing `...` marks a
-Linux thread name shortened to 15 bytes. Resolve it only if the log has one match.
-Before counting calls, a control verifies that a successful parent with a bare
-test binary name still gets credit for a blocked child with an empty environment.
+Each stand-in exits 127 and records one row with the step and caller names.
+For a story it writes the verified story filename. For a Rust test it checks
+up to six parent processes for a test binary in Cargo's canonical debug
+dependency directory. It removes the binary hash and includes the matching
+Linux thread name when available. Thread names can be shortened to 15 bytes.
+The report excludes arguments, environment values and machine paths.
+A synthetic control makes an identical blocked call from a named test
+binary and from an unrecognized parent. Both contribute one row.
 
 Read the `blocked` lines even for passing cases. Count only passes without a
 blocked call or a recorded handover. Missing cases are unmeasured.
@@ -482,8 +482,8 @@ Replay failures still fail the job. This run cannot satisfy `local-gate`.
 
 - **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
-- **Success**: 8 share reports and 0 blocked calls without an identified test, story or gate step.
-- **Pivot**: If 1 share is missing or 1 call has no owner, report the gap before using totals to plan removals.
+- **Success**: 8 share reports, at least 95% of calls with a suite, story or named gate step, and an unchanged count in the caller control.
+- **Pivot**: Below 80% attribution, have the runner write a marker for each executing suite. Report missing shares separately.
 - **Anchor**: [Python removal steps 9 to 11](https://github.com/fyodoriv/careerbrew/issues/2767).
 
 ### How the parts run

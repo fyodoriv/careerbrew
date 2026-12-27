@@ -11,13 +11,17 @@ finish() {
     mv "$report/venv" .venv
   fi
   while read -r target; do sudo -n umount "$target"; done < "$report/mounts"
-  echo "no-python: blocked calls (count, step, case, caller chain, arguments)"
+  echo "no-python: blocked calls (count, step, suite or story, test thread)"
   sort "$report/calls" | uniq -c | sed 's/^/blocked /'
   echo "no-python: total $(wc -l < "$report/calls")"
   rm -rf "$report"
 }
 
 start() {
+  local target deps stub probe hash
+  target=$(cargo metadata --locked --offline --no-deps --format-version 1 | jq -er .target_directory)
+  mkdir -p "$target/debug/deps"
+  deps=$(realpath "$target/debug/deps")
   mkdir "$report"
   : > "$report/mounts"
   : > "$report/calls"
@@ -25,7 +29,7 @@ start() {
   trap finish EXIT
   stub="$report/stand-in"
   {
-    printf '#!/bin/bash\nreport=%q\nworkspace=%q\n' "$report" "$PWD"
+    printf '#!/bin/bash\nreport=%q\ndeps=%q\n' "$report" "$deps"
     cat scripts/no-python-call.sh
   } > "$stub"
   chmod +x "$stub"
@@ -54,20 +58,23 @@ start() {
       cp "$stub" ".venv/bin/${file##*/}"
     done
   fi
-  # A successful parent must not hide a blocked child. Exclude these controls.
-  cp /bin/bash "$report/probe-0123456789abcdef"
-  printf '%s\n' '/usr/bin/env -i /usr/bin/python3 --version || :' > "$report/control"
-  "$report/probe-0123456789abcdef" "$report/control" --exact logs_case
-  grep -q $'\tprobe::logs_case\t' "$report/calls"
-  echo "no-python: attributed a blocked child of a passing test"
+  # Call the stand-in from the same control inside and outside the verified
+  # binary directory. A passing parent must still contribute one call.
+  printf -v hash '%016x' "$$"
+  probe="$deps/rehearsal_probe-$hash"
+  [[ ! -e $probe ]]
+  cp /bin/bash "$probe"
+  printf '%s\n' 'printf logs_case > "/proc/$$/comm"' \
+    '/usr/bin/env -i /usr/bin/python3 --token privatevalue --token=joinedvalue positional file.py || :' > "$report/control"
+  "$probe" "$report/control"
+  rm -f "$probe"
+  [[ $(<"$report/calls") == $'replay\trehearsal_probe\tlogs_case' ]]
   : > "$report/calls"
-  # A caller can choose argv[0], a script name and values that look like commands.
-  printf '%s\n' '"$1" --token privatevalue --token=joinedvalue positional file.py --unknownflag || :' > "$report/privatecaller.sh"
-  cp "$stub" "$report/privateprogram"
-  (exec -a privatecaller /bin/bash "$report/privatecaller.sh" "$report/privateprogram")
-  grep -q $'\tother --token _ --token=_ _ _ _$' "$report/calls"
-  if grep -Eq 'private|joinedvalue|positional|file\.py|unknownflag' "$report/calls"; then exit 1; fi
-  echo "no-python: masked positional values, both flag forms and unknown programs"
+  (exec -a rehearsal_probe /bin/bash "$report/control")
+  [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
+  echo "no-python: counted one blocked call with and without a named caller"
+  echo "no-python: attributed a blocked child of a passing test"
+  echo "no-python: wrote only step and caller names"
   : > "$report/calls"
   for file in python python3 uv uvx .venv/bin/python; do
     command -v "$file" >/dev/null || continue
