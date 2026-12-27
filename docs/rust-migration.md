@@ -15776,3 +15776,11 @@ For focus and PM commands, a note that matches no ladder competency needs no tim
 
 Focus skips the kept plan after work. Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
 Focus, PM grading and sending read links on closed tasks too. A damaged links field stops the command before a write.
+
+### PM session identities and carried questions (#2824)
+
+- **Hypothesis**: Checking session identities and the question window before grading or sending prevents a handover or a partial update.
+- **Measurement**: Replay step_rust28c on hosted Linux, compare the full repair message and data tree, then repeat after restoring the record.
+- **Success**: 0 handovers on damaged records and 0 changed files. The oldest bad question in the window is named first.
+- **Pivot**: 1 wrong file, changed byte or refusal after repair means revisit the read order and window boundaries.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
