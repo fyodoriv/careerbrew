@@ -1716,6 +1716,12 @@ const LADDER: (&str, &str) = (
     "id: synthetic-ladder\nname: Synthetic ladder é\norigin: elsewhere\nsince: 2026-01-02\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft ✓\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n    descriptions: {two: Builds synthetic widgets}\n",
 );
 
+/// A stale snapshot: every ladder and company counts as added.
+const STALE: (&str, &str) = (
+    "changes/snapshot.json",
+    "{\"companies\": {}, \"ladders\": {}, \"pages\": {}, \"plugins\": {}}",
+);
+
 /// A snapshot that holds no section yet (`null`): a first run.
 const NULL_SNAPSHOT: (&str, &str) = ("changes/snapshot.json", "null");
 
