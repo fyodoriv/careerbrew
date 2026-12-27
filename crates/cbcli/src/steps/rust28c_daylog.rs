@@ -651,7 +651,8 @@ fn save<T>(
         stored_tasks = priorities::load(root).ok()?;
         // Log details read the task rows again, separately from the planner.
         if watch && !stored_tasks.is_empty() {
-            plan::saved_texts(root, &store)?.read_dues(&mut stored_tasks);
+            let saved = plan::saved_tasks(root, &store)?;
+            plan::saved_texts(&saved)?.read_dues(&mut stored_tasks);
         }
         &stored_tasks
     };

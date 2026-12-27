@@ -19,7 +19,7 @@
 
 | Container | Job | Deploys as | Source |
 |---|---|---|---|
-| Command-line app | the action registry and CLI dispatch [S3] | native program run by `careerbrew` [S1] | [S1] [S3] |
+| Command-line app | the action registry and CLI (command-line interface) dispatch [S3] | native program run by `careerbrew` [S1] | [S1] [S3] |
 | Local JSON (JavaScript Object Notation) server | the data behind the web app, bound to localhost [S4] | process started by `careerbrew serve` [S4] | [S4] |
 | Web app | views over the same actions [S1] | TypeScript build served from `web/dist` [S4] | [S1] [S4] |
 | Data folder | personal data, encrypted at rest [S1] | files under `private/` [S1] | [S1] |
@@ -27,7 +27,8 @@
 ## Codemap
 
 - Where actions are listed: the CLI reads its action registry [S3].
-- Where project records live: the projects crate keeps sources, read dates, and stale flags [S5].
+- Where work tools are read: the sources crate holds each connector [S6].
+- Where project records live: the projects crate (sources, read dates, stale flags) [S5].
 - Where this explanation is checked: the learning crate checks its structure [S7].
 - Where encrypted reads and writes happen: the vault store provides `read_text` and `write_text` [S8].
 
