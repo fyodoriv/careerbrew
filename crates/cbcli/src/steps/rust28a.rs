@@ -994,6 +994,8 @@ fn command_of(pid: i64) -> String {
 /// `str(Path(value))`, which drops `.` parts, and this program the resolved
 /// path, so the written, the Python and the resolved spelling all count.
 /// Whole arguments are compared: another path can end in the same words.
+/// macOS `ps` joins the arguments with spaces, so a path with a space can look
+/// the same there; the user, listener, token and start-time checks decide then.
 fn runs_named_front(pid: i64) -> bool {
     let Some(named) = std::env::var_os("CAREERBREW_WEB_BIN").filter(|bin| !bin.is_empty()) else {
         return false;
@@ -1008,13 +1010,18 @@ fn runs_named_front(pid: i64) -> bool {
     match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => {
             let words: Vec<&[u8]> = raw.split(|byte| *byte == 0).collect();
-            // Argument 0, or argument 1 of a script that an interpreter runs.
-            words.windows(2).take(2).any(|pair| {
+            // Argument 0, or the script an interpreter runs after its options.
+            let options = words.iter().skip(1);
+            let options = options.take_while(|word| word.starts_with(b"-")).count();
+            let script = words.get(options + 1..options + 3);
+            let mut pairs = [words.get(..2), script].into_iter().flatten();
+            let found = pairs.any(|pair| {
                 pair[1] == b"serve"
                     && fronts
                         .iter()
                         .any(|front| front.as_os_str().as_encoded_bytes() == pair[0])
-            })
+            });
+            found
         }
         // macOS has no `/proc`, and `ps` gives one text.
         Err(_) => {
@@ -1022,7 +1029,12 @@ fn runs_named_front(pid: i64) -> bool {
             let after_interpreter = text
                 .split_once(' ')
                 .filter(|(first, _)| first.starts_with('/'))
-                .map(|(_, rest)| rest);
+                .map(|(_, mut rest)| {
+                    while rest.starts_with('-') {
+                        rest = rest.split_once(' ').map_or("", |(_, more)| more);
+                    }
+                    rest
+                });
             fronts.iter().any(|front| {
                 let run = format!("{} serve ", front.display());
                 text.starts_with(&run)

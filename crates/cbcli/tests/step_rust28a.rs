@@ -2319,8 +2319,9 @@ fn open_recognizes_a_careerbrew_server_by_its_command_line() {
     }
 }
 
-/// A front that answers every request, under its own name.
-const FRONT: &str = r#"#!/usr/bin/perl
+/// A front that answers every request, under its own name. Its interpreter
+/// takes an option, which then stands before the script in the command line.
+const FRONT: &str = r#"#!/usr/bin/perl -w
 use IO::Socket::INET;
 my $s = IO::Socket::INET->new(
     LocalAddr => "127.0.0.1", LocalPort => $ARGV[2], Listen => 5, ReuseAddr => 1
