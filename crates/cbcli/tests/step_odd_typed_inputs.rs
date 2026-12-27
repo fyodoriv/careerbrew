@@ -1,10 +1,14 @@
 //! Settings and timestamp parity, and the native company sink contract.
 mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use common::*;
+use oracle::{assert_same, control, prepare_setup};
 
 const NOW: &str = "2026-12-03T09:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -44,11 +48,7 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
         );
         keep(&home);
         for args in SETTINGS {
-            assert_ne!(
-                observe(&home, args, &Side::Python).code,
-                Some(0),
-                "{label}: Python"
-            );
+            assert_ne!(control(&home, args).code, Some(0), "{label}: Python");
             assert_stopped_unwritten(&home, args, label);
         }
         restore(&home);
@@ -75,11 +75,7 @@ fn settings_rewrite_leaves_unreadable_indented_tab_lines_alone() {
         });
         save(&home, "settings.yaml", text);
         keep(&home);
-        assert_ne!(
-            observe(&home, SETTINGS[0], &Side::Python).code,
-            Some(0),
-            "{id}"
-        );
+        assert_ne!(control(&home, SETTINGS[0]).code, Some(0), "{id}");
         assert_stopped_unwritten(&home, SETTINGS[0], id);
     }
 }
@@ -102,7 +98,7 @@ fn priority_edits_check_settings_before_creating_summary_folders() {
         &["work", "priority", "set", "beta", "--rank", "1"][..],
         &["work", "priority", "remove", "alpha"],
     ] {
-        assert_ne!(observe(&home, args, &Side::Python).code, Some(0));
+        assert_ne!(control(&home, args).code, Some(0));
         assert_stopped_unwritten(&home, args, "priority folders");
     }
 }
@@ -284,7 +280,7 @@ fn learn_status_hands_over_a_card_state_with_second_sixty() {
     restore(&home);
     save(&home, state, &CARD.replace(":59+", ":60+"));
     keep(&home);
-    assert_ne!(observe(&home, args, &Side::Python).code, Some(0), "Python");
+    assert_ne!(control(&home, args).code, Some(0), "Python");
     assert_refused_unwritten(&home, args, "second 60");
 }
 
@@ -347,7 +343,7 @@ fn web_card_review_hands_over_a_card_state_with_second_sixty() {
     );
     keep(&home);
     let grade = &["cards", "grade", "sample", "good"];
-    assert_ne!(observe(&home, grade, &Side::Python).code, Some(0), "Python");
+    assert_ne!(control(&home, grade).code, Some(0), "Python");
     restore(&home);
     let mut before = Vec::new();
     walk(&home.data, &home.data, &mut before);
@@ -382,7 +378,7 @@ fn company_sinks_keep_native_add_and_refresh() {
             &["plugin", "add", plugin.to_str().unwrap()][..],
             &["plugin", "refresh"],
         ] {
-            let legacy = observe(&home, args, &Side::Python);
+            let legacy = control(&home, args);
             assert_eq!(legacy.code, Some(2), "{sink}: Python {args:?}");
             assert!(legacy.stdout.contains("names a company log system"));
             let native = observe(&home, args, &Side::Native);

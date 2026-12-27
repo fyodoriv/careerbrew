@@ -1,7 +1,11 @@
 //! Older commands must stop before they rewrite hand-edited settings.
 mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use common::*;
+use oracle::prepare_setup;
 use std::{fs, path::PathBuf, process::Command};
 
 const NOW: &str = "2026-11-30T09:00:00";
@@ -42,7 +46,7 @@ fn team_selection_stops_before_locking_settings() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "team-settings-tabs",
-        cli: &[&["plugin", "add", "~/sample-plugin"]],
+        cli: &[],
         files: &[
             PLAIN,
             (
@@ -55,6 +59,12 @@ fn team_selection_stops_before_locking_settings() {
             ),
         ],
     });
+    let args = &["plugin", "add", "~/sample-plugin"];
+    let expected = oracle::control(&h, args);
+    let installed = observe(&h, args, &Side::Native);
+    assert_eq!(installed, expected, "native team plugin setup");
+    assert_eq!(installed.code, Some(0), "{installed:?}");
+    assert!(h.data.join("plugins/sample/teams.yaml").is_file());
     fs::write(h.data.join("settings.yaml"), TAB).unwrap();
     reject(&h, &["settings", "team", "sample-team"]);
 }

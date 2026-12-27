@@ -90,6 +90,14 @@ then the hosted `native-cli-replay` job.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Saved inputs and checkup replay (#2767)
+
+`step_odd_typed_inputs` and `step_odd_saved_inputs` use pinned CLI answers and HTTP statuses.
+They still check the native response and the data folder after a refusal.
+`step_settings_rewrite_writers` installs its team plugin with the native CLI and compares the setup result with the recording.
+`checkup_odd_host_live` keeps its local server. It compares the saved source result and request bytes, including the Host and authorization headers, after masking the listener port.
+Only the hosted recorder starts the reference program.
+
 ### Record six more live suites (#2247)
 
 `ai_track`, `handover_review_parity`, `step_checkup_records`,
