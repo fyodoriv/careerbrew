@@ -16,6 +16,8 @@ pub(crate) struct Route {
     pub tls: bool,
     /// `user:password` of the proxy.
     pub login: Option<String>,
+    /// Credentials for the TLS proxy inside the CONNECT tunnel only.
+    pub forwarded_login: Option<String>,
     /// The peer is the address's own host: the request line holds the path.
     pub direct: bool,
     /// `host:port` to tunnel to through the proxy, for an `https://` address.
@@ -245,7 +247,7 @@ fn exchange(
         netloc.to_owned()
     };
     // The peer an odd host names: the server itself, or the tunnel's end.
-    let peer = if odd && (route.direct || route.tunnel.is_some()) {
+    let peer = if odd && (route.direct || (https && route.tunnel.is_some())) {
         let controls = if route.direct {
             "InvalidURL"
         } else {
@@ -256,7 +258,7 @@ fn exchange(
     } else {
         None
     };
-    let target = if route.direct || route.tunnel.is_some() {
+    let target = if route.direct || (https && route.tunnel.is_some()) {
         format!("{slash}{path}")
     } else {
         url.to_owned()
@@ -292,18 +294,19 @@ fn exchange(
         Some(name) => Some(name),
         None => peer.as_ref().map(encoded).transpose()?,
     };
-    let signs_in = route.login.as_ref().map(|login| {
+    let authorization = |login: &String| {
         use base64::Engine as _;
         let coded = base64::engine::general_purpose::STANDARD.encode(login);
         format!("Proxy-Authorization: Basic {coded}\r\n")
-    });
+    };
+    let signs_in = route.login.as_ref().map(authorization);
     let end = Instant::now() + limit;
     let server = match &peer {
         Some(peer) if route.direct => peer,
         _ => &route.server,
     };
     let mut stream = connect(server, route.tls, end)?;
-    if https && !route.direct {
+    if (https && !route.direct) || route.tunnel.is_some() {
         let name = peer
             .as_deref()
             .or(route.tunnel.as_deref())
@@ -338,6 +341,8 @@ fn exchange(
     // A tunnel already took the proxy's password.
     if route.tunnel.is_none() {
         head.extend(signs_in.as_deref().unwrap_or_default().bytes());
+    } else if let Some(login) = &route.forwarded_login {
+        head.extend(authorization(login).bytes());
     }
     head.extend(b"\r\n");
     // The `Host` line is Latin-1, not UTF-8.
@@ -623,6 +628,7 @@ mod tests {
             login: None,
             direct: true,
             tunnel: None,
+            forwarded_login: None,
         };
         std::thread::spawn(move || drop(server.accept()));
         let error = get(&route, "http://pages.example.net/", &[], None)
@@ -705,6 +711,7 @@ mod tests {
             login: None,
             direct: false,
             tunnel: None,
+            forwarded_login: None,
         };
         std::thread::spawn(move || {
             let (mut link, _) = server.accept().unwrap();

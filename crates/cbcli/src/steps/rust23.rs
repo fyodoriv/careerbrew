@@ -126,9 +126,6 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     super::rust16::pin_clock(&ctx.root)?;
     let today = careerbrew_workday::today().to_string();
-    if let Some(problem) = careerbrew_web::watch_input::status(&store, &ctx.root, &today) {
-        return Some(watch_damage::stop(problem));
-    }
     let summary = match super::rust17::summary("day.watch", ctx, &today)? {
         Ok(summary) => summary,
         Err(refused) => return Some(refused),

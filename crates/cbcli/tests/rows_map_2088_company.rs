@@ -32,7 +32,7 @@ fn source_changes_name_companies_that_cite_the_page() {
         .collect();
     snapshot["pages"] = json!(pages);
     home.write(path, &snapshot.to_string());
-    let output = home.ok(NOW, &["changes"]);
+    let output = home.ok(NOW, &["changes", "--fetch"]);
     for (id, company) in cited {
         let prefix = format!("removed: page {id} -> ");
         let line = output

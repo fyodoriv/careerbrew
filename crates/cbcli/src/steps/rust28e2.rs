@@ -658,6 +658,9 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
 
 struct Row {
     id: String,
+    // Keep merge provenance in the model. The report does not publish it.
+    #[allow(dead_code)]
+    source: &'static str,
     title: String,
     cwd: String,
     branch: String,
@@ -765,6 +768,7 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
         };
         out.push(Row {
             id: id.to_owned(),
+            source: if r.is_some() { "both" } else { "host" },
             title: h.get("title").to_owned(),
             cwd: h.get("cwd").to_owned(),
             branch: h.get("branch").to_owned(),
@@ -793,6 +797,7 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
         }
         out.push(Row {
             id,
+            source: "careerbrew",
             title: project.to_owned(),
             cwd: String::new(),
             branch: String::new(),
@@ -835,6 +840,58 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
         messages: host.messages.clone(),
         counts,
     })
+}
+
+#[test]
+fn sessions_merge_and_sort_by_id_without_moving_the_ask() {
+    let host = parse(r#"{
+        "sessions": [
+            {"id":"h-idle","title":"Host beta"},
+            {"id":"h-run","title":"Host alpha","running":true,"last":"Building"}
+        ],
+        "merged": [{"repo":"example/tool","number":4,"url":"https://example.com/pull/4","kind":"fix"}]
+    }"#).unwrap().ok().unwrap();
+    let rows = [
+        serde_json::json!({"id":"h-idle","project":"beta","attention":"done","activity":{}}),
+        serde_json::json!({"id":"cb-only","project":"gamma","attention":"soon","activity":{}}),
+        serde_json::json!({"id":"h-run","project":"alpha","attention":"now","activity":{}}),
+    ];
+    let asks = [
+        serde_json::json!({"id":"q1","step":"session:h-run","text":"Approve the synthetic plan?"}),
+    ];
+    let model = build(&host, &rows, &asks).unwrap();
+    let pairs: Vec<_> = model
+        .sessions
+        .iter()
+        .map(|row| (row.id.as_str(), row.attention, row.source))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("h-run", "now", "both"),
+            ("cb-only", "soon", "careerbrew"),
+            ("h-idle", "done", "both"),
+        ]
+    );
+    assert_eq!(model.counts, [1, 1, 0, 1]);
+    assert_eq!(model.sessions[0].title, "Host alpha");
+    assert_eq!(model.sessions[0].doing, "Building");
+    assert_eq!(model.sessions[1].title, "gamma");
+    assert_eq!(model.sessions[2].title, "Host beta");
+    assert_eq!(model.sessions[0].ask, "Approve the synthetic plan?");
+    assert_eq!(model.sessions[0].asks, 1);
+    assert!(model.sessions[1..]
+        .iter()
+        .all(|row| row.ask.is_empty() && row.asks == 0));
+    assert_eq!(
+        (&*model.asks[0].id, &*model.asks[0].step),
+        ("q1", "session:h-run")
+    );
+    assert_eq!(model.merged.len(), 1);
+    assert_eq!(
+        (&*model.merged[0].repo, model.merged[0].number),
+        ("example/tool", 4)
+    );
 }
 
 /// The last page of an earlier day: its `prs_merged`, or None.
@@ -1202,6 +1259,23 @@ fn cell(c: &Cell) -> String {
         }
         Cell::Link(text, _) | Cell::Text(text) => format!("<td>{}</td>", esc(text)),
     }
+}
+
+#[test]
+fn an_unsafe_table_url_leaves_only_the_separate_label() {
+    let table = Table {
+        title: "T",
+        headers: &["a"],
+        rows: vec![vec![Cell::Link(
+            "click".into(),
+            "javascript:alert(1)".into(),
+        )]],
+        foot: Vec::new(),
+        empty: "",
+    };
+    let page = self::table(&table);
+    assert!(page.contains("<td>click</td>"), "{page}");
+    assert!(!page.contains("javascript:"), "{page}");
 }
 
 pub(super) fn table(tb: &Table) -> String {

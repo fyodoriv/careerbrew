@@ -1,6 +1,5 @@
-//! `tests/unit/test_issue_267.py` against the native live feed (#2088 Part A):
-//! the cycle contract over source adapters. The expected values are the ones
-//! the Python tests assert. Synthetic fixtures only.
+//! Native live-feed source adapters and cycle behavior (#267, #2088 Part A).
+//! These tests use synthetic fixtures.
 
 use careerbrew_feed::feed;
 use careerbrew_live::{cli, live};

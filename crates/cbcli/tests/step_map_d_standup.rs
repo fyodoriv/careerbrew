@@ -309,7 +309,7 @@ fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
     assert!(row["dismiss"].as_str().unwrap().contains("never planned"));
 }
 
-/// The `test_issue_110.py` cases the recorded view above does not hold.
+/// The issue #110 cases the recorded view above does not hold.
 #[test]
 fn standup_merges_across_sources_and_keeps_private_events_out() {
     let _home = WEB_HOME.lock().unwrap();

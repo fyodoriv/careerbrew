@@ -402,7 +402,7 @@ pub(in crate::steps) fn save_for_watch_why(
         checked = true;
         write.then_some(())
     };
-    let saved = save(ctx, wall, View::Log(None), also, check, why);
+    let saved = save(ctx, wall, View::Watch, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
@@ -434,6 +434,7 @@ enum View {
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
+    Watch,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -449,7 +450,9 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) | View::Sending(_) => !crate::steps::unowned::knowledge_changed(),
+        View::Watch | View::Log(_) | View::Sending(_) => {
+            !crate::steps::unowned::knowledge_changed()
+        }
         View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
         View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
         View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
@@ -469,8 +472,9 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let log = matches!(view, View::Log(_));
-    let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
+    let watch = matches!(view, View::Watch);
+    let log = watch || matches!(view, View::Log(_));
+    let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
             let mut cfg = if ctx.plugins_present() {
@@ -506,6 +510,8 @@ fn save<T>(
     let cfg_days = cfg.inputs.days;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
+    // The watcher rebuilds the log with the same saved due dates as its plan.
+    today.python_due |= watch;
     today.remote_calendars |= remote;
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
@@ -637,11 +643,15 @@ fn save<T>(
     };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
-    let stored_tasks;
+    let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
     } else {
         stored_tasks = priorities::load(root).ok()?;
+        // Log details read the task rows again, separately from the planner.
+        if watch && !stored_tasks.is_empty() {
+            plan::saved_texts(root, &store)?.read_dues(&mut stored_tasks);
+        }
         &stored_tasks
     };
     let projects_file = match today.projects.as_ref() {

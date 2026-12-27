@@ -4,7 +4,12 @@ use yaml_rust2::parser::{Event, Parser};
 /// Pass a data-relative file, a location such as "line 2" or "item 1, key due",
 /// and fixed descriptions. Never interpolate record contents.
 pub fn message(file: &str, place: &str, wrong: &str, fix: &str) -> String {
-    format!("error: {file}, {place}: {wrong} (fix: {fix}). Nothing was changed.")
+    file_message(&format!("{file}, {place}"), wrong, fix)
+}
+
+/// A read error affects the whole file, before any line or item is available.
+pub fn file_message(file: &str, wrong: &str, fix: &str) -> String {
+    format!("error: {file}: {wrong} (fix: {fix}). Nothing was changed.")
 }
 
 /// Find a one-based key line. Sequence indexes are zero-based decimal strings.

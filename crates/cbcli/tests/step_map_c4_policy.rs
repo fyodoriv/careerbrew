@@ -1,5 +1,5 @@
-//! Part C of the unit test map (#2088): the policy checks of
-//! `test_v2_grader.py`. All data is made up. No Python runs.
+//! Part C of the unit test map (#2088): corporate setup and connector policy.
+//! All data is made up. No Python runs.
 
 mod port_home;
 
@@ -90,13 +90,20 @@ fn a_calendar_link_and_an_imap_host_obey_the_host_policy() {
         plan["calendar_errors"],
         serde_json::json!(["ics: ConnectorError"])
     );
-    let (_, out, err) = home.run_with(NOW, &envs, &["mail", "scan"]);
+    let (code, out, err) = home.run_with(NOW, &envs, &["mail", "scan"]);
+    assert_ne!(code, 64, "{out}{err}");
     assert!(
         (out.clone() + &err).contains("account error m: ConnectorError"),
         "{out}{err}"
     );
 
     let hosts = ["jira.example.com".to_owned()];
+    for denied in ["calendar.evil.example.net", "imap.evil.example.net"] {
+        assert!(!careerbrew_sources::http::host_allowed(
+            denied,
+            Some(&hosts)
+        ));
+    }
     let bridge = careerbrew_sources::http::host_allowed("127.0.0.1", Some(&hosts));
     assert!(bridge, "a mail bridge on this machine is always allowed");
 }

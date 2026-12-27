@@ -921,6 +921,31 @@ fn a_start_reads_a_repository_through_a_users_home_like_python() {
     );
 }
 
+/// A corporate machine plans no job-hunt study, and its start is native.
+#[test]
+fn a_start_on_a_corporate_machine_is_like_python() {
+    strict(NOW);
+    const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
+    const INTERVIEW: (&str, &str) = (
+        "goals.yaml",
+        "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
+    );
+    for (id, files) in [
+        ("rust29f-corporate", &[PLAIN, CORPORATE][..]),
+        (
+            "rust29f-corporate-used",
+            &[PLAIN, CORPORATE, USED_TASKS, USED_GOALS][..],
+        ),
+        (
+            "rust29f-corporate-interview",
+            &[PLAIN, CORPORATE, USED_TASKS, INTERVIEW][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        same(&h, ARGS, false, id);
+    }
+}
+
 /// The turn of a start collects a local repository, and counts one that fails.
 #[test]
 fn a_start_with_a_git_source_is_like_python() {

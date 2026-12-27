@@ -10,7 +10,7 @@
 //! Served now:
 //! - `POST /api/timing`: `time_saved.record_web` and its `web.timing` row.
 //! - `POST /api/tasks`: `priorities.add` for a title, whole-number impact
-//!   and urgency, hours, string competencies and a `YYYY-MM-DD` due date.
+//!   and urgency, hours, string competencies and any API-supported due date.
 //! - `POST /api/tasks/<id>/done`: `priorities.done` and its
 //!   `metrics.jsonl` row, the "already done" and "unknown task" refusals.
 //!   Once the task file is written, a failed row answers 500 and never
@@ -558,16 +558,22 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
         Some(_) => return None,
     };
     let due = match body.get("due") {
-        None | Some(Value::Null) => Canon::Null,
-        Some(Value::String(s)) if s.is_empty() || crate::day_views::iso_day(s).is_some() => text(s),
-        Some(Value::String(s)) => {
+        None => Canon::Null,
+        // Do not turn an overflowing number into an absent deadline.
+        Some(Value::Number(n)) if big(n) => {
+            return Some(bad_request("due must be a date like 2026-10-21"))
+        }
+        Some(value) => careerbrew_setup::value::to_canon(value),
+    };
+    if !careerbrew_day::planner::api_due(&due) {
+        if let Canon::Str(s) = &due {
             return Some(bad_request(&format!(
                 "due must be a date like 2026-10-21, not {}",
                 careerbrew_career::py::repr(s)
-            )))
+            )));
         }
-        Some(_) => return None,
-    };
+        return None;
+    }
     if !in_range(hours) {
         return Some(bad_request(&format!(
             "hours must be a number from 0.05 to 200, not {}",

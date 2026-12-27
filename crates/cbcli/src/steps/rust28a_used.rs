@@ -85,10 +85,12 @@ pub(super) fn start(
         // As the watcher's turn: a saved record Python reads another way
         // hands over before any write.
         read_as_python(ctx, &store)?;
+        // The start page reads the notices too.
+        (!crate::steps::rust13::watch::broken_notices(&store, root)).then_some(())?;
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
         Some(refresh::plan_work(
-            ctx, &store, vault, watch_on, false, &extra,
+            ctx, &store, vault, watch_on, false, &extra, None,
         )?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;

@@ -444,7 +444,10 @@ mod unit_controls {
 
 // A refusal is still a run. The matcher checks invocation, not success.
 fn invocations(stories: &str) -> Vec<&str> {
-    regex::Regex::new(r#"(?:^|[^\w"'-])cb\s+|bin/careerbrew"?\s+"#)
+    // The web stories start the built program: `"$NATIVE" serve --port …`.
+    regex::Regex::new(
+        r#"(?:^|[^\w"'-])cb\s+|bin/careerbrew"?\s+|(?:"\$(?:NATIVE|native)"|careerbrew-native"?)\s+"#,
+    )
         .unwrap()
         .find_iter(stories)
         .map(|m| &stories[m.end()..])
@@ -534,6 +537,17 @@ fn coverage_requires_a_whole_command() {
     for name in ["jobs.strategy", "work.feed.show", "serve"] {
         assert!(covered(name, &calls));
     }
+    for start in [
+        "HOME=\"$S\" \"$NATIVE\"",
+        "exec \"$native\"",
+        "exec \"$ROOT/target/release/careerbrew-native\"",
+    ] {
+        assert!(covered(
+            "serve",
+            &invocations(&format!("{start} serve --port 1"))
+        ));
+    }
+    assert!(!covered("serve", &invocations("\"$NATIVE_LOG\" serve")));
     assert!(!covered("work.feed", &invocations("cb work feed-x")));
     assert!(!covered("jobs.log", &calls));
     assert!(!covered(

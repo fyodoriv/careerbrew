@@ -1,47 +1,51 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
-const seed = `
-from careerbrew import config, server
-
-config.set_value("pm_slack", "#e2e-disconnected")
-with server.make_server(0, "e2e-token-not-secret") as http:
-    print(f"pm-slack-fixture:{http.server_address[1]}", flush=True)
-    http.serve_forever()
-`;
 
 export async function disconnectedSlackServer(now: string) {
   const root = mkdtempSync(join(tmpdir(), "careerbrew-pm-slack-"));
   const home = join(root, "home");
   mkdirSync(home);
-  const child = spawn(join(repo, ".venv/bin/python"), ["-I", "-B", "-c", seed], {
-    cwd: repo,
-    env: {
-      PATH: "/usr/bin:/bin",
-      HOME: home,
-      XDG_CONFIG_HOME: join(home, "config"),
-      XDG_CACHE_HOME: join(home, "cache"),
-      XDG_STATE_HOME: join(home, "state"),
-      CAREERBREW_HOME: join(root, "data"),
-      CAREERBREW_KEY_FILE: join(root, "key"),
-      CAREERBREW_PAIR_KEY_FILE: join(root, "pair"),
-      CAREERBREW_PUBLIC_CARDS: join(root, "cards"),
-      CAREERBREW_BACKUP_DIRS: join(root, "backups"),
-      CAREERBREW_COMMANDS_DIR: join(root, "commands"),
-      CAREERBREW_CLAUDE_CONFIG: join(home, "claude.json"),
-      CAREERBREW_CODEX_CONFIG: join(home, "codex.toml"),
-      CAREERBREW_NOW: now,
-      CAREERBREW_HTTP_FIXTURES: join(repo, "tests/fixtures/http"),
-      CAREERBREW_LLM: "off",
-      CAREERBREW_NOTIFY: "off",
-      CAREERBREW_EVENTS: "off",
-      CAREERBREW_POSTHOG_KEY: "",
-      CAREERBREW_TELEMETRY_URL: "http://127.0.0.1:9",
-    },
+  const env = {
+    PATH: "/usr/bin:/bin",
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, "config"),
+    XDG_CACHE_HOME: join(home, "cache"),
+    XDG_STATE_HOME: join(home, "state"),
+    CAREERBREW_HOME: join(root, "data"),
+    CAREERBREW_KEY_FILE: join(root, "key"),
+    CAREERBREW_PAIR_KEY_FILE: join(root, "pair"),
+    CAREERBREW_PUBLIC_CARDS: join(root, "cards"),
+    CAREERBREW_BACKUP_DIRS: join(root, "backups"),
+    CAREERBREW_COMMANDS_DIR: join(root, "commands"),
+    CAREERBREW_CLAUDE_CONFIG: join(home, "claude.json"),
+    CAREERBREW_CODEX_CONFIG: join(home, "codex.toml"),
+    CAREERBREW_NOW: now,
+    CAREERBREW_HTTP_FIXTURES: join(repo, "tests/fixtures/http"),
+    CAREERBREW_LLM: "off",
+    CAREERBREW_NOTIFY: "off",
+    CAREERBREW_EVENTS: "off",
+    CAREERBREW_POSTHOG_KEY: "",
+    CAREERBREW_TELEMETRY_URL: "http://127.0.0.1:9",
+    CAREERBREW_SERVE_TOKEN: "e2e-token-not-secret",
+    CAREERBREW_NATIVE_PYTHON: "off",
+  };
+  const seed = process.env.CAREERBREW_WEB_SEED_BIN;
+  const front = join(seed ? dirname(seed) : join(repo, "target/debug"), "web-component");
+  try {
+    execFileSync(join(repo, "target/release/careerbrew-native"), ["config", "set", "pm_slack", "#e2e-disconnected"], {
+      cwd: repo, env, stdio: "ignore",
+    });
+  } catch {
+    rmSync(root, { recursive: true, force: true });
+    throw new Error("Could not configure disconnected Slack fixture");
+  }
+  const child = spawn(front, ["serve", "--port", "0", "--dist", join(repo, "web/dist")], {
+    cwd: repo, env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   let closed = false;
@@ -73,7 +77,7 @@ export async function disconnectedSlackServer(now: string) {
       child.once("close", () => { clearTimeout(timer); reject(new Error("Disconnected Slack fixture closed before readiness")); });
       child.stdout.on("data", (data: Buffer) => {
         line += data.toString();
-        const match = /^pm-slack-fixture:([1-9][0-9]{0,4})$/m.exec(line);
+        const match = /^careerbrew web app \(native\): http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\//m.exec(line);
         if (!line.includes("\n") || !match || Number(match[1]) > 65535) return;
         clearTimeout(timer);
         resolve(Number(match[1]));

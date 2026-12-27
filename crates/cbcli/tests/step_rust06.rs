@@ -940,14 +940,25 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         &["backup", "create"],
         json!([modes, since_epoch.as_nanos().to_string()]),
         || {
-            let mut python = Command::new(repo().join(".venv/bin/python"));
-            base(&mut python, &home);
-            let output = python
+            // Identical helpers in both trees would hide a working-tree lookup.
+            let checkout = std::env::var_os("CAREERBREW_STEP_RECORD_ROOT").unwrap();
+            let root = Path::new(&checkout).canonicalize().unwrap();
+            let mut writer = legacy_archive(&home);
+            assert_eq!(writer.get_current_dir(), Some(root.as_path()));
+            let interpreter = Path::new(writer.get_program());
+            assert_eq!(interpreter, root.join(".venv/bin/python"));
+            let search = writer
+                .get_envs()
+                .find(|(name, _)| *name == "PYTHONPATH")
+                .unwrap()
+                .1
+                .unwrap();
+            assert_eq!(
+                std::env::split_paths(search).next(),
+                Some(root.join("tests/oracles/model_guard"))
+            );
+            let output = writer
                 .env("CAREERBREW_BACKUP_DIRS", &python_target)
-                .args([
-                    "-c",
-                    "from tests.oracles.legacy_archive import create; print(create()[0])",
-                ])
                 .output()
                 .unwrap();
             assert!(output.status.success(), "{output:?}");

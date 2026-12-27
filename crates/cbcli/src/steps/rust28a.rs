@@ -55,27 +55,11 @@ mod checkup;
 #[path = "rust28a_refresh.rs"]
 mod refresh;
 
-/// `research.refresh(read_allowed=False)` for the watcher's turn: every read
-/// is refused, so each stale source is marked unread and no request is made.
-/// With `write` off it only checks. None when only Python can do it.
-pub(super) fn refresh_unread(ctx: &super::Ctx, write: bool) -> Option<()> {
+/// Validate project inputs during planning. Only a rebuild performs reads.
+pub(super) fn watch_refresh(ctx: &super::Ctx, write: bool) -> Option<()> {
     let vault = super::rust24::vault_context()?;
     let every = super::rust24::load_projects(&vault.store(), &ctx.root)?;
     refresh_records(ctx, &vault, every, write)
-}
-
-/// Whether a plugin lets Python's refresh read a source of `records`. The
-/// refresh above reads none, so a watcher turn must not run it then.
-pub(super) fn read_due(
-    ctx: &super::Ctx,
-    records: impl FnOnce() -> Option<Vec<(String, careerbrew_vault::canon::Canon)>>,
-) -> Option<bool> {
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if policy["agent_may_read_business"] != true {
-        return Some(false);
-    }
-    let reading = super::rust24::project_reading(ctx, &policy)?;
-    refresh::due(ctx, &reading, super::rust18::py_now_utc(ctx)?, records()?)
 }
 
 /// The checks of that refresh on records not saved yet; it writes nothing.
@@ -95,9 +79,21 @@ fn refresh_records(
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::rust24::project_reading(ctx, &policy)?;
     let now = super::rust18::py_now_utc(ctx)?;
-    let planned = refresh::plan(ctx, vault, &reading, now, false, every)?;
+    let allowed = policy["agent_may_read_business"] == true;
     if write {
-        planned.apply(ctx)?;
+        refresh::plan(ctx, vault, &reading, now, allowed, every)?.apply(ctx)?;
+    } else {
+        let mut every = every;
+        super::rust28absorb::normalize_for_add(&mut every, false)?;
+        refresh::prepare_jobs(
+            ctx,
+            vault,
+            &reading,
+            now,
+            allowed,
+            &every,
+            &now.naive_utc().date().to_string(),
+        )?;
     }
     Some(())
 }
@@ -256,8 +252,7 @@ fn missing_key(vault: &Context) -> Option<Outcome> {
     refused(&missing_key_text(vault)?)
 }
 
-/// True for a token file that is there and does not read. It is never
-/// overwritten.
+/// An unreadable token stops open. Startup replaces it under the web lock.
 fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
     let path = token::web_token_path(root);
     std::fs::symlink_metadata(&path).is_ok()
@@ -411,7 +406,7 @@ pub(super) fn open_notification_view(ctx: &Ctx, view: &str) -> bool {
 /// would start a second server.
 fn started(ctx: &Ctx, view: &str) -> Option<Result<(i64, String), String>> {
     let mut failed = None;
-    if let Some(found) = running_url(ctx, view, &mut failed) {
+    if let Some(found) = running_url(ctx, view, &mut failed, false) {
         return Some(Ok(found));
     }
     Some(Err(failed?))
@@ -429,16 +424,30 @@ fn startup_message(port: i64) -> String {
     )
 }
 
+/// Python treats any falsy JSON state as an empty server record.
+pub(super) fn server_pairs(state: Canon) -> Option<Vec<(Canon, Canon)>> {
+    match state {
+        Canon::Map(pairs) => Some(pairs),
+        other if !super::rust13::truthy(&other) => Some(Vec::new()),
+        _ => None,
+    }
+}
+
 /// Err holds the error to print; with none, Python runs the command.
 pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
     let mut failed = None;
-    running_url(ctx, "", &mut failed).ok_or(failed)
+    running_url(ctx, "", &mut failed, true).ok_or(failed)
 }
 
 /// Reuse the tracked server or start one under `day/web.lock`. `failed` says
 /// why the command ends here; it is set before the first write, so a later
 /// failure cannot retry.
-fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i64, String)> {
+fn running_url(
+    ctx: &Ctx,
+    view: &str,
+    failed: &mut Option<String>,
+    starting: bool,
+) -> Option<(i64, String)> {
     // Another writer can leave a token file readable (#2063).
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
@@ -459,6 +468,9 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         .ok()?;
     let _held = Held::exclusive(fh)?;
     if settle {
+        if !starting && token_broken(&vault, &ctx.root) {
+            return None;
+        }
         settle_token(&vault, ctx, port, failed)?;
         // Settled: a later refusal is one again, not a failed start.
         *failed = None;
@@ -610,14 +622,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
 
 /// `server._token` where no stored token fits: a token file that reads but
 /// holds none is replaced, a per-run token in `day/web.json` is adopted, and a
-/// tracked server gets a first one. A file that does not read is never
-/// overwritten. A plain first start writes nothing here.
+/// tracked server gets a first one. Startup also replaces an unreadable token
+/// under the web lock. A plain first start writes nothing here.
 fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<String>) -> Option<()> {
     if token::stored_token(vault).is_some() {
         return Some(());
-    }
-    if token_broken(vault, &ctx.root) {
-        return None;
     }
     let exists = std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok();
     let state_path = ctx.root.join("day/web.json");
@@ -626,12 +635,7 @@ fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<Strin
         .read_json(&state_path, Canon::Map(Vec::new()), false)
         .ok()?;
     let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null));
-    // `null` reads as empty, as in `web_ready`.
-    let mut pairs = match state {
-        Canon::Null => Vec::new(),
-        Canon::Map(pairs) => pairs,
-        _ => return None,
-    };
+    let mut pairs = server_pairs(state)?;
     let at = pairs
         .iter()
         .position(|(name, _)| matches!(name, Canon::Str(name) if name == "token"));

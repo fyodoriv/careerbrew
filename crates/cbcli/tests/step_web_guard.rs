@@ -180,7 +180,23 @@ fn asked(home: &Home, machine: &[u8], method: &str, path: &str) -> (Value, Optio
         json!({"status": status, "body": body, "events": rows(home)})
     });
     prepare();
+    // A failed API request may append the content-free web.api event.
+    // Include all other files and directories in the comparison.
+    let broken = BROKEN.contains(&machine);
+    let log = home.data.join("logs/events.jsonl");
+    let saved_data = || {
+        let mut tree = common::data_tree(&home.data);
+        tree.retain(|(path, _)| path != &log);
+        tree
+    };
+    if broken {
+        std::fs::create_dir_all(home.data.join("logs")).unwrap();
+    }
+    let before = broken.then(saved_data);
     let got = native(&front(home), method, path);
+    if let Some(before) = before {
+        assert_eq!(saved_data(), before, "{method} {path}");
+    }
     saved["native_events"] = json!(rows(home));
     (saved, got)
 }
@@ -215,25 +231,40 @@ fn the_guard_reads_the_role_as_python_does() {
         assert_eq!(python["status"], status, "{machine:?} search: {body}");
         assert_ne!(status, 403, "{machine:?}");
     }
-    for machine in LEFT {
-        restore(&home);
-        std::fs::write(home.data.join("machine.yaml"), machine).unwrap();
-        let got = native(&front(&home), "GET", "/api/jobs/search");
-        assert_eq!(got, None, "{machine:?}");
+    for machine in LEFT
+        .iter()
+        .map(|s| s.as_bytes())
+        .chain(REJECTED.iter().copied())
+    {
+        for (method, path) in [
+            ("GET", "/api/jobs/search"),
+            ("GET", "/api/tab-key"),
+            ("POST", "/api/config"),
+        ] {
+            restore(&home);
+            let file = home.data.join("machine.yaml");
+            std::fs::write(&file, machine).unwrap();
+            let state = front(&home);
+            let before = common::data_tree(&home.data);
+            let (status, body) = native(&state, method, path).expect("native response");
+            assert_eq!(status, if method == "POST" { 400 } else { 500 });
+            let line = std::str::from_utf8(machine).unwrap().lines().count();
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap(),
+                json!({"error":format!("error: machine.yaml, line {line}: invalid YAML for role (fix: restore it from a backup). Nothing was changed.")})
+            );
+            assert_eq!(before, common::data_tree(&home.data));
+            std::fs::write(file, "role: personal\n").unwrap();
+            assert_eq!(native(&state, "GET", "/api/tab-key").unwrap().0, 200);
+        }
     }
-    for machine in BROKEN.iter().chain(REJECTED) {
+    for machine in BROKEN {
         let text = String::from_utf8_lossy(machine);
         for (method, path) in [
             ("GET", "/api/jobs/search"),
             ("GET", "/api/tab-key"),
             ("POST", "/api/config"),
         ] {
-            if method == "POST" && REJECTED.contains(machine) {
-                restore(&home);
-                std::fs::write(home.data.join("machine.yaml"), machine).unwrap();
-                assert_eq!(native(&front(&home), method, path), None, "{text:?}");
-                continue;
-            }
             let (python, got) = asked(&home, machine, method, path);
             let (status, body) = got.unwrap_or_else(|| panic!("{text:?} {path}: forwarded"));
             let failed = python["status"].as_u64().unwrap_or_default();

@@ -1,7 +1,7 @@
 import type { ProfessionSwitch } from "../src/api";
 
 // US-131: a synthetic profession report, before and after its last sample is marked. No real company, pay or person.
-// The numbers themselves are computed and tested in tests/unit/test_profession.py.
+// The numbers themselves are computed and tested in crates/cbcli/tests/rows_2088_profession.rs.
 const row = (n: number, claim: string, label: string) => ({ id: `row-${n}`, company: `Sample Co ${n}`, title: "AI Engineer", url: `https://jobs.example.com/${n}`, label, claim });
 
 export function profession(checked: boolean): ProfessionSwitch {
