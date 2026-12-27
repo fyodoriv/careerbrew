@@ -170,7 +170,7 @@ with placeholders for values that each run makes new.
 ### Record day start, work day and plugin init suites (#2247)
 
 `step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
-The cases that cannot be recorded stay live in `day_start_live`; `work_day_live` and `plugin_init_live` check saved facts (below).
+`day_start_live` replays the agent report and sealed update cases with checkout paths normalized. `work_day_live` and `plugin_init_live` check saved facts (below).
 `plugin_init_native` holds the Linux cases that need no Python.
 `step_rust16` still starts Python. `step_rust24` follows below.
 
@@ -680,7 +680,7 @@ Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
 
 - The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
-- `crates/cbcli/tests/focus_saved_shapes.rs` compares each shape with Python.
+- `crates/cbcli/tests/focus_saved_shapes.rs` replays pinned answers for each shape. Grade and send stop before writing when a closed task has damaged links.
 - A refusal prints its own line, not Python's error text.
 - Python may save some files before it stops; native stops before its first write.
 
@@ -4279,6 +4279,9 @@ outside the native parser still go to Python.
     and transfers the completed count at the pass boundary. After cycles,
     Rust reads the wall clock again and runs only the clock step in Python
     when a transition is due. The pass lock stays held through that step.
+  - #2767 checks resumed runs in native code. A resume starts at the saved
+    pass count, reads the current settings, and respects an existing end
+    marker. The clock proofs check the wrap and end written by the CLI.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -15696,7 +15699,8 @@ including when the last item is `NaN`.
 
 `step_rust16` compared 149 cases with live Python on each run.
 141 cases now replay recorded Python answers and start no Python.
-The native watch loop cases run in `step_rust16`. The day-end case that prints a file write time stays live in `rust16_live`.
+`step_rust16` checks clock changes during a watch pass, including wrap-up, a change to a daylight-saving zone, and ending a day with a configured cycle.
+`rust16_live` checks native resume and replays the growth answer at day end. It checks the saved update minute against the log mtime before masking that minute.
 1 promise lock case runs the native binary only, on Linux, in `rust16_native`.
 The replay seals a recorded plugin lock again, with a stand-in path of the same length, because the lock size follows the checkout path.
 The `day question recheck` setup records its day files, because native refuses that setup.

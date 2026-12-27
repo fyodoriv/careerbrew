@@ -4,6 +4,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "common/oracle.rs"]
+mod oracle;
 #[path = "python_need/used.rs"]
 mod used;
 
@@ -37,6 +39,8 @@ fn saved_home(now: &str) -> Home {
     let h = home::snapshot(false);
     used::fill(&h);
     restore(&h);
+    // The provisioning events carry wall time and are not inputs to a day page.
+    std::fs::remove_file(h.data.join("logs/events.jsonl")).unwrap();
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     // The sample repo's `git commit` can leave maintenance running, and its
@@ -243,7 +247,11 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
             continue;
         }
         put(&h, rel, text.as_deref());
-        let python = observe_current(&h, args, &Side::Python);
+        let reference = oracle::reference_current(
+            &h,
+            args,
+            serde_json::json!([oracle::start(&h, args), name, rel, text]),
+        );
         put(&h, rel, text.as_deref());
         if matches!(
             name.as_str(),
@@ -253,7 +261,7 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
                 | "long_term x"
                 | "done task links 7"
         ) {
-            assert_eq!(python.code, Some(1), "{name} {args:?}");
+            assert_eq!(reference.code, Some(1), "{name} {args:?}");
             assert_damage(&h, args, &repair(rel, name, args));
             continue;
         }
@@ -266,15 +274,16 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
             continue;
         }
         if native.code == Some(1) && native.stdout.is_empty() {
-            assert_ne!(python.code, Some(0), "Python reads {said}");
+            assert_ne!(reference.code, Some(0), "reference reads {said}");
             assert_eq!(data_tree(&h.data), original, "{said}");
             assert_damage(&h, args, &repair(rel, name, args));
             continue;
         }
-        assert_eq!(native.code, python.code, "{said}");
-        if python.code == Some(0) {
-            assert_eq!(native.stdout, python.stdout, "{said}");
-            assert_eq!(native.files, python.files, "{said}");
+        assert_eq!(native.code, reference.code, "{said}");
+        if reference.code == Some(0) {
+            let native = oracle::observed(oracle::result(&native));
+            assert_eq!(native.stdout, reference.stdout, "{said}");
+            assert_eq!(native.files, reference.files, "{said}");
         } else {
             assert!(native.stdout.contains("cannot read "), "{said}");
             assert_eq!(data(&h), before, "{said}: a stop wrote");
@@ -404,11 +413,20 @@ fn a_linked_day_log_is_graded_as_python_grades_it() {
         std::os::unix::fs::symlink("linked-log.md", &log).unwrap();
     };
     link();
-    let python = observe_current(&h, &["day", "pm-grade"], &Side::Python);
+    let args = &["day", "pm-grade"];
+    let reference = oracle::reference_current(
+        &h,
+        args,
+        serde_json::json!([
+            oracle::start(&h, args),
+            "linked-log.md",
+            "Shipped a sample change.\n",
+        ]),
+    );
     link();
     let native = observe_current(&h, &["day", "pm-grade"], &Side::Native);
     assert!(
-        native.code == Some(64) || native.code == python.code,
+        native.code == Some(64) || native.code == reference.code,
         "{:?}: {}",
         native.code,
         native.stdout
