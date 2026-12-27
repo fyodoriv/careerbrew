@@ -41,30 +41,8 @@ fn page_damage(
     page: Option<Page>,
     watching: bool,
 ) -> Option<String> {
-    use careerbrew_vault::damaged::{line_of, message};
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
-        let format = rel.rsplit('.').next().unwrap_or("");
-        let line = store
-            .read_record(&root.join(rel), false)
-            .ok()
-            .flatten()
-            .and_then(|(bytes, sealed)| {
-                if sealed {
-                    None
-                } else {
-                    line_of(std::str::from_utf8(&bytes).ok()?, format, path)
-                }
-            });
-        let place = line.map_or_else(
-            || format!("item {item}, key {key}"),
-            |n| format!("line {n}"),
-        );
-        message(
-            rel,
-            &place,
-            &format!("invalid {key}"),
-            "restore it from a backup",
-        )
+        input_problem(store, root, rel, path, item, key)
     };
     for (rel, key) in [
         ("goals.yaml", "long_term"),
@@ -202,7 +180,7 @@ fn page_damage(
     if page == Some(Page::FocusAfterHours) {
         return None;
     }
-    let (record, key) = if matches!(page, Some(Page::Grade | Page::Send)) {
+    if matches!(page, Some(Page::Grade | Page::Send)) {
         // PM promises read session listings, including their claims and
         // open questions. Focus does not read this store.
         let sessions = "work/sessions.json";
@@ -248,22 +226,39 @@ fn page_damage(
                         }
                     }
                 }
+                if group == "sessions" {
+                    let entries: Vec<_> = rows
+                        .iter()
+                        .map(careerbrew_setup::value::from_canon)
+                        .collect();
+                    if let Some((i, field)) =
+                        careerbrew_sessions::sessions::identity_problem(&entries)
+                    {
+                        return Some(problem(
+                            sessions,
+                            &[group, &i.to_string(), field],
+                            i + 1,
+                            field,
+                        ));
+                    }
+                }
             }
         }
         let log = format!("day/log-{today}.md");
         if store.read_text(&root.join(&log), None, false).is_err() {
             return Some(problem(&log, &[], 1, "log"));
         }
-        (format!("day/work-{today}.json"), "work")
-    } else {
-        (format!("day/plan-{today}.json"), "schedule")
-    };
-    if root.join(&record).exists() {
-        let Ok(plan @ Canon::Map(_)) = store.read_json(&root.join(&record), Canon::Null, false)
-        else {
-            return Some(problem(&record, &[key], 1, key));
-        };
-        if key == "work" {
+        let today = today.parse::<NaiveDate>().ok()?;
+        for offset in (0..=careerbrew_workday::questions::CARRY_DAYS).rev() {
+            let day = today.checked_sub_signed(chrono::Duration::days(offset))?;
+            let record = format!("day/work-{day}.json");
+            let path = root.join(&record);
+            if !path.exists() {
+                continue;
+            }
+            let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
+                return Some(problem(&record, &["work"], 1, "work"));
+            };
             // Python skips empty IDs, then indexes the questions by ID.
             if let Some(Canon::List(questions)) = get(&plan, "questions") {
                 for (i, q) in questions.iter().enumerate() {
@@ -278,6 +273,12 @@ fn page_damage(
                         ));
                     }
                 }
+            }
+            if offset != 0 {
+                continue;
+            }
+            if !matches!(plan, Canon::Map(_)) {
+                return Some(problem(&record, &["work"], 1, "work"));
             }
             if let Some(rows) = get(&plan, "rows") {
                 let Canon::List(rows) = rows else {
@@ -295,34 +296,87 @@ fn page_damage(
                 }
             }
         }
-        if key == "schedule" {
-            if let Some(rows) = get(&plan, key) {
-                if page.is_some() && items_are(rows, |_| false) {
-                    return None;
-                }
-                let Canon::List(rows) = rows else {
-                    return Some(problem(&record, &[key], 1, key));
+        return None;
+    }
+    plan_damage(store, root, today, page.is_some())
+}
+
+fn input_problem(
+    store: &Store<'_>,
+    root: &Path,
+    rel: &str,
+    path: &[&str],
+    item: usize,
+    key: &str,
+) -> String {
+    use careerbrew_vault::damaged::{line_of, message};
+
+    let format = rel.rsplit('.').next().unwrap_or("");
+    let line = store
+        .read_record(&root.join(rel), false)
+        .ok()
+        .flatten()
+        .and_then(|(bytes, sealed)| {
+            if sealed {
+                None
+            } else {
+                line_of(std::str::from_utf8(&bytes).ok()?, format, path)
+            }
+        });
+    let place = line.map_or_else(
+        || format!("item {item}, key {key}"),
+        |n| format!("line {n}"),
+    );
+    message(
+        rel,
+        &place,
+        &format!("invalid {key}"),
+        "restore it from a backup",
+    )
+}
+
+pub(super) fn plan_damage(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    focus: bool,
+) -> Option<String> {
+    let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
+        input_problem(store, root, rel, path, item, key)
+    };
+    let record = format!("day/plan-{today}.json");
+    let key = "schedule";
+    if root.join(&record).exists() {
+        let Ok(plan @ Canon::Map(_)) = store.read_json(&root.join(&record), Canon::Null, false)
+        else {
+            return Some(problem(&record, &[key], 1, key));
+        };
+        if let Some(rows) = get(&plan, key) {
+            if focus && items_are(rows, |_| false) {
+                return None;
+            }
+            let Canon::List(rows) = rows else {
+                return Some(problem(&record, &[key], 1, key));
+            };
+            for (i, row) in rows.iter().enumerate() {
+                let field = if !matches!(row, Canon::Map(_)) {
+                    key
+                } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
+                    "carry_over"
+                } else if (!focus && !when_present(row, "title", is_text))
+                    || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))
+                        && get(row, "title").is_none())
+                {
+                    "title"
+                } else {
+                    continue;
                 };
-                for (i, row) in rows.iter().enumerate() {
-                    let field = if !matches!(row, Canon::Map(_)) {
-                        key
-                    } else if get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
-                        "carry_over"
-                    } else if (page.is_none() && !when_present(row, "title", is_text))
-                        || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))
-                            && get(row, "title").is_none())
-                    {
-                        "title"
-                    } else {
-                        continue;
-                    };
-                    return Some(problem(
-                        &record,
-                        &[key, &i.to_string(), field],
-                        i + 1,
-                        field,
-                    ));
-                }
+                return Some(problem(
+                    &record,
+                    &[key, &i.to_string(), field],
+                    i + 1,
+                    field,
+                ));
             }
         }
     }
