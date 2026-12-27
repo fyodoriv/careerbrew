@@ -15321,6 +15321,14 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## Local calendar zone definitions (#2371)
+
+`day plan`, `day next` and `work focus` read local calendars in configuration order.
+The first definition of a custom time zone applies to later files that use the same name.
+The reader discards these definitions at the end of the calendar read.
+If a new zone lacks a required transition field or has an unknown recurrence parameter, the reader skips that calendar and reports `ics: ValueError`.
+The hosted `step_calendar_blocks` suite compares the commands with the pinned Python reader.
+
 ## Odd calendar `me` values (#1995)
 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
