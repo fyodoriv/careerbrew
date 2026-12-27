@@ -70,7 +70,23 @@ fn day_start_stops_on_a_copy_of_a_handoff_file() {
         &[],
         &[ZONE, PLAIN, ("day/handoff-2026-11-19 2.json", "{}\n")],
     );
-    assert_stopped_unwritten(&h, &["day", "start"], "a handoff copy");
+    let got = observe(&h, &["day", "start"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
+    let names: Vec<_> = std::fs::read_dir(h.data.join("day"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, ["handoff-2026-11-19 2.json"]);
+}
+
+/// The native rows of `machine ready`. Not compared with a recorded answer:
+/// Python adds a row about the native build, which a test binary never has.
+fn native_rows(h: &mut Home) -> String {
+    synthetic_index(h);
+    with_env(h, "PYTHONUTF8", "1");
+    let got = observe(h, &["machine", "ready"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    got.stdout
 }
 
 /// A company ladder whose level names hold an accent and an apostrophe.
@@ -97,8 +113,8 @@ fn machine_ready_quotes_any_level_name_like_python() {
         "id: zyxquo-eng\nname: Synthetic ladder\nwindow_months: 12\nlevels: [mid, \"sénior\", \"lead d'équipe\"]\ncompetencies:\n  - id: delivery\n    name: Delivery\n    weight: 1\n    signals: {tags: [delivery]}\n    expect: {mid: 1}\n    how_to_close: Ship.\n",
     )
     .unwrap();
-    synthetic_index(&mut h);
-    assert_same(&h, &["machine", "ready"], true, "machine.ready levels");
+    let rows = native_rows(&mut h);
+    assert!(rows.contains("'sénior', \"lead d'équipe\""), "{rows}");
 }
 
 #[test]
@@ -115,8 +131,7 @@ fn machine_ready_takes_a_number_name_and_an_accented_level() {
             ("profile.yaml", "name: 42\n"),
         ],
     );
-    synthetic_index(&mut h);
-    assert_same(&h, &["machine", "ready"], true, "machine.ready profile");
+    native_rows(&mut h);
 }
 
 #[test]

@@ -1882,6 +1882,7 @@ fn usable_plan(saved: &Canon) -> bool {
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
 /// state, or None to refuse.
+#[allow(clippy::too_many_arguments)]
 fn home(
     root: &Path,
     day: Day,
