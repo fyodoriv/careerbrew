@@ -4547,12 +4547,34 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
-    let Ok(held) = careerbrew_projects::priorities::lock_tasks(root) else {
+    // `None`: the inbox is damaged. Python saves the task before it opens the
+    // inbox, so the task is still saved then.
+    let inbox_state = if agent {
+        if !record_state::usable(root, &lock) {
+            return lock_error("the task inbox lock");
+        }
+        // Inbox decisions also take the inbox lock first, then the task lock.
+        let Ok(inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return lock_error("the task inbox lock");
+        };
+        let readable =
+            record_state::usable(root, &inbox) && store.read_text(&inbox, None, false).is_ok();
+        let stored = if readable {
+            inbox_items(&store, &inbox).map(|(_, stored)| stored)
+        } else {
+            None
+        };
+        Some((inbox_lock, stored))
+    } else {
+        None
+    };
+    let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
     };
     let Some(mut tasks) = task_list(&store, &tasks_path, false) else {
         return super::rust09::damaged_task_records(ctx);
     };
+    // The locks exist from here: each failure ends here and never hands over.
     let Some(tid) = careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| {
         match work::get(task, "id") {
             Some(Canon::Str(id)) => Some(id.as_str()),
@@ -4561,7 +4583,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })) else {
         return task_error();
     };
-    let why_saved: String = why.chars().take(300).collect();
+    let why: String = why.chars().take(300).collect();
     let link_list: Vec<Canon> = links
         .iter()
         .map(|(label, url, _)| {
@@ -4590,7 +4612,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         (ctext("source"), ctext(source)),
         (ctext("added_at"), ctext(&added_at)),
-        (ctext("why"), Canon::Str(why_saved.clone())),
+        (ctext("why"), Canon::Str(why.clone())),
         (ctext("links"), Canon::List(link_list)),
     ]);
     let Some(tasks_text) = crate::pyyaml::safe_dump(&Canon::Map(vec![(
@@ -4599,70 +4621,62 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )])) else {
         return task_error();
     };
-    if store.write_text(&tasks_path, &tasks_text).is_err() {
-        return task_error();
-    }
-    // Python frees the task lock here, before it takes the inbox lock.
-    drop(held);
     let web_links = links.iter().filter(|l| l.2).count();
-    emit(
-        ctx,
-        "work.task",
-        &[
-            ("links", Field::Int(links.len())),
-            ("source_kind", Field::Id(source)),
-            ("status", Field::Id(if agent { "proposed" } else { "open" })),
-            ("story", Field::Id("us-70")),
-            ("web_links", Field::Int(web_links)),
-        ],
-    );
-    if !agent {
+    let saved_event = || {
+        emit(
+            ctx,
+            "work.task",
+            &[
+                ("links", Field::Int(links.len())),
+                ("source_kind", Field::Id(source)),
+                ("status", Field::Id(if agent { "proposed" } else { "open" })),
+                ("story", Field::Id("us-70")),
+                ("web_links", Field::Int(web_links)),
+            ],
+        );
+    };
+    let Some((_inbox_lock, stored)) = inbox_state else {
+        if store.write_text(&tasks_path, &tasks_text).is_err() {
+            return task_error();
+        }
+        saved_event();
         stdout.push_str(&format!("added {tid}\n"));
         return done_code(stdout, 0);
-    }
-    // The task is saved: each failure from here says so and never hands over.
-    let saved_task = format!("task {tid} is saved in work/tasks.yaml, so do not add it again");
-    let inbox_error = || {
-        Some(record_state::refused(
-            "the task inbox",
-            &format!("{saved_task}; check or restore day/inbox.json"),
-        ))
     };
-    let inbox_lock_error = || {
-        Some(record_state::refused(
-            "the task inbox lock",
-            &format!("{saved_task}; make day/inbox.lock a regular file in a writable folder"),
-        ))
-    };
-    if !record_state::usable(root, &lock) {
-        return inbox_lock_error();
-    }
-    let Ok(_inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
-        return inbox_lock_error();
-    };
-    if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
-        return inbox_error();
-    }
-    let Some((_, stored)) = inbox_items(&store, &inbox) else {
-        return inbox_error();
-    };
-    let Ok((iid, item)) = inbox::agent_task_item(&tid, title, &why_saved) else {
-        return inbox_error();
-    };
-    let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
-        return inbox_error();
-    };
-    if status != "decided" {
-        let Ok(body) = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
+    let offered = stored.and_then(|stored| {
+        let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
+        let (items, status) = inbox::offer(&stored, &item, &iid, added_at).ok()?;
+        let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
             ctext("items"),
             Canon::List(items),
-        )])) else {
-            return inbox_error();
-        };
-        if store.write_text(&inbox, &body).is_err() {
-            return inbox_error();
+        )]))
+        .ok()?;
+        Some((iid, status, body))
+    });
+    let Some((iid, status, body)) = offered else {
+        if store.write_text(&tasks_path, &tasks_text).is_err() {
+            return task_error();
         }
+        saved_event();
+        return Some(record_state::refused(
+            "the task inbox",
+            &format!(
+                "task {tid} is saved in work/tasks.yaml, so do not add it again; check or restore day/inbox.json"
+            ),
+        ));
+    };
+    let saved = if status == "decided" {
+        store.write_text(&tasks_path, &tasks_text)
+    } else {
+        store.write_text_pair((&tasks_path, &tasks_text), (&inbox, &body))
+    };
+    if saved.is_err() {
+        return Some(record_state::refused(
+            "the task and its inbox proposal",
+            "check access to the task and inbox files, then retry (breaks US-70)",
+        ));
     }
+    saved_event();
     emit(
         ctx,
         "day.inbox.suggest",
