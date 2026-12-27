@@ -632,7 +632,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the server stops or `/api/changes` fails 3 polls in a row, when I look at the page, then one notice says "Live refresh stopped: careerbrew is not answering" with the time of the last good poll; a single failed poll shows nothing, and the next good poll removes the notice (tests: `web/src/live.test.tsx`, `web/src/App.test.tsx`, issue #842).
   - Given `careerbrew open`, when I run it, then my default browser opens the running app with its token, and the token never prints to the terminal.
   - Given a careerbrew server on the web app's port that careerbrew does not track (a crash, a test run, or another data folder left it), when I run `careerbrew open` (or `careerbrew`, or click a notification), then it stops that server, starts a tracked one, and opens a link that works (never "missing or wrong token"); given two starts at once, then one server runs and both get its link; given a program that is not a careerbrew server on the port, then it is never stopped and the error names its pid and the fix (tests: `crates/cbcli/tests/step_map_c6_serve.rs`).
+  - Given an app that is already open, when I run `serve` on its port, then it names the busy port and exits with code 1 without printing a token.
 - **Metric**: API guard failures in `web_rows_server` and `web_rows_views`. **Target**: 0.
+  Native code refuses damaged records before dispatch. These tests check the refusal, privacy and unchanged files in place of Python's exact exception events and its 200 attempts to check that `web.act` preceded the reply.
 - **Skill**: `skills/careerbrew-privacy-guard`
 - **Web views**: Job hunt
 
