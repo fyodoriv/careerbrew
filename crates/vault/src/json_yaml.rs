@@ -647,8 +647,77 @@ enum Frame {
     Map(usize, Vec<(Canon, Canon)>, Option<Canon>),
 }
 
+type SetDisplay = fn(&[(Canon, Canon)]) -> Option<String>;
+
+/// Only the planner's read-only projection of tasks[].due may turn a
+/// tagged value into text. A normal read (especially before a save) must
+/// never lose its YAML type.
+fn in_due(stack: &[Frame]) -> bool {
+    matches!(stack, [Frame::Map(_, _, Some(Canon::Str(tasks))), Frame::Seq(..),
+        Frame::Map(_, _, Some(Canon::Str(due))), ..] if tasks == "tasks" && due == "due")
+}
+
+fn binary_due(text: &str) -> Result<Canon, String> {
+    // PyYAML calls decodebytes on ASCII input. Like the token decoder it
+    // ignores stray characters and unused padding bits. Its alphabet
+    // excludes the URL-safe alternatives.
+    if !text.is_ascii() {
+        return Err("non-ASCII binary due date".into());
+    }
+    let bytes = crate::python_token_bytes(text.replace(['-', '_'], "").as_bytes())
+        .map_err(|_| "invalid binary due date".to_owned())?;
+    if bytes.is_empty() {
+        return Ok(Canon::Null);
+    }
+    let quote = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = format!("b{quote}");
+    for byte in bytes {
+        match byte {
+            b'\t' => out.push_str("\\t"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b' '..=b'~' => {
+                let ch = char::from(byte);
+                if ch == quote || ch == '\\' {
+                    out.push('\\');
+                }
+                out.push(ch);
+            }
+            _ => out.push_str(&format!("\\x{byte:02x}")),
+        }
+    }
+    out.push(quote);
+    Ok(Canon::Str(out))
+}
+
+/// A Python dict keeps the first key and the last value. Compare an
+/// integral float exactly, without rounding a large integer to f64.
+fn same_key(a: &Canon, b: &Canon) -> bool {
+    let integer = |key: &Canon| match key {
+        Canon::Bool(v) => Some(u8::from(*v).to_string()),
+        Canon::Int(v) => Some(v.to_string()),
+        Canon::Float(v) if *v == 0.0 => Some("0".into()),
+        Canon::Float(v) if v.fract() == 0.0 => Some(format!("{v:.0}")),
+        _ => None,
+    };
+    a == b
+        || match (a, b) {
+            (Canon::DateTime(a), Canon::DateTime(b)) => crate::clock::aware_at(a)
+                .zip(crate::clock::aware_at(b))
+                .is_some_and(|(x, y)| x == y),
+            (Canon::Float(x), Canon::Float(y)) => x.is_nan() && y.is_nan(),
+            _ => integer(a).is_some_and(|n| integer(b) == Some(n)),
+        }
+}
+
 #[derive(Default)]
 struct Builder {
+    display_set: Option<SetDisplay>,
+    due_set: bool,
     diagnostic: bool,
     stack: Vec<Frame>,
     anchors: HashMap<usize, Canon>,
@@ -689,6 +758,7 @@ impl Builder {
         }
         let collection = matches!(value, Canon::List(_) | Canon::Map(_));
         let mut bad_key = false;
+        let due = self.display_set.is_some() && in_due(&self.stack);
         match self.stack.last_mut() {
             None => self.docs.push(value),
             Some(Frame::Seq(_, items)) => items.push(value),
@@ -696,6 +766,13 @@ impl Builder {
                 None => {
                     bad_key = collection;
                     *key = Some(value);
+                }
+                Some(k) if due => {
+                    if let Some(pair) = pairs.iter_mut().find(|(key, _)| same_key(key, &k)) {
+                        pair.1 = value;
+                    } else {
+                        pairs.push((k, value));
+                    }
                 }
                 Some(k) => insert(pairs, k, value),
             },
@@ -755,6 +832,15 @@ impl MarkedEventReceiver for Builder {
                     {
                         Ok(Canon::Str(text))
                     }
+                    (Some(tag), _)
+                        if self.display_set.is_some()
+                            && self.stack.len() == 3
+                            && in_due(&self.stack)
+                            && matches!(tag.handle.as_str(), "!!" | "tag:yaml.org,2002:")
+                            && tag.suffix == "binary" =>
+                    {
+                        binary_due(&text)
+                    }
                     (Some(tag), _) if self.diagnostic && tag.suffix == "binary" => {
                         Ok(Canon::List(vec![Canon::Null]))
                     }
@@ -777,6 +863,16 @@ impl MarkedEventReceiver for Builder {
             Event::MappingStart(anchor, None) => {
                 self.stack.push(Frame::Map(anchor, Vec::new(), None))
             }
+            Event::MappingStart(anchor, Some(tag))
+                if self.display_set.is_some()
+                    && self.stack.len() == 3
+                    && in_due(&self.stack)
+                    && matches!(tag.handle.as_str(), "!!" | "tag:yaml.org,2002:")
+                    && tag.suffix == "set" =>
+            {
+                self.due_set = true;
+                self.stack.push(Frame::Map(anchor, Vec::new(), None))
+            }
             Event::MappingStart(anchor, Some(tag)) if self.diagnostic && tag.suffix == "set" => {
                 self.stack
                     .push(Frame::Map(anchor, vec![(Canon::Null, Canon::Null)], None))
@@ -789,6 +885,16 @@ impl MarkedEventReceiver for Builder {
                 _ => self.fail("unbalanced sequence"),
             },
             Event::MappingEnd => match self.stack.pop() {
+                Some(Frame::Map(anchor, pairs, None)) if self.due_set && self.stack.len() == 3 => {
+                    self.due_set = false;
+                    if pairs.is_empty() {
+                        self.node(anchor, Canon::Null);
+                    } else if let Some(text) = self.display_set.and_then(|show| show(&pairs)) {
+                        self.node(anchor, Canon::Str(text));
+                    } else {
+                        self.fail("invalid due set");
+                    }
+                }
                 Some(Frame::Map(anchor, pairs, None)) if self.strict_documents => {
                     match merge_fields(pairs) {
                         Some(fields) => self.node(anchor, Canon::Map(fields)),
@@ -899,7 +1005,12 @@ pub fn top_key_count(text: &str, name: &str) -> usize {
 /// `yaml.load(text, Loader=SafeLoader)`: no document is None, more than one
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {
-    single_document(text, false, false)
+    single_document(text, false, false, None)
+}
+
+/// Read-only task view. Never write this projection back to storage.
+pub fn planner_yaml(text: &str, display_set: SetDisplay) -> Result<Canon, String> {
+    single_document(text, false, false, Some(display_set))
 }
 
 /// For schema diagnostics only. Keep invalid dates as text and represent
@@ -989,7 +1100,7 @@ fn settings_document(text: &str, allow_float: bool) -> Result<Canon, String> {
     if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return Err("ambiguous separator or byte order mark in settings".into());
     }
-    single_document(text, true, allow_float)
+    single_document(text, true, allow_float, None)
 }
 
 /// A tab, or a character outside what PyYAML's reader takes. The line breaks
@@ -1002,6 +1113,7 @@ fn single_document(
     text: &str,
     editing_settings: bool,
     settings_allow_float: bool,
+    display_set: Option<SetDisplay>,
 ) -> Result<Canon, String> {
     // With two marks, what PyYAML does depends on its loader and on the shape
     // of the text: it can stop, read the mark into the first key, or read the
@@ -1012,6 +1124,7 @@ fn single_document(
     let mut builder = Builder {
         editing_settings,
         settings_allow_float,
+        display_set,
         ..Builder::default()
     };
     Parser::new_from_str(unmarked(text))

@@ -27,6 +27,7 @@
 //! open item other than one goal proposal, a sent update, a cursor or a
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
+use crate::steps::rust28c::{watch_source, WatchSource};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
 use careerbrew_vault::atomic::StoreError;
@@ -75,6 +76,8 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "web_server",
     "work_start",
     "work_end",
+    // The watcher's turn alone takes it: `watch_loop::watched_settings`.
+    "selected_team",
     "watch_interval_s",
     "watch_weekends",
     "jobs_scan_daily",
@@ -192,12 +195,15 @@ struct Work {
 
 /// One planned cycle, checked before any write.
 pub(super) struct Refresh {
+    /// Planning needs a readable calendar even between source polls.
+    pub(super) calendar_error: Option<&'static str>,
     day: String,
     /// The evidence source of a work turn.
     evidence: evidence::Evidence,
     /// The days the cycle learns sent updates of.
     sent: Vec<String>,
     runs: Vec<&'static str>,
+    source_errors: Vec<(&'static str, &'static str)>,
     cursors: Vec<(Canon, Canon)>,
     /// The snapshot and pivots from the read-only changes preview.
     changes: Option<crate::steps::rust25::Checked>,
@@ -550,14 +556,14 @@ pub(super) fn plan_work(
     expected_day: Option<&str>,
 ) -> Option<Refresh> {
     // The checks of the rebuild: the log and the inbox of `day`.
-    let checked = |day: &str| -> Option<Work> {
+    let checked = |day: &str, calendar_ok: bool| -> Option<Work> {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
         if logged.date_naive().to_string() != day {
             return None;
         }
-        if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
+        if calendar_ok && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
             return None;
         }
         let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
@@ -572,11 +578,11 @@ pub(super) fn plan_work(
     };
     // A source can add rows, and its plan starts `git`: check before that.
     let mut work = None;
-    let mut early = |day: &str| {
+    let mut early = |day: &str, calendar_ok: bool| {
         if expected_day.is_some_and(|expected| day != expected) {
             return None;
         }
-        work = Some(checked(day)?);
+        work = Some(checked(day, calendar_ok)?);
         Some(())
     };
     let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false, &mut early)?;
@@ -584,7 +590,7 @@ pub(super) fn plan_work(
     if work.is_none()
         && (cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{}.md", cycle.day))))
     {
-        work = Some(checked(&cycle.day)?);
+        work = Some(checked(&cycle.day, cycle.calendar_error.is_none())?);
     }
     cycle.work = work;
     Some(cycle)
@@ -605,7 +611,7 @@ pub(super) fn interval_cycle(
     let day = chrono::DateTime::from_timestamp_micros(wall)?
         .date_naive()
         .to_string();
-    let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date| {
+    let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date, _| {
         (date == day).then_some(())
     })?;
     cycle.work = Some(Work {
@@ -798,15 +804,9 @@ pub(super) fn plan(
     watch_on: bool,
     watched: bool,
 ) -> Option<Refresh> {
-    plan_as(
-        ctx,
-        store,
-        vault,
-        watch_on,
-        watched,
-        true,
-        &mut |_| Some(()),
-    )
+    plan_as(ctx, store, vault, watch_on, watched, true, &mut |_, _| {
+        Some(())
+    })
 }
 
 /// `calendar.events_for(day)` for calendars that are local `.ics` files.
@@ -816,8 +816,10 @@ pub(super) fn local_calendar(
     day: chrono::NaiveDate,
 ) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
     // No calendar needs no home folder and no zone.
-    if !careerbrew_day::meetings::any_configured(store, &ctx.root)? {
-        return Some((Vec::new(), Vec::new()));
+    match watch_source(store, &ctx.root, "calendar")? {
+        WatchSource::Local => (),
+        WatchSource::Empty => return Some((Vec::new(), Vec::new())),
+        WatchSource::Failed(_) => return None,
     }
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
     let zone = crate::steps::rust18::zone_file_name(ctx)?;
@@ -911,7 +913,7 @@ fn plan_as(
     watch_on: bool,
     watched: bool,
     quiet: bool,
-    early: &mut dyn FnMut(&str) -> Option<()>,
+    early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
     // Such a plugin supplies no policy, team or planner input; the watcher
@@ -976,10 +978,6 @@ fn plan_as(
         other if !truthy(&other) => Vec::new(),
         _ => return None,
     };
-    // A mail check time only Python can judge hands over before any write.
-    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-        mail_time_error(at)?;
-    }
     let now = wall_now();
     let mut runs = Vec::new();
     if !paused {
@@ -1010,15 +1008,39 @@ fn plan_as(
             runs.push(name);
         }
     }
+    // Only due sources participate. A bad source still gets its checkpoint,
+    // and the rest of this cycle runs normally.
+    let mut source_errors = Vec::new();
+    if runs.contains(&"mail") {
+        let last = Canon::Map(cursors.clone());
+        let time_error = match mail_last_good(&last) {
+            Some(at) => mail_time_error(at)?,
+            None => None,
+        };
+        if let Some(class) = time_error {
+            source_errors.push(("mail", class));
+        } else if let WatchSource::Failed(class) = watch_source(store, root, "mail")? {
+            source_errors.push(("mail", class));
+        }
+    }
     let changes = if runs.contains(&"changes") {
         let checked = crate::steps::rust25::snapshot_check(ctx, vault)?;
         (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked)
     } else {
         None
     };
+    let calendar = watch_source(store, root, "calendar")?;
+    let calendar_error = calendar.failure();
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
-        meetings(ctx, store, day)?
+        match calendar {
+            WatchSource::Failed(class) => {
+                source_errors.push(("calendar", class));
+                (Vec::new(), Vec::new())
+            }
+            WatchSource::Empty => (Vec::new(), Vec::new()),
+            WatchSource::Local => meetings(ctx, store, day)?,
+        }
     } else {
         (Vec::new(), Vec::new())
     };
@@ -1097,7 +1119,7 @@ fn plan_as(
     let sourced = !quiet && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
         // The evidence plan starts `git`: what can hand over comes first.
-        early(&day.to_string())?;
+        early(&day.to_string(), calendar_error.is_none())?;
     }
     let evidence = if sourced {
         evidence::plan(ctx, store, day)?
@@ -1106,10 +1128,12 @@ fn plan_as(
     };
     added += evidence.added;
     Some(Refresh {
+        calendar_error,
         day: day.to_string(),
         evidence,
         sent,
         runs,
+        source_errors,
         cursors,
         changes,
         added,
@@ -1315,7 +1339,11 @@ impl Refresh {
             }
             let mail_started = (*name == "mail").then(wall_now);
             // A source that fails keeps its error in its cursor.
-            let mut failed = None;
+            let mut failed = self
+                .source_errors
+                .iter()
+                .find(|(source, _)| source == name)
+                .map(|(_, class)| (*class).to_owned());
             match *name {
                 "feed" => emit_fields(
                     root,
@@ -1393,17 +1421,6 @@ impl Refresh {
                 }
                 _ => {}
             }
-            // A last good time Python cannot read fails the mail source, and
-            // stays for the next check.
-            let mut kept = None;
-            if *name == "mail" {
-                if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-                    if let Some(class) = mail_time_error(at).ok_or("refresh")? {
-                        failed = Some(class.to_owned());
-                        kept = Some(at.clone());
-                    }
-                }
-            }
             if failed.is_none() {
                 touch(&results_lock).ok_or("refresh")?;
             }
@@ -1423,10 +1440,14 @@ impl Refresh {
                     ],
                 );
                 cursor.push((key("error"), Canon::Str(class)));
-            }
-            if let Some(started) = mail_started {
+                if *name == "mail" {
+                    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+                        cursor.push((key("last_good"), at.clone()));
+                    }
+                }
+            } else if let Some(started) = mail_started {
                 let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
-                cursor.push((key("last_good"), kept.unwrap_or(now)));
+                cursor.push((key("last_good"), now));
             }
             super::set_pair(&mut cursors, name, Canon::Map(cursor));
             store
@@ -1489,7 +1510,9 @@ impl Refresh {
                     fresh.as_ref()
                 }
             };
+            let promo_failed = crate::steps::rust28c::watch_promo_fails(store, root);
             let written = match inbox {
+                Some(inbox) if promo_failed && inbox.failed.is_none() => Err("TypeError"),
                 // The plan already knows that Python's inbox step fails.
                 Some(inbox) => match inbox.failed {
                     Some(class) => Err(class),
@@ -1501,8 +1524,12 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
+            if let Some(class) = self.calendar_error {
+                step_failed(root, "log", class);
+            } else if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
                 step_failed(root, "log", "ValueError");
+            } else if promo_failed {
+                step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
                 let saved = crate::steps::rust28c::daylog::save_for_watch_why(
@@ -1549,11 +1576,15 @@ impl Refresh {
                 }
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            let mut why = "OSError";
-            let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
-                .and_then(|saved| saved.write_why(ctx, &mut why));
-            if saved.is_none() {
-                step_failed(root, "log", why);
+            if let Some(class) = self.calendar_error {
+                step_failed(root, "log", class);
+            } else {
+                let mut why = "OSError";
+                let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                    .and_then(|saved| saved.write_why(ctx, &mut why));
+                if saved.is_none() {
+                    step_failed(root, "log", why);
+                }
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);

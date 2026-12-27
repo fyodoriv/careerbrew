@@ -1401,6 +1401,102 @@ fn a_rebuild_beside_the_read_grant_like_python() {
     same_turn(&h, "rust29f-grant");
 }
 
+/// A source that is stale and was checked today is not read again, so the
+/// rebuild matches.
+#[test]
+fn a_rebuild_beside_a_stale_source_checked_today_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-grant-today",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_read_grant(&h, "'2026-11-30T00:00:01+00:00'");
+    plant(
+        &h,
+        &[(
+            "work/projects.yaml",
+            "projects:\n  parser:\n    stale_after_days: 0\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-30T00:00:01+00:00', status: ''}\n    tasks: []\n",
+        )],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-grant-today");
+}
+
+const ONE_CALENDAR: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n";
+const ONE_MEETING: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nEND:VCALENDAR\n";
+
+/// Saved meetings with nothing new rebuild nothing, so a due source stays
+/// unread on both sides.
+#[test]
+fn saved_meetings_beside_a_due_source_and_the_grant_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-grant-meeting",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("day/calendars.yaml", ONE_CALENDAR),
+        ],
+    );
+    std::fs::write(h.home.join("work.ics"), ONE_MEETING).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    keep(&h);
+    let first = one_turn(&h, &Side::Native);
+    assert_eq!(first.code, Some(0), "{:?}", first.events);
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    plant_read_grant(&h, "null");
+    age_cursors(&h);
+    same_turn(&h, "rust29f-grant-meeting");
+}
+
+/// A team file that sets work hours and nothing else is served.
+#[test]
+fn a_turn_beside_team_file_hours_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-team-file",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    plant_team_hours(&h, "09:00", "17:00");
+    plant(
+        &h,
+        &[
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  work_start: '09:00'\n  work_end: '15:00'\n",
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    let _ = std::fs::remove_file(h.data.join("day/plan-2026-11-30.json"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-team-file");
+}
+
 /// A granted source runs natively. Other team settings still hand over.
 #[test]
 fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
@@ -1552,6 +1648,35 @@ fn a_work_turn_reads_empty_evidence_times_like_python() {
             .iter()
             .any(|e| e.contains("metrics.weekly.skip"));
         assert_eq!(skipped, skips, "{id}: {:?}", turn.events);
+        assert!(out.join("weekly-2026-W49.json").is_file(), "{id}");
+    }
+}
+
+/// Local times belong to their local day. Only matching evidence reaches
+/// the subtraction in promo.assess, but all timed rows reach weekly review.
+#[test]
+fn a_work_turn_reads_local_evidence_like_python() {
+    strict(NOW);
+    for (id, tags, other) in [
+        ("local-evidence", "[]", ""),
+        ("local-evidence-mixed", "[]", TIMED),
+        ("local-evidence-promo", r#"["delivery"]"#, ""),
+    ] {
+        let evidence = format!(
+            r#"{{"at": "2026-11-30T00:15:00", "id": "e1", "kind": "note", "origin": "user", "source": "manual", "tags": {tags}, "title": "Sample result"}}
+{other}"#
+        );
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let out = weekly_due(
+            &mut h,
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            &[("work/evidence.jsonl", &evidence)],
+        );
+        same_turn(&h, id);
         assert!(out.join("weekly-2026-W49.json").is_file(), "{id}");
     }
 }

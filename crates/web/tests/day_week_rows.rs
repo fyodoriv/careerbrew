@@ -1,4 +1,4 @@
-//! The week and Today views as `tests/unit/test_day.py` checks them (#2088),
+//! The week and Today views (#2088),
 //! answered by the native front. Synthetic data only.
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
@@ -125,19 +125,49 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
             home.path(),
             "2026-10-19T17:16:00-04:00",
             &[
-                (
-                    "settings.yaml",
-                    "timezone: Etc/GMT+4\nwork_end: '17:30'\n".to_owned(),
-                ),
+                ("settings.yaml", "timezone: Etc/GMT+4\n".to_owned()),
                 ("work/feed/events.jsonl", lines.concat()),
             ],
         );
         let next = get(&state, "/api/today")["next"].clone();
         assert_eq!(next["kind"], "feed", "{next}");
-        assert_eq!(next["title"], "Synthetic next step ask-a", "{next}");
+        assert_eq!(next["text"], "Read and respond to this ask (5 min).");
+        assert!(next.get("task").is_none());
         assert_eq!(
-            next["links"][0]["url"], "https://example.com/next-step/ask-a",
-            "{next}"
+            next["links"],
+            json!([{"label":"Open source","url":"https://example.com/next-step/ask-a"}])
         );
+        assert_eq!(next["title"], "Synthetic next step ask-a", "{next}");
+    }
+    let calendar = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/calendar/work.ics")
+        .canonicalize()
+        .unwrap();
+    for (time, kind, key, want) in [
+        ("09:22", "prepare", "meeting", "Team standup"),
+        ("09:35", "meeting", "until", "2026-10-19T09:45-04:00"),
+    ] {
+        let h = tempfile::tempdir().unwrap();
+        let state = front(
+            h.path(),
+            &format!("2026-10-19T{time}:00-04:00"),
+            &[
+                ("settings.yaml", "timezone: Etc/GMT+4\n".to_owned()),
+                (
+                    "day/calendars.yaml",
+                    format!(
+                        "calendars:\n- {{kind: ics, path: '{}'}}\n",
+                        calendar.display()
+                    ),
+                ),
+                (
+                    "work/feed/events.jsonl",
+                    format!("{}\n", ask("priority", "dm", "2026-10-19T08:00:00-04:00")),
+                ),
+            ],
+        );
+        let page = get(&state, "/api/today");
+        assert_eq!(page["next"]["kind"], kind);
+        assert_eq!(page["next"][key], want);
     }
 }

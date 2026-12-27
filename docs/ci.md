@@ -453,6 +453,41 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ## Parallel parts
 
+### Rehearse without Python
+
+Use `-f rehearse=true` with one named Linux part. It defaults to false.
+Pushes, pull requests, schedules and `part=all` never use it.
+Wait for `native-cli` (three jobs) to finish before starting another part.
+Then run `native`, `xtask` and `checks` together, followed by `e2e` (two jobs).
+
+The runner still installs dependencies and builds as usual.
+Before replay and again after setup, the rehearsal masks interpreter and uv executables
+in PATH and the runner tool caches. It replaces the checkout's virtual environment
+with failing commands. Replay keeps its clean checkout and its trace checks.
+Each stand-in exits 127 and records the step, story or Rust test, caller chain and
+argument shapes. Only known program names, command prefixes and flags appear.
+Values and unknown arguments become `_`. Unknown programs appear as `other`.
+A synthetic check covers positional values, separate and joined flag values,
+and caller names supplied through arguments. A trailing `...` marks a
+Linux thread name shortened to 15 bytes. Resolve it only if the log has one match.
+Before counting calls, a control verifies that a successful parent with a bare
+test binary name still gets credit for a blocked child with an empty environment.
+
+Read the `blocked` lines even for passing cases. Count only passes without a
+blocked call or a recorded handover. Missing cases are unmeasured.
+The report continues after a failed gate step, prints each exit code and
+returns the first nonzero code after the final step. A control runs four
+synthetic steps with exits 0, 17, 23 and 0 and requires exit 17.
+Replay failures still fail the job. This run cannot satisfy `local-gate`.
+
+- **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
+- **Success**: 8 share reports and 0 blocked calls without an identified test, story or gate step.
+- **Pivot**: If 1 share is missing or 1 call has no owner, report the gap before using totals to plan removals.
+- **Anchor**: [Python removal steps 9 to 11](https://github.com/fyodoriv/careerbrew/issues/2767).
+
+### How the parts run
+
 Before environment setup, the xtask job runs five release and leak-check
 suites plus the browser receipt and wrapper suites. They need no Python
 on PATH and no virtual environment. Each test binary runs under
@@ -904,6 +939,7 @@ repository access. It never pushes. It checks the names against the
 pinned Python recorder twice in fresh folders and compares the bytes.
 The interpreter, model guard and legacy archive writer come from that same checkout.
 A missing guard or writer stops recording before Python setup.
+The step pin lives in `config/step-oracle-pin.txt`.
 In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
@@ -913,6 +949,16 @@ trigger exit 64 with the control label. The trace stays in temporary storage.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.
+
+Use `-f suites=oracle-drivers` to verify the standalone fixture recorders.
+The job runs the drivers from the step pin and compares the generated files
+with the committed fixtures. It preserves the two inbox files' JSON layout
+and ignores the day-log response's file clock, as the Rust replay does.
+Other fixture bytes must match. It applies the jobs-search patch
+only in the scratch checkout. The web, YAML and policy recorders keep the
+separate historical pins that own their fixture formats. The driver job
+also checks the frozen web fixture, replays the Rust fixture tests with
+process tracing and runs the archive suite through the normal step recorder.
 
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints

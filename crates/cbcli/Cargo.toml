@@ -62,6 +62,7 @@ unicode-normalization = "=0.1.26"
 htmlize = { version = "1.1.0", features = ["unescape"] }
 
 [dev-dependencies]
+rand_mt = { version = "=6.1.0", default-features = false }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 proc-macro2 = "=1.0.107"
 syn = { version = "=2.0.119", features = ["full"] }

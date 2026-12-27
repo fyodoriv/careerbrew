@@ -480,19 +480,24 @@ fn target_level(r: &Reader, vault: &Context) -> Option<String> {
     }
 }
 
-/// Whether the measure ends on the evidence: each value read before it is
-/// served, and the log has rows but none with a time, so Python's `max` of
-/// nothing raises `ValueError`.
-pub fn untimed_evidence(r: &Reader, clock: &Clock) -> Option<bool> {
+/// Python's max raises ValueError without any times. A local time fails
+/// against an aware time in max, or against the clock in the subtraction.
+pub fn evidence_time_error(r: &Reader, clock: &Clock) -> Option<&'static str> {
     upkeep_before_evidence(r, clock)?;
     let rows = r.rows(&r.path("work/evidence.jsonl"))?;
-    // Python skips a time that is missing or an empty text.
-    let untimed = |row| match get(row, "at") {
-        None => true,
-        Some(Canon::Str(at)) => at.is_empty(),
-        Some(_) => false,
-    };
-    Some(!rows.is_empty() && rows.iter().all(untimed))
+    let mut error = (!rows.is_empty()).then_some("ValueError");
+    for row in &rows {
+        match get(row, "at") {
+            None => continue,
+            Some(Canon::Str(at)) if at.is_empty() => continue,
+            Some(Canon::Str(at)) => match iso(&at.replace('Z', "+00:00")).ok()?? {
+                Iso::Naive(_) => return Some("TypeError"),
+                Iso::Aware(_) => error = None,
+            },
+            _ => return None,
+        }
+    }
+    error
 }
 
 /// `promo_coverage`, `gap_closure` and `estimate_ratio`, from `metrics.jsonl`.

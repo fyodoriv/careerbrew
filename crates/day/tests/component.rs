@@ -71,6 +71,7 @@ fn results_and_handoff_are_sealed_idempotent_and_bounded() {
         1
     );
     assert_eq!(results::append(&root, &[row], day).unwrap(), 0);
+    assert_eq!(results::summary(&root, day).unwrap(), json!({"pr":1}));
     let bytes = std::fs::read(root.join(results::relative(day))).unwrap();
     assert!(bytes.starts_with(b"CBV1\n"));
     assert!(!bytes.windows(9).any(|part| part == b"SYNTHCANA"));

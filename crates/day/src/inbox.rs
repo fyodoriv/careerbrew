@@ -706,9 +706,12 @@ struct Context {
 }
 
 fn yaml(store: &Store, root: &Path, relative: &str) -> R<Canon> {
-    let value = store
-        .read_yaml(&root.join(relative), Canon::Null, true)
-        .map_err(store_error)?;
+    let value = if relative == "work/projects.yaml" {
+        careerbrew_projects::projects::read_document(store, root, true)
+    } else {
+        store.read_yaml(&root.join(relative), Canon::Null, true)
+    }
+    .map_err(store_error)?;
     Ok(if truthy(&value) {
         value
     } else {

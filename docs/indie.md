@@ -97,7 +97,7 @@ Limits to know:
 - A held or paused bet gets no session.
 - Agent-hours come from the session clock. To read them from another tool, set `indie_agent_time_command` to a command with `{project}` and `{days}` that prints JSON with `toolMs` (milliseconds).
 
-In a seeded 8-week simulation over 200 seeds, this ranking needs 38.5% fewer agent-hours per outcome than round-robin by weeks 7 to 8 (10th percentile 29.2%, worst seed 13.7%). `tests/unit/test_indie.py` pins it.
+In a seeded 8-week simulation over 200 seeds, this ranking needs 38.5% fewer agent-hours per outcome than round-robin by weeks 7 to 8 (10th percentile 29.2%, worst seed 13.7%). `crates/cbcli/tests/indie_rows.rs` pins it.
 
 ## Your income goal
 

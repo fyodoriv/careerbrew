@@ -7,9 +7,8 @@
 //! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
 //! watcher and web app state files, the event log and earlier run pages. The
-//! owner may change `profile.yaml`, when no term it adds matches a text of
-//! this start, and
-//! the handoffs of the days. A start names the newest handoff of an earlier
+//! owner's terms redact the summary and printed lines. The private page
+//! keeps the original text. A start names the newest handoff of an earlier
 //! day first. In
 //! that home the promises and the stale sources are empty, the
 //! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
@@ -64,7 +63,7 @@ pub(in crate::steps) use refresh::evidence_source;
 
 #[path = "watch_loop.rs"]
 mod watch_loop;
-pub use watch_loop::run_watcher;
+pub use watch_loop::{run_watcher, watch_turn_with_notifier};
 pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
@@ -335,6 +334,7 @@ fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
+    skip_collection: bool,
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
@@ -343,6 +343,12 @@ fn unedited(
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
             missing.push((rel.clone(), text.clone()));
+            continue;
+        }
+        // The cycle checks mail only when due. The planner checks its calendar.
+        if matches!(rel.as_str(), "mail.yaml" | "day/calendars.yaml")
+            || (skip_collection && rel == "work/sources.yaml")
+        {
             continue;
         }
         let held = store.read_text(&path, None, false).ok()?;
@@ -354,19 +360,12 @@ fn unedited(
             own_terms = true;
             continue;
         }
-        let equivalent = match rel.as_str() {
+        let supported = match rel.as_str() {
             "settings.yaml" => settings(text)?,
-            "work/sources.yaml" | "day/calendars.yaml" | "mail.yaml" => {
-                careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?
-                    == careerbrew_vault::json_yaml::yaml_read(text).ok()?
-            }
+            "work/sources.yaml" => supported_sources(held.as_deref()?),
             _ => false,
         };
-        // A turn and a start read local git repositories and local calendar
-        // files as Python does.
-        let local = (rel == "work/sources.yaml" && supported_sources(held.as_deref()?))
-            || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
-        if !equivalent && !local {
+        if !supported {
             return None;
         }
     }
@@ -382,23 +381,6 @@ fn supported_sources(text: &str) -> bool {
         matches!(name, Canon::Str(name) if name == "sources")
             && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
                 matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
-            }))
-    })
-}
-
-/// Every calendar is an `.ics` file on this machine.
-fn local_calendars(text: &str) -> bool {
-    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
-        return false;
-    };
-    top.iter().all(|(name, list)| {
-        matches!(name, Canon::Str(name) if name == "calendars")
-            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                let text = |name| match super::field(row, name) {
-                    Some(Canon::Str(value)) => Some(value.as_str()),
-                    _ => None,
-                };
-                text("kind") == Some("ics") && text("path").is_some_and(|path| !path.is_empty())
             }))
     })
 }
@@ -473,6 +455,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if let Some(stop) = crate::steps::rust28c::startup_problem(&store, &root) {
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return Some(stop);
+    }
     if !args.flag("no_refresh") {
         if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &store) {
             args.accept(&["no_watch", "no_web"]);
@@ -480,12 +466,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A start takes the settings a watcher turn takes.
-    let (missing, own_terms) = unedited(&store, &root, &examples, |_| {
-        watch_loop::turn_settings(&store)
-    })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
+    let skip_collection = args.flag("no_refresh") && !want_watch;
+    let (missing, own_terms) = unedited(&store, &root, &examples, skip_collection, |_| {
+        watch_loop::turn_settings(&store)
+    })?;
     // With run pages off a start prints each step as a text line.
     let pages = setting_bool(&saved_settings, "run_pages")?;
     if !pages {
@@ -499,13 +486,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let port = match super::field(&saved_settings, "serve_port") {
+        _ if !want_web => super::DEFAULT_PORT,
         None => super::DEFAULT_PORT,
-        Some(Canon::Int(n)) => n
-            .to_string()
-            .parse::<i64>()
-            .ok()
-            .filter(|p| (1024..=65535).contains(p))?,
-        Some(_) => return None,
+        Some(value) => super::port_number(value)?,
     };
     // Planning may create the work folder. Check a missing launcher first,
     // while allowing an already running server to answer.
@@ -558,7 +541,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let saved = super::super::rust28c::prepare_save(ctx, false, &extra);
+    let calendar_error = crate::steps::rust28c::watch_source(&store, &root, "calendar")?.failure();
+    let saved = if calendar_error.is_none() {
+        super::super::rust28c::prepare_save(ctx, false, &extra)
+    } else {
+        None
+    };
     let handoff = earlier_handoff(ctx, &store)?;
     let text = if pages {
         None
@@ -576,6 +564,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((show, terms))
     };
     let mut ready = Ready {
+        calendar_error,
         text,
         no_refresh: args.flag("no_refresh"),
         handoff,
@@ -586,6 +575,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         web: want_web,
         no_web_pages: false,
         port,
+        shown_port: match super::field(&saved_settings, "serve_port") {
+            Some(Canon::Str(text)) => text.clone(),
+            _ => port.to_string(),
+        },
         link_terms,
         asks,
         reports,
@@ -600,6 +593,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // The watcher checks the kept work records before its turn; this
             // start does not, so a configured source would be skipped.
             if refresh::keeps_work_records(&root) {
+                return None;
+            }
+            // The meetings that ended are results, and this start's log
+            // leaves results out.
+            if careerbrew_day::meetings::any_configured(&store, &root)? {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
@@ -688,20 +686,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         today: (tomorrow.clone(), overdue.len()),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
-    // A start whose listed texts redaction would change stays with Python.
-    if own_terms {
-        let items = run.done.iter().chain(&run.blockers).chain(&run.next);
-        let fields =
-            items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
-        let changes = fields.chain([&run.headline, &stdout]).any(|text| {
-            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            careerbrew_policy::outputs::redact(&joined, &terms) != joined
-        });
-        if changes {
-            return None;
-        }
-    }
-
     if let Err(ended) = web_step(args, ctx, &vault, &mut ready) {
         return ended;
     }
@@ -748,6 +732,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// What a start found before it writes: both paths share it.
 struct Ready {
+    calendar_error: Option<&'static str>,
     /// Run pages are off: whether the text lines show the business texts,
     /// and the terms each line is redacted with.
     text: Option<(bool, Vec<String>)>,
@@ -761,6 +746,7 @@ struct Ready {
     web: bool,
     no_web_pages: bool,
     port: i64,
+    shown_port: String,
     link_terms: Option<Vec<String>>,
     asks: super::super::rust24::StartQuestion,
     reports: PathBuf,
@@ -865,7 +851,7 @@ fn opening_steps(ready: &Ready) -> (Vec<Item>, usize) {
         let mut item = Item::new("web", "Web app running", "careerbrew open");
         item.evidence = format!(
             "http://127.0.0.1:{}/ (local only, token-guarded)",
-            ready.port
+            ready.shown_port
         );
         done.push(item);
     }
@@ -1117,7 +1103,7 @@ fn text_steps(
     if ready.web && ready.link_terms.is_none() {
         out.push_str(&format!(
             "web app: http://127.0.0.1:{}/ (the link with its token prints in your terminal)\n",
-            ready.port
+            ready.shown_port
         ));
     }
     if let Some(item) = run.done.iter().find(|item| item.id == "refresh") {

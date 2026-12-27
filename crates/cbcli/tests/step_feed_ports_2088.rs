@@ -95,7 +95,7 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
         ),
         ("no-object", "[1, 2]\n"),
     ];
-    for &(case, lines) in cases {
+    for (case, lines) in cases {
         for source in [&[][..], &["--source", "mail"][..]] {
             let h = home(
                 &format!("2088-add-{case}-{}", source.len()),
@@ -104,13 +104,7 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
             let file = h.data.join("in/events.jsonl");
             let mut args = vec!["work", "feed", "add", file.to_str().unwrap()];
             args.extend_from_slice(source);
-            restore(&h);
-            let (line, key) = match case {
-                "no-time-after-a-good-line" => (3, "at"),
-                "blank-title" => (1, "title"),
-                _ => (1, "id"),
-            };
-            assert_damage(&h,&args,&format!("error: in/events.jsonl, line {line}: key {key} is missing or empty (fix: supply id, at and title). Nothing was changed."));
+            assert_same(&h, &args, true, case);
             assert!(!h.data.join("work/feed/events.jsonl").exists(), "{case}");
         }
     }

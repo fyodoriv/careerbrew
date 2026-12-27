@@ -5,7 +5,6 @@
 //! configured static credential or a device sign-in. A missing local file, a failed
 //! sign-in and a failed Graph read have Python's error note. Unsupported remote
 //! inputs leave the caller to hand off.
-use crate::planner::DAY_US;
 use careerbrew_sources::calendar;
 use careerbrew_sources::connectors::GRAPH_API;
 use careerbrew_sources::transport::{self, Transport};
@@ -133,10 +132,24 @@ fn calendar_text(text: String) -> Option<Read> {
         Shape::Refused => Some(Err("ValueError")),
         // A contact card has no event: Python reads an empty calendar.
         Shape::One if card(&text) => Some(Ok("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".into())),
-        Shape::One if calendar::refused_block(&text) => Some(Err("ValueError")),
-        Shape::One => plain_ics(&text).then_some(Ok(text)),
+        Shape::One if plain_ics(&text) => Some(Ok(text)),
+        Shape::One => lone_event(&text).map(Ok),
         Shape::Python => None,
     }
+}
+
+/// A file that is one event with no calendar around it, inside one: Python's
+/// `walk` reads that event, and a feed is already downloaded here, so handing
+/// it over would fetch it twice. None for any other first component.
+fn lone_event(text: &str) -> Option<String> {
+    unfold(text)
+        .split(['\r', '\n'])
+        .find(|line| !line.is_empty())?
+        .eq_ignore_ascii_case("BEGIN:VEVENT")
+        .then(|| {
+            let event = text.trim_end_matches(['\r', '\n']);
+            format!("BEGIN:VCALENDAR\r\n{event}\r\nEND:VCALENDAR\r\n")
+        })
 }
 
 /// A whole vCard of plain property lines.
@@ -351,20 +364,43 @@ pub fn link_was_read() -> bool {
 fn readable(
     texts: &[&str],
     days: &std::ops::Range<i64>,
-    parses: impl Fn(&str, chrono::NaiveDate) -> bool,
+    parses: impl Fn(&mut calendar::ZoneBlocks, &str, chrono::NaiveDate) -> bool,
 ) -> Option<()> {
     for day in days.clone() {
         let date = date_of(day)?;
-        if !calendar::zone_blocks_hold(texts, date) {
-            return None;
-        }
+        let mut zones = calendar::ZoneBlocks::default();
         for text in texts {
-            if !parses(text, date) {
+            if !parses(&mut zones, text, date) {
                 return None;
             }
         }
     }
     Some(())
+}
+
+/// The note of a fetched text that cannot be read here.
+const UNREAD: &str = "ics: ValueError";
+
+/// Makes each fetched text that the parser cannot take, alone or beside the
+/// ones before it, a failed source.
+fn drop_unread(
+    sources: &mut [Source],
+    linked: &[usize],
+    days: &std::ops::Range<i64>,
+    parses: impl Fn(&mut calendar::ZoneBlocks, &str, chrono::NaiveDate) -> bool,
+) {
+    for &index in linked {
+        let taken = sources.iter().enumerate().filter_map(|(at, source)| {
+            let counts = !linked.contains(&at) || at <= index;
+            match source {
+                Source::Ics(text) if counts => Some(text.as_str()),
+                _ => None,
+            }
+        });
+        if readable(&taken.collect::<Vec<_>>(), days, &parses).is_none() {
+            sources[index] = Source::Note(UNREAD.into());
+        }
+    }
 }
 
 /// The texts of the sources that are read by now.
@@ -518,7 +554,8 @@ pub fn local_events(
         return Some((Vec::new(), Vec::new()));
     }
     let zone = calendar::zone(zone).ok()?;
-    let mut feeds = Vec::new();
+    let mut events = Vec::new();
+    let mut zones = calendar::ZoneBlocks::default();
     let mut notes = Vec::new();
     for row in rows {
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
@@ -530,17 +567,12 @@ pub fn local_events(
             Err(class) => Err(class),
         };
         match read {
-            Ok(text) => feeds.push((text, me)),
+            Ok(text) => match zones.parse(&text, day, zone, &me).ok()? {
+                Some(loaded) => events.extend(loaded),
+                None => notes.push("ics: ValueError".into()),
+            },
             Err(class) => notes.push(format!("ics: {class}")),
         }
-    }
-    let texts: Vec<&str> = feeds.iter().map(|(text, _)| text.as_str()).collect();
-    if !calendar::zone_blocks_hold(&texts, day) {
-        return None;
-    }
-    let mut events = Vec::new();
-    for (text, me) in &feeds {
-        events.extend(calendar::parse_ics(text, day, zone, me).ok()?);
     }
     events.sort_by_key(|event| event.start);
     Some((events, notes))
@@ -552,6 +584,19 @@ fn wall(at: chrono::NaiveDateTime) -> i64 {
 
 /// `events_for(day)` for each of `days` (days since 1970-01-01), in the zone
 /// named `zone`; `home` is where `~/` points.
+/// What `load` does with a subscription and a Microsoft calendar.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Fetch {
+    /// Read them. None for a text that only Python reads.
+    #[default]
+    Strict,
+    /// Read none of them: every reason to hand over that needs no request.
+    Skip,
+    /// Read them. A source that cannot be read here is a failed source, as one
+    /// that raises is in Python: nothing may hand over after a request.
+    Tolerant,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn load(
     store: &Store,
@@ -561,6 +606,7 @@ pub fn load(
     days: std::ops::Range<i64>,
     outlook: Option<Vec<Fields>>,
     refresh_started: Option<&AtomicBool>,
+    fetch: Fetch,
 ) -> Option<Calendar> {
     damage::check(damage::local_problem(store, root, home))?;
     let mut rows = configured(store, root)?;
@@ -657,14 +703,19 @@ pub fn load(
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    let parses = |text: &str, date| calendar::parse_ics(text, date, zone, &[]).is_ok();
+    let parses = |zones: &mut calendar::ZoneBlocks, text: &str, date| {
+        zones.parse(text, date, zone, &[]).is_ok()
+    };
     readable(&read_texts(&sources), &days, parses)?;
-    let mut linked = false;
+    if fetch == Fetch::Skip {
+        sources.retain(|source| !matches!(source, Source::Link(_) | Source::Graph(_)));
+    }
+    let mut linked = Vec::new();
     for (index, source) in sources.iter_mut().enumerate() {
         let Source::Link(url) = source else {
             continue;
         };
-        linked = true;
+        linked.push(index);
         LINK_READ.with(|flag| flag.set(true));
         if let Some(started) = refresh_started {
             started.store(true, Ordering::Relaxed);
@@ -673,16 +724,21 @@ pub fn load(
         // From here None ends the command: see `LINK_STOP`.
         *source = match fetched(url, &network, allowed) {
             Ok(ref text) if damage::subscription(text, index).is_none() => return None,
-            Ok(text) => match calendar_text(text)? {
-                Ok(text) => Source::Ics(text),
-                Err(class) => Source::Note(format!("ics: {class}")),
+            Ok(text) => match calendar_text(text) {
+                Some(Ok(text)) => Source::Ics(text),
+                Some(Err(class)) => Source::Note(format!("ics: {class}")),
+                None if fetch == Fetch::Tolerant => Source::Note(UNREAD.into()),
+                None => return None,
             },
             Err(class) => Source::Note(format!("ics: {class}")),
         };
     }
-    if linked {
+    if !linked.is_empty() {
         // The time a link took is not the sign-in's.
         network = Transport::from_env().within(Duration::from_secs(30));
+        if fetch == Fetch::Tolerant {
+            drop_unread(&mut sources, &linked, &days, parses);
+        }
         // A feed the parser refuses stops before a token refresh writes.
         readable(&read_texts(&sources), &days, parses)?;
     }
@@ -720,13 +776,25 @@ pub fn load(
             }
         }
     }
+    let first_day = days.start;
     for day in days {
         let date = date_of(day)?;
+        let mut zones = calendar::ZoneBlocks::default();
         let mut meetings = Vec::new();
         let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
-                CalendarFeed::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                CalendarFeed::Ics(text) => match zones.parse(text, date, zone, &[]).ok()? {
+                    Some(events) => events,
+                    None => {
+                        let note = "ics: ValueError".to_owned();
+                        if day == first_day {
+                            out.errors.push(note.clone());
+                        }
+                        errors.push(note);
+                        continue;
+                    }
+                },
                 CalendarFeed::Note(note) => {
                     errors.push(note.clone());
                     continue;
@@ -757,9 +825,6 @@ pub fn load(
                 }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
                 // Python prints and compares wall-clock times only.
-                if wall(end) - wall(start) > 366 * DAY_US {
-                    return None;
-                }
                 meetings.push(Meeting {
                     start: wall(start),
                     end: wall(end),
@@ -792,6 +857,18 @@ fn graph_error(error: careerbrew_sources::SourceError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lone_event_is_read_as_pythons_walk_reads_it() {
+        let lone =
+            "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261007T130000Z\r\nSUMMARY:S\r\nEND:VEVENT\r\n";
+        let text = calendar_text(lone.to_owned()).unwrap().unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 7).unwrap();
+        let zone = calendar::zone("Etc/UTC").unwrap();
+        let events = calendar::parse_ics(&text, day, zone, &[]).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].title, "S");
+    }
 
     #[test]
     fn only_a_calendar_that_starts_with_its_marker_is_read() {
@@ -827,7 +904,7 @@ mod tests {
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
         assert_eq!(
             me_addresses(Some(&Canon::List(vec![list]))).unwrap(),
-            ["[7, true, none]"]
+            ["[7, true, none, '']"]
         );
         assert!(me_addresses(Some(&Canon::Int("7".parse().unwrap()))).is_none());
     }

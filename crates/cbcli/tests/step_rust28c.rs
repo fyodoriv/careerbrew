@@ -1493,7 +1493,7 @@ fn late_focus_uses_the_plan_before_an_evening_meeting() {
             ("day/calendars.yaml", "calendars: [{kind: ics, path: ~/sample.ics}]\n"),
         ],
     });
-    std::fs::write(home._dir.path().join("snap/home/sample.ics"),
+    std::fs::write(home._dir.path().join("snap").join("home").join("sample.ics"),
         "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\nDTSTART:20261130T190000Z\nDTEND:20261130T200000Z\nSUMMARY:Synthetic sync\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
     let result = observe(&home, &["work", "focus"], &Side::Native);
     assert_eq!(result.code, Some(0), "{result:?}");

@@ -196,13 +196,14 @@ impl Wrap {
     pub(in crate::steps) fn start(
         self,
         root: &Path,
-        at: chrono::DateTime<chrono::FixedOffset>,
+        schedule: careerbrew_workexec::end::Schedule,
         starts: chrono::DateTime<chrono::FixedOffset>,
     ) -> careerbrew_workexec::Result<Option<Value>> {
         use careerbrew_workexec::end;
-        if !end::save_wrap(root, at, starts, None)? {
+        if !end::save_wrap(root, schedule, starts, None)? {
             return Ok(None);
         }
+        let at = schedule.at;
         let day = at.date_naive();
         let sessions = careerbrew_sessions::sessions::request_wrap(
             root,
@@ -226,7 +227,7 @@ impl Wrap {
             .filter(|item| item["owner"] != OWNER)
             .count();
         let counts = json!({"prs": prs, "questions": questions, "other": other});
-        let (_, ends) = end::times(root, at)?;
+        let (_, ends) = end::times(root, schedule)?;
         let message = format!(
             "The work day ends at {}. Tomorrow's handoff is written. Next: careerbrew day end",
             ends.format("%H:%M")
@@ -234,15 +235,15 @@ impl Wrap {
         // A reminder that fails never stops the wrap-up.
         let reminded = careerbrew_live::notify::remind(root, at, "Work day: wrap-up", &message)
             .unwrap_or("error");
-        end::save_wrap(root, at, starts, Some((reminded, &counts)))?;
+        end::save_wrap(root, schedule, starts, Some((reminded, &counts)))?;
         careerbrew_workexec::emit(
             root,
             "workday.end",
             json!({"status": "wrap-up", "action": "remind", "reminded": reminded == "sent", "prs": prs, "questions": questions}),
         )?;
-        let (wrap_at, end_at) = end::times(root, at)?;
+        let (wrap_at, end_at) = end::times(root, schedule)?;
         Ok(Some(json!({
-            "phase": end::phase(root, at)?,
+            "phase": end::phase(root, schedule)?,
             "wrap_at": careerbrew_workexec::iso_minutes(&wrap_at),
             "end_at": careerbrew_workexec::iso_minutes(&end_at),
             "started": true, "reminded": reminded, "ended": false,
@@ -386,26 +387,33 @@ pub(super) fn first_end(
 /// nothing of the day.
 enum EndBy<'a> {
     Owner(&'a Cell<bool>),
-    Check,
-    Clock(Option<&'a dyn Fn() -> bool>),
+    Check(careerbrew_workexec::end::Schedule),
+    Clock(
+        careerbrew_workexec::end::Schedule,
+        Option<&'a dyn Fn() -> bool>,
+    ),
 }
 
-/// The pass already owns its receipt. When native end declines before saving,
-/// let the caller run just the legacy tick. `first` is a wrap-up that is still
-/// due: it runs after every check and before the end is claimed.
+/// The pass already owns its receipt. `first` is a wrap-up that is still
+/// due. It runs after every check and before the end is claimed.
 pub(in crate::steps) fn clock_end(
     ctx: &Ctx,
     pages: bool,
+    schedule: careerbrew_workexec::end::Schedule,
     first: Option<&dyn Fn() -> bool>,
 ) -> Option<Outcome> {
-    run_end(ctx, pages, false, EndBy::Clock(first))
+    run_end(ctx, pages, false, EndBy::Clock(schedule, first))
 }
 
 /// Whether an end by clock can run natively from the records as they are.
 /// None hands over. A non-zero outcome is final: the check already refreshed
 /// a calendar sign-in, so Python must not run the command again.
-pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    run_end(ctx, pages, false, EndBy::Check)
+pub(in crate::steps) fn clock_end_ready(
+    ctx: &Ctx,
+    pages: bool,
+    schedule: careerbrew_workexec::end::Schedule,
+) -> Option<Outcome> {
+    run_end(ctx, pages, false, EndBy::Check(schedule))
 }
 
 /// True when the end reads `body` as Python does. `unlinked_refs` matches
@@ -500,6 +508,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             ending: true,
             team: true,
             clock_end: by_clock,
+            all_step_fields: by_clock,
             daily: true,
             stamped: true,
             used: true,
@@ -512,11 +521,14 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     crate::steps::rust30::counts_readable(ctx)?;
     // Python reads `_now()` once: the day, the stamp and the page come from
     // the one read the day log is built on.
-    let now = chrono::DateTime::from_timestamp_micros(wall)?
-        .naive_utc()
-        .and_local_timezone(careerbrew_tutor::local_zone(root))
-        .single()?
-        .fixed_offset();
+    let now = match by {
+        EndBy::Clock(schedule, _) | EndBy::Check(schedule) => schedule.at,
+        _ => chrono::DateTime::from_timestamp_micros(wall)?
+            .naive_utc()
+            .and_local_timezone(careerbrew_tutor::local_zone(root))
+            .single()?
+            .fixed_offset(),
+    };
     let day = now.date_naive();
     let iso = day.to_string();
     let at = now.format("%Y-%m-%dT%H:%M%:z").to_string();
@@ -563,20 +575,20 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             return None;
         }
         match by {
-            EndBy::Check => {
+            EndBy::Check(_) => {
                 checked = true;
                 return None;
             }
             // The wrap-up is the first write of the run.
-            EndBy::Clock(Some(first)) if !first() => {
+            EndBy::Clock(_, Some(first)) if !first() => {
                 claim_failed = true;
                 return None;
             }
             _ => {}
         }
         // A second caller finds `end` and leaves it.
-        let claimed = if by_clock {
-            match careerbrew_workexec::end::claim_clock_end(root, now) {
+        let claimed = if let EndBy::Clock(schedule, _) = by {
+            match careerbrew_workexec::end::claim_clock_end(root, schedule) {
                 Ok(claimed) => claimed,
                 Err(_) => {
                     claim_failed = true;
@@ -635,7 +647,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         &file_ok,
         check,
     );
-    if matches!(by, EndBy::Check) {
+    if matches!(by, EndBy::Check(_)) {
         if !checked && refresh_started.load(Ordering::Relaxed) {
             return failed();
         }

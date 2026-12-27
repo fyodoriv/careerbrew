@@ -1436,12 +1436,163 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
+pub(super) use inputs::{promo_time_error, watch_promo_fails};
+
+/// A source failure belongs to its cursor. None still hands a supported
+/// remote account or subscription to Python before the cycle writes.
+pub(super) enum WatchSource {
+    Empty,
+    Local,
+    Failed(&'static str),
+}
+
+pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<WatchSource> {
+    use careerbrew_vault::{atomic::StoreError, pyyaml_read};
+    use WatchSource::{Empty, Failed, Local};
+    let (file, key) = match source {
+        "calendar" => (meetings::FILE, "calendars"),
+        "mail" => ("mail.yaml", "accounts"),
+        _ => return None,
+    };
+    let text = match store.read_text(&root.join(file), None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Some(Empty),
+        Err(StoreError::Utf8) => return Some(Failed("UnicodeDecodeError")),
+        Err(StoreError::Vault | StoreError::NoKey) => return Some(Failed("VaultError")),
+        Err(error) => return Some(Failed(super::unowned::store_error_name(&error))),
+    };
+    let value = match pyyaml_read::read(&text) {
+        Ok(value) => value,
+        Err(_) => return pyyaml_read::syntax_error_class(&text).map(Failed),
+    };
+    // Python calls list((saved or {}).get(key, [])), then row.get("kind").
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    if !filled(&value) {
+        return Some(Empty);
+    }
+    if !matches!(value, Canon::Map(_)) {
+        return Some(Failed("AttributeError"));
+    }
+    let Some(items) = super::rust14::get(&value, key) else {
+        return Some(Empty);
+    };
+    let rows = match items {
+        Canon::List(rows) => rows,
+        Canon::Str(_) | Canon::Map(_) if !filled(items) => return Some(Empty),
+        Canon::Str(_) | Canon::Map(_) => return Some(Failed("AttributeError")),
+        _ => return Some(Failed("TypeError")),
+    };
+    if rows.is_empty() {
+        return Some(Empty);
+    }
+    if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
+        return Some(Failed("AttributeError"));
+    }
+    (source == "calendar" && rows.iter().all(|row| {
+        matches!(super::rust14::get(row, "kind"), Some(Canon::Str(kind)) if kind == "ics")
+            && matches!(super::rust14::get(row, "path"), Some(Canon::Str(path)) if !path.is_empty())
+    }))
+    .then_some(Local)
+}
+
+impl WatchSource {
+    pub(super) fn failure(&self) -> Option<&'static str> {
+        match self {
+            Self::Failed(class) => Some(*class),
+            _ => None,
+        }
+    }
+}
+
+/// Read only the configuration needed before startup or a watcher turn.
+/// A failed parse alone is insufficient if the Python-compatible reader succeeds.
+pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_vault::{atomic::StoreError, damaged, json_yaml};
+    let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
+    for (file, key) in [
+        ("machine.yaml", "role"),
+        ("work/team.yaml", "team"),
+        ("settings.yaml", "work_days"),
+    ] {
+        let (bytes, sealed) = match store.read_record(&root.join(file), false) {
+            Ok(Some(record)) => record,
+            Err(StoreError::NoKey | StoreError::Vault) => {
+                return Some(damaged_stop(damaged::message(
+                    file,
+                    &format!("item 1, key {key}"),
+                    "cannot open the sealed record",
+                    "restore the file and its matching key from a backup",
+                )));
+            }
+            _ => continue,
+        };
+        let stop = |line: usize, wrong: &str| {
+            let place = if sealed {
+                format!("item 1, key {key}")
+            } else {
+                format!("line {line}")
+            };
+            Some(damaged_stop(damaged::message(
+                file,
+                &place,
+                wrong,
+                "restore it from a backup",
+            )))
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return stop(1, &format!("invalid text in the {key} record"));
+        };
+        let Ok(saved) =
+            json_yaml::yaml_read(text).or_else(|_| careerbrew_vault::pyyaml_read::read(text))
+        else {
+            let Some(line) = json_yaml::yaml_error_line(text) else {
+                continue;
+            };
+            return stop(
+                line.clamp(1, text.lines().count().max(1)),
+                &format!("invalid YAML in the {key} record"),
+            );
+        };
+        if !filled(&saved) {
+            continue;
+        }
+        if !matches!(saved, Canon::Map(_)) {
+            return stop(1, &format!("expected a mapping for {key}"));
+        }
+        let Some(value) = super::rust14::get(&saved, key) else {
+            continue;
+        };
+        let wrong = match key {
+            "team"
+                if filled(value)
+                    && !matches!(value, Canon::List(_) | Canon::Str(_) | Canon::Map(_)) =>
+            {
+                "team must be a list"
+            }
+            "work_days"
+                if matches!(
+                    value,
+                    Canon::Str(_) | Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) | Canon::Null
+                ) =>
+            {
+                "work_days must be a list of weekday numbers"
+            }
+            _ => continue,
+        };
+        return stop(damaged::line_of(text, "yaml", &[key]).unwrap_or(1), wrong);
+    }
+    None
+}
+
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
-    damaged_loop(store, root).or_else(|| {
-        let day = wall_day(local_now(root)?);
-        inputs::watch_damage(store, root, &day).map(damaged_stop)
-    })
+    // Check startup settings before the focus inputs used by the turn.
+    startup_problem(store, root)
+        .or_else(|| damaged_loop(store, root))
+        .or_else(|| {
+            let day = wall_day(local_now(root)?);
+            inputs::watch_damage(store, root, &day).map(damaged_stop)
+        })
 }
 
 fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
@@ -2225,7 +2376,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true)?;
+    let (outcome, nudge) = next_step(ctx, &used, true, false)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2253,6 +2404,7 @@ pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
     write: bool,
+    promo_failed: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
@@ -2342,6 +2494,11 @@ pub(super) fn next_step(
         noted();
         let line = "next: Work hours are over. Run `careerbrew day results` to review the day.\n";
         return Some((report(line.into()), None));
+    }
+    // Meeting and after-hours suggestions precede promotion scoring.
+    if promo_failed {
+        noted();
+        return Some((report(String::new()), None));
     }
     let failure = || suggestion_failed().map(|outcome| (outcome, None));
     let save_plan = || {

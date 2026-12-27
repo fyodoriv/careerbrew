@@ -12,7 +12,7 @@ use crate::{
     digest16, emit, end, error, field, gate, iso_day, iso_micros, iso_minutes, iso_seconds, now,
     parse_date, parse_iso, read_json, text, today, write_json, Result,
 };
-use chrono::{DateTime, Duration, FixedOffset, Timelike};
+use chrono::{Duration, Timelike};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -755,8 +755,8 @@ pub fn run_with(
     Ok(count)
 }
 
-fn rearm_at(seconds: i64, at: DateTime<FixedOffset>) -> String {
-    let mut at = at + Duration::seconds(seconds);
+fn rearm_at(seconds: i64, schedule: end::Schedule) -> Result<String> {
+    let mut at = schedule.at.naive_local() + Duration::seconds(seconds);
     if at.second() != 0 || at.nanosecond() != 0 {
         at = at
             .with_second(0)
@@ -764,7 +764,7 @@ fn rearm_at(seconds: i64, at: DateTime<FixedOffset>) -> String {
             .expect("minute")
             + Duration::minutes(1);
     }
-    iso_minutes(&at)
+    Ok(iso_minutes(&schedule.resolve(at)?))
 }
 
 fn round3(value: f64) -> f64 {
@@ -813,7 +813,7 @@ pub fn run_pass_with<'a>(
 /// The production clock can advance during a cycle. The tick runs under
 /// the same pass lock and can finish a clock transition without replaying work.
 pub struct PassFinish<'a> {
-    pub wall: &'a mut dyn FnMut() -> DateTime<FixedOffset>,
+    pub wall: &'a mut dyn FnMut() -> end::Schedule,
     pub tick: &'a mut dyn FnMut() -> Result<Value>,
     /// The review-ask cycle of one step: False when its inventory fails.
     pub review: Option<ReviewRunner<'a>>,
@@ -835,7 +835,7 @@ pub(crate) fn run_pass_inner<'a>(
         restart,
         repeat_dispatch,
         PassFinish {
-            wall: &mut now,
+            wall: &mut || now().into(),
             tick: &mut || end::tick(root, now(), true),
             review: None,
         },
@@ -941,7 +941,8 @@ fn execute_pass<'a>(
     }
     let seconds = (clock() - start).max(0.0);
     let (every, next_at, stale_now) = changing(root, |state| {
-        let at = (finish.wall)();
+        let schedule = (finish.wall)();
+        let at = schedule.at;
         if let Some(stored) = state["inputs"].as_object_mut() {
             for (k, v) in &fresh {
                 stored.insert(k.clone(), v.clone());
@@ -953,7 +954,7 @@ fn execute_pass<'a>(
         state["passes"] = Value::Array(passes);
         let every = interval(&passes_of(state));
         state["interval"] = json!(every);
-        state["next_at"] = json!(rearm_at(every, at));
+        state["next_at"] = json!(rearm_at(every, schedule)?);
         let mut last_results = Map::new();
         for r in &results {
             last_results.insert(text(field(r, "step")), r["result"].clone());
@@ -1002,18 +1003,35 @@ pub fn status(root: &Path) -> Result<Value> {
 // ---------- turn-start catch-up ----------
 
 /// The late due events at `at`: a missed re-arm and a missed wrap-up, each more than 5 minutes late.
-pub fn catchup_due(root: &Path, state: &Value, at: DateTime<FixedOffset>) -> Result<String> {
+pub fn catchup_due(
+    root: &Path,
+    state: &Value,
+    schedule: impl Into<end::Schedule>,
+) -> Result<String> {
+    let schedule = schedule.into();
+    let at = schedule.at;
     let mut due = Vec::new();
     let next = text(field(state, "next_at"));
-    if let Some(next_at) = parse_iso(&next).and_then(|s| s.with_zone(*at.offset())) {
-        if next_at.date_naive() == at.date_naive() && at > next_at + Duration::minutes(5) {
+    if let Some(next) = parse_iso(&next) {
+        let (next_at, late) = match next {
+            crate::Stamp::Aware(next) => (next, at > next + Duration::minutes(5)),
+            crate::Stamp::Naive(next) => (
+                schedule.resolve(next)?,
+                at.naive_local() > next + Duration::minutes(5),
+            ),
+        };
+        if next_at.date_naive() == at.date_naive() && late {
             due.push(format!("loop:{}", crate::iso_auto(&next_at)));
         }
     }
-    let (wrap_at, _) = end::times(root, at)?;
-    let phase = end::phase(root, at)?;
+    let (wrap_at, _) = end::times(root, schedule)?;
+    let phase = end::phase(root, schedule)?;
     let wrapped = field(&crate::day_data(root, at.date_naive())?, "wrapup").is_some_and(truthy);
-    if phase != "ended" && phase != "held" && !wrapped && at > wrap_at + Duration::minutes(5) {
+    if phase != "ended"
+        && phase != "held"
+        && !wrapped
+        && at.naive_local() > wrap_at.naive_local() + Duration::minutes(5)
+    {
         due.push(format!("wrap:{}", crate::iso_auto(&wrap_at)));
     }
     let ended_today = python_str(state.get("ended")).starts_with(&iso_day(at.date_naive()));
@@ -1044,10 +1062,10 @@ fn claim_still_current(state: &Value, due: &str) -> bool {
 
 /// Recheck a late but already claimed catch-up under the loop store lock.
 /// Leave a runnable claim for the full pass to handle, without writing it back.
-pub fn keep_current_claim(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
+pub fn keep_current_claim(root: &Path, schedule: impl Into<end::Schedule>) -> Result<bool> {
     careerbrew_vault::lock::with_lock(&root.join(STATE), || {
         let state = load(root)?;
-        if !claim_still_current(&state, &catchup_due(root, &state, at)?) {
+        if !claim_still_current(&state, &catchup_due(root, &state, schedule)?) {
             return Ok(false);
         }
         write_json(root, STATE, &state)?;
@@ -1062,16 +1080,23 @@ pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) 
 
 /// Own the catch-up claim while dispatching one production pass.
 pub fn catch_up_with(root: &Path, pass: impl FnOnce() -> Result<Value>) -> Result<Value> {
-    let at = now();
-    if catchup_due(root, &load(root)?, at)?.is_empty() {
+    catch_up_at(root, now().into(), pass)
+}
+
+pub fn catch_up_at(
+    root: &Path,
+    schedule: end::Schedule,
+    pass: impl FnOnce() -> Result<Value>,
+) -> Result<Value> {
+    if catchup_due(root, &load(root)?, schedule)?.is_empty() {
         return Ok(json!({"status": "current"}));
     }
     let owned = changing(root, |state| {
-        let due = catchup_due(root, state, at)?;
+        let due = catchup_due(root, state, schedule)?;
         if claim_still_current(state, &due) {
             return Ok(None);
         }
-        let owned = json!({"due": due, "pid": std::process::id(), "at": iso_micros(&at)});
+        let owned = json!({"due": due, "pid": std::process::id(), "at": iso_micros(&schedule.at)});
         let mut claimed = owned.clone();
         claimed["status"] = json!("running");
         state["catchup"] = claimed;

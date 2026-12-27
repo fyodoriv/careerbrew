@@ -1,0 +1,3 @@
+config/step-oracle-pin.txt,keep-native,rust-00,Revision that owns step and standalone oracle drivers
+scripts/oracle-jobs-search.patch,keep-native,rust-00,Keep the recorded native date flags on the pinned jobs recorder
+scripts/record-driver-fixtures.sh,keep-native,rust-00,Hosted fixture comparison and Python-free replay

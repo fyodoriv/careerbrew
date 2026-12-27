@@ -47,7 +47,7 @@ use std::time::Duration;
 #[path = "rust28a_start.rs"]
 mod start;
 pub(in crate::steps) use start::evidence_source;
-pub use start::run_watcher;
+pub use start::{run_watcher, watch_turn_with_notifier};
 pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
@@ -564,18 +564,21 @@ fn running_url(
             ));
             return None;
         }
-        if stop_answering(spid, sport, tok).is_none() {
-            *failed = Some(format!(
-                "the older web server (pid {spid}, port {sport}) cannot be proven yours and stopped, so it keeps running (fix: stop it, then try again)"
-            ));
-            return None;
+        // The trial took time: a server that lost the address is left alone.
+        if answering_pids(sport).contains(&spid) {
+            if stop_answering(spid, sport, tok).is_none() {
+                *failed = Some(format!(
+                    "the older web server (pid {spid}, port {sport}) cannot be proven yours and stopped, so it keeps running (fix: stop it, then try again)"
+                ));
+                return None;
+            }
+            let was = match kind {
+                Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
+                _ => "the web server an older careerbrew started",
+            };
+            // Stderr: the command's own answer stays as it was.
+            eprintln!("stopped {was} (pid {spid}, port {sport}) to start the native one");
         }
-        let was = match kind {
-            Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
-            _ => "the web server an older careerbrew started",
-        };
-        // Stderr: the command's own answer stays as it was.
-        eprintln!("stopped {was} (pid {spid}, port {sport}) to start the native one");
     }
     let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
@@ -689,7 +692,8 @@ fn served_change() -> Option<u128> {
     changed_at(&program)
 }
 
-/// True when the tracked server is an older one and its pid holds the port.
+/// True when the tracked server is an older one and its pid holds the address
+/// that answers. A listener on IPv6 only is another program.
 /// Older means another kind than the Rust one, no saved build (#2011), or a
 /// build changed before this program's. A newer server stays, so two builds
 /// do not replace each other in turns.
@@ -707,7 +711,7 @@ pub(super) fn other_server(
     };
     let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
         && served_change().is_none_or(|ours| saved.is_some_and(|saved| saved >= ours));
-    !current && listening_pids(port).contains(&pid)
+    !current && answering_pids(port).contains(&pid)
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -746,7 +750,7 @@ fn user_listeners(port: u16) -> Vec<i64> {
 /// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
-    let ours = user_listeners(port).contains(&pid) && runs_serve(pid);
+    let ours = user_listeners(port).contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
     if !(ours && answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
@@ -980,9 +984,9 @@ fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
     );
 }
 
-/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
-fn runs_serve(pid: i64) -> bool {
-    let command = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+/// The command line of the process `pid`; empty when it cannot be read.
+fn command_of(pid: i64) -> String {
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
         // macOS has no `/proc`.
         Err(_) => {
@@ -990,7 +994,67 @@ fn runs_serve(pid: i64) -> bool {
             ps.args(["-o", "command=", "-p", &pid.to_string()]);
             bounded_output(ps).unwrap_or_default()
         }
+    }
+}
+
+/// True when the process runs `serve` of the front `CAREERBREW_WEB_BIN`
+/// names, under any file name: Python replaces that server too. Python starts
+/// `str(Path(value))`, which drops `.` parts, and this program the resolved
+/// path, so the written, the Python and the resolved spelling all count.
+/// Whole arguments are compared: another path can end in the same words.
+/// macOS `ps` joins the arguments with spaces, so a path with a space can look
+/// the same there; the user, listener, token and start-time checks decide then.
+fn runs_named_front(pid: i64) -> bool {
+    let Some(named) = std::env::var_os("CAREERBREW_WEB_BIN").filter(|bin| !bin.is_empty()) else {
+        return false;
     };
+    let named = PathBuf::from(named);
+    let python: PathBuf = named
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
+    let resolved = named.canonicalize().ok();
+    let fronts: Vec<PathBuf> = [named, python].into_iter().chain(resolved).collect();
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => {
+            let words: Vec<&[u8]> = raw.split(|byte| *byte == 0).collect();
+            // Argument 0, or the script an interpreter runs after its options.
+            let options = words.iter().skip(1);
+            let options = options.take_while(|word| word.starts_with(b"-")).count();
+            let script = words.get(options + 1..options + 3);
+            let mut pairs = [words.get(..2), script].into_iter().flatten();
+            let found = pairs.any(|pair| {
+                pair[1] == b"serve"
+                    && fronts
+                        .iter()
+                        .any(|front| front.as_os_str().as_encoded_bytes() == pair[0])
+            });
+            found
+        }
+        // macOS has no `/proc`, and `ps` gives one text.
+        Err(_) => {
+            let text = format!("{} ", command_of(pid).trim());
+            let after_interpreter = text
+                .split_once(' ')
+                .filter(|(first, _)| first.starts_with('/'))
+                .map(|(_, mut rest)| {
+                    while rest.starts_with('-') {
+                        rest = rest.split_once(' ').map_or("", |(_, more)| more);
+                    }
+                    rest
+                });
+            fronts.iter().any(|front| {
+                let run = format!("{} serve ", front.display());
+                text.starts_with(&run)
+                    || after_interpreter.is_some_and(|rest| rest.starts_with(&run))
+            })
+        }
+    }
+}
+
+/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
+fn runs_serve(pid: i64) -> bool {
+    let command = command_of(pid);
     let words: Vec<_> = command.split_whitespace().collect();
     words.windows(2).any(|pair| {
         let name = pair[0].rsplit('/').next().unwrap_or_default();
@@ -1060,17 +1124,21 @@ fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
     }
 }
 
-/// `int(config.get("serve_port"))`; a saved value other than a plain int refuses.
+/// The server uses int(config.get("serve_port")), even for a quoted port.
+fn port_number(value: &Canon) -> Option<i64> {
+    let number = match value {
+        Canon::Int(n) => n.to_string().parse().ok()?,
+        Canon::Str(s) => careerbrew_projects::views::int_text(s)?,
+        _ => return None,
+    };
+    (1024..=65535).contains(&number).then_some(number)
+}
+
 fn serve_port(vault: &Context) -> Option<i64> {
     let saved = token::settings(vault)?;
     match field(&saved, "serve_port") {
         None => Some(DEFAULT_PORT),
-        Some(Canon::Int(n)) => n
-            .to_string()
-            .parse::<i64>()
-            .ok()
-            .filter(|p| (1024..=65535).contains(p)),
-        Some(_) => None,
+        Some(value) => port_number(value),
     }
 }
 

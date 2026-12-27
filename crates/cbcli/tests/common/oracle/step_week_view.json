@@ -1230,6 +1230,21 @@
         "receipt": null
       },
       "start": "ecc6cb66f221892fb70fc961bc96ce4cd6c6bea7f92516322927b0e9c37a71ba"
+    },
+    "typed-due": {
+      "answer": {
+        "folders": [
+          true,
+          true
+        ],
+        "out": [
+          "a14a690ddc408835435e90167220656cbc9fb24fc52de7239442e0669e6cab97",
+          "335b452a8216aee1d10c902a6b1559905a6ae8be71e4f9983c3394f6dfa50bfc"
+        ],
+        "plan": "a132015cfbc9b561b610bb8fcee944e5320dcf07033589589a9716306a82cf12",
+        "receipt": null
+      },
+      "start": "210ab7cbe5ee62f7c908b47da007087b18cd6e47cc4e11120d47bb619b4b4f30"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

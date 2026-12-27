@@ -50,7 +50,11 @@ fn page_damage(
         ("work/tasks.yaml", "tasks"),
         ("day/calendars.yaml", "calendars"),
     ] {
-        if page.is_none() && matches!(key, "tasks" | "calendars") {
+        // A watcher records a calendar failure per source. The planner then
+        // skips its writes, while the other sources still run.
+        if (watching && key == "calendars")
+            || (page.is_none() && matches!(key, "tasks" | "calendars"))
+        {
             continue;
         }
         let path = root.join(rel);
@@ -159,10 +163,9 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" if page.is_some() => hashable_tags(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
-                    _ if watching
-                        && !matches!(value, Canon::Str(text) if careerbrew_web::watch_input::evidence_time(text)) =>
-                    {
-                        false
+                    // Local times are valid here. Each step handles promotion errors.
+                    "at" if watching => {
+                        matches!(value, Canon::Str(at) if careerbrew_web::watch_input::evidence_time(at))
                     }
                     _ if page.is_some() => evidence_time_reads(&row, || {
                         ladder.get_or_init(|| ladder_competencies(root))
@@ -1036,6 +1039,21 @@ fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
         }
         evidence_time_reads(row, || &ladder)
     })
+}
+
+pub(in crate::steps) fn watch_promo_fails(store: &Store<'_>, root: &Path) -> bool {
+    store
+        .read_jsonl(&root.join("work/evidence.jsonl"), false)
+        .is_ok_and(|rows| promo_time_error(&rows, root))
+}
+
+/// A matching local time fails only when the ladder and level are valid.
+pub(in crate::steps) fn promo_time_error(rows: &[Canon], root: &Path) -> bool {
+    let ladder = std::cell::OnceCell::new();
+    rows.iter().any(|row| {
+        matches!(get(row, "at"), Some(Canon::Str(_)))
+            && !evidence_time_reads(row, || ladder.get_or_init(|| ladder_competencies(root)))
+    }) && ladder_known(root)
 }
 
 // promo.assess only subtracts a time for matching notes. An unparseable

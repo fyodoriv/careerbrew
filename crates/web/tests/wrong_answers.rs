@@ -89,3 +89,38 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
     std::fs::write(&tasks, task.replace("open}", "open, due: '20261121'}")).unwrap();
     assert_eq!(send(&state, "GET", "/api/week", ""), Some(200));
 }
+
+#[test]
+fn the_standalone_server_names_itself_native_and_never_prints_a_pinned_token() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::{Command, Stdio};
+    let token = "synthetic-pinned-token-never-printed";
+    let tmp = tempfile::tempdir().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_web-component"))
+        .args(["serve", "--port", "0", "--dist"])
+        .arg(tmp.path().join("dist"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", tmp.path())
+        .env("CAREERBREW_HOME", tmp.path().join("data"))
+        .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+        .env("CAREERBREW_SERVE_TOKEN", token)
+        .env("DO_NOT_TRACK", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut said = String::new();
+    out.read_line(&mut said).unwrap();
+    let _ = child.kill();
+    out.read_to_string(&mut said).unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    stderr.read_to_string(&mut said).unwrap();
+    let _ = child.wait();
+    assert!(
+        said.starts_with("careerbrew web app (native): http://127.0.0.1:"),
+        "{said}"
+    );
+    assert!(!said.contains(token), "{said}");
+}

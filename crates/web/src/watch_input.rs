@@ -277,9 +277,7 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
         }
         return Some(file.invalid(&[field], 0, field, &format!("cannot read {field}"), RESTORE));
     };
-    if field != "items"
-        && (data == Canon::Null || (matches!(data, Canon::Map(_)) && get(&data, field).is_none()))
-    {
+    if data == Canon::Null || (matches!(data, Canon::Map(_)) && get(&data, field).is_none()) {
         return None;
     }
     let Some(Canon::List(items)) = get(&data, field) else {
@@ -339,7 +337,7 @@ fn mail(store: &Store, root: &Path) -> Option<String> {
 
 /// A plugin can omit the time or write empty text. Work notes use local time.
 pub fn evidence_time(at: &str) -> bool {
-    at.is_empty() || careerbrew_vault::clock::parse(at).is_ok()
+    at.is_empty() || careerbrew_vault::clock::parse(&at.replace('Z', "+00:00")).is_ok()
 }
 
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {

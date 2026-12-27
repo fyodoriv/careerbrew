@@ -1,6 +1,6 @@
 // Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
 #![allow(clippy::disallowed_methods)]
-//! `tests/unit/test_issue_373.py`: the PM update's learned cuts, through the
+//! The PM update's learned cuts (#373), through the
 //! native report, the web draft save and the `signals` command.
 //! Synthetic data only.
 
@@ -36,6 +36,10 @@ struct World {
 /// One synthetic data root. The lock keeps `cargo test` threads apart, so a
 /// test drops one world before it makes the next.
 fn world() -> World {
+    storage(true)
+}
+
+fn storage(encrypted: bool) -> World {
     static LOCK: Mutex<()> = Mutex::new(());
     let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = tempfile::tempdir().unwrap();
@@ -47,10 +51,12 @@ fn world() -> World {
     env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_LLM", "off");
-    env::set_var("CAREERBREW_ENCRYPT", "off");
+    env::set_var("CAREERBREW_ENCRYPT", if encrypted { "on" } else { "off" });
     env::set_var("CAREERBREW_NOW", NOW);
     env::set_var("DO_NOT_TRACK", "1");
-    fs::write(root.join(".plaintext"), "").unwrap();
+    if !encrypted {
+        fs::write(root.join(".plaintext"), "").unwrap();
+    }
     fs::write(root.join("settings.yaml"), "timezone: America/New_York\n").unwrap();
     fs::write(root.join("profile.yaml"), "current_level: 3\n").unwrap();
     World {
@@ -300,33 +306,239 @@ fn an_agent_reading_signals_sees_no_label_or_date() {
     assert!(!rows.as_array().unwrap().is_empty(), "{output}");
 }
 
+const PM_SECRET: &str = "synthetic-pm-only-canary";
+
 #[test]
 fn repeated_reports_keep_every_file_its_time_and_mode() {
-    let w = world();
-    cuts(&w, RAW);
-    fs::create_dir_all(w.root.join("work")).unwrap();
-    for (name, text) in [
-        ("work/owner-notes.md", "synthetic note remains separate"),
-        ("work/tasks.yaml", "tasks: []\n"),
+    let Some(proof) = env::var_os("PM_REPORT_PROOF") else {
+        for encrypted in [false, true] {
+            check_report_is_local(encrypted);
+        }
+        return;
+    };
+    let encrypted = env::var_os("PM_SEALED").is_some();
+    {
+        let w = storage(encrypted);
+        cuts(&w, RAW);
+        let history = fs::read(w.root.join(pm_learn::HISTORY)).unwrap();
+        assert_eq!(history.starts_with(careerbrew_vault::MAGIC), encrypted);
+        fs::create_dir_all(w.root.join("work")).unwrap();
+        for (name, text) in [
+            ("work/owner-notes.md", "synthetic note remains separate"),
+            ("work/tasks.yaml", "tasks: []\n"),
+            (
+                "work/connectors.yaml",
+                "connectors:\n- kind: github\n  token: keychain:pm-proof\n  user: synthetic\n",
+            ),
+        ] {
+            careerbrew_feed::write_text(&w.root, name, text).unwrap();
+        }
+        careerbrew_feed::write_text(
+            &w.root,
+            &pm_learn::sent_relative(DAY),
+            "synthetic existing sent update\n",
+        )
+        .unwrap();
+        careerbrew_feed::write_text(
+            &w.root,
+            &pm_learn::receipt_relative(DAY),
+            r#"{"id": "slack:C373:373.000001"}"#,
+        )
+        .unwrap();
+        let key = w.dir.path().join("backup.key");
+        if !encrypted {
+            assert!(!key.try_exists().unwrap());
+        }
+        let first = report(&w, &billing());
+        assert!(!first.to_string().contains(PM_SECRET));
+        assert!(first["left_out"] == json!(["Other"]));
+        let before = snapshot(&w);
+        for _ in 0..3 {
+            assert!(report(&w, &billing()) == first);
+        }
+        assert!(snapshot(&w) == before);
+        if !encrypted {
+            assert!(!key.try_exists().unwrap());
+            // An existing key must stay unread too, even if a caller checks for it first.
+            let unused = PathBuf::from(env::var_os("PM_UNUSED_KEY").unwrap());
+            assert!(unused.is_file());
+            env::set_var("CAREERBREW_KEY_FILE", unused);
+            assert!(report(&w, &billing()) == first);
+        }
+    }
+    fs::write(proof, "checked").unwrap();
+}
+
+// Only the child test process sees the restricted PATH and proxy settings.
+fn check_report_is_local(encrypted: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = dir.path().join("bin");
+    fs::create_dir(&tools).unwrap();
+    let calls = dir.path().join("calls");
+    let proof = dir.path().join("proof");
+    // The fake Keychain is outside the report tree so the snapshot never opens it.
+    let store = dir.path().join("pm-proof.keychain");
+    fs::write(&store, format!("{PM_SECRET}\n")).unwrap();
+    let security = tools.join("security");
+    fs::write(
+        &security,
+        r#"#!/bin/sh
+echo called >> "$PM_CALLS"
+IFS= read -r value < "$PM_KEYCHAIN"
+printf '%s\n' "$value"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&security, fs::Permissions::from_mode(0o700)).unwrap();
+    let stub = tools.join("sh");
+    fs::write(&stub, "#!/bin/sh\necho \"$0\" >> \"$PM_CALLS\"\nexit 1\n").unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    for name in [
+        "bash",
+        "git",
+        "gh",
+        "curl",
+        "wget",
+        "ssh",
+        "secret-tool",
+        "op",
+        "open",
+        "xdg-open",
+        "osascript",
+        "google-chrome",
+        "chromium",
+        "firefox",
+        "uv",
+        "python",
+        "python3",
+        "node",
+        "npm",
+        "ollama",
+        "claude",
+        "codex",
+        "careerbrew",
     ] {
-        fs::write(w.root.join(name), text).unwrap();
+        std::os::unix::fs::symlink(&stub, tools.join(name)).unwrap();
     }
-    fs::write(
-        w.root.join(pm_learn::sent_relative(DAY)),
-        "synthetic existing sent update\n",
-    )
-    .unwrap();
-    fs::write(
-        w.root.join(pm_learn::receipt_relative(DAY)),
-        r#"{"id": "slack:C373:373.000001"}"#,
-    )
-    .unwrap();
-    let first = report(&w, &billing());
-    let before = snapshot(&w);
-    for _ in 0..3 {
-        assert_eq!(report(&w, &billing()), first);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let exe = env::current_exe().unwrap();
+    #[cfg(target_os = "linux")]
+    let trace = dir.path().join("report.trace");
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut cmd = Command::new("/usr/bin/strace");
+        cmd.args([
+            "-f",
+            "-qq",
+            "-s",
+            "4096",
+            "-e",
+            "signal=none",
+            "-e",
+            "trace=connect,sendto,execve,execveat,sendmsg,open,openat,openat2,creat",
+            "-o",
+        ])
+        .arg(&trace)
+        .arg(&exe);
+        cmd
+    };
+    #[cfg(not(target_os = "linux"))]
+    let mut command = Command::new(&exe);
+    command.env_clear();
+    if encrypted {
+        command.env("PM_SEALED", "1");
+    } else {
+        let unused = dir.path().join("backup.key");
+        let data = dir.path().join("empty");
+        fs::create_dir(&data).unwrap();
+        careerbrew_vault::synthetic::key_for_data(&data, &unused, true).unwrap();
+        command.env("PM_UNUSED_KEY", unused);
     }
-    assert_eq!(snapshot(&w), before);
+    let mut child = command
+        .args(["--exact", std::thread::current().name().unwrap()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .env("PATH", &tools)
+        .env("BROWSER", "xdg-open")
+        .env("PM_CALLS", &calls)
+        .env("PM_KEYCHAIN", &store)
+        .env("PM_REPORT_PROOF", &proof)
+        .env("HTTP_PROXY", &proxy)
+        .env("HTTPS_PROXY", &proxy)
+        .env("http_proxy", &proxy)
+        .env("https_proxy", &proxy)
+        .spawn()
+        .unwrap();
+    let mut connections = 0;
+    let status = loop {
+        // Drain the listener after exit too, including a last fire-and-forget request.
+        let finished = child.try_wait().unwrap();
+        match listener.accept() {
+            Ok(_) => connections += 1,
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                if let Some(status) = finished {
+                    break status;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(err) => panic!("{err}"),
+        }
+    };
+    #[cfg(target_os = "linux")]
+    check_report_trace(&trace, &exe, encrypted);
+    assert_eq!(connections, 0);
+    assert!(!calls.try_exists().unwrap());
+    assert!(status.success());
+    assert!(fs::read_to_string(proof).unwrap() == "checked");
+}
+
+// Never print a syscall line. Arguments can include private text.
+#[cfg(target_os = "linux")]
+fn check_report_trace(path: &Path, exe: &Path, encrypted: bool) {
+    let trace = fs::read_to_string(path).unwrap();
+    let mut history = false;
+    let mut key = false;
+    for (index, line) in trace.lines().enumerate() {
+        let (_, call) = line
+            .trim_start()
+            .split_once(char::is_whitespace)
+            .expect("missing trace pid");
+        let call = call.trim_start();
+        if index == 0 {
+            assert!(call.starts_with(&format!("execve(\"{}\",", exe.display())));
+            continue;
+        }
+        // The file probes also cover failed opens, even when the caller ignores the error.
+        if ["open(", "openat(", "openat2(", "creat("]
+            .into_iter()
+            .any(|op| call.starts_with(op))
+        {
+            let file = call.split('"').nth(1).expect("missing file path");
+            let name = Path::new(file);
+            assert!(
+                !name.ends_with("pm-proof.keychain"),
+                "opened the secret store"
+            );
+            key |= name.ends_with("backup.key");
+            history |= name.ends_with("pm-edits.jsonl");
+            continue;
+        }
+        // glibc may check the local name service cache.
+        let nscd = call.starts_with("connect(")
+            && call.contains("sa_family=AF_UNIX")
+            && (call.contains("sun_path=\"/var/run/nscd/socket\"")
+                || call.contains("sun_path=\"/run/nscd/socket\""));
+        assert!(
+            nscd,
+            "unexpected PM report system call at line {}",
+            index + 1
+        );
+    }
+    assert!(history, "trace missed PM history");
+    // The sealed case needs its vault key and proves file tracing sees it.
+    assert_eq!(key, encrypted, "unexpected PM vault key access");
 }
 
 #[test]

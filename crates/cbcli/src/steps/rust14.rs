@@ -1260,7 +1260,11 @@ pub(in crate::steps) struct LiveReady {
 }
 
 /// Every check of a running feed's cycle. None of them writes.
-pub(in crate::steps) fn live_ready(ctx: &Ctx, terms: &[String]) -> Option<LiveReady> {
+pub(in crate::steps) fn live_ready(
+    ctx: &Ctx,
+    terms: &[String],
+    allow_empty_sources: bool,
+) -> Option<LiveReady> {
     use careerbrew_live::live;
     if !event_version_ok() {
         return None;
@@ -1272,7 +1276,7 @@ pub(in crate::steps) fn live_ready(ctx: &Ctx, terms: &[String]) -> Option<LiveRe
     if (show && !super::unowned::utf8_stdout())
         || terms.iter().any(|term| term.contains('\n'))
         || !plain(&state)
-        || sources.is_empty()
+        || (!allow_empty_sources && sources.is_empty())
     {
         return None;
     }
@@ -1374,7 +1378,7 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Canon::Map(_) => match get(&state, "running") {
             Some(Canon::Bool(true)) => {
                 use careerbrew_live::cli;
-                let LiveReady { sources, show } = live_ready(ctx, terms)?;
+                let LiveReady { sources, show } = live_ready(ctx, terms, false)?;
                 return Some(match run_live(ctx, terms, show) {
                     Ok(rec) => {
                         let feed = if show
