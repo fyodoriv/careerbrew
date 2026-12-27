@@ -265,6 +265,13 @@ fn decide(path: &str, body: &str) -> Option<Answer> {
         }
         Some(())
     };
+    // Called once, after each reason to hand over and before the first write.
+    let fetch = || -> Option<()> {
+        let wall = calendar.borrow().as_ref()?.wall;
+        let whole = daylog_web::fetch(&ctx, &context, wall)?;
+        calendar.replace(Some(whole));
+        Some(())
+    };
     careerbrew_vault::write_mark::reset();
     let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
 
@@ -283,6 +290,7 @@ fn decide(path: &str, body: &str) -> Option<Answer> {
                     return Err(Stop::Refuse("a source that could change a prep gate"));
                 }
                 validate(plan, None)
+                    .and_then(|()| fetch())
                     .ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
             },
             &mut emit,
@@ -328,6 +336,11 @@ fn decide(path: &str, body: &str) -> Option<Answer> {
     if !open_gates(&plan, &id)? {
         return None;
     }
+    // A goal's preview plans the day, so it needs the whole calendar.
+    if plan.accepted_goal().is_none() {
+        validate(&plan, None)?;
+    }
+    fetch()?;
     let goal = if let Some(proposal) = plan.accepted_goal() {
         let repo = crate::steps::rust21::repo()?;
         Some(careerbrew_web::goals_act::prepare_inbox_goal(
@@ -339,7 +352,9 @@ fn decide(path: &str, body: &str) -> Option<Answer> {
     } else {
         None
     };
-    validate(&plan, goal.as_ref().map(|goal| goal.goals()))?;
+    if let Some(goal) = &goal {
+        validate(&plan, Some(goal.goals()))?;
+    }
     let item = canon_j(item)?;
     if let Some(goal) = goal {
         if let Err(error) = goal.save(&context) {

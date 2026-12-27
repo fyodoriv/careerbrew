@@ -5,7 +5,7 @@
 //! write: a refusal leaves the folder and the event log as they were.
 use super::{daylog, emit, Ctx, DayPlan, F};
 use crate::{events, registry::Registry, Env};
-use careerbrew_day::{pm_learn, pm_report};
+use careerbrew_day::{meetings::Fetch, pm_learn, pm_report};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::json::{self, J};
@@ -141,7 +141,7 @@ pub fn web_daylog() -> Option<String> {
     run(false, true, daylog::Preview::default())
 }
 
-/// Read the calendar under the decision lock and reuse it through both log saves.
+/// The calendar of one decision, read under its lock.
 pub(super) struct DecisionCalendar {
     pub wall: i64,
     pub calendar: careerbrew_day::meetings::Calendar,
@@ -161,18 +161,31 @@ pub(super) fn after_inbox_decision(calendar: &DecisionCalendar) -> Option<String
     run(false, true, calendar.preview())
 }
 
+/// Every reason to hand over, with no request: the plan of a calendar without
+/// its subscriptions and Microsoft calendars.
 pub(super) fn ready(ctx: &Ctx, vault: &Context) -> Option<DecisionCalendar> {
-    if !super::planner_policy(ctx)? {
+    if crate::steps::unowned::knowledge_changed() {
         return None;
     }
     let wall = super::wall_now(ctx)?;
-    let mut plan = DayPlan::new(wall);
-    plan.remote_calendars = true;
-    plan.outlook_refresh_started = Some(Default::default());
-    let calendar = careerbrew_day::loader::calendar(&ctx.root, &vault.store(), &plan)?;
-    let snapshot = DecisionCalendar { wall, calendar };
+    let snapshot = read_calendar(ctx, vault, wall, Fetch::Skip)?;
     run(true, true, snapshot.preview())?;
     Some(snapshot)
+}
+
+/// The whole calendar, once `ready` and the decision's checks passed. A source
+/// that cannot be read here is a failed source: nothing hands over after this.
+pub(super) fn fetch(ctx: &Ctx, vault: &Context, wall: i64) -> Option<DecisionCalendar> {
+    read_calendar(ctx, vault, wall, Fetch::Tolerant)
+}
+
+fn read_calendar(ctx: &Ctx, vault: &Context, wall: i64, fetch: Fetch) -> Option<DecisionCalendar> {
+    let mut plan = DayPlan::new(wall);
+    plan.remote_calendars = true;
+    plan.calendar_fetch = fetch;
+    plan.outlook_refresh_started = Some(Default::default());
+    let calendar = careerbrew_day::loader::calendar(&ctx.root, &vault.store(), &plan)?;
+    Some(DecisionCalendar { wall, calendar })
 }
 
 /// Check the prospective plan before an Inbox decision saves its task or feed files.
