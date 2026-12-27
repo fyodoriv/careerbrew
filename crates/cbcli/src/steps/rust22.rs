@@ -346,8 +346,6 @@ fn id_text(row: &Canon) -> Option<String> {
     }
 }
 
-/// Printable ASCII with no quote or backslash: `repr` shows it in single
-/// quotes, unchanged.
 /// `str(pathlib.PurePosixPath(path))`: no `.` part and no doubled or final
 /// slash. Exactly two leading slashes stay.
 fn pure_path(path: &str) -> String {

@@ -91,7 +91,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // `goals` is not a personal-only group: Python reads no machine role.
     if name == "goals.show" {
-        if let Some(out) = unknown_zone(ctx, &vault) {
+        if let Some(out) = unknown_zone(name, ctx, &vault) {
             return Some(out);
         }
         // One `say` per goal; a title may hold a line break.
@@ -115,7 +115,13 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "goals.set" | "goals.remove" | "goals.add-long-term") {
         let out = match not_owner(ctx) {
             Some(refusal) => refusal,
-            None => owner_goal(name, args, ctx, &vault)?,
+            None => match (name == "goals.set")
+                .then(|| unknown_zone(name, ctx, &vault))
+                .flatten()
+            {
+                Some(out) => return Some(out),
+                None => owner_goal(name, args, ctx, &vault)?,
+            },
         };
         return super::said(out, &terms, Said::One);
     }
@@ -530,10 +536,9 @@ fn pin_shape(pin: &str) -> Option<bool> {
     }
 }
 
-/// A zone name that Python's `ZoneInfo` (the system zone files) and the
-/// domain crate both resolve to the same zone.
-fn zone_ok(name: &str, resolved: &str) -> bool {
-    let plain = !name.is_empty()
+/// A relative zone path with plain parts: `ZoneInfo` looks it up as it is.
+fn plain_zone(name: &str) -> bool {
+    !name.is_empty()
         && !name.starts_with('/')
         && name.split('/').all(|part| {
             !part.is_empty()
@@ -542,17 +547,27 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
                 && part
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch))
-        });
+        })
+}
+
+/// A zone name that Python's `ZoneInfo` (the system zone files) and the
+/// domain crate both resolve to the same zone.
+fn zone_ok(name: &str, resolved: &str) -> bool {
     // A disk that ignores case finds the file under any case, as `ZoneInfo`
     // does; the clock then resolves the same zone.
-    plain
+    plain_zone(name)
         && resolved.eq_ignore_ascii_case(name)
         && Path::new("/usr/share/zoneinfo").join(name).is_file()
 }
 
-/// Python's answer for a known zone typed in the wrong case where no zone
-/// file has that name (`ZoneInfo` then raises `ZoneInfoNotFoundError`).
-fn unknown_zone(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+/// Python's answer for an unknown zone, or a known one in the wrong case,
+/// where no zone file has that name (`ZoneInfo` then raises
+/// `ZoneInfoNotFoundError`).
+fn unknown_zone(
+    command: &str,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
     match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => {}
         Ok(pin) if !pin_shape(&pin)? => {}
@@ -565,14 +580,17 @@ fn unknown_zone(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Optio
             .ok()
     };
     // Python reads the goals before the clock.
-    read("goals.yaml")?;
+    let goals = read("goals.yaml")?;
+    if !falsy(&goals) && !matches!(goals, Canon::Map(_)) {
+        return None;
+    }
     let settings = read("settings.yaml")?;
     let Canon::Str(name) = get(&settings, "timezone")? else {
         return None;
     };
-    let wrong_case = chrono_tz::TZ_VARIANTS
+    let known = chrono_tz::TZ_VARIANTS
         .iter()
-        .any(|zone| zone.name() != name && zone.name().eq_ignore_ascii_case(name));
+        .any(|zone| zone.name() == name);
     // `zoneinfo.TZPATH`.
     let found = [
         "/usr/share/zoneinfo",
@@ -582,11 +600,11 @@ fn unknown_zone(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Optio
     ]
     .iter()
     .any(|dir| Path::new(dir).join(name).exists());
-    if !wrong_case || found {
+    if known || !plain_zone(name) || found {
         return None;
     }
     ctx.python_error(
-        "goals.show",
+        command,
         "zoneinfonotfounderror",
         &format!("'No time zone found with key {name}'"),
     )

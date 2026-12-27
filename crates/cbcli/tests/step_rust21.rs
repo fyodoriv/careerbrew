@@ -341,11 +341,10 @@ fn goals_show_matches_python() {
         });
         assert_same(&home, &["goals", "show"], true, id);
     }
-    let refused: [(&str, &'static [(&str, &str)]); 5] = [
+    let refused: [(&str, &'static [(&str, &str)]); 4] = [
         ("show-bare-date", &[("goals.yaml", BARE_DATE)]),
         ("show-week-date", &[("goals.yaml", WEEK_DATE)]),
         ("show-list", &[("goals.yaml", "- a\n- b\n")]),
-        ("show-bad-zone", &[BAD_ZONE, ("goals.yaml", QUEUE)]),
         ("show-terms", &[TERMS, ("goals.yaml", QUEUE)]),
     ];
     for (id, files) in refused {
@@ -1588,6 +1587,34 @@ fn goals_read_hand_edited_values_as_python() {
     assert_eq!(got.code, Some(0));
 }
 
+/// Let the home's commands pass as the owner's own, on both sides.
+fn as_owner(home: &mut common::Home) {
+    common::mark_test_owner(&home.data);
+    common::keep(home);
+    home.oracle_inputs
+        .push(home._dir.path().join("snap/.data.careerbrew-test-owner"));
+    common::with_env(home, "CAREERBREW_TEST_OWNER", "1");
+}
+
+/// #2900 row 11: a time zone that no zone file has.
+#[test]
+fn goals_answer_an_unknown_zone_as_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "unknown-zone",
+        cli: &[],
+        files: &[PLAIN, BAD_ZONE, ("goals.yaml", QUEUE)],
+    });
+    as_owner(&mut home);
+    assert_same(&home, &["goals", "show"], true, "goals.show unknown zone");
+    assert_same(
+        &home,
+        &["goals", "set", "Ship it", "--kind", "custom"],
+        true,
+        "goals.set unknown zone",
+    );
+}
+
 /// #2900 row 11: a time zone name in the wrong case. `ZoneInfo` finds it
 /// only on a disk that ignores case, so the recorded answer is Linux's.
 #[test]
@@ -1596,7 +1623,7 @@ fn goals_show_answers_a_lower_case_zone_as_python() {
     if std::path::Path::new("/usr/share/zoneinfo/europe/berlin").is_file() {
         return;
     }
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "show-lower-zone",
         cli: &[],
         files: &[
@@ -1610,5 +1637,12 @@ fn goals_show_answers_a_lower_case_zone_as_python() {
         &["goals", "show"],
         true,
         "goals.show lower-case zone",
+    );
+    as_owner(&mut home);
+    assert_same(
+        &home,
+        &["goals", "set", "Ship it", "--kind", "custom"],
+        true,
+        "goals.set lower-case zone",
     );
 }
