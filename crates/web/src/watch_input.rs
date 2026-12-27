@@ -349,16 +349,21 @@ pub fn saved_plan_start(store: &Store, root: &Path, today: &str) -> Option<Strin
     }
     let file = Record::read(store, root, "settings.yaml")?;
     let settings = file.yaml()?;
-    if let Canon::Str(start) = get(&settings, "work_start")? {
-        // Leave Python-compatible Unicode digits to the existing hour reader.
-        if !start.is_ascii() || python_hour(start).is_some() {
-            return None;
+    // Python reads the two fields with int(), including Unicode digits.
+    let usable = |value: &Canon| {
+        let Canon::Str(time) = value else {
+            return false;
+        };
+        if time.is_ascii() {
+            return python_hour(time).is_some();
         }
-    }
-    if let Some(end) = get(&settings, "work_end") {
-        if !matches!(end, Canon::Str(time) if python_hour(time).is_some()) {
-            return None;
-        }
+        let digits = careerbrew_policy::text::ascii_digits(time);
+        digits.split_once(':').is_some_and(|(hours, minutes)| {
+            python_hour(&format!("{}:{}", hours.trim(), minutes.trim())).is_some()
+        })
+    };
+    if usable(get(&settings, "work_start")?) || !get(&settings, "work_end").is_none_or(usable) {
+        return None;
     }
     Some(file.invalid(
         &["work_start"],

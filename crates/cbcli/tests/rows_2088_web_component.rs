@@ -180,7 +180,7 @@ fn watch_on_rejects_a_bad_start_before_changing_the_saved_day() {
     let home = Home::new(&[
         (
             "settings.yaml",
-            "# work_start: '09:00'\nwork_end: '17:30'\nwork_start: '24:00'\n",
+            "# work_start: '09:00'\nwork_end: '１７:３０'\nwork_start: '２４:００'\n",
         ),
         ("day/watch.json", r#"{"state":"off"}"#),
         (

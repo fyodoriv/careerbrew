@@ -366,15 +366,8 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         .flatten()
         .filter(|s| stops_python(&s.start) || stops_python(&s.end));
     if let Some(hours) = invalid_hours {
-        // A team default can also set the hours. Only blame a saved setting
-        // when the local file actually contains it.
+        // A bad team default is outside the local settings repair.
         if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
-            if let Some(problem) =
-                careerbrew_web::watch_input::saved_plan_start(&store, root, &today)
-            {
-                log(&problem);
-                return Some(0);
-            }
             return None;
         }
         if !crate::steps::rust18::same_repo() || !review_clock_ok() {
@@ -872,6 +865,12 @@ fn turn(
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
+    }
+    if interval.is_some() {
+        if let Some(problem) = interval_problem(ctx, store) {
+            log(&problem);
+            return Some(0);
+        }
     }
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
         log(&problem);
