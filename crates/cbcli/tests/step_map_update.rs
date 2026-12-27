@@ -5,8 +5,10 @@ mod common;
 mod oracle;
 #[path = "common/update_checkout.rs"]
 mod update_checkout;
+#[path = "common/update_replay.rs"]
+mod update_replay;
 use common::*;
-use oracle::{assert_same, prepare_setup};
+use oracle::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -85,13 +87,13 @@ fn update_repairs_run_in_order_and_refusals_run_none() {
     let snap = agent.home.parent().unwrap().with_file_name("snap");
     std::fs::create_dir_all(agent.home.join(".claude")).unwrap();
     std::fs::create_dir_all(snap.join("home/.claude")).unwrap();
-    assert_same(&agent, UPDATE, true, "repairs with an agent");
+    update_replay::check(&agent, UPDATE, "repairs with an agent");
     let shell = home("map-update-shell", "behind", MARK);
-    assert_same(&shell, UPDATE, true, "shell-only repairs");
+    update_replay::check(&shell, UPDATE, "shell-only repairs");
     let dirty = home("map-update-refused", "conflict", MARK);
-    assert_same(&dirty, UPDATE, true, "refused checkout");
+    update_replay::check(&dirty, UPDATE, "refused checkout");
     let foreign = home("map-update-foreign", "current", "#!/bin/sh\necho other\n");
-    assert_same(&foreign, UPDATE, true, "foreign launcher");
+    update_replay::check(&foreign, UPDATE, "foreign launcher");
 }
 
 /// The repair child takes the data folder lock, so the update must not hold
@@ -103,8 +105,8 @@ fn a_repair_child_can_lock_the_data_folder() {
     fake_tools(
         &mut h,
         &[(
-            "uv",
-            r#"case "$*" in *"plugin refresh")
+            "bash",
+            r#"case "$*" in "scripts/install-launcher.sh")
     "$NATIVE" plugin remove nobody-here > "$HOME/child" 2>&1 &
     child=$!
     (/bin/sleep 20; kill "$child") > /dev/null 2>&1 &
@@ -132,8 +134,8 @@ fn two_updates_do_not_run_at_once() {
     fake_tools(
         &mut h,
         &[(
-            "uv",
-            r#"[ "$1" = sync ] || exit 0
+            "bash",
+            r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
 echo sync >> "$HOME/seen"
 tries=0
 while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do /bin/sleep 0.05; tries=$((tries + 1)); done"#,
@@ -175,7 +177,7 @@ fn a_stale_step_declaration_does_not_stop_the_refresh() {
         "timezone: Etc/UTC\nwork_steps:\n- {step: /a, timeout: 0}\n",
     )
     .unwrap();
-    assert_same(&h, UPDATE, true, "stale step declaration");
+    update_replay::check(&h, UPDATE, "stale step declaration");
 }
 
 /// The plan after an update reads the refreshed plugin's steps, not the old

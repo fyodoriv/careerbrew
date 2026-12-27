@@ -747,7 +747,7 @@ fn a_careerbrew_file_it_did_not_write_is_kept() {
     assert!(stdout(&done).contains("kept"));
 }
 
-// #2245: the launcher's two modes, and one row for each start and switch.
+// #2245: only the native launcher runs, including after a rollback request.
 #[test]
 fn the_launcher_never_falls_back_to_python() {
     let tmp = tempfile::tempdir().unwrap();
@@ -823,7 +823,16 @@ fn the_launcher_never_falls_back_to_python() {
     // A rerun with no flag, as the daily refresh does it, keeps the mode.
     passed(&switch(&[]));
     start("log");
-    // The kill switch, in any case; `~/` names the home folder.
+    assert_eq!(
+        rows(),
+        [
+            row("cli.launcher", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "native")
+        ]
+    );
+    // A legacy override is ignored. A ~/ path still names the home folder.
     fs::create_dir_all(home.join("data/logs")).unwrap();
     let done = Command::new(&launcher)
         .arg("log")
@@ -849,20 +858,29 @@ fn the_launcher_never_falls_back_to_python() {
         .unwrap();
     assert_eq!(missing.status.code(), Some(64));
     assert!(String::from_utf8_lossy(&missing.stderr).contains("Run scripts/native-program.sh"));
+    let reinstall = || {
+        passed(&switch(&[]));
+        fs::read_to_string(&launcher)
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("mode=") || line.starts_with("chosen="))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
     // A Python launcher that nobody chose moves to the default.
     fs::write(
         &launcher,
         "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=no\n",
     )
     .unwrap();
-    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
+    assert_eq!(reinstall(), ["mode=native", "chosen=no"]);
     // A native launcher from before the mark was asked for.
     fs::write(
         &launcher,
         "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=native\n",
     )
     .unwrap();
-    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
+    assert_eq!(reinstall(), ["mode=native", "chosen=yes"]);
 }
 
 #[test]

@@ -13,6 +13,8 @@ mod oracle;
 mod terminal;
 #[path = "common/update_checkout.rs"]
 mod update_checkout;
+#[path = "common/update_replay.rs"]
+mod update_replay;
 
 use common::*;
 use oracle::{assert_same, compare_live};
@@ -206,7 +208,7 @@ fn day_start_update_only_runs_natively() {
     ] {
         let h = update_home(id, files, mode, uv, false);
         for args in forms {
-            assert_same(&h, args, true, id);
+            update_replay::check(&h, args, id);
         }
         if id == "rust28b-update-profile" {
             let text = observe(&h, forms[1], &Side::Native);
@@ -224,7 +226,7 @@ fn day_start_update_only_runs_natively() {
         let mut h = update_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
         with_claude_folder(&mut h);
         for args in forms {
-            assert_same(&h, args, true, id);
+            update_replay::check(&h, args, id);
         }
     }
 }
@@ -240,9 +242,9 @@ fn day_start_update_only_lets_a_repair_child_lock_the_data_folder() {
     fake_tools(
         &mut h,
         &[(
-            "uv",
+            "bash",
             r#"PATH=/usr/bin:/bin
-case "$*" in *"plugin refresh")
+case "$*" in "scripts/install-launcher.sh")
     "$NATIVE" plugin remove nobody-here > "$HOME/child" 2>&1 &
     child=$!
     (sleep 20; kill "$child") > /dev/null 2>&1 &
@@ -282,9 +284,9 @@ fn two_updates_do_not_run_at_once() {
     fake_tools(
         &mut h,
         &[(
-            "uv",
+            "bash",
             r#"PATH=/usr/bin:/bin
-[ "$1" = sync ] || exit 0
+[ "$1" = scripts/install-launcher.sh ] || exit 0
 echo sync >> "$HOME/seen"
 tries=0
 while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do sleep 0.05; tries=$((tries + 1)); done"#,
@@ -419,7 +421,7 @@ fn day_start_update_only_reports_failed_repair_output() {
         &["day", "start", "--update-only", "--json"][..],
         &["day", "start", "--update-only"][..],
     ] {
-        assert_same(&h, args, true, "failed repair output");
+        update_replay::check(&h, args, "failed repair output");
     }
 }
 
@@ -475,7 +477,7 @@ fn day_start_update_only_isolates_agentbrew_environment() {
     let stdout = String::from_utf8(result.stdout).unwrap();
     assert_eq!(result.status.code(), Some(0), "{stdout}");
     let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-    for (at, check) in [(1, "native program"), (5, "agent commands")] {
+    for (at, check) in [(0, "native program"), (4, "agent commands")] {
         assert_eq!(
             rows["repairs"][at],
             serde_json::json!({"check": check, "ok": true})
@@ -513,7 +515,7 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
         "0",
         false,
     );
-    assert_same(&empty_lock, &args, true, "empty plugin lock");
+    update_replay::check(&empty_lock, &args, "empty plugin lock");
 
     // Both sides strip git's output, so a saved status has no last newline.
     let status = concat!(
@@ -601,7 +603,7 @@ fn day_start_update_only_reads_configured_steps_and_checkouts() {
         ),
     ] {
         let h = update_home(id, files, "current", "0", false);
-        assert_same(&h, &args, true, id);
+        update_replay::check(&h, &args, id);
     }
 }
 
@@ -1084,7 +1086,7 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
     for (id, code) in [("rust28b-own-file", 0), ("rust28b-failed-build", 1)] {
         let h = update_home(id, &[ZONE, PLAIN], "current", "0", false);
         let build = format!(
-            "#!/bin/sh\nPATH=/usr/bin:/bin\n[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
+            "#!/bin/sh\nPATH=/usr/bin:/bin\n[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp \"$PROGRAM\" \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
         );
         std::fs::write(h._dir.path().join("fake-bin/bash"), build).unwrap();
         restore(&h);
@@ -1097,6 +1099,8 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
             .status()
             .unwrap();
         assert!(copied.success());
+        use std::os::unix::fs::MetadataExt;
+        let installed = std::fs::metadata(&program).unwrap().ino();
         let mut cmd = std::process::Command::new(&program);
         base(&mut cmd, &h);
         cmd.env("PROGRAM", &program)
@@ -1115,19 +1119,13 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
             .collect();
         assert_eq!(
             checks,
-            [
-                "dependencies",
-                "native program",
-                "web pages",
-                "launcher",
-                "plugins"
-            ],
+            ["native program", "web pages", "launcher", "plugins"],
             "{id}"
         );
-        assert_eq!(rows["repairs"][1]["ok"], code == 0, "{id}");
-        assert_eq!(
-            std::fs::metadata(&program).unwrap().len(),
-            std::fs::metadata("/bin/sh").unwrap().len(),
+        assert_eq!(rows["repairs"][0]["ok"], code == 0, "{id}");
+        assert_ne!(
+            std::fs::metadata(&program).unwrap().ino(),
+            installed,
             "{id}: the file was replaced while the program ran"
         );
         assert_eq!(
@@ -1166,7 +1164,6 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     assert_eq!(
         json(),
         serde_json::json!([
-            {"check":"dependencies","ok":true},
             {"check":"native program","ok":true},
             {"check":"web pages","ok":true},
             {"check":"launcher","ok":true},
@@ -1178,14 +1175,13 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         std::fs::read_to_string(h.home.join("seen")).unwrap(),
         // bash: the pages check before the cached success, each build's check
         // and run, then the launcher.
-        "bash\nuv\nbash\nbash\nbash\nbash\nbash\nuv\nagentbrew\n"
+        "bash\nbash\nbash\nbash\nbash\nbash\nagentbrew\n"
     );
 
     std::fs::remove_file(h._dir.path().join("launcher-bin/careerbrew")).unwrap();
     assert_eq!(
         json(),
         serde_json::json!([
-            {"check":"dependencies","ok":true},
             {"check":"native program","ok":true},
             {"check":"web pages","ok":true},
             {"check":"launcher","ok":false,"detail":"exit code 0\nlauncher not ready"}
@@ -1194,14 +1190,14 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
 }
 
 #[test]
-fn update_only_displays_the_failed_dependency_in_both_formats() {
+fn update_only_displays_the_failed_launcher_in_both_formats() {
     strict(NOW);
     let mut h = update_home("repair-detail", &[ZONE, PLAIN], "current", "0", false);
     fake_tools(
         &mut h,
         &[(
-            "uv",
-            "echo \"no index in $HOME/private\"\necho 'retry later'\nexit 2",
+            "bash",
+            "[ \"$1\" = scripts/install-launcher.sh ] || exit 0\necho \"no index in $HOME/private\"\necho 'retry later'\nexit 2",
         )],
     );
     h.path = h._dir.path().join("fake-bin").display().to_string();
@@ -1210,12 +1206,12 @@ fn update_only_displays_the_failed_dependency_in_both_formats() {
     assert_eq!(json.code, Some(1));
     let body: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
     assert_eq!(
-        body["repairs"][0]["detail"],
+        body["repairs"][2]["detail"],
         "exit code 2\nno index in ~/private\nretry later"
     );
     let text = observe(&h, &args[..3], &Side::Native);
     assert_eq!(text.code, Some(1));
-    assert!(text.stdout.contains("  dependencies: failed; repair this before starting /work\n    exit code 2\n    no index in ~/private\n    retry later\n"));
+    assert!(text.stdout.contains("  launcher: failed; repair this before starting /work\n    exit code 2\n    no index in ~/private\n    retry later\n"));
 }
 
 #[test]
@@ -1696,7 +1692,7 @@ exit 0
         } else {
             "local plugin refresh"
         };
-        let (out, _) = compare_live(&home, &args, true, label);
+        let out = update_replay::check(&home, &args, label);
         assert_eq!(out.code, Some(i32::from(block_stamp)), "{out:?}");
         if block_stamp {
             assert!(home.data.join("work/update-success.json").is_dir());

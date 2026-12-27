@@ -820,7 +820,7 @@ fn turn(
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), notify).or_else(refused_turn)
+    Some(native_turn(ctx, interval.is_some(), notify).unwrap_or_else(refused_turn))
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the

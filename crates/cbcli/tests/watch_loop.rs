@@ -1902,11 +1902,7 @@ fn the_command_line_controls_a_running_loop() {
     });
     assert!(watcher.0.wait().unwrap().success());
     // The reload's code check is the watcher's own; no command went to Python.
-    let starts = home.python_starts();
-    assert!(
-        !starts.iter().any(|line| line.starts_with("-m ")),
-        "{starts:?}"
-    );
+    assert!(home.python_starts().is_empty());
 }
 
 /// Python stops on this file too, so native names the fix and writes nothing.

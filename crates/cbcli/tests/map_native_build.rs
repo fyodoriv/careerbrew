@@ -17,7 +17,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh install-launcher.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do
@@ -358,10 +358,10 @@ esac"#;
             .iter()
             .map(|row| row["check"].as_str().unwrap())
             .collect();
-        let want = ["dependencies", "native program", "web pages", "launcher"];
+        let want = ["native program", "web pages", "launcher", "plugins"];
         assert_eq!(checks[..4], want, "{id}");
-        assert_eq!(repairs[1]["ok"], !old, "{id}: {report}");
-        let detail = repairs[1]["detail"].as_str().unwrap_or_default();
+        assert_eq!(repairs[0]["ok"], !old, "{id}: {report}");
+        let detail = repairs[0]["detail"].as_str().unwrap_or_default();
         assert_eq!(detail.contains("found 1.0.0"), old, "{id}: {detail}");
         let recent = h.data.join("work/update-success.json").exists();
         assert_eq!(recent, !old, "{id}");
