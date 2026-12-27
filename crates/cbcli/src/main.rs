@@ -143,6 +143,12 @@ fn main() {
     }
     let args = if args.is_empty() {
         vec!["start".into()]
+    } else if args[0] == "update" {
+        ["day", "start", "--update-only"]
+            .map(String::from)
+            .into_iter()
+            .chain(args.into_iter().skip(1))
+            .collect()
     } else {
         args
     };

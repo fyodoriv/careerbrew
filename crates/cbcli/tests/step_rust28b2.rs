@@ -132,7 +132,11 @@ fn replay_measure_selects_an_interpreter_before_cloning() {
     let checkout = h._dir.path().join("native-only");
     std::fs::create_dir(&checkout).unwrap();
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
-    let interpreter = PR_PYTHON.replace("$(cat .at)", "$(/bin/cat .at)");
+    let interpreter = format!(
+        r#"if [ "$*" = "-I -m pytest --version" ]; then exit 0; fi
+{}"#,
+        PR_PYTHON.replace("$(cat .at)", "$(/bin/cat .at)")
+    );
     fake_tools(&mut h, &[("git", PR_GIT), ("explicit", &interpreter)]);
     let bin = h._dir.path().join("fake-bin");
     h.path = bin.to_str().unwrap().to_owned();

@@ -51,6 +51,10 @@ fn script(path: &Path, body: &str) {
 
 /// A checkout of the tracked files, tagged as a release, and that release.
 fn machine() -> Machine {
+    checkout_machine(true)
+}
+
+fn checkout_machine(python_project: bool) -> Machine {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -62,6 +66,13 @@ fn machine() -> Machine {
         .args(["ls-files", "-z"])
         .current_dir(&source));
     for file in listed.split('\0').filter(|file| !file.is_empty()) {
+        if !python_project
+            && (matches!(file, "pyproject.toml" | "uv.lock")
+                || file.starts_with("src/careerbrew/")
+                || file.starts_with(".venv/"))
+        {
+            continue;
+        }
         let from = source.join(file);
         let to = checkout.join(file);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -73,6 +84,13 @@ fn machine() -> Machine {
                 std::fs::copy(&from, &to).unwrap();
             }
         }
+    }
+    if python_project && !checkout.join("pyproject.toml").exists() {
+        std::fs::write(
+            checkout.join("pyproject.toml"),
+            "[project]\nname = 'careerbrew'\n",
+        )
+        .unwrap();
     }
     // The daily update refreshes only a branch that has an upstream.
     let origin = base.join("origin.git");
@@ -618,7 +636,7 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     if triple().is_none() {
         return;
     }
-    let machine = machine();
+    let machine = checkout_machine(false);
     machine.install();
     script(
         &machine.fake.join("uv"),
@@ -633,6 +651,24 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");
     assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
+    let tools = machine.home.join("tools");
+    std::fs::create_dir(&tools).unwrap();
+    for tool in [
+        "git", "bash", "dirname", "grep", "cut", "sed", "awk", "head", "uname", "find", "sort",
+        "tr", "date", "cat", "basename", "env", "wc", "readlink", "xargs", "tail", "ls", "stat",
+    ] {
+        std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), tools.join(tool)).unwrap();
+    }
+    let missing = machine
+        .command("/bin/bash")
+        .env("PATH", tools)
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    let out = text(&missing);
+    assert_eq!(missing.status.code(), Some(1), "{out}");
+    assert!(out.lines().any(|line| line == "FAIL  Node missing or unsupported -> fix: install Node 22.13+ on 22.x, or 23.4+ (brew install node)"),"{out}");
+    assert!(!out.contains("python deps"), "{out}");
 }
 
 /// The count for "no command needs Python" (#1236): a normal install and the

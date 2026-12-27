@@ -17,6 +17,7 @@ printf '# Toy\nHello.\n' >"$repo/README.md"; "${G[@]}" -C "$repo" commit -qam "d
 runner="$SCRATCH/test-runner"
 cat >"$runner" <<'SH'
 #!/bin/sh
+[ "$*" = "-I -m pytest --version" ] && exit 0
 { [ "$1" = "-m" ] && [ "$2" = "pytest" ]; } || exit 4
 for file; do :; done
 name="$(sed -n 's/^from toy import //p' "$file")"
@@ -28,8 +29,14 @@ chmod +x "$runner"
 cb learn start toy --repo "$repo" >/dev/null
 expect "$(cb learn replay list toy)" "#7     1 test file(s)  feat: double a number" "small PRs listed with their tests"
 expect "$(cb learn replay start toy 8 2>&1 || true)" "nothing can grade it" "error case: a PR without tests is refused"
-expect "$(cb learn replay start toy 7 2>&1 || true)" "pass --python PATH" "error case: with no Python the task says how to name one"
-expect "$(cb learn replay start toy 7 --python "$runner")" "these tests now fail: tests/test_double.py" "task started at the PR's parent"
+mkdir "$SCRATCH/native-only" "$SCRATCH/replay-bin"
+for tool in git mktemp cat rm sed; do ln -s "$(command -v "$tool")" "$SCRATCH/replay-bin/$tool"; done
+start_task() {
+  PATH="$SCRATCH/replay-bin" CAREERBREW_NATIVE_REPO="$SCRATCH/native-only" cb learn replay start toy 7
+}
+expect "$(start_task 2>&1 || true)" "pass --python PATH" "error case: with no Python the task says how to name one"
+ln -s "$runner" "$SCRATCH/replay-bin/python3"
+expect "$(start_task)" "these tests now fail: tests/test_double.py" "task started at the PR's parent"
 work="$CAREERBREW_HOME/learn/toy/replay/7"
 if cb learn replay check toy 7 >"$SCRATCH/o" 2>&1; then fail "the task passed before the change"; fi
 expect "$(cat "$SCRATCH/o")" "PR #7: fail" "error case: unchanged code fails the PR's tests"

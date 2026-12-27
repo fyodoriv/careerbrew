@@ -1067,6 +1067,7 @@ fn native_watch_checkout(home: &mut Home) {
     std::fs::create_dir(&checkout).unwrap();
     with_env(home, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
     with_env(home, "CAREERBREW_NATIVE_PYTHON", "");
+    home.path = checkout.display().to_string();
 }
 
 #[cfg(debug_assertions)]

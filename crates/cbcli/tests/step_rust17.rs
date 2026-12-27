@@ -1739,10 +1739,42 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     home.path = path_bin.to_str().unwrap().to_owned();
     let refused = observe(&home, &args, &Side::Native);
     assert_eq!(refused.code, Some(2), "{refused:?}");
-    assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
+    assert!(
+        refused.stdout.contains("--python /opt/tests/bin/python3"),
+        "{}",
+        refused.stdout
+    );
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
 
-    // `start` saves the command without running the interpreter.
+    // PATH may include the learned environment through a directory alias.
+    let alias = home._dir.path().join("project-bin");
+    std::os::unix::fs::symlink(&project_bin, &alias).unwrap();
+    let selected = home._dir.path().join("selected");
+    std::fs::create_dir(&selected).unwrap();
+    let path_python = selected.join("python3");
+    if std::env::var_os("CB_REPLAY_USED").is_none() {
+        common::fake_tools(
+            &mut home,
+            &[
+                ("forbidden", r#"echo ran > "$HOME/project-ran""#),
+                ("unsuitable", r#"echo checked > "$HOME/probed"; exit 1"#),
+                ("usable", r#"[ "$*" = "-I -m pytest --version" ]"#),
+            ],
+        );
+        let bin = home._dir.path().join("fake-bin");
+        for (tool, dir) in [
+            ("forbidden", &project_bin),
+            ("unsuitable", &path_bin),
+            ("usable", &selected),
+        ] {
+            std::os::unix::fs::symlink(bin.join(tool), dir.join("python3")).unwrap();
+        }
+        home.path = std::env::join_paths([&alias, &path_bin, &selected])
+            .unwrap()
+            .into_string()
+            .unwrap();
+    }
+    // Starting a replay records the interpreter for subsequent checks.
     let check = |args: &[&str], python: &std::path::Path| {
         let started = observe(&home, args, &Side::Native);
         assert_eq!(started.code, Some(0), "{started:?}");
@@ -1750,9 +1782,11 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
             serde_json::from_str(&std::fs::read_to_string(replay.join("7.json")).unwrap()).unwrap();
         assert_eq!(task["cmd"][0], python.to_str().unwrap());
     };
-    let path_python = path_bin.join("python3");
-    std::os::unix::fs::symlink("/usr/bin/true", &path_python).unwrap();
-    check(&args, &path_python);
+    if std::env::var_os("CB_REPLAY_USED").is_none() {
+        check(&args, &path_python);
+        assert!(!home.home.join("project-ran").exists());
+        assert!(home.home.join("probed").exists());
+    }
     let venv = checkout.join(".venv/bin");
     std::fs::create_dir_all(&venv).unwrap();
     let checkout_python = venv.join("python");
