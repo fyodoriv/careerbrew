@@ -1146,6 +1146,34 @@
       },
       "served": true,
       "start": "63db95ef61901a275f385305d5a001b8ab3933f2597286f49db2b03f15681168"
+    },
+    "nested_id_and_title_in_the_same_import_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "nested id and title",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 152 95dd6059436c3e3f",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 904 d7bcb262d15c94e9",
+          "work/feed/feed-cycle.json 263 f781c3ca999dcb72",
+          "work/feed/originals.jsonl 359 351fbc1fd6dc1ce3"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "71e1c14489cfafd20144f9fcc614f6af021e592d3bb86c1a538ecfcf724251c5"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
