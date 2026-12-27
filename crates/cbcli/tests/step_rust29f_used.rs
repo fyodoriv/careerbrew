@@ -1850,6 +1850,41 @@ fn startup_polls_plugin_outlook_without_a_calendar_file() {
 }
 
 #[test]
+fn all_graph_addresses_are_checked_before_any_calendar_command() {
+    strict(NOW);
+    let link = "{kind: ics, url: 'op://sample/ics/link'}";
+    for api in [
+        "https://faß.example.invalid/v1.0",
+        "https://calendar.example.invalid/v1.0?query",
+    ] {
+        let graph = format!("{{kind: graph, api: '{api}', token: 'op://sample/graph/token'}}");
+        for (first, second) in [(link, graph.as_str()), (graph.as_str(), link)] {
+            let id = "calendar-address-preflight";
+            let mut h = subscription_home(id, "calendar", STALE_SOURCE);
+            let (url, requests) = subscription_server(false);
+            with_env(&mut h, "CB_LINK", &url);
+            fake_tools(
+                &mut h,
+                &[("op", r#"echo read >> "$HOME/reads"; echo "$CB_LINK""#)],
+            );
+            std::fs::write(
+                h.data.join("day/calendars.yaml"),
+                format!("calendars:\n- {first}\n- {second}\n"),
+            )
+            .unwrap();
+            let before = data_tree(&h.data);
+            for args in [ARGS, &["day", "plan"][..]] {
+                let got = observe_current(&h, args, &Side::Native);
+                assert_eq!(got.code, Some(64), "{args:?} {first}");
+                assert_eq!(before, data_tree(&h.data));
+                assert!(!h.home.join("reads").exists(), "{args:?} {first}");
+                assert_eq!(requests.try_iter().count(), 0);
+            }
+        }
+    }
+}
+
+#[test]
 fn startup_checks_the_configured_graph_host_and_uses_its_path() {
     strict(NOW);
     let (mut h, default_reply) = graph_home(

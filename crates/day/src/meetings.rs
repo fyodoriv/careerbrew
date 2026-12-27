@@ -645,10 +645,11 @@ pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
-fn graph_api(row: &Fields) -> Option<(&str, String)> {
+fn graph_api(row: &Fields) -> Option<(String, String)> {
     let api = match field(row, "api") {
         None => GRAPH_API,
-        Some(Canon::Str(api)) => api.trim_end_matches('/'),
+        // Python and the native transport can map a Unicode host differently.
+        Some(Canon::Str(api)) if api.is_ascii() => api.trim_end_matches('/'),
         _ => return None,
     };
     let parsed = careerbrew_sources::http::parse_url(api).ok()?;
@@ -662,7 +663,7 @@ fn graph_api(row: &Fields) -> Option<(&str, String)> {
     {
         return None;
     }
-    Some((api, parsed.host))
+    Some((api.to_owned(), parsed.host))
 }
 
 fn device(row: &Fields) -> bool {
@@ -825,6 +826,18 @@ pub fn load(
         return Some(out);
     }
     let zone = calendar::zone(zone).ok()?;
+    // Even a proxy check can start a command. Validate the entire list,
+    // including plugin calendars, before processing the first source.
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let address = match field(&row, "kind") {
+                Some(Canon::Str(kind)) if kind == "graph" => Some(graph_api(&row)?),
+                _ => None,
+            };
+            Some((row, address))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let mut network = Transport::from_env().within(Duration::from_secs(30));
     let parses = |zones: &mut calendar::ZoneBlocks, text: &str, date| {
         zones.parse(text, date, zone, &[]).is_ok()
@@ -833,7 +846,7 @@ pub fn load(
     let mut allowed_hosts = None;
     let committed = matches!(mode, CalendarRead::Facts | CalendarRead::WatchPlan);
     let facts = matches!(mode, CalendarRead::Check | CalendarRead::Facts);
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, (row, address)) in rows.into_iter().enumerate() {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
@@ -898,15 +911,15 @@ pub fn load(
                 }
             }
             "graph" if remote => {
-                let (api, host) = graph_api(&row)?;
+                let (api, host) = address?;
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 out.linked = true;
                 // Cache the policy, but check each source before resolving its token.
                 let allowed = allowed_hosts.as_ref()?.as_deref();
-                let mut hosts =
-                    std::iter::once(api).chain(device(&row).then_some("login.microsoftonline.com"));
+                let mut hosts = std::iter::once(api.as_str())
+                    .chain(device(&row).then_some("login.microsoftonline.com"));
                 if let Err(error) =
                     hosts.try_for_each(|host| careerbrew_sources::http::check_host(host, allowed))
                 {
@@ -922,7 +935,6 @@ pub fn load(
                     return None;
                 }
                 if mode != CalendarRead::Check {
-                    let api = api.to_owned();
                     sources.push(Source::Graph(row, api));
                 }
             }
