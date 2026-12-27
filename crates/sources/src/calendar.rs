@@ -249,7 +249,8 @@ impl ZoneBlocks {
         me: &[String],
     ) -> Result<Option<Vec<Event>>> {
         let unfolded = upper_names(&unfold(source));
-        let mut calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+        let mut calendar =
+            read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
         let components = std::mem::take(&mut calendar.components);
         walk_calendar(components, &mut calendar.components);
         if !self.blocks_hold(&calendar) {
