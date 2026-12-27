@@ -145,7 +145,22 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
     if matches!(side, Side::Python) {
         cmd.env("CAREERBREW_NATIVE", "off");
     }
-    let output = cmd.output().unwrap();
+    // A turn that hands over in the loop is never counted, so the loop
+    // would not end by itself.
+    cmd.stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let mut child = cmd.spawn().unwrap();
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() > ends {
+            child.kill().unwrap();
+            break child.wait().unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
         .unwrap_or_default()
         .lines()
@@ -153,7 +168,7 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
         .map(|row| mask_event(&normalize(row)))
         .collect();
     Observed {
-        code: output.status.code(),
+        code: status.code(),
         stdout: String::new(),
         files: turn_files(h),
         events,
@@ -275,6 +290,15 @@ fn same_turn(h: &Home, label: &str) {
     assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
 }
 
+/// `day/watch.json` as compact JSON, sealed or not.
+fn state_text(h: &Home) -> String {
+    let mut text = String::new();
+    edit_state(h, |state| {
+        text = serde_json::to_string(state).unwrap();
+    });
+    text
+}
+
 /// Edit `day/watch.json`, sealed or not.
 fn edit_state(h: &Home, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
     let path = h.data.join("day/watch.json");
@@ -377,6 +401,135 @@ fn a_work_turn_with_an_evidence_id_kept_twice_is_like_python() {
 
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
+
+/// A home with a source and no task, goal or project takes the work turn too.
+#[test]
+fn a_turn_with_a_source_and_no_work_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let path = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-nowork-git");
+}
+
+/// A turn that a calendar hands over starts no `git`. The first turn, with
+/// no such calendar, shows that the stand-in sees the calls.
+#[test]
+fn a_handed_over_turn_starts_no_git() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-nowork-handed",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let sources = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(sources.parent().unwrap()).unwrap();
+    std::fs::write(sources, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    let log = h.home.join("git-calls");
+    let body = format!("echo \"$@\" >> '{}'\nexit 1", log.display());
+    // In Python's place: it notes the handover and stops the watcher, which
+    // counts no turn that neither side ran.
+    let marker = h.home.join("handed");
+    let stop = format!("echo handed > '{}'\nkill -TERM $PPID", marker.display());
+    fake_tools(&mut h, &[("git", &body), ("stand-in", &stop)]);
+    let stand_in = h._dir.path().join("fake-bin/stand-in");
+    with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_PYTHON",
+        &stand_in.to_string_lossy(),
+    );
+    let served = one_turn(&h, &Side::Native);
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(!calls.is_empty(), "{:?}", served.events);
+    // Only Python reads this calendar kind. The cursor is new, so the cycle
+    // does not read it: the check of the day's plan does. The first turn's
+    // writes go first: its Git calls, its plan and its evidence cursor.
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(
+        h.data.join("day/calendars.yaml"),
+        "calendars:\n- kind: sample\n",
+    )
+    .unwrap();
+    fresh_calendar_cursor(&h);
+    let handed = one_turn(&h, &Side::Native);
+    assert!(marker.is_file(), "{:?}", handed.events);
+    assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "");
+}
+
+/// The calendar source ran just now, in the saved state and its copy.
+fn fresh_calendar_cursor(h: &Home) {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let path = h.data.join("day/cursors.json");
+    let text = store.read_text(&path, None, false).unwrap().unwrap();
+    let mut cursors: serde_json::Value = serde_json::from_str(&text).unwrap();
+    cursors["calendar"]["at"] = chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
+        .into();
+    store.write_text(&path, &cursors.to_string()).unwrap();
+    keep(h);
+}
+
+/// A corporate machine plans no job-hunt study, in a turn too.
+#[test]
+fn a_work_turn_on_a_corporate_machine_is_like_python() {
+    strict(NOW);
+    for (id, goals) in [
+        (
+            "rust29f-work-corporate",
+            "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-learn",
+            "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-search",
+            "queue:\n- {id: g1, kind: job-search, title: Synthetic search, minutes_per_day: 90}\n",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        for (rel, text) in [
+            ("machine.yaml", "role: corporate\n"),
+            ("work/tasks.yaml", TASKS),
+            ("goals.yaml", goals),
+        ] {
+            let path = h.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        keep(&h);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
 
 /// The evidence step collects a local repository. The next turn reads the
 /// cache; a turn without the cache collects again and finds nothing new.
@@ -509,6 +662,18 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
     age_cursors(&h);
     same_turn(&h, "rust29f-work-calendar-again");
+    // Replay the same ended meetings beside a team file. A roster must
+    // neither lose the meeting nor start a fallback process.
+    restore(&h);
+    let results = h.data.join("day/2026-11-30.jsonl");
+    std::fs::remove_file(&results).unwrap();
+    std::fs::write(h.data.join("work/team.yaml"), "team: [{name: Sample}]\n").unwrap();
+    keep(&h);
+    let turn = observe(&h, &["day", "watch", "once"], &Side::Native);
+    assert_eq!(turn.code, Some(0), "{turn:?}");
+    assert!(std::fs::read_to_string(results)
+        .unwrap()
+        .contains("Weekly review"));
 }
 
 /// Calendar files and `me` values Python reads or names in a note: a folder,
@@ -1374,6 +1539,49 @@ fn a_work_turn_reads_kept_records_like_python() {
         });
         age_cursors(&h);
         same_turn(&h, id);
+    }
+}
+
+/// Saved notices that are no JSON fail the notify step, and the inbox step of
+/// a turn that rebuilds. The other steps run.
+#[test]
+fn a_work_turn_with_broken_notices_is_like_python() {
+    strict(NOW);
+    for (id, rebuild) in [
+        ("rust29f-notices-broken", false),
+        ("rust29f-notices-broken-rebuild", true),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", TASKS),
+                ("day/notifications.json", "{\"items\": ["),
+            ],
+        );
+        let settings = h.data.join("settings.yaml");
+        let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+        std::fs::write(&settings, kept + "notify_events: true\n").unwrap();
+        if rebuild {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if rebuild {
+                state.remove("last_inbox");
+            }
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+        if rebuild {
+            // The stored inbox is counted, so the count is saved again.
+            let state = state_text(&h);
+            assert!(state.contains(r#""last_inbox":"1:0""#), "{state}");
+        }
     }
 }
 

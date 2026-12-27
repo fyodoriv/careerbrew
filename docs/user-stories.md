@@ -630,7 +630,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given evidence, the inbox, or a day log written by any process, when the app polls `/api/changes`, then the version moves and the open Today, Week, and Dashboard views refetch without a reload (polling pauses while the tab is hidden).
   - Given the server stops or `/api/changes` fails 3 polls in a row, when I look at the page, then one notice says "Live refresh stopped: careerbrew is not answering" with the time of the last good poll; a single failed poll shows nothing, and the next good poll removes the notice (tests: `web/src/live.test.tsx`, `web/src/App.test.tsx`, issue #842).
   - Given `careerbrew open`, when I run it, then my default browser opens the running app with its token, and the token never prints to the terminal.
-  - Given a careerbrew server on the web app's port that careerbrew does not track (a crash, a test run, or another data folder left it), when I run `careerbrew open` (or `careerbrew`, or click a notification), then it stops that server, starts a tracked one, and opens a link that works (never "missing or wrong token"); given two starts at once, then one server runs and both get its link; given a program that is not a careerbrew server on the port, then it is never stopped and the error names its pid and the fix (tests: `tests/unit/test_issue_118.py`).
+  - Given a careerbrew server on the web app's port that careerbrew does not track (a crash, a test run, or another data folder left it), when I run `careerbrew open` (or `careerbrew`, or click a notification), then it stops that server, starts a tracked one, and opens a link that works (never "missing or wrong token"); given two starts at once, then one server runs and both get its link; given a program that is not a careerbrew server on the port, then it is never stopped and the error names its pid and the fix (tests: `crates/cbcli/tests/step_map_c6_serve.rs`).
 - **Metric**: API guard failures in `tests/unit/test_server.py`. **Target**: 0.
 - **Skill**: `skills/careerbrew-privacy-guard`
 - **Web views**: Job hunt
@@ -955,7 +955,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given owner-supplied profile values, when I run `data.set` from Actions, then it updates the encrypted profile and hides the values in the result (#412).
   - Given `pm_slack` and a Slack connector with `chat:write`, when I press Send (or `day send --yes`), then the update is posted to that channel or person; without them, Send says exactly what to set. When a destination is set without a Slack connector, the web Send button is disabled and shows `careerbrew connect slack` (`web/e2e/inputs.spec.ts`). `pm_send_via email` opens a mail draft.
   - Given equivalent synthetic Claude and native feed replies, when the CLI ingests each, then facts deduplicate and no payload title prints.
-- **Metric**: CLI commands reachable from all three paths (`test_action_parity.py`). **Target**: every command, or a written terminal-only reason.
+- **Metric**: CLI commands reachable from all three paths (`web_actions.rs`). **Target**: every command, or a written terminal-only reason.
 - **Skill**: `skills/careerbrew-work-companion`
 - **Web views**: Actions, Today
 

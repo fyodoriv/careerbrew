@@ -1,15 +1,15 @@
 ---
-description: Run the careerbrew repo checkup (open PRs first, health, gate, broken stories, speed, P0s), show its run page, ask which next action to take, and file each problem found
-allowed-tools: Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 scripts/checkup.sh:*), Bash(careerbrew report:*), Bash(careerbrew config), Bash(careerbrew config set checkup_artifact_url:*), Bash(careerbrew open:*), Bash(careerbrew privacy scan:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh repo view:*)
+description: Run the repo checkup, show its page, ask what to do next and file each problem found
+allowed-tools: Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 scripts/checkup.sh:*), Bash(careerbrew report:*), Bash(scripts/native.sh report:*), Bash(scripts/native.sh config), Bash(scripts/native.sh config set checkup_artifact_url:*), Bash(scripts/native.sh open:*), Bash(scripts/native.sh privacy scan:*), Bash(careerbrew config), Bash(careerbrew config set checkup_artifact_url:*), Bash(careerbrew open:*), Bash(careerbrew privacy scan:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh repo view:*)
 ---
 
 From the repo root: if `$ARGUMENTS` contains `full`, run `NO_CACHE=1 scripts/checkup.sh`; otherwise run `scripts/checkup.sh`.
 
-Say its opening line first: last checkup here, result, and commits per repo since then. Repo facts are recorded at `${XDG_STATE_HOME:-~/.local/state}/checkups/careerbrew.json` when done.
+Start with the previous result, time and commits per repo.
 
-Output is a run-page path and one summary line (`repo-checkup: ok|blocked: N done, N blocker(s), N next action(s); next: <command>`). Exit code is the overall result.
+Read the page path, summary and exit code.
 
-Then, in a linked git worktree, run `uv run careerbrew` in place of `careerbrew` below:
+In a linked worktree use `scripts/native.sh` for `careerbrew` below.
 
 1. Read the whole `careerbrew report latest --run repo-checkup --json` report: counts, ids, statuses and exact Next commands. Do not grep it.
 2. Show the page. You may publish the page file as an Artifact if the tool is available and JSON says `"personal": false` (repo facts only); otherwise run `careerbrew open --report repo-checkup`. Never publish `"personal": true`.
