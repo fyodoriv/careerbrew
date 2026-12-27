@@ -95,7 +95,7 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
         ),
         ("no-object", "[1, 2]\n"),
     ];
-    for (case, lines) in cases {
+    for &(case, lines) in cases {
         for source in [&[][..], &["--source", "mail"][..]] {
             let h = home(
                 &format!("2088-add-{case}-{}", source.len()),
@@ -104,7 +104,13 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
             let file = h.data.join("in/events.jsonl");
             let mut args = vec!["work", "feed", "add", file.to_str().unwrap()];
             args.extend_from_slice(source);
-            assert_same(&h, &args, true, case);
+            restore(&h);
+            let (line, key) = match case {
+                "no-time-after-a-good-line" => (3, "at"),
+                "blank-title" => (1, "title"),
+                _ => (1, "id"),
+            };
+            assert_damage(&h,&args,&format!("error: in/events.jsonl, line {line}: key {key} is missing or empty (fix: supply id, at and title). Nothing was changed."));
             assert!(!h.data.join("work/feed/events.jsonl").exists(), "{case}");
         }
     }
@@ -141,52 +147,73 @@ fn a_number_in_a_line_is_stored_as_python_prints_it() {
             "{\"id\":\"a\",\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}\n{\"id\":\"b\",\"at\":\"next week\",\"title\":\"B\"}\n",
         ),
     ];
-    for (case, lines) in cases {
+    for &(case, lines) in cases {
         let h = home(
             &format!("2088-number-{case}"),
             &[("in/events.jsonl", lines)],
         );
         let file = h.data.join("in/events.jsonl");
-        assert_same(
-            &h,
-            &["work", "feed", "add", file.to_str().unwrap()],
-            true,
+        let args = ["work", "feed", "add", file.to_str().unwrap()];
+        if matches!(
             case,
-        );
+            "short-time" | "decimal-time" | "bad-time-after-a-good-line"
+        ) {
+            restore(&h);
+            let line = if case == "bad-time-after-a-good-line" {
+                2
+            } else {
+                1
+            };
+            assert_damage(&h,&args,&format!("error: in/events.jsonl, line {line}: key at is not an ISO time (fix: write at as 2026-10-21T14:03:00Z). Nothing was changed."));
+        } else {
+            assert_same(&h, &args, true, case);
+        }
     }
 }
 
-/// Python names the source before the time, and quotes it its own way.
+/// Name the first invalid field without echoing the source.
 #[test]
-fn a_bad_source_before_a_bad_time_is_python_s_to_name() {
+fn a_bad_source_before_a_bad_time_names_only_the_key() {
     let line = "{\"id\":\"a\",\"at\":\"next week\",\"title\":\"A\",\"source\":\"Team Chat\"}\n";
     let h = home("2088-bad-source-and-time", &[("in/events.jsonl", line)]);
     let file = h.data.join("in/events.jsonl");
     let args = ["work", "feed", "add", file.to_str().unwrap()];
-    assert_same(&h, &args, false, "bad source and time");
-    common::assert_refused_unwritten(&h, &args, "bad source and time");
+    restore(&h);
+    assert_damage(&h,&args,"error: in/events.jsonl, line 1: key source is invalid (fix: use a short lowercase name). Nothing was changed.");
 }
 
 /// Python prints these another way than the line writes them.
 #[test]
-fn a_value_that_python_prints_otherwise_hands_over_unwritten() {
+fn feed_fields_use_python_spelling_and_keep_the_original() {
     for (case, id) in [
         ("yes", "true"),
         ("list", "[\"a\"]"),
         ("zeros", "1.50"),
         ("power", "1E3"),
+        ("object", r#"{"z":true,"a":[1.50]}"#),
     ] {
-        let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n");
-        let h = home(
-            &format!("2088-handover-{case}"),
-            &[("in/events.jsonl", Box::leak(line.into_boxed_str()))],
-        );
-        let file = h.data.join("in/events.jsonl");
-        common::assert_refused_unwritten(
-            &h,
-            &["work", "feed", "add", file.to_str().unwrap()],
-            case,
-        );
+        for key in ["id", "title", "kind", "text"] {
+            let line = r#"{"id":"event","at":"2026-10-21T10:00:00Z","title":"A","kind":"message","text":"Body"}"#;
+            let old = match key {
+                "id" => "event",
+                "title" => "A",
+                "kind" => "message",
+                _ => "Body",
+            };
+            let line = line.replace(&format!("\"{old}\""), id);
+            let h = home(
+                &format!("2088-{case}-{key}"),
+                &[("in/events.jsonl", Box::leak(line.into_boxed_str()))],
+            );
+            let file = h.data.join("in/events.jsonl");
+            let (got, _) = oracle::compare_live(
+                &h,
+                &["work", "feed", "add", file.to_str().unwrap()],
+                true,
+                case,
+            );
+            assert_eq!(got.code, Some(0), "{case} {key}: {got:?}");
+        }
     }
 }
 

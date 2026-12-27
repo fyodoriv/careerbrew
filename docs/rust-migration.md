@@ -13761,8 +13761,11 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 `work feed add FILE` checks all JSON lines before storing a batch, including a plugin's namespaced events.
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
 A malformed later line hands over before the first row is written.
-Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
-A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, when it is the first thing wrong in the line.
+The CLI reads a file or stdin. A missing path reports the same file error as Python.
+For JSON lines, native uses Python's text form for event fields and keeps the original JSON types (#2088).
+For example, an id of `true` becomes `True` and `1.50` becomes `1.5`.
+A missing required field, invalid source or invalid time stops the batch before a write.
+The repair names the line and key without quoting the saved value.
 
 #### Review cases for feed import (#1714)
 
