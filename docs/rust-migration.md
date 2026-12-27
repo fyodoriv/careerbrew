@@ -15715,3 +15715,11 @@ Review follow-up for #2276
 - **Success**: 0 private values sent, 0 partial saves and 1 reader invocation on timeout and 0 failed focused tests.
 - **Pivot**: Revisit the fixture if 1 assertion misses its target.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+### Train CE replay of daily commands and feed imports (#2824)
+
+- **Hypothesis**: Python converts a feed ID or title to text while keeping the original JSON value. Native imports can match this behavior and stop before writes on damaged daily records.
+- **Measurement**: Replay the affected suites with hosted native-cli. Compare saved files and error messages on the synthetic homes.
+- **Success**: 0 mismatches and 0 changed files on damage.
+- **Pivot**: 1 mismatch means check the reader and the saved representation before expanding the accepted forms.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
