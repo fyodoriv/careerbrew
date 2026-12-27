@@ -82,6 +82,10 @@
       "served": true,
       "start": "6c2edcd5154a46a77c3436c49ea09354017f92f8d4c7a9382f7008bb4067409e"
     },
+    "agents-quoted/agents": {
+      "answer": "{\"counts\": {\"running\": 0, \"quiet\": 2, \"done\": 0, \"failed\": 0}, \"quiet_minutes\": 30, \"groups\": [{\"project\": \"\", \"running\": 0, \"last_at\": \"2026-11-20T08:00:00+00:00\", \"runs\": [{\"agent\": \"a\", \"run\": \"a\", \"project\": \"\", \"status\": \"quiet\", \"title\": \"t\", \"url\": \"\", \"at\": \"2026-11-20T08:00:00+00:00\", \"started_at\": \"2026-11-20T08:00:00+00:00\", \"events\": 1}, {\"agent\": \"b\", \"run\": \"b\", \"project\": \"\", \"status\": \"quiet\", \"title\": \"t\", \"url\": \"\", \"at\": \"2026-11-18T10:00:00+00:00\", \"started_at\": \"2026-11-18T10:00:00+00:00\", \"events\": 1}]}]}",
+      "start": "7b9d9d095f089a72db8b9cbdf7850760e025547c4bedbab375c3b6dadd527734"
+    },
     "draft_check_is_independent_of_a_plugin_business_grant#1": {
       "args": [
         "draft",
@@ -2566,6 +2570,668 @@
       },
       "served": true,
       "start": "f703195c366fd16a25b8e9b7ca98d9df4b0c926e2c97da566d3f236c1ad784e5"
+    },
+    "names_outside_ascii_match_python#0": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:café.md",
+        "--session",
+        "sess-1"
+      ],
+      "label": "claim: a resource",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 999 a1b10703e0c0273b"
+        ],
+        "stdout": "claimed file:café.md for session sess-1 until 09:30; release it when done: careerbrew work claim release file:café.md --session sess-1\n"
+      },
+      "served": true,
+      "start": "7f016af625f29f008dbe7fedd6ad7bd20cdac047fe36aeceadb3377875f53b6e"
+    },
+    "names_outside_ascii_match_python#1": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a.md",
+        "--session",
+        "séance-1"
+      ],
+      "label": "claim: a session",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 998 630d97044c79b414"
+        ],
+        "stdout": "claimed file:a.md for session séance-1 until 09:30; release it when done: careerbrew work claim release file:a.md --session séance-1\n"
+      },
+      "served": true,
+      "start": "7fe159c130ea18195492325b5a426cd79cd8299879439da11d9f5e35e46b6be7"
+    },
+    "names_outside_ascii_match_python#10": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--run",
+        "rún"
+      ],
+      "label": "event: a run",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: bad run name 'rún': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "68b2aff0b33b91772666f3ae31ea243a8f8a0b5c814a9de5df02708a45731719"
+    },
+    "names_outside_ascii_match_python#11": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bót",
+        "x",
+        "--session",
+        "sess-1"
+      ],
+      "label": "event: in a session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: bad agent name 'bót': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "28c9ee7e8a55ca61ebda6e706981d1df413fb402594cf0b2051b113d059a9e24"
+    },
+    "names_outside_ascii_match_python#12": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bót",
+        "x",
+        "--session",
+        "nöpe"
+      ],
+      "label": "event: no session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: no open session 'nöpe': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "56c43055866a49f4487e7d83dd2808733e9f3bc5d53e9894d549544a530c0a22"
+    },
+    "names_outside_ascii_match_python#13": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--session",
+        "séance-1"
+      ],
+      "label": "event: a session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: bad run name 'séance-1': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "d6248437e295560e247ffe7ff2af83d3bf668cfad4ef5ca439ded7d53a09aad3"
+    },
+    "names_outside_ascii_match_python#14": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--session",
+        "café"
+      ],
+      "label": "event: by project",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 139 acfb904878cdda16",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "event stored: bot running (run sess-4); Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "32dade82f71ca453436121781876e353d0601cdbc27d479b2e8b81dcc791d0d0"
+    },
+    "names_outside_ascii_match_python#15": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x",
+        "--session",
+        "café",
+        "--run",
+        "r-2"
+      ],
+      "label": "event: a project and a run",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: --session sets the run and the project: leave out --run and --project (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "cce4599495a9992bf3ecfc2730fdc076d30bb41cc4dc5e54b0e790135340778c"
+    },
+    "names_outside_ascii_match_python#16": {
+      "args": [
+        "draft",
+        "show",
+        "chat:é"
+      ],
+      "label": "draft.show: a target",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: draft target 'chat:é': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "088e0b2eb085818bb87036cf5e25c78c3d0c212fb001dfd56f44ba72998b7cb6"
+    },
+    "names_outside_ascii_match_python#17": {
+      "args": [
+        "draft",
+        "show",
+        " é'x "
+      ],
+      "label": "draft.show: quoted",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: draft target \"é'x\": use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "aa88864037ea7c304b1867efc67170411168a865d19766030566a11ea11157e1"
+    },
+    "names_outside_ascii_match_python#18": {
+      "args": [
+        "draft",
+        "show",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "draft.show: long",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: draft target 'éééééééééééééééééééééééééééééééééééééééé': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "83b8058b34e6b9a78ff7f2eef56756a56f86820e4549f260db109c90120d1f7c"
+    },
+    "names_outside_ascii_match_python#19": {
+      "args": [
+        "draft",
+        "show",
+        "é zebrafinch"
+      ],
+      "label": "draft.show: a private term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: draft target 'é [REDACTED]': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "99c8e807bf71de0499ada1e0ef5c531fc340699560ccc321f2be937c96f050ce"
+    },
+    "names_outside_ascii_match_python#2": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:held.md",
+        "--session",
+        "sess-1"
+      ],
+      "label": "claim: an owner",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.claim\";status\": \"held\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: file:(hidden) is claimed by session séance-1 until 23:00: skip it (the claim ends when that session releases it, ends, or at that time) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "561d69d0b01d32812376e12f84895395063565059992507cc498503294005759"
+    },
+    "names_outside_ascii_match_python#20": {
+      "args": [
+        "draft",
+        "replace",
+        "é/1",
+        "--file",
+        "<root>/live/data/in/draft.txt"
+      ],
+      "label": "draft.replace: a target",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: draft target 'é/1': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "a17855e34ffffc1fda1b5c409ba29baa46b3c1a06a3a9fa4a05e9448f7b6d902"
+    },
+    "names_outside_ascii_match_python#21": {
+      "args": [
+        "draft",
+        "replace",
+        "C555/1",
+        "--file",
+        "<root>/live/data/in/draft.txt",
+        "--session",
+        "séance-1"
+      ],
+      "label": "draft.replace: a session",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "chars\": 18;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "drafts/.13002924a945f86038a04221.lock 0 cbf29ce484222325",
+          "drafts/13002924a945f86038a04221.txt 19 0d47ce36f35b158d",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 1007 c4e53ff648c416da"
+        ],
+        "stdout": "draft saved and read back: 18 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C555/1`\n"
+      },
+      "served": true,
+      "start": "8b040fe68ba2382a0faffd73ea11da558f12d3dff6b38057f2165de2c08fb6c8"
+    },
+    "names_outside_ascii_match_python#22": {
+      "args": [
+        "draft",
+        "replace",
+        "C999/1",
+        "--file",
+        "<root>/live/data/in/draft.txt",
+        "--session",
+        "séance-1"
+      ],
+      "label": "draft.replace: claimed by another",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.claim\";status\": \"held\";v\": \"0.1.0\";",
+          "event\": \"draft.replace\";status\": \"claimed\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: slack-draft:(hidden) is claimed by session sess-1 until 23:00: skip it (the claim ends when that session releases it, ends, or at that time) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "81f519cc713d22f500e5029c30006bd7401a12d3e7120a7b1f2c9b08d1d45dcc"
+    },
+    "names_outside_ascii_match_python#23": {
+      "args": [
+        "draft",
+        "replace",
+        "C555/1",
+        "--file",
+        "<root>/live/data/in/draft.txt",
+        "--session",
+        "nöpe"
+      ],
+      "label": "draft.replace: no such session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: no open session 'nöpe': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "edd96c13816d646bb60366a5fd74803b1221e28ae184dfd2fa4f05439e433fdb"
+    },
+    "names_outside_ascii_match_python#3": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a.md",
+        "--session",
+        "sess-4"
+      ],
+      "label": "claim: a project",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 991 41f72aeafa84e764"
+        ],
+        "stdout": "claimed file:a.md for session sess-4 until 09:30; release it when done: careerbrew work claim release file:a.md --session sess-4\n"
+      },
+      "served": true,
+      "start": "4877f32f6923c87cef75b1c8760b18bf496945904e6c4908f76b0966184bff63"
+    },
+    "names_outside_ascii_match_python#4": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a.md",
+        "--session",
+        "nöpe"
+      ],
+      "label": "claim: no such session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: no open session 'nöpe': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "c296758a50471be4c3de10a6cf41aa41093b16b740991196a2e9d47ec9bb2825"
+    },
+    "names_outside_ascii_match_python#5": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a.md",
+        "--session",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "claim: a long unknown session",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: no open session 'éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "d21a3d15ba00f1ea03163a6b2d8175ce967ddba2cd7b9b141a35c3553e949768"
+    },
+    "names_outside_ascii_match_python#6": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "file:a.md",
+        "--session",
+        "é zebrafinch"
+      ],
+      "label": "claim: a private term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: no open session 'é [REDACTED]': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "4e027354d388c4de796845365844d77e8214f72d5199863a2f590935b71aebd4"
+    },
+    "names_outside_ascii_match_python#7": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bót",
+        "x"
+      ],
+      "label": "event: an agent",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: bad agent name 'bót': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "1d06cff945d6448dfe11ba2b8d40f37ba15672b8f456861201284cf681d6a5d3"
+    },
+    "names_outside_ascii_match_python#8": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "x"
+      ],
+      "label": "event: a long agent",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: bad agent name 'éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "2bd5281e9abbeedcdd7e922816584fa48ec2c71e3447baec2ebaf795482433f1"
+    },
+    "names_outside_ascii_match_python#9": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "é zebrafinch",
+        "x"
+      ],
+      "label": "event: a private term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/draft.txt 19 0d47ce36f35b158d",
+          "sensitive-terms.txt 11 4535c25ae6baf1b3",
+          "work/projects.yaml 34 dd6b2f8bf97c5cff",
+          "work/sessions.json 622 7418a223852a96c4"
+        ],
+        "stdout": "error: bad agent name 'é [REDACTED]': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
+      },
+      "served": true,
+      "start": "24d0c3c173617de78befb899163b6a17d7be3d4de7cf12113cdceb0757712ed7"
     },
     "research_page_reads_a_recorded_page#0": {
       "args": [
