@@ -296,7 +296,7 @@ enum Role {
     Other,
     /// Python fails on this file; the class is for the event log.
     Broken(&'static str),
-    Python,
+    InvalidYaml(usize),
 }
 
 const ROLE_UNREADABLE: &str = "server error: machine.yaml cannot be read, so check it with careerbrew data edit machine.yaml.";
@@ -622,7 +622,7 @@ impl State {
     /// `machine.role()` of the saved `machine.yaml`, read as PyYAML reads it.
     fn machine_role(&self) -> Role {
         use careerbrew_vault::atomic::StoreError;
-        use careerbrew_vault::pyyaml_read::{read, NoValue};
+        use careerbrew_vault::pyyaml_read::read;
 
         let text = match self
             .ctx
@@ -647,10 +647,20 @@ impl State {
             }
             Ok(other) if !careerbrew_day::inbox::truthy(&other) => Role::Other,
             Ok(_) => Role::Broken("AttributeError"),
-            Err(NoValue::Error) => Role::Broken("YAMLError"),
-            // PyYAML may read this text, so Python decides. Without Python the
-            // request is refused, so a corporate block stays in force.
-            Err(NoValue::Refused(_)) => Role::Python,
+            Err(_) => {
+                let line = text
+                    .lines()
+                    .position(|s| s.contains('\t') || s.chars().any(char::is_control))
+                    .map(|index| index + 1)
+                    .or_else(|| {
+                        (1..=text.lines().count().min(64)).rev().find(|n| {
+                            let prefix = text.lines().take(*n - 1).collect::<Vec<_>>().join("\n");
+                            read(&prefix).is_ok()
+                        })
+                    })
+                    .unwrap_or(1);
+                Role::InvalidYaml(line)
+            }
         }
     }
 
@@ -679,17 +689,23 @@ impl State {
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
-            Role::Python => return Err(Outcome::Forward("rust-25")),
+            Role::InvalidYaml(line) => {
+                let message = careerbrew_vault::damaged::message(
+                    "machine.yaml",
+                    &format!("line {line}"),
+                    "invalid YAML for role",
+                    "restore it from a backup",
+                );
+                return Err(answer(api_error(
+                    if req.method == "POST" { 400 } else { 500 },
+                    message,
+                )));
+            }
             // As Python: no guarded request is answered when the role cannot
             // be read.
             // A Python POST answers 400 with no event for its input errors.
             Role::Broken("AttributeError" | "UnicodeDecodeError") if req.method == "POST" => {
                 return Err(answer(api_error(400, ROLE_UNREADABLE)));
-            }
-            // Python's status for a POST depends on the error type, which the
-            // reader does not give. Nothing is written yet.
-            Role::Broken("YAMLError") if req.method == "POST" => {
-                return Err(Outcome::Forward("rust-25"));
             }
             Role::Broken(class) => {
                 let route = if req.method == "GET" {

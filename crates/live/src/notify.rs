@@ -2883,10 +2883,7 @@ fn inbox_decide_checked(
             emit(
                 root,
                 "day.inbox.accept",
-                vec![
-                    ("status", Canon::Str("ok".into())),
-                    ("kind", Canon::Str(kind)),
-                ],
+                vec![("status", Canon::Str("ok".into()))],
             )?;
         }
         Ok(())

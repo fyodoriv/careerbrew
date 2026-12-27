@@ -337,6 +337,11 @@ fn mail(store: &Store, root: &Path) -> Option<String> {
     })
 }
 
+/// A plugin can omit the time or write empty text. Work notes use local time.
+pub fn evidence_time(at: &str) -> bool {
+    at.is_empty() || careerbrew_vault::clock::parse(at).is_ok()
+}
+
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
     if let Some(problem) =

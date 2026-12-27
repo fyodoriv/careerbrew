@@ -2061,8 +2061,8 @@ sites. Each row is either ported (calls the policy crate) or deferred.
 The `privacy.PrivacyError` catch in `main` is an exception class, not a
 call. The native error keeps the same message and exit code.
 
-Each listed test file maps to vectors: `test_privacy_index.py`,
-`test_privacy_scan_file.py` (decision parts), `test_plugins_privacy.py`
+Each listed test file maps to vectors: `crates/cbcli/tests/step_map_b2_remaining.rs`,
+`test_privacy_scan_file.py` (decision parts), `crates/cbcli/tests/map_2088_plugins_privacy.rs`
 (decision parts), and the approvals and access tests.
 
 #### Vector contract
@@ -2254,8 +2254,8 @@ still run the live Python generator and driver.
   order on the text so far, like `re.sub`.
 - `_names_private_path` follows `(?<![\w.-])private/([\w.-]+)` with
   `finditer` steps; `\w` and `\s` use the Python 3.12 tables.
-- Vectors map `test_redact_and_assert_clean` (`test_plugins_privacy.py`)
-  and the path tests of `test_privacy_scan_file.py`. `test_privacy_index.py`
+- Vectors map `test_redact_and_assert_clean` (`crates/cbcli/tests/map_2088_plugins_privacy.rs`)
+  and the path tests of `test_privacy_scan_file.py`. `crates/cbcli/tests/step_map_b2_remaining.rs`
   covers the `scan_repo` index reads, which moved to `rust-27`; no vector.
 - Byte compare (one-off script, both drivers on one generated file): every
   set the crate answers is byte-identical with the oracle.
@@ -6426,6 +6426,7 @@ Hand-written ladder forms (#2274), with what Python does:
 
 - A whole number as a competency `id`: Python sorts numbers as numbers. Native does the same.
 - A number id and a text id with equal priority: Python saves `changes/snapshot.json`, then cannot sort them and ends with a traceback and exit 1. Native stops with one sentence and exit 2, and writes nothing.
+  `work promo` also checks for tied gaps before asking for a summary or updating the document, chart or metrics. Mixed IDs work when their gaps have different priorities or one competency already meets the bar.
 - A task's text tag, such as `"10"`, never names the number id 10, as in Python. This also holds for `day plan`, which matched it before. `work plan` still hands a ladder with a number id to Python (#2274).
 - A number as `weight` is served. A text as `weight` stops both: Python saves `changes/snapshot.json` first and ends with exit 1, native writes nothing and exits 2.
 - A missing field or level, or `descriptions` that is no map: Python prints one `error:` line and exits 2. Native prints the same line and logs the same event.
@@ -10509,6 +10510,8 @@ The mail scan pagination and cutoff tests are native now
 
 **Count: 955 files mapped of 955 files in scope (100%).** Generated on
 2026-11-15 from `git ls-files` at `ecbbb7fc`.
+The totals in the headings keep this count. The lists under them name only the
+files that are still in the repository.
 
 How the owner is chosen (first match wins):
 
@@ -10712,7 +10715,7 @@ The table records the original assignments. The lists below track retirements.
 - `src/careerbrew/` (2): `approvals.py`, `privacy.py`
 - `src/careerbrew/work/` (1): `access.py`
 - CLI handlers it ports out of `cli.py` (8): `cmd_approvals_decide`, `cmd_approvals_guidance`, `cmd_approvals_list`, `cmd_approvals_request`, `cmd_approvals_show`, `cmd_draft_judge`, `cmd_draft_route`, `cmd_privacy_scan`
-- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `test_privacy_index.py`
+- Assertions it ports (0 test files, the files themselves are listed under `rust-27`): 
 
 #### rust-05: Port encrypted storage and transaction locks (5 files)
 
@@ -10738,7 +10741,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/plugin-acme/knowledge/` (1): `acme-items.yaml`
 - `tests/fixtures/plugin-acme/ladders/` (1): `acme-eng.yaml`
 - CLI handlers it ports out of `cli.py` (11): `cmd_connectors_list`, `cmd_init`, `cmd_machine_set`, `cmd_machine_show`, `cmd_machine_split_plugin_evidence`, `cmd_pair_init`, `cmd_plugin_add`, `cmd_plugin_list`, `cmd_plugin_refresh`, `cmd_plugin_remove`, `cmd_plugin_verify`
-- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `test_mcp_fix.py`
+- Assertions it ports (0 test files, the files themselves are listed under `rust-27`): 
 - Native crate it adds (`keep-native` in the inventory): `crates/setup/` (`plugins.rs`, `machine.rs`, `oauth.rs`, `preflight.rs`, `cli.rs`, `synthetic.rs`, `value.rs`, `lib.rs` and `bin/setup-component.rs`), plus `tests/oracles/rust07.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust07.rs` and `xtask/tests/rust07.rs`.
 
 #### rust-08: Port HTTP sources, calendar and mail (52 files)
@@ -10761,7 +10764,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/http/weworkremotely.com/` (1): `categories_remote-programming-jobs.rss.xml`
 - `tests/fixtures/http/www.googleapis.com/` (3): `drive_v3_files.json`, `drive_v3_files_doc-prd-1.json`, `drive_v3_files_doc-prd-1_comments.json`
 - CLI handlers it ports out of `cli.py` (1): `cmd_connect`
-- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_connect_wizard.py`, `test_issue_199.py`
+- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`
 - Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
 
 #### rust-09: Port projects, priorities and promises (9 files)
@@ -10782,7 +10785,7 @@ The table records the original assignments. The lists below track retirements.
 #### rust-11: Port project imports, exact source links and memory sync (3 files)
 
 - `src/careerbrew/work/` (3): `memory_sync.py`, `project_import.py`, `research.py`
-- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `test_memory_sync.py`
+- Assertions it ports (0 test files, the files themselves are listed under `rust-27`): none left
 - Native crate it adds (`keep-native` in the inventory): `crates/memory/` (`research.rs`, `project_import.rs`, `memory_sync.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/memory-component.rs`), plus `tests/oracles/rust11.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust11.rs` and `xtask/tests/rust11.rs`.
 
 #### rust-12: Port project learning, replay, tours and explainers (6 files)
@@ -10882,7 +10885,7 @@ prepare a key. Three damaged plaintext cases in keyless homes returned
 
 - `src/careerbrew/workday/` (7): `cron_check.py`, `end.py`, `gate.py`, `plan.py`, `start.py`, `timing.py`, `watch.py`
 - CLI handlers it ports out of `cli.py` (7): `cmd_day_check`, `cmd_day_end`, `cmd_day_history`, `cmd_day_loop`, `cmd_day_question`, `cmd_day_start`, `cmd_day_wrap`
-- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-103-work-day-watch.sh`, `test_issue_258.py`, `test_issue_330.py`
+- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `us-103-work-day-watch.sh`
 
 #### Sealed approval decisions and learning writes (#1277)
 
@@ -10937,7 +10940,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
 - `tests/fixtures/standup/` (2): `extra.json`, `proof.json`
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
-- Assertions it ports (12 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_214_why.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`, `test_pm_sent_reconciliation.py`
+- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`
 
 - Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
@@ -10946,7 +10949,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/` (3): `interview.py`, `prep.py`, `research.py`
 - `src/careerbrew/jobs/` (2): `__init__.py`, `strategy.py` (the boards, criteria, Want scores and LinkedIn alerts left on 2026-12-03: career-ops covers them)
 - CLI handlers it ports out of `cli.py` (12): `cmd_interview`, `cmd_interview_patterns`, `cmd_jobs_choose`, `cmd_jobs_interview_gaps`, `cmd_jobs_log`, `cmd_jobs_strategy`, `cmd_jobs_unchoose`, `cmd_mail_scan`, `cmd_prep_check`, `cmd_prep_story`, `cmd_research_page`, `cmd_research_stale`
-- Assertions it ports (10 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-15-machines-sync.sh`, `us-17-interview.sh`, `us-21-mail.sh`, `us-26-sources.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-48-job-choice.sh`, `test_mail_linkedin.py`, `test_watch_mail_plan.py`
+- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-15-machines-sync.sh`, `us-17-interview.sh`, `us-21-mail.sh`, `us-26-sources.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-48-job-choice.sh`, `test_watch_mail_plan.py`
 
 #### rust-20: Port flashcards, FSRS and Notion import (12 files)
 
@@ -10962,7 +10965,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/` (2): `goals.py`, `teacher.py`
 - `src/careerbrew/tutor/` (3): `__init__.py`, `engine.py`, `mistakes.py`
 - CLI handlers it ports out of `cli.py` (10): `cmd_drill_answer`, `cmd_drill_list`, `cmd_drill_next`, `cmd_drill_session`, `cmd_goals_long_term`, `cmd_goals_set`, `cmd_goals_show`, `cmd_teach_feedback`, `cmd_teach_improvements`, `cmd_teach_next`
-- Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-05-drill.sh`, `us-18-prep.sh`, `us-45-teacher.sh`, `test_issue_266.py`
+- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-05-drill.sh`, `us-18-prep.sh`, `us-45-teacher.sh`
 
 #### rust-22: Port exercise execution and complexity checks (152 files)
 
@@ -10999,7 +11002,7 @@ All 14 missing or incorrect key cases stopped before writing.
 
 - `src/careerbrew/` (16): `changes.py`, `charts.py`, `checklist.py`, `checkup.py`, `checkup_runs.py`, `events.py`, `field.py`, `metrics_share.py`, `repo_health.py`, `report.py`, `review.py`, `runs.py`, `signals.py`, `telemetry.py`, `time_saved.py`, `wizard.py`
 - CLI handlers it ports out of `cli.py` (29): `cmd_cards_publish`, `cmd_changes`, `cmd_checklist`, `cmd_checkup`, `cmd_data_decrypt`, `cmd_data_encrypt`, `cmd_data_set`, `cmd_data_show`, `cmd_day_plan`, `cmd_day_render`, `cmd_day_send`, `cmd_day_update`, `cmd_drill_progress`, `cmd_machine_new_user`, `cmd_machine_ready`, `cmd_metrics_field`, `cmd_metrics_time_saved`, `cmd_metrics_weekly`, `cmd_plugin_new`, `cmd_report`, `cmd_report_public`, `cmd_review`, `cmd_signals`, `cmd_telemetry`, `cmd_time`, `cmd_work_collect`, `cmd_work_focus`, `cmd_work_project`, `cmd_work_promo`
-- Assertions it ports (59 test files, the files themselves are listed under `rust-27`): `us-06-progress-chart.sh`, `us-07-evidence.sh`, `us-09-promo.sh`, `us-100-work-day-truth.sh`, `us-101-live-listening.sh`, `us-102-work-day-start.sh`, `us-104-question-records.sh`, `us-105-work-day-timing.sh`, `us-106-end-of-day.sh`, `us-107-project-sessions.sh`, `us-11-review.sh`, `us-12-plugin.sh`, `us-13-privacy.sh`, `us-14-connectors.sh`, `us-16-linkedin.sh`, `us-22-plugin-new.sh`, `us-25-day-plan.sh`, `us-29-second-person.sh`, `us-31-changes.sh`, `us-40-corporate-rehearsal.sh`, `us-41-focus-dashboard.sh`, `us-43-data-show.sh`, `us-43-encryption-at-rest.sh`, `us-44-public-study-deck.sh`, `us-47-goals.sh`, `us-50-work-projects.sh`, `us-51-project-research.sh`, `us-53-actions-and-slack.sh`, `us-54-metrics-share.sh`, `us-55-second-user.sh`, `us-55-split-plugin-evidence.sh`, `us-56-project-explain.sh`, `us-59-pm-update.sh`, `us-60-project-import.sh`, `us-61-work-feed.sh`, `us-65-standup-report.sh`, `us-67-run-pages.sh`, `us-68-project-memory-sync.sh`, `us-69-project-push.sh`, `us-74-inbox-for-new-users.sh`, `us-77-project-watch.sh`, `us-79-repo-health.sh`, `us-81-outlook-sign-in.sh`, `us-84-decision-signals.sh`, `us-86-time-saved.sh`, `us-87-impact.sh`, `us-88-ladder-grade.sh`, `us-89-field-telemetry.sh`, `us-93-prep-readiness.sh`, `us-94-work-day.sh`, `us-96-work-day-stages.sh`, `us-99-promises.sh`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_issue_259.py`, `test_issue_432.py`, `test_plugins_privacy.py`, `test_telemetry.py`, `test_workday.py`
+- Assertions it ports (52 test files, the files themselves are listed under `rust-27`): `us-06-progress-chart.sh`, `us-07-evidence.sh`, `us-09-promo.sh`, `us-100-work-day-truth.sh`, `us-101-live-listening.sh`, `us-102-work-day-start.sh`, `us-104-question-records.sh`, `us-105-work-day-timing.sh`, `us-106-end-of-day.sh`, `us-107-project-sessions.sh`, `us-11-review.sh`, `us-12-plugin.sh`, `us-13-privacy.sh`, `us-14-connectors.sh`, `us-16-linkedin.sh`, `us-22-plugin-new.sh`, `us-25-day-plan.sh`, `us-29-second-person.sh`, `us-31-changes.sh`, `us-40-corporate-rehearsal.sh`, `us-41-focus-dashboard.sh`, `us-43-data-show.sh`, `us-43-encryption-at-rest.sh`, `us-44-public-study-deck.sh`, `us-47-goals.sh`, `us-50-work-projects.sh`, `us-51-project-research.sh`, `us-53-actions-and-slack.sh`, `us-54-metrics-share.sh`, `us-55-second-user.sh`, `us-55-split-plugin-evidence.sh`, `us-56-project-explain.sh`, `us-59-pm-update.sh`, `us-60-project-import.sh`, `us-61-work-feed.sh`, `us-65-standup-report.sh`, `us-67-run-pages.sh`, `us-68-project-memory-sync.sh`, `us-69-project-push.sh`, `us-74-inbox-for-new-users.sh`, `us-77-project-watch.sh`, `us-79-repo-health.sh`, `us-81-outlook-sign-in.sh`, `us-84-decision-signals.sh`, `us-86-time-saved.sh`, `us-87-impact.sh`, `us-88-ladder-grade.sh`, `us-89-field-telemetry.sh`, `us-93-prep-readiness.sh`, `us-94-work-day.sh`, `us-96-work-day-stages.sh`, `us-99-promises.sh`
 
 #### rust-25: Replace the HTTP server behind the unchanged UI (9 files)
 
@@ -11008,7 +11011,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (12 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_268.py`, `test_issue_406.py`, `test_notion_import.py`, `test_run_pages.py`, `test_server.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_day.py`, `test_daylog.py`, `test_issue_147.py`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11038,7 +11041,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (39): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_connect_wizard.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_110.py`, `test_issue_147.py`, `test_issue_199.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_266.py`, `test_issue_268.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_mail_linkedin.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_notion_import.py`, `test_plugins_privacy.py`, `test_pm_sent_reconciliation.py`, `test_privacy_index.py`, `test_run_pages.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `test_workday.py`, `watch_gate_child.py`
+  - `tests/unit/` (14): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -13202,7 +13205,7 @@ The first census uses the audit heads for retained data (#1821,
 - Work feed pull hands an unreadable plugin lock to Python before opening a connector.
 - Watch status accepts finite decimals, booleans and integer text in `day/watch.json` as Python does. It hands a version outside its supported range or shape to Python before it probes the watcher lock.
 - Indie run hands off a measurement row whose bet key is missing or holds a list or map before it saves a run.
-- The web API authenticates the request, then forwards it when `machine.yaml` cannot be read or is outside the plain YAML subset. Python decides the response and logs the request.
+- The web API authenticates the request before checking the machine role. Invalid YAML stops the request.
 - The focused `broken_inputs` test compares all damaged copies of the plugin lock, watcher version file and indie measurements in the used-home fixture.
 
 ### Remaining setup and transfer inputs (#1834)
@@ -14284,6 +14287,13 @@ without `events::emit_command` calls `events::ran()` beside it. Tests:
 
 An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A native company pivot rebuilds the job strategy when evaluation reports exist.
+A changed or added company marks its interview prep stale on the check date (#2430).
+A watcher turn keeps these marks even when a connector collects evidence in the same turn.
+The watcher and explicit check share a lock for the snapshot and prep marks.
+The watcher takes the lock after preflight. If an explicit check advanced the snapshot, the watcher leaves it in place and retries on a later pass.
+They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.
+On a first run, the watcher creates the snapshot folder only after it completes its input checks.
 A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
 It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
 A changed plugin set is served only when every installed plugin is terms-only; a removed plugin is the tested case.
@@ -14303,6 +14313,7 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
+A native check without `--fetch` keeps the last fetched page hashes and reports only local changes (#2072).
 The pages go through the proxy that Python's `urllib` picks (#2274).
 `urllib` sends `CONNECT` to the proxy's host whatever its scheme says, so `socks5://host:port` is used as that address, and a real SOCKS server answers no page, as in Python.
 A proxy port that is not a number ends the run with exit 2 and names the setting, before the first request, as Python fails there.
@@ -14485,7 +14496,7 @@ Other uncertain forms still go to Python before any write.
 - **Measurement**: Run `gh workflow run ci.yml --ref fix/2380-input-forms -f part=native-cli -f suites=step_input_forms` and compare the home before and after the refusal.
 - **Success**: 0 changed files on an unclosed collection or duplicate anchor and exactly 1 matching event stored after repair.
 - **Pivot**: Revise the check after 1 changed file or 1 valid alias reported as damage.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2381
+- **Anchor**: #2381
 
 | Form | Example |
 |---|---|
@@ -14507,20 +14518,46 @@ More cases go to Python before the first write (#2116, #2139, #2140):
 - A `learn` command with a damaged `settings.yaml`, or with a `timezone` that is not a known zone name.
 - `work feed transcript` with a tool call id or an event field of a type that Python stores in another way.
 
+### Inbox feed rules (#1835)
+
+`day inbox` stops on unreadable rules before taking the inbox lock. Dates or large integers in unrelated metadata do not change the rules.
+
 ### A task with a text `impact`
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
 A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
-An unquoted `.nan`, `.inf` or timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
+An unquoted timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
 A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
 A bool `urgency` counts as 1 or 0, and a list or a mapping counts as 3; a bool, a list or a mapping `estimate_h` counts as 1 hour (#2171).
-These are still handed over:
+The `work task` command can save integer scores of 1e15 or more. Focus, grading and sending accept these within the native integer range.
+An impact outside that range, a decimal impact or a text score with magnitude at least 1e15 can still go to Python before a write.
+Only a nonfinite number or an impact collection with an unprintable timestamp or colliding keys gets a score repair message.
 
-- an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
-- a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
-- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
+### Tied promotion gaps (#1835)
+
+- **Hypothesis**: Sharing the gap check with `changes` will stop `work promo` before it requests a summary or overwrites a report when equal priorities require comparing a numeric ID to text.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_promo mixed_gap_ids` on hosted Linux. Count summary requests and compare every data file with its original bytes.
+- **Success**: 0 requests and 0 changed files for tied mixed IDs. Unequal priorities and covered competencies still produce a report.
+- **Pivot**: 1 request, changed file or false refusal means the check runs too late or includes the wrong rows.
+- **Anchor**: Python `work.promo.gaps` (2026) orders uncovered competencies by priority and then by ID.
+
+### Numeric keys in promotion guidance (#1835)
+
+- **Hypothesis**: Reusing the snapshot's numeric sort and keeping the order in the saved guidance will let native replans write the same document as Python.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25` on hosted Linux. Compare the snapshot, promotion document and refusal cases.
+- **Success**: 0 differences on readable guidance and 0 files changed for incomparable keys.
+- **Pivot**: 1 difference in a document or snapshot means check the sort and display order separately.
+- **Anchor**: Python's `changes._h` and `work.promo.write_doc` (2026).
 
 ### A promotion replan with linked outputs (#1995)
+
+The watcher logs a damaged planning record once per turn. `day watch status` checks the current file. The next turn retries after a repair.
+A damaged day record stops focus, grading or sending before calendar access or a write. The PM commands check the day log and the work steps before they prepare a message. Restore the named file from a backup and retry.
+
+Before writing, `changes` checks for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
+The replan compares decimal competency IDs as numbers and prints dates in guidance, descriptions and lists of examples. Write a single date example in a list, such as `[2026-01-01]`.
+The snapshot sorts integer, decimal and Boolean keys by numeric value. The promotion document keeps their order in the YAML file. Equal keys keep the first key and the last value.
+Restore a damaged input from a backup and retry `careerbrew changes`.
 
 `changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
 It reads through the link.
@@ -14534,19 +14571,19 @@ Python writes through the document and metrics links, and replaces the plan link
 A sealed home writes over the metrics link, because an encrypted append rewrites the file and renames it into place.
 A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written, also when it is empty or `0.0`.
 Only the level that the replan prints is read, so another level can be in any form.
-An output that is the same file as another file the planner reads is refused before any request or write: exit 1, and one sentence names both files.
+If an output shares a file with a planner input, the replan exits 1 before any request or write. The repair message names the input and hides the ladder and level in the output name.
 The planner files are the tasks, projects, goals, settings, calendar, source lists and day plans.
 Python writes into its own input there.
 
-These are still handed over:
+The hosted `step_replan` tests compare all file names and bytes for the six pairs of outputs that can share an inode. They also check the link targets and rerun after repair.
+The replan now stops with a repair step for each of these problems.
 
 - an output link to a missing folder, to another broken link or to the wrong kind of file;
 - two of the promotion document, the metrics file, the evidence file and `goals.yaml` that are one file, for example two links to one target;
 - a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
-- a ladder text field that is a mapping of two or more keys with one that is no text;
-- a decimal competency id, an unquoted date or a number that is not finite in a ladder;
+- a ladder mapping with keys Python cannot compare, such as a number and text;
+- a number that is not finite in a ladder;
 - a ladder or level name that holds a `..` part;
-- a `start` whose refresh replans with a linked `changes` or `prep` folder (only the `changes` command serves those links);
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 - Hypothesis: a replan with an output link to a missing file, or with an empty ladder text field, needs no Python.
@@ -14569,7 +14606,8 @@ A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urll
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
 A saved pay-band file or levels.fyi reply with a lone surrogate is read, shown, merged and rewritten as Python does it (#2127, #2562).
 A number such as `1e400` or a very big integer was already read natively.
-A saved band file or reply nested too deeply for the native reader still goes to Python, before the token is read and before any request (#2562).
+A saved band file or reply nested too deeply for the native reader stops the command before token lookup or a request (#2562).
+`jobs metric income-per-hour` names an unreadable preferences file or a nonfinite latest baseline and suggests restoring a backup. Reading sealed preferences never creates a replacement key.
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14636,7 +14674,7 @@ A checkup that has asked a source ends natively: a collect source that then fail
 With source reading on, a refresh reads a tracker, chat, repo or doc ref with any characters, and the send refuses what `urllib` cannot send.
 An empty ref and a ref with `#` are read too: as `urllib`, the send drops what follows the last `#`, and a plain proxy gets the whole address.
 A link host and an `allowed_hosts` entry that both hold other characters are compared as Python compares them.
-Native checkup always writes UTF-8 and ignores `PYTHONIOENCODING` and `PYTHONUTF8`.
+Native `checkup` always writes UTF-8. It ignores `PYTHONIOENCODING`, `PYTHONUTF8` and the locale, even for project text outside ASCII.
 A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.
@@ -14696,7 +14734,7 @@ The send also posts to its collector over plain HTTP, as Python does, once the h
 
 `metrics weekly` now writes into `plugins/`, `out/` and the other plaintext folders of the data folder, as Python does.
 It still refuses a folder whose files would be encrypted.
-Native tests cover the weekly sharing rules. The weekly export checks live in `step_rust28e3.rs`, `step_map_b.rs` and `map_423.rs`. This change also covered `test_privacy_index.py` and `test_plugins_privacy.py`.
+Native tests cover the weekly sharing rules. The weekly export checks live in `step_rust28e3.rs`, `step_map_b.rs` and `map_423.rs`.
 
 - Hypothesis: each open case of the four rows has a native proof.
 - Measurement: `gh workflow run ci.yml -f part=native-cli -f suites="step_rust28e3 step_map_b2_remaining map_2088_plugins_privacy"`.
@@ -15241,10 +15279,7 @@ On the port with the refusal rules it gave 0.
 The guard of the native web front reads `machine.yaml` with `careerbrew_vault::pyyaml_read::read`.
 Merge keys, anchors and explicit tags give the role that Python gives.
 A file that Python fails on gets one sentence with the status Python sends (500, or 400 for a POST with a list or non-UTF-8 text), and no guarded request is answered.
-A POST with a file that PyYAML rejects goes to Python before any write, as Python's status then depends on the error type.
-A text that the reader leaves to PyYAML also goes to Python, for example a broken text inside brackets.
-Without Python that request is refused, so a corporate block stays in force.
-The old ledger row is `done`; a narrower `port` row holds the two cases that still go to Python.
+If the reader rejects the YAML, the guard returns a JSON error with the line and a repair step. It returns 400 for POST and 500 for GET. No guarded operation runs.
 
 - Hypothesis: the shared reader makes the guard native for every file except the forms it refuses.
 - Measurement: the hosted `step_web_guard` suite.
@@ -15298,21 +15333,23 @@ A `me` value that is a non-zero number, true or a date, or a list or map that ho
 
 ## A feed import next to an odd project file (#2496)
 
-On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
-Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
-Native now does the same, with one sentence in the place of the traceback.
-Both first forget the notes of events that became personal, and log `work.memory.forget`.
-With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
-A file with no read permission is different: on a terminal with the sync on, native refuses it before the first write, names the file and the repair, and changes nothing (owner decision of 26 December 2026).
-With the sync off, native saves the events and ends with success, as Python does.
-A file that fails to read for another reason, such as a broken encryption, still uses Python on a terminal.
+When project memory sync is on and the caller can read business data, `work feed add` checks `work/projects.yaml` before saving events.
+If the file cannot be read, the command exits with code 1, prints one repair on stderr and changes nothing.
+This includes a folder in place of the file, a disk error, missing read permission and a sealed file with a missing or wrong key.
+Restore the file from a backup with its matching key, or restore read permission if that is the problem.
+Then retry the import.
 
-- **Hypothesis**: native gives Python's screen and exit code in these cases.
+With sync off or without business access, the import still saves the events.
+The preflight creates no key. It leaves an unreadable sealed file intact.
+A readable list or bare value follows the recorded Python behavior.
+A nonempty value of that kind stops memory publication after the added line and the removal of personal notes.
+A false value such as `[]` holds no projects.
+
+- **Hypothesis**: checking read errors before import prevents partial writes without blocking imports that skip publication.
 - **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
-- **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
-- **Pivot**: more than 40 net lines of product code; then keep the hand-over.
-- **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
-- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+- **Success**: 0 changed files on a read failure that blocks publication, 2 saved events in each successful two-event fixture, and 0 Python calls.
+- **Pivot**: revisit the preflight on 1 wrong exit, unexpected write or error on stdout.
+- **Anchor**: Owner decision on damaged files, 26 December 2026, and #2496.
 
 ### `metrics weekly` over an output link (#2592)
 
@@ -15614,6 +15651,7 @@ even when a task stores the date as a number.
 A calendar export with a byte-order mark keeps its usual parsing note.
 A damaged work record leaves the turn idle. The watcher logs one repair per
 turn and retries on the next turn. Check the watcher log for the repair.
+A turn and `day watch once` check focus inputs, including task scores, before collection.
 Status reads watcher state, cursors and results even if a work record is broken.
 With an explicit `--interval`, the loop skips the work-hours gate.
 An invalid hour can still prevent planning without stopping collection.
@@ -15681,4 +15719,34 @@ The remaining checkup wrapper tests check argument forwarding, the working folde
 - **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_jobs_levels port_slack_threads step_map_b2_inputs"`. Check the destination request count and retained queue offset.
 - **Success**: 36 functions accounted for, 0 forbidden requests and 0 failed tests.
 - **Pivot**: Keep the affected suite if 1 forbidden request occurs or 1 behavior lacks proof.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+## Connector, import and mail retirement (#2276)
+
+- **Hypothesis**: The native suites catch lost review history, incorrect connector writes and misclassified mail after three Python suites retire.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="connect_prompts gains_connect_proofs step_map_a6 step_map_b2_remaining"` and compare the removed functions against the proof table.
+- **Success**: 26 functions accounted for, 3 files retired and 0 failed focused tests.
+- **Pivot**: Keep a suite if 1 observable behavior lacks proof or 1 focused test fails.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: A corporate scan ignores personal IMAP even when all three providers are configured.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_map_b2_remaining`
+- **Success**: 0 IMAP connections on a corporate scan and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+## Sign-in, live cycle and profession tests (#2276)
+
+- **Hypothesis**: Rust catches early sign-in retries, draft replacement, incorrect saved updates and private values crossing the profession reader boundary.
+- **Measurement**: `gh workflow run ci.yml -f part=native` and `gh workflow run ci.yml -f part=native-cli -f suites="step_map_device_sign_in step_map_live_listen rows_2088_profession"`. Compare each removed function with a native check.
+- **Success**: 88 functions accounted for, 0 lost writes and 0 failing focused checks.
+- **Pivot**: Keep a suite when 1 user-facing assertion lacks proof or 1 private value leaves the process.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: The saved drafts match exactly, the public requests contain no private terms regardless of case, and a timeout reaches the caller once without a save.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_map_live_listen rows_2088_profession" and gh workflow run ci.yml -f part=native`
+- **Success**: 0 private values sent, 0 partial saves and 1 reader invocation on timeout and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).

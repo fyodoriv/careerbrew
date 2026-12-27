@@ -22,5 +22,5 @@ On a corporate-role machine:
 ## Consequences
 
 - Promotion evidence from work no longer reaches the personal machine. Personal-side features that used it (LinkedIn block from work evidence) run on the corporate machine instead, and only if your employer's confidentiality policy allows public text about your work.
-- The guards and their tests: `tests/unit/test_corporate_exits.py`, US-15.
+- The guards and their tests: `crates/cbcli/tests/map_policy_settings.rs`, US-15.
 - Out of scope: company-managed Time Machine or MDM backups.

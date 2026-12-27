@@ -252,8 +252,7 @@ fn missing_key(vault: &Context) -> Option<Outcome> {
     refused(&missing_key_text(vault)?)
 }
 
-/// True for a token file that is there and does not read. It is never
-/// overwritten.
+/// An unreadable token stops open. Startup replaces it under the web lock.
 fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
     let path = token::web_token_path(root);
     std::fs::symlink_metadata(&path).is_ok()
@@ -623,8 +622,8 @@ fn running_url(
 
 /// `server._token` where no stored token fits: a token file that reads but
 /// holds none is replaced, a per-run token in `day/web.json` is adopted, and a
-/// tracked server gets a first one. A file that does not read is never
-/// overwritten. A plain first start writes nothing here.
+/// tracked server gets a first one. Startup also replaces an unreadable token
+/// under the web lock. A plain first start writes nothing here.
 fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<String>) -> Option<()> {
     if token::stored_token(vault).is_some() {
         return Some(());
