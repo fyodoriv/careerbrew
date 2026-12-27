@@ -390,7 +390,8 @@ fn reviewed_call(line: &str) -> bool {
             | ["run", "--no-auto-install", "pre-commit"]
             | ["run", "pre-commit", "--no-auto-install"],
         )
-        | ("route" | "launcher" | "doctor" | "docs" | "xtask-sources" | "commit-files", [])
+        | ("launcher", ["--native"])
+        | ("route" | "doctor" | "docs" | "xtask-sources" | "commit-files", [])
         | ("leaks", ["--staged"])
         | ("secrets", ["git", "--staged", "--no-banner", "--redact", "-l", "warn"]) => true,
         _ => false,

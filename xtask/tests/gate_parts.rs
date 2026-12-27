@@ -1439,12 +1439,16 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     }
     // The replay part needs no setup and runs no gate step.
     let setup = position("name", "Setup (scripts/setup.sh)");
-    for step in [setup, gate] {
-        assert_eq!(
-            steps[step]["if"].as_str(),
-            Some("inputs.rust_group != 'cli-replay'")
-        );
-    }
+    assert_eq!(
+        steps[setup]["if"].as_str(),
+        Some("inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'")
+    );
+    assert_eq!(
+        steps[gate]["if"].as_str(),
+        Some("inputs.rust_group != 'cli-replay'")
+    );
+    let cache = position("name", "Expose the restored cache at the default uv path");
+    assert!(text(&steps[cache]["if"]).contains("inputs.rust_group != 'broken-inputs'"));
     assert!(steps[gate]["continue-on-error"].is_badvalue());
     assert!(ends_with_replay_check(steps));
     assert!(!ends_with_replay_check(&steps[..steps.len() - 1]));
@@ -1586,6 +1590,7 @@ fn the_replay_part_saves_no_shared_cache() {
         })
         .unwrap();
     assert!(text(&uv["with"]["enable-cache"]).contains("inputs.rust_group != 'cli-replay'"));
+    assert_eq!(text(&uv["if"]), "inputs.rust_group != 'broken-inputs'");
     let save = named_step(&flow["jobs"]["part"], "name", "Save locked Cargo downloads");
     assert!(text(&save["if"]).starts_with("inputs.rust_group != 'cli-replay' &&"));
 }
@@ -1814,16 +1819,25 @@ fn no_oracle_self_test_changes_the_environment_of_the_suite() {
     }
 }
 
+fn install_replay(repo: &Path) {
+    let pin = "config/step-oracle-pin.txt";
+    write(
+        &repo.join(pin),
+        &fs::read_to_string(root().join(pin)).unwrap(),
+    );
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+}
+
 #[test]
 fn the_replay_runs_suites_side_by_side() {
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path();
     let names = ["step_first", "step_second"];
     with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
-    for script in ["step-oracle.sh", "oracle-suite.sh"] {
-        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
-        executable(&repo.join("scripts").join(script), &body);
-    }
+    install_replay(repo);
     fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
     let mut built = String::new();
     for (name, other) in [names, [names[1], names[0]]].map(|pair| (pair[0], pair[1])) {
@@ -1867,10 +1881,7 @@ fn a_failing_suite_beside_a_passing_one_fails_the_replay() {
     let repo = temp.path();
     let names = ["step_good", "step_bad"];
     with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
-    for script in ["step-oracle.sh", "oracle-suite.sh"] {
-        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
-        executable(&repo.join("scripts").join(script), &body);
-    }
+    install_replay(repo);
     fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
     let mut built = String::new();
     for (name, status) in names.into_iter().zip([0, 1]) {
@@ -1933,10 +1944,7 @@ fn the_replay_stops_a_suite_at_its_time_limit() {
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path();
     with_suites(repo, &[("step_hang", "mod oracle;\n")]);
-    for script in ["step-oracle.sh", "oracle-suite.sh"] {
-        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
-        executable(&repo.join("scripts").join(script), &body);
-    }
+    install_replay(repo);
     fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
     write(
         &repo.join("crates/cbcli/tests/common/oracle/step_hang.json"),

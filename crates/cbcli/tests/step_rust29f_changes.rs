@@ -1862,6 +1862,10 @@ fn a_work_turn_with_broken_notices_is_like_python() {
         });
         age_cursors(&h);
         same_turn(&h, id);
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+            r#"{"items": ["#
+        );
         if rebuild {
             // The stored inbox is counted, so the count is saved again.
             let state = state_text(&h);

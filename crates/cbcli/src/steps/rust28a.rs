@@ -564,9 +564,11 @@ fn running_url(
             ));
             return None;
         }
-        // The trial took time: a server that lost the address is left alone.
-        if answering_pids(sport).contains(&spid) {
-            if stop_answering(spid, sport, tok).is_none() {
+        // A server that left the port needs no signal. If it still listens
+        // elsewhere on the port, keep it out of the untracked cleanup.
+        let answering = answering_pids(sport).contains(&spid);
+        if answering || listening_pids(sport).contains(&spid) {
+            if !answering || stop_answering(spid, sport, tok).is_none() {
                 *failed = Some(format!(
                     "the older web server (pid {spid}, port {sport}) cannot be proven yours and stopped, so it keeps running (fix: stop it, then try again)"
                 ));

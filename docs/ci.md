@@ -571,7 +571,9 @@ Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
 each select one package and `workspace-libs` selects every other package. The
 `xtask` and CLI parts run their tests with pinned nextest, so test files run
 side by side, and run doctests with Cargo.
+The daily `broken-inputs` jobs build web assets without running Python setup and compare the native CLI against pinned answers.
 The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+The census exercises the missing-interpreter path for the exercise catalog. It never runs reference solutions.
 It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
@@ -959,6 +961,11 @@ only in the scratch checkout. The web, YAML and policy recorders keep the
 separate historical pins that own their fixture formats. The driver job
 also checks the frozen web fixture, replays the Rust fixture tests with
 process tracing and runs the archive suite through the normal step recorder.
+
+The work-lane walks use a Rust fixture runner for the catalog solutions.
+They still check the web route, course order and saved progress. The web-action
+census dispatches the exercise check against an empty catalog. Tests of
+learner-code execution cover the practice interpreter separately.
 
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints
