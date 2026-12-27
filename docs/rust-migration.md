@@ -1,5 +1,9 @@
 # Rust migration plan
 
+In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
+Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+[Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
+
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 
@@ -278,6 +282,10 @@ it and its Python behavior has not changed. Remove it when that suite moves.
 Name every affected suite in the hosted dispatch. If the affected set is
 unclear or the file format changes, dispatch all suites in named batches.
 Review each changed answer before committing.
+
+The `step_rust14` suite replays recorded feed and notification answers.
+For a multiline reply with `NaN`, the recorded answer shows that Python accepted the whole document.
+Native must match that answer or hand over before writing anything.
 
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
@@ -583,6 +591,8 @@ For a sealed record or one-line JSON use an item number and key instead. Never s
 The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
 The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI against Python answers recorded at `58dc01c8`.
+For direct-cycle receipts, the matrix accepts the older live-status refusal only for a known fixture, field and mutation with the matching reason and no writes.
+Valid edits still have to match the recorded answer.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
@@ -14932,6 +14942,10 @@ The command center, web API, fast view and web sign-in stories run the native te
 The cases that those rows still list as unproven are covered by the Python unit job until it goes.
 A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
 On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
+The native work day reads live feed records, PM edits and growth metrics beside the plan.
+A missing growth helper leaves the rest of the plan available.
+PM reports and day end keep the explicit offset of the pinned clock.
+An unclosed question command and a job-hunt goal on a work machine return their ledger repairs directly.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
 `scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
 US-117 checks the deeply nested array with the native command center suite. The object limit is a separate case (#2552).

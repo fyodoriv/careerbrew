@@ -660,7 +660,7 @@ fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let limit = args.int("limit").unwrap_or(50);
     let found = candidates(resolved, limit)?;
     let python = if found.iter().any(runs_tests) {
-        match careerbrew_learn::replay::test_python(args.text("python")) {
+        match careerbrew_learn::replay::test_python(Path::new(resolved), args.text("python")) {
             Ok(python) => python,
             Err(error) => {
                 return Some(cli_error(ctx, "learn.replay", "valueerror", &error.message))

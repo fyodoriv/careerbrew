@@ -150,8 +150,47 @@ fn executable_python(path: PathBuf) -> Option<String> {
         .ok()
 }
 
+// Probe outside the learned checkout. A broken interpreter must not hold up replay.
+fn has_pytest(python: &str) -> bool {
+    let mut probe = Command::new(python);
+    hide_ours(&mut probe);
+    let Ok(mut child) = probe
+        // Grading replaces PYTHONPATH with the clone and allows user packages.
+        .args(["-m", "pytest", "--version"])
+        .env_remove("PYTHONPATH")
+        .current_dir("/")
+        .env("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+        .env_remove("PYTEST_ADDOPTS")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Ok(Some(status)) = child.wait_timeout(Duration::from_secs(5)) {
+        return status.success();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
+}
+
 /// Select an explicit interpreter, the Careerbrew checkout's, or Python on PATH.
-pub fn test_python(supplied: Option<&str>) -> Result<String> {
+pub fn test_python(repo: &Path, supplied: Option<&str>) -> Result<String> {
+    let learned = repo.join(".venv").canonicalize().ok();
+    let outside_project = |path: PathBuf| {
+        // A venv's python often links to a system interpreter. Check the
+        // containing directory too, before following the final symlink.
+        if let Some(venv) = &learned {
+            if path.parent()?.canonicalize().ok()?.starts_with(venv)
+                || path.canonicalize().ok()?.starts_with(venv)
+            {
+                return None;
+            }
+        }
+        executable_python(path)
+    };
     supplied
         .filter(|python| !python.is_empty())
         .map(str::to_owned)
@@ -161,15 +200,15 @@ pub fn test_python(supplied: Option<&str>) -> Result<String> {
                 .ok()
                 .filter(|python| !python.is_empty())
         })
-        .or_else(|| executable_python(careerbrew_vault::checkout::root().join(".venv/bin/python")))
+        .or_else(|| outside_project(careerbrew_vault::checkout::root().join(".venv/bin/python")))
         .or_else(|| {
             std::env::split_paths(&std::env::var_os("PATH")?)
-                .find_map(|dir| executable_python(dir.join("python3")))
+                .filter_map(|dir| outside_project(dir.join("python3"))).find(|python|has_pytest(python))
         })
         .ok_or_else(|| {
             error(
                 "ValueError",
-                "no Python to run the tests with: pass --python PATH",
+                "no Python to run the tests with: pass --python PATH (for example, --python /opt/tests/bin/python3)",
             )
         })
 }
@@ -301,7 +340,7 @@ pub fn start(
         .trim()
         .to_owned();
     // Refuses before the clone, the first write.
-    let python = test_python(python)?;
+    let python = test_python(&repo, python)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
@@ -359,12 +398,13 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
     let parent = git(repo, &["rev-parse", &format!("{sha}^")], true)?
         .trim()
         .to_owned();
+    let python = test_python(repo, python)?;
     let temp = tempfile::Builder::new()
         .prefix("careerbrew-replay-")
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, &test_python(python)?);
+    let command = command(&tests, &python);
     let now = careerbrew_vault::clock::raw();
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
@@ -409,7 +449,7 @@ mod tests {
 
     #[test]
     fn replay_takes_the_supplied_python() {
-        let supplied = test_python(Some("/mine/python"));
+        let supplied = test_python(Path::new("."), Some("/mine/python"));
         assert_eq!(supplied.unwrap(), "/mine/python");
     }
 }
