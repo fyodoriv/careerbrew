@@ -2774,6 +2774,7 @@ esac
 if test "$kind" = all && test -f "$HOME/address" && test "$(cat "$HOME/address")" = 3; then
   point=after-kill
 fi
+echo "$point" >> "$HOME/probes"
 if test "$point" = "{stage}" && {{ {refuses} || test ! -e "$HOME/interrupted"; }}; then
   touch "$HOME/interrupted"
   {fault}
@@ -2788,7 +2789,10 @@ exec lsof "$@"
     let result = run(&h, &browser, &["open"], true);
     assert!(
         h.home.join("interrupted").exists(),
-        "{stage} was not reached"
+        "{stage} was not reached: {:?}, {}{}",
+        lines(&h.home.join("probes")),
+        result.stdout,
+        result.stderr
     );
     if refuses {
         assert_ne!(result.code, Some(0), "{stage}");
@@ -2802,7 +2806,8 @@ exec lsof "$@"
         assert_eq!(
             result.code,
             Some(0),
-            "{stage}: {}{}",
+            "{stage}: {:?}, {}{}",
+            lines(&h.home.join("probes")),
             result.stdout,
             result.stderr
         );

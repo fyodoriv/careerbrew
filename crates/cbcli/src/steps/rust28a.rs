@@ -533,7 +533,7 @@ fn running_url(
         let port16 = u16::try_from(port).ok()?;
         let holders = listening_pids(port16);
         // Only this user's careerbrew servers can be cleared off the port.
-        let mine = user_listeners(port16);
+        let mine = user_listeners(port16, &holders);
         if holders.iter().any(|pid| {
             *pid != spid
                 && !(mine.as_ref().is_some_and(|pids| pids.contains(pid)) && runs_serve(*pid))
@@ -598,7 +598,7 @@ fn running_url(
         if sport != 0
             && sport != port16
             && listening_pids(sport).contains(&spid)
-            && user_listeners(sport).is_some_and(|mine| mine.contains(&spid))
+            && user_listeners(sport, &[spid]).is_some_and(|mine| mine.contains(&spid))
             && runs_serve(spid)
         {
             stop_servers(ctx, &[spid], sport);
@@ -719,7 +719,7 @@ pub(super) fn other_server(
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
 fn answering_pids(port: u16) -> Option<Vec<i64>> {
-    lsof_pids(&[&format!("-i4TCP@127.0.0.1:{port}")], lookup_deadline())
+    lsof_pids(&[&format!("-i4TCP@127.0.0.1:{port}")], LOOKUP_LIMIT)
 }
 
 /// When the process `pid` started: with the pid, it names one process.
@@ -734,7 +734,7 @@ fn started_at(pid: i64) -> Option<String> {
 
 /// macOS has no `/proc`. An unreadable field cannot prove identity.
 fn process_field(pid: i64, field: &str, proc_field: impl Fn() -> Option<String>) -> Option<String> {
-    lookup(lookup_deadline(), |limit| {
+    lookup(LOOKUP_LIMIT, |limit| {
         if std::path::Path::new("/proc/self/stat").exists() {
             return proc_field().filter(|text| !text.trim().is_empty());
         }
@@ -747,12 +747,21 @@ fn process_field(pid: i64, field: &str, proc_field: impl Fn() -> Option<String>)
 }
 
 /// The holders of TCP `port` that are processes of this user.
-fn user_listeners(port: u16) -> Option<Vec<i64>> {
+fn user_listeners(port: u16, candidates: &[i64]) -> Option<Vec<i64>> {
+    if candidates.is_empty() {
+        return Some(Vec::new());
+    }
     // SAFETY: getuid has no preconditions.
     let user = unsafe { libc::getuid() }.to_string();
+    // Avoid scanning every file of every process of this user under tracing.
+    let pids = candidates
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     lsof_pids(
-        &["-a", "-u", &user, &format!("-iTCP:{port}")],
-        lookup_deadline(),
+        &["-a", "-u", &user, "-p", &pids, &format!("-iTCP:{port}")],
+        Duration::from_secs(10),
     )
 }
 
@@ -760,7 +769,8 @@ fn user_listeners(port: u16) -> Option<Vec<i64>> {
 /// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
-    let ours = user_listeners(port)?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
+    let ours =
+        user_listeners(port, &[pid])?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
     if !(ours && answering_pids(port)?.contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
@@ -941,7 +951,7 @@ fn stop_untracked(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
         return Ok(());
     }
     let answers = answers_as_careerbrew(port);
-    let mine = user_listeners(port);
+    let mine = user_listeners(port, &holders);
     let (ours, others): (Vec<i64>, Vec<i64>) = holders.into_iter().partition(|pid| {
         (answers || *pid == tracked)
             && mine.as_ref().is_some_and(|pids| pids.contains(pid))
@@ -1082,7 +1092,7 @@ fn stop_pids(pids: &[i64], port: u16) -> Option<()> {
         .map(|&pid| started_at(pid))
         .collect::<Option<Vec<_>>>()?;
     for signal in ["-TERM", "-KILL"] {
-        let mine = user_listeners(port)?;
+        let mine = user_listeners(port, pids)?;
         for (pid, start) in pids.iter().zip(&starts) {
             if !mine.contains(pid) || !runs_serve(*pid) || started_at(*pid)? != *start {
                 return None;
@@ -1104,7 +1114,7 @@ fn stop_pids(pids: &[i64], port: u16) -> Option<()> {
 fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     let end = Instant::now() + wait;
     loop {
-        match lsof_pids(&[&format!("-iTCP:{port}")], end) {
+        match lsof_pids(&[&format!("-iTCP:{port}")], LOOKUP_LIMIT) {
             Some(held) if !held.is_empty() => {
                 if !pids.iter().any(|pid| held.contains(pid)) {
                     return Some(true);
@@ -1113,39 +1123,30 @@ fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
             _ => return server::bind(port).is_ok().then_some(true),
         }
         let remaining = end.saturating_duration_since(Instant::now());
-        if remaining <= Duration::from_millis(100) {
+        if remaining.is_zero() {
             return Some(false);
         }
-        std::thread::sleep(Duration::from_millis(100));
+        // Never start a check with only the tail of the grace period left.
+        std::thread::sleep(remaining.min(Duration::from_millis(100)));
     }
 }
 
 const LOOKUP_LIMIT: Duration = Duration::from_secs(2);
 
-fn lookup_deadline() -> Instant {
-    Instant::now() + 2 * LOOKUP_LIMIT
-}
-
-/// Retry one failed process lookup (#2398, #2871). Both attempts share
-/// the caller's deadline, including during the wait after a signal.
-fn lookup<T>(end: Instant, mut ask: impl FnMut(Duration) -> Option<T>) -> Option<T> {
-    for _ in 0..2 {
-        let left = end.checked_duration_since(Instant::now())?;
-        if let Some(answer) = ask(left.min(LOOKUP_LIMIT)) {
-            return Some(answer);
-        }
-    }
-    None
+/// Ask once more on failure (#2398, #2871). A successful empty answer
+/// is distinct from a timeout or an unsuccessful exit, even with stdout.
+fn lookup<T>(limit: Duration, mut ask: impl FnMut(Duration) -> Option<T>) -> Option<T> {
+    ask(limit).or_else(|| ask(limit))
 }
 
 /// Only positive matches prove ownership. A caller needing a free socket
 /// must still bind it or use `left_port`.
 fn listening_pids(port: u16) -> Vec<i64> {
-    lsof_pids(&[&format!("-iTCP:{port}")], lookup_deadline()).unwrap_or_default()
+    lsof_pids(&[&format!("-iTCP:{port}")], LOOKUP_LIMIT).unwrap_or_default()
 }
 
-fn lsof_pids(select: &[&str], end: Instant) -> Option<Vec<i64>> {
-    lookup(end, |limit| {
+fn lsof_pids(select: &[&str], limit: Duration) -> Option<Vec<i64>> {
+    lookup(limit, |limit| {
         let mut command = Command::new("lsof");
         command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
         let out = careerbrew_sources::transport::read_tool(command, limit)?;
