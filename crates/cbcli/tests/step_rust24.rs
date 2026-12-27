@@ -6988,6 +6988,8 @@ fn an_invalid_project_name_outside_ascii_matches_python() {
         &["work", "project", "add", "café"][..],
         // Its word `beta` overlaps the inactive project: a warning first.
         &["work", "project", "add", "café-beta"],
+        // Invalid in ASCII too: the warning still comes first.
+        &["work", "project", "add", "Old-beta"],
         &["work", "project", "show", "café"],
     ] {
         same(&home, args, "name outside ASCII");
