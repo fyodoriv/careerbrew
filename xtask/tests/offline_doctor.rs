@@ -482,10 +482,7 @@ fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
     stub(&root.join("bin/node"), "echo v22.13.0");
     stub(&root.join("bin/npm"), r#"echo "npm $*" >> ../calls"#);
     stub(&root.join(DOCTOR), "exit 0");
-    stub(
-        &root.join("scripts/install-launcher.sh"),
-        r#"[ "$*" = --native ]"#,
-    );
+    stub(&root.join("scripts/install-launcher.sh"), r#"[ "$#" = 0 ]"#);
     let (out, calls) = run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_RELEASE", "1")], 0);
     assert!(calls.contains("npm ci --no-audit --no-fund"), "{calls}");
     assert!(calls.contains("npm run build"), "{calls}");

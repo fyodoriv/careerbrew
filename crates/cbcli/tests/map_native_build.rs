@@ -17,7 +17,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh install-launcher.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do
@@ -37,7 +37,7 @@ build) echo build >>"$HOME/builds"
   while [ "$1" != --target ]; do shift; done; mkdir -p "$CARGO_TARGET_DIR/$2/release"
   printf "#!/bin/sh\necho built\n" >"$CARGO_TARGET_DIR/$2/release/careerbrew-native"
   chmod +x "$CARGO_TARGET_DIR/$2/release/careerbrew-native" ;; esac'
-tool uv 'exit 0'  # a machine with Python: a program that is not current goes aside
+tool uv 'exit 0'
 P=target/release/careerbrew-native
 build() { bash scripts/build-native.sh "$@"; }
 old() { rc=0; build --check || rc=$?; [ "$rc" = 1 ]; }
@@ -184,10 +184,10 @@ fn a_read_only_folder_is_reported_with_its_fix() {
 }
 
 #[test]
-fn a_failed_build_never_leaves_an_old_program_in_use() {
+fn a_failed_build_keeps_the_program_even_with_uv() {
     shell(
         r#"
-        build; touch "$HOME/break-build"; pull; says 1 'Python answers'; [ ! -e $P ]
+        build; touch "$HOME/break-build"; pull; says 1 'the program you have stays'; [ -x $P ]
         rm "$HOME/break-build"; build; [ ! -e $P.old ]"#,
     );
 }
@@ -196,8 +196,8 @@ fn a_failed_build_never_leaves_an_old_program_in_use() {
 fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
     shell(
         r#"
-        build; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
-        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; [ ! -e $P ]"#,
+        build; cp "$P" "$HOME/installed"; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
+        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; cmp "$P" "$HOME/installed""#,
     );
 }
 
@@ -248,10 +248,18 @@ fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
         argv.extend(env(temp.path()).map(|(name, value)| format!("{name}={value}")));
         argv.extend(["bash".to_owned(), "scripts/build-native.sh".to_owned()]);
         let root = temp.path().join("checkout");
+        let program = root.join("target/release/careerbrew-native");
+        let previous = fs::read(&program).unwrap();
         let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root);
-        let built = root.join("target/release/careerbrew-native").exists();
-        let got = (ok, built, detail.contains("found 1.0.0"));
-        assert_eq!(got, (!old, !old, old), "{detail}");
+        let current = fs::read(&program).unwrap();
+        if old {
+            assert_eq!(current, previous, "{detail}");
+        }
+        assert_eq!(
+            (ok, detail.contains("found 1.0.0")),
+            (!old, old),
+            "{detail}"
+        );
     }
 }
 
@@ -358,10 +366,10 @@ esac"#;
             .iter()
             .map(|row| row["check"].as_str().unwrap())
             .collect();
-        let want = ["dependencies", "native program", "web pages", "launcher"];
+        let want = ["native program", "web pages", "launcher", "plugins"];
         assert_eq!(checks[..4], want, "{id}");
-        assert_eq!(repairs[1]["ok"], !old, "{id}: {report}");
-        let detail = repairs[1]["detail"].as_str().unwrap_or_default();
+        assert_eq!(repairs[0]["ok"], !old, "{id}: {report}");
+        let detail = repairs[0]["detail"].as_str().unwrap_or_default();
         assert_eq!(detail.contains("found 1.0.0"), old, "{id}: {detail}");
         let recent = h.data.join("work/update-success.json").exists();
         assert_eq!(recent, !old, "{id}");

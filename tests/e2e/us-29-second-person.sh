@@ -3,6 +3,7 @@
 source "$(dirname "$0")/lib.sh"
 cp -R "$FIX/plugin-acme" "$SCRATCH/company-plugin"
 cp -R "$FIX/plugin-acme-platform" "$SCRATCH/team-plugin"
+export CAREERBREW_BIN="$NATIVE"
 # Person A (already a user): personal machine with the company plugin
 export CAREERBREW_HOME="$SCRATCH/alice-personal"
 cd "$ROOT" && SETUP_SKIP_DEPS=1 scripts/install.sh --role personal --plugin "$SCRATCH/company-plugin" >/dev/null
@@ -31,11 +32,6 @@ if grep -rq "Alice shipped" "$SCRATCH/bob-personal" "$SCRATCH/bob-corporate"; th
 export CAREERBREW_HOME="$SCRATCH/carol"
 SETUP_SKIP_DEPS=1 scripts/install.sh >/dev/null
 expect "$(cb plugin add "$SCRATCH/team-plugin" 2>&1 || true)" "extends acme, which is not installed" "error case: team plugin needs the company plugin"
-# Apple Silicon with an x86_64 venv: a clear error, never a silent exit 0 (issue #4)
-printf '#!/bin/sh\necho x86_64\n' > "$SCRATCH/fake-py" && chmod +x "$SCRATCH/fake-py"
-rc=0; out="$(HW_ARCH=arm64 VENV_PYTHON="$SCRATCH/fake-py" SETUP_SKIP_DEPS=1 scripts/install.sh 2>&1)" || rc=$?
-[ "$rc" -ne 0 ] || fail "error case: wrong-arch venv must not exit 0"
-expect "$out" "x86_64 on arm64 hardware" "error case: arch mismatch is named"
 # A CLI that cannot start fails the install
 printf '#!/bin/sh\n[ "$1" = --version ] && exit 1\nexit 0\n' > "$SCRATCH/broken-cb" && chmod +x "$SCRATCH/broken-cb"
 rc=0; out="$(CAREERBREW_BIN="$SCRATCH/broken-cb" SETUP_SKIP_DEPS=1 scripts/install.sh 2>&1)" || rc=$?

@@ -15,9 +15,8 @@ use careerbrew_vault::{atomic::StoreError, canon::Canon, lock, transfer::Context
 use indexmap::IndexMap;
 use model::Report;
 use serde_json::{json, Map, Value};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 pub const PATH: &str = "/api/jobs/profession";
 const INPUTS: &str = "jobs/profession.yaml";
@@ -572,9 +571,13 @@ fn checked_inputs(body: &[(String, J)]) -> ApiResult<(InputEdits, Value)> {
     Ok((edits, request))
 }
 
-pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
+pub fn check(
+    ctx: &Context,
+    reader: &crate::backend::PublicFacts,
+    body: &[(String, J)],
+) -> ApiResult<J> {
     let (edits, request) = checked_inputs(body)?;
-    let report = public_facts(ctx, python, &request)?;
+    let report = public_facts(ctx, reader, &request)?;
     save_check(ctx, edits, report).map(|(_, answer)| answer)
 }
 
@@ -764,7 +767,7 @@ fn save(
     Ok(())
 }
 
-/// The script a check hands to Python. Public for its recorded test.
+/// Pinned recorder input only. The shipped reader does not execute it.
 pub const SOURCE_READER: &str = r#"
 import json, sys
 from careerbrew import privacy, vault
@@ -782,37 +785,18 @@ except career_ops.CareerOpsError as exc:
 json.dump(result, sys.stdout, allow_nan=False)
 "#;
 
-fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Value> {
+fn public_facts(
+    ctx: &Context,
+    reader: &crate::backend::PublicFacts,
+    request: &Value,
+) -> ApiResult<Value> {
     let error = || Failure {
         status: 502,
         message: "the public profession source reader could not finish".into(),
         class: None,
     };
-    let mut child = Command::new(python)
-        .args(["-c", SOURCE_READER])
-        .env("CAREERBREW_HOME", &ctx.root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| error())?;
-    if child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(request.to_string().as_bytes())
-        .is_err()
-    {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error());
-    }
-    let output = child.wait_with_output().map_err(|_| error())?;
-    if !output.status.success() {
-        return Err(error());
-    }
     let mut reply: Map<String, Value> =
-        serde_json::from_slice(&output.stdout).map_err(|_| error())?;
+        serde_json::from_value(reader(request).ok_or_else(error)?).map_err(|_| error())?;
     if let Some(message) = reply.get("error").and_then(Value::as_str) {
         if message == "vault" {
             return Err(storage_error(ctx, StoreError::Vault));

@@ -28,7 +28,8 @@ fn compare(linked: bool, force: bool, foreign: bool) {
         fs::write(&launcher, "mine\n").unwrap();
     }
     executable(&cli, "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\nexit 7\n");
-    executable(&dir.join("uv"),"#!/bin/sh\n[ \"$1 $2 $3 $4\" = \"run --project $ROOT careerbrew\" ] || exit 3\nshift 4\nexec \"$CLI\" \"$@\"\n");
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    symlink(&cli, root.join("target/release/careerbrew-native")).unwrap();
     let run = |mut cmd: Command| -> Output {
         cmd.current_dir(&dir)
             .env_clear()

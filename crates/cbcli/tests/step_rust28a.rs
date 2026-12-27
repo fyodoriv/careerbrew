@@ -660,7 +660,7 @@ fn says(h: &Home, args: &[&str], want: &str) {
 }
 
 #[test]
-fn start_and_checkup_hand_over_to_python_with_the_same_output() {
+fn start_and_checkup_match_the_recording_without_a_child() {
     let mut h = prepare_setup(&Setup {
         id: "rust28a-handoff",
         cli: &[],
@@ -710,14 +710,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
     }
     let direct = stamp_free(observe(h, args, &Side::Native));
     let handed = marker.is_file();
-    if handed {
-        let actual = std::fs::read_to_string(&marker).unwrap();
-        let expected = ["-m", "careerbrew"]
-            .into_iter()
-            .chain(args.iter().copied())
-            .collect::<Vec<_>>();
-        assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
-    }
+    assert!(!handed, "{label} started an interpreter");
     let saved = oracle::answer(label, oracle::start(h, args), || {
         let python = stamp_free(observe(h, args, &Side::Python));
         assert_eq!(stamp_free(observe(h, args, &Side::Console)), python);
@@ -726,11 +719,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
     });
     assert_eq!(saved["args"], serde_json::json!(args));
     assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    if handed && !oracle::recording() {
-        assert_eq!(saved["handoff"], true, "{label}: lost native coverage");
-        assert_eq!(direct.code, Some(63));
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-    } else if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
+    if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
         oracle::checkup_report(&saved["python"], &direct, label);
     } else {
         assert_eq!(
@@ -833,8 +822,7 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
         }
         assert_eq!(result.code, Some(0));
         let expected = format!(
-            "web:serve\nweb:--port\nweb:8799\nweb:--python\nweb:{}\nweb:--dist\nweb:{}\nnative=off\n",
-            python.display(),
+            "web:serve\nweb:--port\nweb:8799\nweb:--dist\nweb:{}\nnative=\n",
             dist.display()
         );
         assert_eq!(result.stdout, portable(expected, &home.aliases));
@@ -1581,8 +1569,7 @@ fn stop_tracked(data: &Path, port: u16) {
 /// The usual run: a stored token and a stale `day/web.json` (the server
 /// ended). Both sides start a new server, track it, and open the same link.
 /// A test child serves the health endpoint. The command's
-/// own handling runs natively, and a missing interpreter refuses before any
-/// write.
+/// own handling and the server start need no interpreter.
 #[test]
 fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     let port_n = free_port();
@@ -1614,8 +1601,7 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         if oracle::recording() {
             stop_tracked(&h.data, port_n);
         }
-        // No interpreter: refused before any write, `day/web.json` untouched.
-        let before = std::fs::read(h.data.join("day/web.json")).unwrap();
+        let links_before = lines(&browser.1).len();
         let mut cmd = Command::new(BIN);
         cmd.args(&args);
         base(&mut cmd, &h);
@@ -1624,22 +1610,6 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(2), "{label}: no python");
-        assert!(
-            out.stdout
-                .starts_with(b"error: No web server can start here"),
-            "{label}: no python"
-        );
-        assert_eq!(
-            std::fs::read(h.data.join("day/web.json")).unwrap(),
-            before,
-            "{label}: no python wrote"
-        );
-        let links_before = lines(&browser.1).len();
-        let mut cmd = Command::new(BIN);
-        cmd.args(&args);
-        base(&mut cmd, &h);
-        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
         let links = lines(&browser.1)[links_before..].to_vec();
         assert_eq!(out.status.code(), want.code, "{label}: exit code");
         assert_eq!(

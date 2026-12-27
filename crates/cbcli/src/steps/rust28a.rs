@@ -16,17 +16,7 @@
 //! server that fails to launch, save its state or respond ends the command
 //! here.
 //!
-//! `checkup --offline` runs natively for the usual personal run
-//! (`rust28a_checkup.rs`); every other checkup hands over as below.
-//!
-//! `start --no-refresh` in a home that holds only what `init` writes is
-//! served natively (`rust28a_start.rs`, steps `rust-28h` and `rust-28j`).
-//! Every other `start`, and `checkup`, are long or streaming runs: the native
-//! binary checks its arguments, then hands the process over (`exec`) to the
-//! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the
-//! checkup steps print live, to the same terminal, with the
-//! same exit code. The console script starts these routes with inherited
-//! streams (`console.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
+//! Start and checkup run here or return an exit-64 refusal.
 //!
 //! `serve` is the web server, or replaces the CLI process with the front
 //! `CAREERBREW_WEB_BIN` names, so the tracked pid stays the one that listens.
@@ -114,12 +104,12 @@ pub const STEP: super::Step = super::Step {
 /// `serve_port`'s default in `config.py`.
 const DEFAULT_PORT: i64 = 8765;
 
-/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+/// Runs one of `COMMANDS`; None refuses (exit 64).
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "open" | "notify.open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
-        "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
-        "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
+        "start" => start::start(args, ctx),
+        "checkup" => checkup::run(args, ctx),
         "serve" => serve(args, ctx),
         _ => None,
     }
@@ -215,7 +205,7 @@ const NOTIFICATIONS: &str = "day/notifications.json or a notify setting cannot b
 const BROKEN_TOKEN: &str =
     "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
-const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
+const NO_SERVER: &str = "No web server can start here, so run `scripts/native-program.sh`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
 
@@ -1198,32 +1188,6 @@ impl Drop for Held {
     }
 }
 
-/// The argv Python's parser reads for one handoff route, rebuilt from the
-/// parsed arguments; None refuses.
-fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
-    let mut argv = vec![name.to_owned()];
-    match name {
-        "start" => {
-            for (dest, flag) in [
-                ("no_watch", "--no-watch"),
-                ("no_web", "--no-web"),
-                ("no_refresh", "--no-refresh"),
-            ] {
-                if args.flag(dest) {
-                    argv.push(flag.into());
-                }
-            }
-        }
-        "checkup" => {
-            if args.flag("offline") {
-                argv.push("--offline".into());
-            }
-        }
-        _ => return None,
-    }
-    Some(argv)
-}
-
 pub(super) fn checkout_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
@@ -1335,9 +1299,6 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
             tok
         }
     };
-    if let Some(python) = python() {
-        state.handler_on_demand(python);
-    }
     let base = format!("http://127.0.0.1:{port}/");
     let mut out = std::io::stdout();
     // The sign-in link with its token: only in your own terminal.
@@ -1412,51 +1373,12 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
     let mut front = Command::new(binary);
     front
         .args(["serve", "--port", &port])
-        .arg("--python")
-        .arg(python()?)
         .arg("--dist")
         .arg(dist)
         .env("CAREERBREW_HOME", &ctx.root)
         .env("CAREERBREW_NATIVE_BIN", std::env::current_exe().ok()?)
-        // The front starts its own Python handler for forwarded routes.
-        .env("CAREERBREW_NATIVE", "off")
         .env_remove("CAREERBREW_NATIVE_HANDOFF");
     Some(front)
-}
-
-/// Replaces this process with `python -m careerbrew <argv>`; returns None
-/// (refuse, nothing printed) only when the hand-over cannot start.
-fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
-    use std::os::unix::process::CommandExt;
-    let argv = handoff_argv(name, args)?;
-    let python = python()?;
-    // This process is replaced, so `main` cannot count the call (#1682).
-    crate::handovers::record(name, true);
-    let mut child = Command::new(python);
-    if std::env::var("CAREERBREW_NATIVE_REASON").as_deref() == Ok("1") {
-        child
-            .env("CAREERBREW_PYTHON_HANDOFF", name)
-            .env_remove("CAREERBREW_NATIVE_REASON");
-    }
-    // Disable routing of this command in Python, but let watch.start use
-    // the native loop when global rollback did not request Python.
-    if name == "start"
-        && !std::env::var("CAREERBREW_NATIVE")
-            .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("off"))
-    {
-        child.env("CAREERBREW_WATCH_NATIVE", "1");
-        if let Ok(binary) = std::env::current_exe() {
-            child.env("CAREERBREW_NATIVE_BIN", binary);
-        }
-    }
-    let _failed = child
-        .arg("-m")
-        .arg("careerbrew")
-        .args(argv)
-        .env("CAREERBREW_NATIVE", "off")
-        .env_remove("CAREERBREW_NATIVE_HANDOFF")
-        .exec();
-    None
 }
 
 #[cfg(test)]

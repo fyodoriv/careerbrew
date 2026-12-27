@@ -263,12 +263,7 @@ exec {git} "$@"
             assert_eq!(fs::read(target).unwrap(), raw);
         }
         for (path, tag, args, status) in [
-            (
-                "repo/scripts/install-launcher.sh",
-                "launcher",
-                "--native",
-                0,
-            ),
+            ("repo/scripts/install-launcher.sh", "launcher", "", 0),
             (
                 "repo/scripts/doctor.sh",
                 "doctor",
@@ -681,13 +676,8 @@ fn contract(case: &'static str) {
     let root = "git\t2\trev-parse\t--show-toplevel";
     let secrets = "secrets\t6\tgit\t--staged\t--no-banner\t--redact\t-l\twarn";
     let expected = match case {
-        "U01" | "U02" | "U08" => vec![config, "launcher\t1\t--native", "doctor\t0"],
-        "U03" => vec![
-            config,
-            "lefthook\t1\tinstall",
-            "launcher\t1\t--native",
-            "doctor\t0",
-        ],
+        "U01" | "U02" | "U08" => vec![config, "launcher\t0", "doctor\t0"],
+        "U03" => vec![config, "lefthook\t1\tinstall", "launcher\t0", "doctor\t0"],
         "U04" | "U05" => vec![root, "lefthook\t3\trun\t--no-auto-install\tpre-commit"],
         "U06" => vec![
             root,

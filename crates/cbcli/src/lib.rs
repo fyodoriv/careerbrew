@@ -2,8 +2,8 @@
 //! `careerbrew actions [name] [--json]` and static `-h/--help` from the
 //! generated registry, byte-equal to Python's argparse at 80 columns.
 //! rust-26 adds the parity-tested read-only commands of merged domain crates
-//! (`routed`), and each later step adds its handlers in `steps`. Anything else exits 64 (`UNSUPPORTED`), and the console
-//! script runs it in Python and logs `cli.native_unsupported`.
+//! (`routed`), and each later step adds its handlers in `steps`. Unsupported inputs
+//! print the repair on stderr and exit 64 without starting another process.
 pub mod args;
 pub mod events;
 mod handover;

@@ -1,7 +1,12 @@
 # Rust migration plan
 
-In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
-Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+Step 11 retires the Python dispatcher. The launcher, installer, web server and daily update run the native program even in a checkout with Python project files.
+CLI refusals print the matching ledger text or a general repair step and exit 64. Unsupported watcher turns log the refusal and retry. The web server returns an error object.
+Learner-selected test runners and the pinned recording environment remain separate from app dispatch.
+
+`careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
+The update replay compares the remaining checks in order. The launcher now exercises failures that used to stop at dependency sync.
+Configured day cycles run in the native watch loop. On reload the watcher checks the replacement binary with `__day-watch --probe` and ignores the old Python compile command. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
 
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.

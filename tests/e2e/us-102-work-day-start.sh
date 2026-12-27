@@ -84,15 +84,15 @@ printf 'Current work instructions\n' >"$SCRATCH/app/commands/work.md"
 # Every real checkout holds this command; the native updater hands over a checkout without it.
 printf 'Start the day\n' >"$SCRATCH/app/commands/careerbrew.md"
 printf 'commands: [./commands]\n' >"$SCRATCH/app/Agentfile.yaml"
-# The native updater schedules dependency sync only for a checkout with a project file.
+# Even a checkout with a Python project must use the native update path.
 printf '[project]\nname = "fixture"\nversion = "0.0.1"\n' >"$SCRATCH/app/pyproject.toml"
 g "$SCRATCH/app" add scripts commands Agentfile.yaml pyproject.toml
 g "$SCRATCH/app" commit -m update-fixture
 g "$SCRATCH/app" push origin main
 cat >"$SCRATCH/update-bin/uv" <<'SH'
 #!/bin/sh
-[ "$VIRTUAL_ENV" = "$UPDATE_VENV" ] || exit 1
-printf '%s\n' "$*" >>"$UPDATE_LOG"
+echo uv >>"$UPDATE_LOG"
+exit 97
 SH
 cat >"$SCRATCH/update-bin/agentbrew" <<'SH'
 #!/bin/sh
@@ -110,9 +110,10 @@ chmod +x "$SCRATCH/update-bin/uv" "$SCRATCH/update-bin/agentbrew"
   export UPDATE_LOG="$SCRATCH/update.log"
   mkdir -p "$CAREERBREW_CLIENT_HOME/.claude"
   out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" VIRTUAL_ENV="$UPDATE_VENV" PATH="$UPDATE_VENV/bin:$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
+  grep -qx 'mode=native' "$SCRATCH/launcher/careerbrew" || fail "daily update installs the native default"
   expect "$out" '"ok": true' "self-update repairs run before any day plan"
-  grep -qx sync "$UPDATE_LOG" || fail "dependency sync is called"
-  expect "$(cat "$UPDATE_LOG")" 'run careerbrew plugin refresh' "installed plugins refresh in a fresh process"
+  if grep -qx uv "$UPDATE_LOG"; then fail "update started uv"; fi
+  expect "$out" '"check": "plugins", "ok": true' "native plugin refresh succeeded"
   expect "$(cat "$UPDATE_LOG")" 'agentbrew sync' "configured agent commands sync outside the active virtual environment"
   [ "$(grep -cx launcher "$UPDATE_LOG")" = 1 ] || fail "the launcher installer must run once"
   expect "$(cat "$SCRATCH/launcher/careerbrew")" '# careerbrew launcher' "a missing launcher is repaired"

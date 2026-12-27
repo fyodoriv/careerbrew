@@ -920,11 +920,14 @@ fn script(path: &Path, body: &str) {
 }
 
 #[test]
-fn the_pinned_release_starts_with_uvx() {
+fn the_installed_server_starts_directly() {
     let home = Home::new();
     let bin = home.path("bin");
     std::fs::create_dir(&bin).unwrap();
-    script(&bin.join("uvx"), "exec /bin/sh \"$FAKE_SCRIPT\" \"$@\"");
+    script(
+        &bin.join("mcp-server-linkedin"),
+        "exec /bin/sh \"$FAKE_SCRIPT\" \"$@\"",
+    );
     let path = format!("{}:/usr/bin:/bin", bin.display());
     let upstream = home.path("upstream.sh");
     let env = [
@@ -943,7 +946,7 @@ fn the_pinned_release_starts_with_uvx() {
     assert_eq!(by_id(&replies(&output), 1)["result"], json!({}));
     let log = home.read("fake.log");
     let prefix = format!(
-        "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir {} ",
+        "argv --no-auto-import --no-daemon --user-data-dir {} ",
         home.path("xdg/careerbrew/linkedin-browser/profile")
             .display()
     );
