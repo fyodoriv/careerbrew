@@ -103,6 +103,11 @@ const LONG_HISTORY: (&str, &str) = (
 /// Two goals on one date: the first in the queue is current.
 const SAME_DATE: &str = r#"{"queue": [{"title": "Zorblatt second", "date": "2026-12-04"}, {"title": "Quibblefrost first", "date": "2026-12-04", "kind": "learn"}]}"#;
 
+/// Compact and week dates, in each body that holds a date.
+const COMPACT_LONG: &str = r#"{"long_term": [{"text": "Staff engineer", "by": "20270601"}, {"text": "Lead", "by": "2027-W22-3"}, {"text": "Mentor", "by": 20270601}, {"text": "Coach", "by": "20261204é"}]}"#;
+const COMPACT_QUEUE: &str = r#"{"queue": [{"title": "First", "date": "20261204"}, {"title": "Second", "date": "2026-W50-1"}]}"#;
+const COMPACT_UP: &str = r#"{"upcoming": {"kind": "learn", "title": "Evals", "date": "2026W501"}}"#;
+
 const ALL: &[&str] = &[
     LONG,
     UP_LEARN,
@@ -303,6 +308,54 @@ fn plan_write_fails(home: &Home) {
     assert_eq!(count("day.plan"), 0, "{rows:?}");
 }
 
+/// Long-term goals and a job-hunt queue in one request on a work machine:
+/// Python saves the goals, then refuses the queue.
+fn a_refused_queue_keeps_the_sent_long_term_goals(home: &Home) {
+    const BOTH: &str = r#"{"long_term": [{"text": "Staff engineer"}], "queue": [{"kind": "interview", "title": "Loop", "date": "20261220"}]}"#;
+    restore(home);
+    let key = oracle::next_case();
+    let saved = oracle::answer(&key, json!(BOTH), || {
+        restore(home);
+        let (status, answer) = python_post(home, "UTC", GOALS, BOTH);
+        json!({"status": status, "answer": answer, "files": files(home), "events": events(home)})
+    });
+    restore(home);
+    let (status, answer) = native_post(home, "UTC", GOALS, BOTH).expect("forwarded");
+    assert_eq!(saved["status"], status, "{answer}");
+    assert_eq!(saved["answer"], answer);
+    assert_eq!(saved["files"], json!(files(home)));
+    assert_eq!(saved["events"], json!(events(home)));
+    let text = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+    assert!(text.contains("Staff engineer"), "{text}");
+}
+
+/// A save that fails after its write began answers 500 and is never handed to
+/// Python, which would write it again.
+fn a_write_that_fails_after_it_began_does_not_forward(home: &Home) {
+    // The open fails after the append is marked as started.
+    restore(home);
+    std::fs::create_dir_all(home.data.join("teach")).unwrap();
+    std::os::unix::fs::symlink("no-folder/rows", home.data.join("teach/feedback.jsonl")).unwrap();
+    let (status, answer) = native_post(home, "UTC", "/api/teach/feedback", r#"{"text": "x"}"#)
+        .expect("forwarded after a write");
+    assert_eq!(status, 500, "{answer}");
+
+    // Every write lands, then reports an error.
+    restore(home);
+    std::env::set_var("CAREERBREW_RUST13_WRITE_TRACE", &home.data);
+    for body in [
+        r#"{"key": "serve_port", "value": "9100"}"#,
+        r#"{"key": "telemetry_consent", "value": "no"}"#,
+    ] {
+        let got = native_post(home, "UTC", "/api/config", body);
+        std::env::remove_var("CAREERBREW_RUST13_WRITE_TRACE");
+        let (status, answer) = got.expect("forwarded after a write");
+        assert_eq!(status, 500, "{body}: {answer}");
+        std::env::set_var("CAREERBREW_RUST13_WRITE_TRACE", &home.data);
+    }
+    std::env::remove_var("CAREERBREW_RUST13_WRITE_TRACE");
+}
+
 /// A queue saved without `set_at` under a stored title keeps that day, so an
 /// edit never restarts a `grow` ramp.
 fn a_queue_save_keeps_the_day_a_goal_was_set() {
@@ -394,6 +447,12 @@ fn goal_saves_match_the_python_handler() {
     same(&filled, "UTC", false, &[UP_COMPANY, UP_KNOWN_COMPANY]);
     // A changed goal replans at once and keeps the old one in history.
     same(&empty, "UTC", false, &[UP_LEARN, UP_PROMOTION]);
+    same(
+        &filled,
+        "UTC",
+        false,
+        &[COMPACT_LONG, COMPACT_QUEUE, COMPACT_UP],
+    );
     // A plugin's sources are inputs of the day plan.
     let plugin = home(
         "web-goals-plugin",
@@ -408,6 +467,8 @@ fn goal_saves_match_the_python_handler() {
         &[PLAIN, ("machine.yaml", "role: corporate\n")],
     );
     same(&corporate, "UTC", false, &[UP_LEARN, LONG]);
+    a_refused_queue_keeps_the_sent_long_term_goals(&corporate);
+    a_write_that_fails_after_it_began_does_not_forward(&filled);
 
     // `0` turns the extra knowledge files off, and the front still plans.
     // Any other value goes to Python.
