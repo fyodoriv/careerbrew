@@ -176,6 +176,19 @@ fn telemetry_off_with_a_list_in_the_state_file_matches_python() {
     assert_eq!(code, Some(0), "{out}");
 }
 
+/// `telemetry status` and `on` read a list in `telemetry.json` as empty.
+#[test]
+fn telemetry_status_and_on_read_a_list_in_the_state_file_as_empty() {
+    strict(NOW);
+    const LIST: (&str, &str) = ("telemetry.json", "[1]\n");
+    let h = home("h2767-telemetry-read", &[PLAIN, LIST]);
+    for args in [&["telemetry", "status"][..], &["telemetry", "on"]] {
+        let (code, out) = quiet(&h, native(), args);
+        assert_eq!(code, Some(0), "{args:?}: {out}");
+        assert!(!out.contains("cannot read its files"), "{out}");
+    }
+}
+
 /// A feedback row that cannot be appended ends here: the append may have
 /// written a part of it, so Python must not write it again. Python stops with
 /// a traceback, so there is no answer to record.

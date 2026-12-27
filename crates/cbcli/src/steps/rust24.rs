@@ -6040,6 +6040,19 @@ pub(super) fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
     }
 }
 
+/// `telemetry._state()`: Python takes a `telemetry.json` that holds something
+/// other than a map as empty.
+pub(super) fn telemetry_state(store: &Store, path: &Path) -> Option<Pairs> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    match store.read_json(path, Canon::Map(Vec::new()), false).ok()? {
+        value @ Canon::Map(_) if !distinct_keys(&value) => None,
+        Canon::Map(pairs) => Some(pairs),
+        _ => Some(Vec::new()),
+    }
+}
+
 /// `signals._resets()`: key -> stamp, every value a text.
 fn signal_resets(store: &Store, root: &Path) -> Option<Vec<(String, String)>> {
     let top = json_map(store, &root.join("day/signal-resets.json"))?;
@@ -7059,7 +7072,7 @@ fn send_of(
     let settings = plain_map(&settings)?.clone();
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let refusal = destination_refusal(ctx)?;
     let stamp = refusal.is_none()
         && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
@@ -7070,7 +7083,7 @@ fn send_of(
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
-        state = json_map(&store, &path)?;
+        state = telemetry_state(&store, &path)?;
     }
     let miss = |missing: bool| {
         if missing {
@@ -7088,7 +7101,7 @@ fn send_of(
         _ => random_install_id()?,
     };
     let save = |name: &str, value: Canon| -> Option<()> {
-        let mut state = json_map(&store, &path)?;
+        let mut state = telemetry_state(&store, &path)?;
         put(&mut state, name, value);
         store
             .write_json_if_changed(&path, &Canon::Map(state))
@@ -7156,7 +7169,7 @@ fn send_of(
     // Python's gate, read again: an answer or a plugin can change mid-send.
     let gate = || -> Option<String> {
         let settings = stored_settings(&store)?;
-        let state = json_map(&store, &path)?;
+        let state = telemetry_state(&store, &path)?;
         if plugin_sink_named()? {
             return Some(SINK_SET.to_owned());
         }
@@ -7166,7 +7179,7 @@ fn send_of(
     };
     let stop = |why: String| done(format!("nothing sent: {why}\n"), 0);
     // Read under the lock: a send that just ended has moved the cursor.
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let (items, end) = pending_events(&state, &log, &install)?;
     let mut seen = careerbrew_web::consent::cursor(&state, "telemetry_consent_time");
     let mut move_to = |offset: usize| -> Option<()> {
@@ -7319,7 +7332,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         .map(|at| at.date_naive())
         .unwrap_or_else(|| chrono::Local::now().date_naive());
     let path = ctx.root.join("telemetry.json");
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let today = now.to_string();
     if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
         return None;
@@ -7339,13 +7352,13 @@ fn daily(ctx: &Ctx) -> Option<()> {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
     }
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
     if !telemetry_blocked(refusal, role_consent(ctx, consent)?)?.is_empty() {
         return None;
     }
     let patch = |name: &str, value: String| -> Option<()> {
-        let mut state = json_map(&store, &path)?;
+        let mut state = telemetry_state(&store, &path)?;
         put(&mut state, name, Canon::Str(value));
         store
             .write_json_if_changed(&path, &Canon::Map(state))
@@ -7503,7 +7516,7 @@ pub(super) fn brief_line(ctx: &Ctx) -> Option<String> {
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?;
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    let state = telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
     if telemetry_env_off()?.is_empty() && plugin_sink_named().is_none() {
         return Some(format!("telemetry: off ({UNREADABLE_SINK})"));
     }
@@ -7573,7 +7586,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let refusal = destination_refusal(ctx)?;
     // A yes saved with `config set` has no time yet: Python stamps one.
     let stamp = refusal.is_none()
@@ -7607,7 +7620,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
-        state = json_map(&store, &path)?;
+        state = telemetry_state(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
         text if text.is_empty() => String::new(),
@@ -7648,7 +7661,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     for _ in 0..early {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    let pending = pending_events(&json_map(&store, &path)?, &log, &install)?
+    let pending = pending_events(&telemetry_state(&store, &path)?, &log, &install)?
         .0
         .len();
     for _ in early..misses {
@@ -7704,7 +7717,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>>
     }
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
-            let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+            let state = telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
             if destination_refusal(ctx)?.is_some()
                 || get(&state, "telemetry_consent_time").is_some_and(truthy)
             {
@@ -7733,7 +7746,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>>
         return Some(Err(message));
     }
     editable_settings(&ctx.root, &store)?;
-    json_map(&store, &ctx.root.join("telemetry.json"))?;
+    telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
     consent_offset(&ctx.root.join("logs/events.jsonl"))?;
     Some(Ok(StartQuestion::Ask))
 }
@@ -7776,7 +7789,7 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
         return None;
     }
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let asked = match get(&state, "ask_count") {
         Some(Canon::Int(n)) => n.to_string().parse::<u64>().ok()?,
@@ -7842,7 +7855,7 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
         return Some(());
     }
     save_consent(ctx, store, "yes")?;
-    let state = json_map(store, path)?;
+    let state = telemetry_state(store, path)?;
     if !get(&state, "install_sent").is_some_and(truthy)
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
         && ctx.env.caps.events_on
@@ -7867,7 +7880,7 @@ pub(super) fn consent_open(ctx: &Ctx) -> Option<bool> {
 /// `telemetry._emit_install()`: the one install event, after a yes, then
 /// the mark that stops a second one.
 fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()> {
-    let state = json_map(store, path)?;
+    let state = telemetry_state(store, path)?;
     let install = match get(&state, "install") {
         Some(Canon::Map(install)) if !get(&state, "install_sent").is_some_and(truthy) => install,
         _ => return Some(()),
@@ -7887,7 +7900,7 @@ fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()>
             ("story", Canon::Str("us-89".to_owned())),
         ],
     );
-    let mut next = json_map(store, path)?;
+    let mut next = telemetry_state(store, path)?;
     put(&mut next, "install_sent", Canon::Bool(true));
     store.write_json_if_changed(path, &Canon::Map(next)).ok()?;
     Some(())
@@ -7910,7 +7923,7 @@ pub(super) fn record_install(ctx: &Ctx, started: i64, ok: bool) -> Option<Outcom
     let vault = vault_context()?;
     let store = vault.store();
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let saved = "install numbers saved locally (they leave only after a yes)\n";
     let kept = match get(&state, "install") {
         Some(Canon::Map(install)) => Some((
@@ -8047,7 +8060,7 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let accept = !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
         || !get(&state, "telemetry_consent_time").is_some_and(truthy);
     if accept {

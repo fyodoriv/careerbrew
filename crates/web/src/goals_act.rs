@@ -280,7 +280,15 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let data = load(ctx, &path, now.date_naive())?;
     if body.len() == 2 {
         let queue = body.get("queue")?.as_array()?;
-        let long_term = long_term_rows(body.get("long_term")?.as_array()?)?;
+        let items = body.get("long_term")?.as_array()?;
+        let long_term = long_term_rows(items)?;
+        if job_hunt_on_work_machine(ctx, &teacher, &kept_dates(queue, &data.queue)) {
+            // Python saves the long-term goals, then refuses the queue.
+            let read = || reload_long_term(ctx, &path, &data, now.date_naive());
+            if let Err(e) = set_long_term(ctx, &path, read, items)? {
+                return Some(Err(e));
+            }
+        }
         return set_queue(ctx, &teacher, data, queue, Some(long_term), &now);
     }
     if body.len() != 1 {

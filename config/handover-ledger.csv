@@ -656,7 +656,7 @@ drill.answer;drill.speak;drill.session,"Drill grading reads only this checkout a
 drill.progress,"The drill history, the gap items or a plugin question bank is damaged, so recover that file and run careerbrew drill progress again.",crates/cbcli/src/steps/rust24.rs::drill_progress,rare,refuse,
 exercises.check;exercises.submit;exercises.sync,"An exercise file or practice record has a shape the app never writes, so fix that file and run the command again.",crates/cbcli/src/steps/rust22.rs::run,rare,refuse,
 exercises.check;exercises.submit;exercises.sync,"Running solutions needs the checkout Python environment, so run uv sync in the careerbrew folder and run the command again.",crates/cbcli/src/steps/rust22.rs::run,state,refuse,
-goals.set;goals.add-long-term;goals.show,"This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.",crates/cbcli/src/steps/rust21.rs::run,state,refuse,
+goals.set;goals.add-long-term;goals.show,"This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.",crates/cbcli/src/steps/rust21.rs::run,state,done,#2767
 goals.set;goals.add-long-term;goals.show,"A goal, calendar, project or settings file cannot be read, so fix that file and run the goal command again.",crates/cbcli/src/steps/rust21.rs::run,rare,refuse,
 goals.set;goals.add-long-term;goals.show,"An extra knowledge folder, a relative data folder or a linked goal, key or day path is set, so remove it and run the goal command again.",crates/cbcli/src/steps/rust21.rs::run,state,refuse,
 import.notion,"A file the import keeps is damaged, so repair the file under jobs/, work/ or prep/ and import again.",crates/cbcli/src/steps/rust20_import.rs::run,rare,refuse,
