@@ -2752,12 +2752,16 @@ fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) -> usize {
 PATH=/usr/bin:/bin:/usr/sbin
 case " $* " in
   *' -u '*) kind=owner ;;
+  *' -p '*) kind=poll ;;
   *' -i4TCP@'*) kind=address ;;
   *) kind=all ;;
 esac
 if test "$kind" = address; then
   if test ! -f "$HOME/owner"; then exec lsof "$@"; fi
   if test "$(cat "$HOME/owner")" = 1; then kind=trial; fi
+fi
+if test "$kind" = poll && test "$(cat "$HOME/address")" = 3; then
+  kind=final
 fi
 n=0
 if test -f "$HOME/$kind"; then read -r n < "$HOME/$kind"; fi
@@ -2769,11 +2773,9 @@ case "$point" in
   address-1) point=proof ;;
   address-2) point=signal ;;
   address-3) point=kill ;;
-  all-2) point=term ;;
+  poll-1) point=term; if test "{stage}" = after-term; then point=after-term; fi ;;
+  final-1) point=after-kill ;;
 esac
-if test "$kind" = all && test -f "$HOME/address" && test "$(cat "$HOME/address")" = 3; then
-  point=after-kill
-fi
 echo "$point" >> "$HOME/probes"
 if test "$point" = "{stage}" && {{ {refuses} || test ! -e "$HOME/interrupted"; }}; then
   touch "$HOME/interrupted"
@@ -2832,16 +2834,34 @@ exec lsof "$@"
 }
 
 #[test]
-fn open_waits_for_a_slow_success_and_limits_the_retry_after_a_timeout() {
-    // A busy lookup that takes longer than two seconds still answers once.
-    assert_eq!(interrupted_lookup("proof", "sleep 3", false), 1);
-    // After a ten-second timeout, seven more seconds would exceed the budget.
-    let fault = r#"if test ! -f "$HOME/first"; then
-        touch "$HOME/first"
-        exec sleep 60
-    fi
-    exec /usr/bin/perl -e 'sleep 7; exec "lsof", @ARGV' -- "$@""#;
-    assert_eq!(interrupted_lookup("proof", fault, true), 2);
+fn open_limits_the_retry_to_the_remaining_lookup_budget() {
+    use careerbrew_cli::steps::rust28a::{PROCESS_LOOKUP, STOP_POLL};
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+    let seconds = Duration::from_secs;
+    for (budget, elapsed, success, expected) in [
+        (PROCESS_LOOKUP, 3, true, vec![10]),
+        (PROCESS_LOOKUP, 1, false, vec![10, 10]),
+        (PROCESS_LOOKUP, 10, false, vec![10, 5]),
+        (PROCESS_LOOKUP, 15, false, vec![10]),
+        (STOP_POLL, 2, false, vec![2, 2]),
+    ] {
+        let clock = Cell::new(Instant::now());
+        let mut attempts = Vec::new();
+        let answer = budget.lookup(
+            || clock.get(),
+            |limit| {
+                attempts.push(limit);
+                clock.set(clock.get() + seconds(elapsed));
+                success.then_some(())
+            },
+        );
+        assert_eq!(answer.is_some(), success);
+        assert_eq!(
+            attempts,
+            expected.into_iter().map(seconds).collect::<Vec<_>>()
+        );
+    }
 }
 
 #[test]
@@ -2852,10 +2872,15 @@ fn open_retries_a_failed_lookup_while_replacing_its_server() {
         "owner",
         "trial",
         "term",
+        "after-term",
         "kill",
         "after-kill",
     ] {
-        interrupted_lookup(stage, "exit 1", false);
+        assert_eq!(
+            interrupted_lookup(stage, "echo busy >&2; exit 1", false),
+            2,
+            "{stage}"
+        );
     }
 }
 
@@ -2867,19 +2892,29 @@ fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
         "owner",
         "trial",
         "term",
+        "after-term",
         "kill",
         "after-kill",
     ] {
-        interrupted_lookup(stage, "exec sleep 60", false);
+        assert_eq!(
+            interrupted_lookup(stage, "exec sleep 60", false),
+            2,
+            "{stage}"
+        );
     }
 }
 
 #[test]
 fn open_needs_proof_before_signalling_and_before_claiming_a_stop() {
     assert_eq!(interrupted_lookup("signal", "exit 0", true), 1);
-    interrupted_lookup("owner", "lsof \"$@\"; exit 1", true);
+    assert_eq!(interrupted_lookup("owner", "lsof \"$@\"; exit 1", true), 2);
+    assert_eq!(interrupted_lookup("proof", "kill -TERM $$", false), 2);
+    assert_eq!(
+        interrupted_lookup("proof", "echo busy >&2; exit 0", false),
+        2
+    );
     for stage in ["signal", "term"] {
-        interrupted_lookup(stage, "exit 1", true);
+        assert_eq!(interrupted_lookup(stage, "exit 1", true), 1, "{stage}");
     }
 }
 

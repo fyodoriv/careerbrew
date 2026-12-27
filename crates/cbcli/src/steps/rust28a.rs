@@ -734,7 +734,7 @@ fn started_at(pid: i64) -> Option<String> {
 
 /// macOS has no `/proc`. An unreadable field cannot prove identity.
 fn process_field(pid: i64, field: &str, proc_field: impl Fn() -> Option<String>) -> Option<String> {
-    lookup(PROCESS_LOOKUP, |limit| {
+    PROCESS_LOOKUP.lookup(Instant::now, |limit| {
         if std::path::Path::new("/proc/self/stat").exists() {
             return proc_field().filter(|text| !text.trim().is_empty());
         }
@@ -754,11 +754,7 @@ fn user_listeners(port: u16, candidates: &[i64]) -> Option<Vec<i64>> {
     // SAFETY: getuid has no preconditions.
     let user = unsafe { libc::getuid() }.to_string();
     // Avoid scanning every file of every process of this user under tracing.
-    let pids = candidates
-        .iter()
-        .map(i64::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
+    let pids = pid_list(candidates);
     lsof_pids(
         &["-a", "-u", &user, "-p", &pids, &format!("-iTCP:{port}")],
         PROCESS_LOOKUP,
@@ -1108,19 +1104,25 @@ fn stop_pids(pids: &[i64], port: u16) -> Option<()> {
     None
 }
 
+fn pid_list(pids: &[i64]) -> String {
+    pids.iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// An absent answer is not evidence that a signalled process stopped.
 /// Real lsof also exits 1 for no matches. In that case prove independently
 /// that the server socket is free. Never escalate on an inconclusive poll.
 fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     let end = Instant::now() + wait;
+    let targets = pid_list(pids);
+    let socket = format!("-iTCP:{port}");
     loop {
-        match lsof_pids(&[&format!("-iTCP:{port}")], STOP_POLL) {
-            Some(held) if !held.is_empty() => {
-                if !pids.iter().any(|pid| held.contains(pid)) {
-                    return Some(true);
-                }
-            }
-            _ => return server::bind(port).is_ok().then_some(true),
+        let listening = lsof_pids(&["-a", "-p", &targets, &socket], STOP_POLL)
+            .is_some_and(|held| pids.iter().any(|pid| held.contains(pid)));
+        if !listening {
+            return server::bind(port).is_ok().then_some(true);
         }
         let remaining = end.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -1131,30 +1133,40 @@ fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     }
 }
 
+/// Maximum duration of one attempt and of the whole lookup.
 #[derive(Clone, Copy)]
-struct LookupBudget {
+pub struct LookupBudget {
     attempt: Duration,
     total: Duration,
 }
 
-const PROCESS_LOOKUP: LookupBudget = LookupBudget {
+pub const PROCESS_LOOKUP: LookupBudget = LookupBudget {
     attempt: Duration::from_secs(10),
     total: Duration::from_secs(15),
 };
 
-const STOP_POLL: LookupBudget = LookupBudget {
+pub const STOP_POLL: LookupBudget = LookupBudget {
     attempt: Duration::from_secs(2),
     total: Duration::from_secs(4),
 };
 
-/// Ask once more on failure (#2398, #2871). A successful empty answer
-/// is distinct from a timeout or an unsuccessful exit, even with stdout.
-fn lookup<T>(budget: LookupBudget, mut ask: impl FnMut(Duration) -> Option<T>) -> Option<T> {
-    let deadline = Instant::now() + budget.total;
-    ask(budget.attempt).or_else(|| {
-        let remaining = deadline.checked_duration_since(Instant::now())?;
-        ask(remaining.min(budget.attempt))
-    })
+impl LookupBudget {
+    /// Ask once more on failure (#2398, #2871). The clock measures elapsed
+    /// time across both tries. A successful empty answer ends the lookup.
+    pub fn lookup<T>(
+        self,
+        mut now: impl FnMut() -> Instant,
+        mut ask: impl FnMut(Duration) -> Option<T>,
+    ) -> Option<T> {
+        let deadline = now() + self.total;
+        ask(self.attempt).or_else(|| {
+            let remaining = deadline.checked_duration_since(now())?;
+            if remaining.is_zero() {
+                return None;
+            }
+            ask(remaining.min(self.attempt))
+        })
+    }
 }
 
 /// Only positive matches prove ownership. A caller needing a free socket
@@ -1164,10 +1176,16 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
-    lookup(budget, |limit| {
+    budget.lookup(Instant::now, |limit| {
         let mut command = Command::new("lsof");
         command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
-        let out = careerbrew_sources::transport::read_tool(command, limit)?;
+        let (status, out) = careerbrew_sources::transport::quiet_tool(command, limit)?;
+        if status.code() == Some(1) && out.is_empty() {
+            return Some(Vec::new());
+        }
+        if !status.success() {
+            return None;
+        }
         let mut pids = out
             .split_whitespace()
             .map(|word| {

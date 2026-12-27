@@ -13,12 +13,14 @@ Or run `careerbrew open [--view week | --report latest]`: it starts the app if n
 When `open` replaces a tracked server, it retries a failed `lsof` or `ps` check once.
 Each lookup gets up to 10 seconds per attempt and 15 seconds total.
 A timeout after 10 seconds leaves at most 5 seconds for the retry.
-A successful empty answer does not trigger a retry.
+When `lsof` exits with status 1 and both output streams are empty, it found no match.
+That answer needs no retry. A timeout, launch failure, signal or diagnostic requires another check.
+A failed command's partial output cannot prove ownership.
 After a signal, each poll gets at most 2 seconds per attempt and 4 seconds total.
 The tracked server gets 5 seconds after each signal, plus up to 4 seconds to finish the final poll.
 The stop step allows up to 163 seconds of waits, excluding scheduling and process launch overhead.
 That covers up to nine lookups at 15 seconds each, a 10-second ping and two signal waits of up to 9 seconds each.
-If a lookup fails after a signal, a successful bind can still prove the port is free.
+After a signal, an empty or failed lookup needs a successful bind to prove the port is free.
 If the port is busy and the check fails twice, `open` stops trying without sending another signal.
 
 | View | What it shows | Actions |
