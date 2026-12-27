@@ -411,11 +411,10 @@ fn team_coverage_and_scan_failures_match_python() {
     let mut plugin = plugin_files("sources: []\n", "");
     plugin[3].1 = "metrics.weekly\n".into();
     install(&h, &plugin, false);
-    let (out, _) = oracle::compare_live(&h, &["checkup", "--offline"], true, "scan and UTC");
-    assert!(
-        out.stdout.contains("careerbrew privacy scan"),
-        "{}",
-        out.stdout
-    );
-    assert!(out.stdout.contains("promo coverage"));
+    assert_same(&h, &["checkup", "--offline"], true, "scan and UTC");
+    let report =
+        std::fs::read_to_string(h.data.join("out/reports/checkup-20261130-090000.html")).unwrap();
+    assert!(report.contains("privacy scan 1 finding(s)"));
+    assert!(report.contains("careerbrew privacy scan"));
+    assert!(report.contains("promo coverage"));
 }
