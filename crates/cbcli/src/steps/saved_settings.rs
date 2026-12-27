@@ -398,7 +398,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("feed_tool_sources", _, Canon::Map(m)) if used && m.is_empty() => Some(Canon::List(vec![])),
             ("feed_tool_sources", _, v) if used && !matches!(v, Canon::List(_)) => return Err(invalid("glob=source, for example mcp__chat__*=chat", "'mcp__chat__*=chat'")),
             (_, Some(List), Canon::Str(_)) if !used => None,
-            ("ladder" | "target_level", _, _) if name.starts_with("day.question.") && !used => None,
+            ("ladder" | "target_level" | "backup_targets", _, _) if name.starts_with("day.question.") && !used => None,
             ("timezone" | "pm_email" | "stt_command", _, Canon::Null) => Some(Canon::Str(String::new())),
             ("pm_send_via", _, v) if used && !matches!(v,Canon::Str(s) if s=="email") => Some(Canon::Str("slack".into())),
             ("work_signin_probe" | "notify_quiet_hours", _, v) if used && !truthy(v) => text(v, Some("")),

@@ -16283,6 +16283,7 @@ Standup converts each item to an integer. For example, `standup_days: "01234"` s
 The planner checks membership directly, so keep `work_days` as a list of integers.
 Notification status skips project rankings. A notification check reads rankings only when notifications are enabled.
 Day start checks the sign-in command only when a declared step uses a browser.
+Day questions ignore promotion and backup settings, including a malformed backup list.
 The session list displays the saved cap as text. Only its JSON output requires an integer.
 Without `--session`, draft replacement checks the current claim without reading the retention period.
 Wrap minutes use integer conversion, so `3.0` means three minutes.
