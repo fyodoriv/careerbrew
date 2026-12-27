@@ -99,7 +99,10 @@ fn day_next_skips_a_handoff_copy() {
 
 #[test]
 fn day_log_skips_a_handoff_copy() {
-    same_beside_a_handoff_copy("daily-copy-log", &["day", "log"]);
+    let mut h = home("daily-copy-log", &[], &[ZONE, PLAIN, COPY]);
+    // `day log` refuses unless the binary reads the checkout it was built in.
+    native_checkout(&mut h);
+    assert_same(&h, &["day", "log"], true, "daily-copy-log");
 }
 
 #[test]
