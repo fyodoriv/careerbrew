@@ -145,7 +145,11 @@ fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
             .find(|ch: char| !ch.is_ascii_alphanumeric())
             .unwrap_or(part.len());
         let (word, rest) = part.split_at(end);
-        if hex_id(word) {
+        // All 16 random hex digits can fall in the same character class.
+        let machine_id = word.len() == 16
+            && out.ends_with(r#""machine_id": ""#)
+            && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        if machine_id || hex_id(word) {
             let found = seen.iter().position(|id| id == word).unwrap_or_else(|| {
                 seen.push(word.into());
                 seen.len() - 1
@@ -1433,6 +1437,24 @@ fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
         .env("TZ", "Etc/GMT+4");
     flow.beside = vec!["metrics"];
     flow
+}
+
+#[test]
+fn machine_ids_can_be_all_digits_or_all_letters() {
+    let home = made_up_home();
+    let mut seen = Vec::new();
+    for id in ["1234567890123456", "abcdefabcdefabcd", "1234567890123456"] {
+        let text = format!(r#""machine_id": "{id}", "value": 1234567890123456"#);
+        let token = if id.starts_with('a') {
+            "<id1>"
+        } else {
+            "<id0>"
+        };
+        assert_eq!(
+            mask(&text, &home, &mut seen),
+            format!(r#""machine_id": "{token}", "value": 1234567890123456"#)
+        );
+    }
 }
 
 #[test]

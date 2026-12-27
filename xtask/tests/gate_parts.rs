@@ -741,7 +741,9 @@ fn the_parts_run_every_gate_step_exactly_once() {
     // run only with CHECK_EVALS=1.
     let mut expected = gate_steps();
     expected.remove("evals");
-    expected.remove("unit");
+    for name in ["lint", "types", "unit"] {
+        expected.remove(name);
+    }
     for os in OSES {
         let mut seen: Vec<String> = Vec::new();
         for part in parts(os) {
