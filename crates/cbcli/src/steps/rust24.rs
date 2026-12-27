@@ -83,7 +83,7 @@
 //!
 //! The settings helpers (`settings_op` to `written_yaml`) are private copies
 //! of the ones in `rust05.rs`, which keeps them private.
-use super::rust05::{edit_setting, editable_settings, set_plan, SetPlan};
+use super::rust05::{edit_setting_checked, editable_settings, set_plan, SetPlan};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::handover::blame;
@@ -3760,8 +3760,24 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
         return Some(super::rust05::settings_refusal(message));
     }
-    let before = editable_settings(&ctx.root, &store)?;
-    edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
+    let saved = edit_setting_checked(&ctx.root, &store, None, &key, Some(value.clone()))?;
+    // The receipt of a write can fail after the file changed: a failed save
+    // is checked on disk and never goes to Python, which would save again.
+    let committed = || {
+        editable_settings(&ctx.root, &store).is_some_and(|items| {
+            items.iter().any(|(name, stored)| {
+                matches!(name, Canon::Str(name) if *name == key) && *stored == value
+            })
+        })
+    };
+    if saved.is_err() && !committed() {
+        return cli_error(
+            ctx,
+            "time.baseline",
+            "oserror",
+            super::rust05::SETTING_RETRY,
+        );
+    }
     emit(ctx, "config.set", &[("status", "ok")]);
     said(line, 0)
 }

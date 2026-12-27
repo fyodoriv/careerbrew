@@ -1102,6 +1102,33 @@ fn work_session_list_matches_python() {
     }
 }
 
+/// #2767: a handoff with a line break inside a private term. The terms are
+/// hidden in the complete row, so neither half is shown.
+#[test]
+fn a_private_term_split_over_handoff_lines_is_hidden() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "sessions-split-term",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+        ],
+        files: &[
+            ("sensitive-terms.txt", "zorblatt\n"),
+            (
+                "work/sessions.json",
+                "{\"sessions\": [{\"id\": \"sess-split\", \"project\": \"synth-proj\", \"day\": \"2026-11-20\", \"started\": \"2026-11-20T08:00:00+00:00\", \"ended\": \"\", \"handoff\": \"met Zorb\\nlatt today\", \"handoff_link\": \"\", \"handoff_id\": \"\"}], \"claims\": []}\n",
+            ),
+        ],
+    });
+    assert_same(&home, &["work", "session", "list"], true, "split term");
+    let seen = observe(&home, &["work", "session", "list"], &Side::Native);
+    assert!(seen.stdout.contains("met "), "{seen:?}");
+    assert!(
+        !seen.stdout.contains("Zorb") && !seen.stdout.contains("latt"),
+        "{seen:?}"
+    );
+}
+
 #[test]
 fn work_session_list_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");

@@ -1713,6 +1713,10 @@ fn a_saved_agent_log_is_checked_before_the_lock() {
     assert!(!float.data.join("work/agents/.lock").exists());
 }
 
+/// `OLD_AGENTS`, then an event of the live session.
+const AGENTS_AND_QUIET: &str = "{\"agent\": \"bot\", \"at\": \"2026-11-01T00:00:00+00:00\", \"project\": \"\", \"run\": \"bot\", \"status\": \"done\", \"title\": \"old\", \"url\": \"\"}\n\n{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"synth\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"recent\", \"url\": \"\"}\n{\"agent\": \"bot\", \"at\": \"2026-11-20T08:50:00+00:00\", \"project\": \"synth\", \"run\": \"sess-live\", \"status\": \"running\", \"title\": \"waiting\", \"url\": \"\"}\n";
+const LIVE_SESSION: &str = "{\"sessions\": [{\"id\": \"sess-live\", \"project\": \"synth\", \"day\": \"2026-11-20\", \"started\": \"2026-11-20T08:00:00+00:00\", \"ended\": \"\", \"handoff\": \"\", \"handoff_link\": \"\", \"handoff_id\": \"\"}], \"claims\": []}\n";
+
 /// #2767: a number a person quoted in settings.yaml is a number to Python.
 #[test]
 fn quoted_agent_settings_match_python() {
@@ -1723,9 +1727,11 @@ fn quoted_agent_settings_match_python() {
         files: &[
             (
                 "settings.yaml",
-                "timezone: Etc/UTC\nagent_keep_days: \"3\"\nagent_quiet_minutes: \" 7 \"\nwork_session_cap: \"2\"\n",
+                "timezone: Etc/UTC\nagent_keep_days: \"3\"\nagent_quiet_minutes: \" 7 \"\nwork_session_cap: \" 2 \"\n",
             ),
-            ("work/agents/events.jsonl", OLD_AGENTS),
+            // The live session's last event is 10 minutes old.
+            ("work/agents/events.jsonl", AGENTS_AND_QUIET),
+            ("work/sessions.json", LIVE_SESSION),
         ],
     });
     for words in [
@@ -1737,4 +1743,8 @@ fn quoted_agent_settings_match_python() {
     ] {
         check(&home, words, true, "quoted settings");
     }
+    restore(&home);
+    let seen = observe(&home, &["work", "session", "list"], &Side::Native);
+    assert!(seen.stdout.contains("last event quiet"), "{seen:?}");
+    assert!(seen.stdout.contains("of  2  live"), "{seen:?}");
 }

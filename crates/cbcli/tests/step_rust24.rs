@@ -6723,12 +6723,19 @@ fn project_text_outside_ascii_matches_python() {
         "work/projects.yaml",
         "projects:\n  delta:\n    title: Étude — café 🚀\n    group: équipe 東京\n    sources: []\n    tasks: []\n",
     );
-    for args in [
-        &["work", "project", "show", "delta"][..],
-        &["work", "project", "show", "delta", "--json"],
-    ] {
-        same(&home, args, "project text outside ASCII");
-    }
+    same(
+        &home,
+        &["work", "project", "show", "delta"],
+        "project text outside ASCII",
+    );
+    // `show` has no `--json`: `list` has, and it names the group.
+    let list = ["work", "project", "list", "--json"];
+    same(&home, &list, "project text outside ASCII");
+    restore(&home);
+    let seen = observe_current(&home, &list, &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let rows: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows[0]["group"], "équipe 東京", "{seen:?}");
 }
 
 /// #2767: an update whose write receipt fails is saved once and never goes to
@@ -6754,6 +6761,22 @@ fn an_update_with_a_failed_receipt_is_saved_once() {
     assert_eq!(seen.code, Some(0), "{seen:?}");
     let text = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
     assert_eq!(text.matches("synthetic once").count(), 1, "{text}");
+}
+
+/// #2767: the same for `time baseline`, which wrote the settings file.
+#[test]
+fn a_baseline_with_a_failed_receipt_is_saved_once() {
+    strict(NOW);
+    let mut home = writers_home("baseline-receipt");
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    restore(&home);
+    let seen = observe_current(
+        &home,
+        &["time", "baseline", "pm_update", "12"],
+        &Side::Native,
+    );
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(seen.stdout.contains("12 min (measured)"), "{seen:?}");
 }
 
 /// #2767: `--prd --check` reads any decimal digit, and names source rows in the

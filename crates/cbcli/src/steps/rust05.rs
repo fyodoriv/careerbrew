@@ -192,7 +192,7 @@ pub(super) fn edit_setting(
     edit_setting_checked(root, store, Some(before), key, change)?.ok()
 }
 
-fn edit_setting_checked(
+pub(super) fn edit_setting_checked(
     root: &Path,
     store: &Store,
     expected: Option<&[(Canon, Canon)]>,

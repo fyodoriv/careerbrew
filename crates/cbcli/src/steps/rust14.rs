@@ -81,8 +81,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notify.status" => (notify_status(ctx)?, Said::Unknown),
         "notify.act" => (notify_act(args, ctx, started)?, Said::One),
         // The JSON forms are plain `print` calls: not redacted.
-        "work.session.list" if json => return session_list(args, ctx),
-        "work.session.list" => (session_list(args, ctx)?, Said::Lines),
+        // Hides the terms itself: one complete text per session.
+        "work.session.list" => return session_list(args, ctx, &terms),
         "work.session.end" => {
             let out = session_end(args, ctx)?;
             if json && out.code <= 1 {
@@ -2228,7 +2228,7 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
     }
 }
 
-fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
     let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
@@ -2316,7 +2316,15 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else if args.flag("json") {
         session_json(cap, &rows)?
     } else {
-        careerbrew_workday::work_session::listing_text(&rows, cap, show)
+        // Python prints the saved value of the cap, not the number it reads.
+        let saved = match get(&settings, "work_session_cap") {
+            Some(Canon::Str(text)) => text.clone(),
+            _ => cap.to_string(),
+        };
+        careerbrew_workday::work_session::listing_says(&rows, &saved, show)
+            .iter()
+            .map(|say| super::say_text(say, terms))
+            .collect()
     };
     Some(Outcome {
         stdout,
