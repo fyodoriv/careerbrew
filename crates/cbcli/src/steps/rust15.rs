@@ -131,8 +131,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !matches!(name, "work.session.open" | "day.question.recheck") {
         ctx.business_visibility()?;
     }
-    // Session operations and the active-day check do not build the plan.
-    if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
+    // Sessions, link evidence and the active-day check do not build the plan.
+    if !name.starts_with("work.session.")
+        && !matches!(
+            name,
+            "day.active" | "day.question.stamp" | "day.question.check-text"
+        )
+        && ctx.plugins_present()
+    {
         let plugins = careerbrew_setup::redaction::installed()?;
         if matches!(
             name,
@@ -1338,7 +1344,7 @@ pub(super) fn other_record(root: &Path, rel: &str) -> bool {
     match rel {
         "goals.yaml" => goals_ok(root),
         "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
-        "work/evidence.jsonl"
+        "metrics.jsonl" | "day/pm-edits.jsonl" | "work/live/state.json" | "work/evidence.jsonl"
         // One list with the sources: the calendar loader refuses an
         // Outlook entry in either file.
         | "work/connectors.yaml"
@@ -1726,10 +1732,12 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
             value.is_string()
         }
+        "feed_tool_sources" if opts.clock_end => strings_ok(value),
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
         "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_end" if opts.clock_end => value.as_str().is_some_and(super::rust16::wrap_clock_form),
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
+        "live_source_max_age_minutes" if opts.used => small_int(value),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
         "work_days" if opts.used => value.as_array().is_some_and(|days| {
             days.iter()
@@ -2062,7 +2070,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     plan_result(ctx, opts)?.ok()
 }
 
-fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
+pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
     let root = ctx.root.as_path();
     if !opts.started && !plan_store_ok(root)? {
         return None;
@@ -2964,6 +2972,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let kind = careerbrew_workday::questions::kind(recheck);
     let provider = match kind.as_str() {
         "command" => {
+            if careerbrew_vault::cli::editor_argv(recheck).is_err() {
+                return Some(workday_fail("The --recheck command has an unclosed quote, so close the quote and add the question again.", "US-104"));
+            }
             super::rust28b::day::rest::probe_ok(recheck)?;
             None
         }
@@ -3851,6 +3862,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             stamped: true,
             pages_off: !pages,
             growth: true,
+            records: true,
             kept_plans: true,
             ..Opts::default()
         },
