@@ -378,11 +378,9 @@ fn supported_sources(text: &str) -> bool {
     // source-specific validation to the collector's preflight.
     match careerbrew_vault::json_yaml::yaml_read(text) {
         Ok(Canon::Null) => true,
-        Ok(saved @ Canon::Map(_)) => match super::field(&saved, "sources") {
-            None => true,
-            Some(Canon::List(_)) => true,
-            _ => false,
-        },
+        Ok(saved @ Canon::Map(_)) => {
+            matches!(super::field(&saved, "sources"), None | Some(Canon::List(_)))
+        }
         _ => false,
     }
 }
