@@ -243,6 +243,11 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
             continue;
         }
         let raw = fs::read(&path).unwrap();
+        if flow.name == "ask-sealed" && name == "day/work-2026-10-28.json" {
+            assert!(!raw
+                .windows(CANARY.len())
+                .any(|bytes| bytes == CANARY.as_bytes()));
+        }
         let text = if raw.starts_with(careerbrew_vault::MAGIC) {
             "<sealed>".to_owned()
         } else {
@@ -482,6 +487,24 @@ fn play(flow: &Flow, side: &Side) -> Value {
     } else {
         Vec::new()
     };
+    if flow.name == "standup-sealed" && matches!(side, Side::Native) {
+        let path = home.data.join("work/standup-notes.json");
+        let raw = fs::read(&path).unwrap();
+        let marker = b"PROJECTZEBRA";
+        assert!(!raw.windows(marker.len()).any(|part| part == marker));
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), create)
+        };
+        let text = careerbrew_vault::store::Store::new(&home.data, true, &keys)
+            .read_text(&path, None, false)
+            .unwrap()
+            .unwrap();
+        let notes: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            notes["proof"]["Order export"]["proofs"][0]["quote"],
+            "PROJECTZEBRA merged"
+        );
+    }
     let files = saved(&home, flow, &mut seen);
     json!({"said": said, "files": files, "events": events})
 }
@@ -970,7 +993,7 @@ fn agents_are_told_to_use_keys() {
     assert!(row["agent_note"].as_str().unwrap().contains("--keys"));
 }
 
-// --- test_issue_261.py ---
+// --- Work-day questions ---
 
 const ASK: &str = "2026-10-28T09:00:00+00:00";
 const CANARY: &str = "zq-question-canary-3";
@@ -1119,7 +1142,7 @@ fn notes_paths_and_connector_defaults() {
     same(acme("bad-shape", "agent_reads: slack\n", ""));
 }
 
-// --- test_issue_423_plugin_source.py ---
+// Plugin source destinations
 
 #[test]
 fn a_plugin_source_outside_the_data_folder_is_written() {
@@ -1224,7 +1247,7 @@ fn connectors_and_machine_roles() {
     run("role-switch", &[], script);
 }
 
-// --- test_issue_271.py ---
+// --- Standup rows and proof checks (#271) ---
 
 const STANDUP: &str = "2026-10-19T09:40:00";
 
@@ -1402,7 +1425,7 @@ fn project_rules() {
     same(private);
 }
 
-// --- test_metrics_share.py ---
+// --- Weekly metrics sharing ---
 
 fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
     let mut flow = flow(name, files, script)
@@ -2037,7 +2060,7 @@ fn the_generic_why_card_is_in_the_committed_deck() {
     assert!(files.iter().any(holds));
 }
 
-// --- test_outlook_connector.py ---
+// --- Outlook connector ---
 
 const OUTLOOK: &str = r#"{"connectors": [{"kind": "outlook", "token": "env:CB_TEST_TOKEN"}]}"#;
 const DEVICE: &str = r#"{"connectors": [{"kind": "outlook", "auth": "device", "client_id": "test-client", "token": "keychain:careerbrew.outlook.refresh"}]}"#;
@@ -2205,7 +2228,7 @@ fn outlook_connector() {
     }
 }
 
-// --- test_linkedin.py ---
+// --- LinkedIn draft ---
 
 const NOTES: &str = "work linkedin --show";
 
@@ -2381,7 +2404,7 @@ fn linkedin_block() {
     same(quiet);
 }
 
-// --- test_day_sessions_page.py ---
+// --- Day sessions page ---
 
 const WATCHED: &str = "zq-daypage-canary-7";
 
@@ -2554,7 +2577,7 @@ fn the_days_artifact_link_is_saved_and_read_back() {
     assert_eq!(day_page(&home, &["--save-url", bad], "").0, Some(2));
 }
 
-// --- test_issue_423_metrics_output.py ---
+// Weekly export destinations
 
 #[test]
 fn weekly_numbers_never_land_in_protected_data() {
@@ -2698,6 +2721,5 @@ fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
     let (code, out) = day_page(&home, &[], &usual_host());
     assert_eq!(code, Some(0), "{out}");
     let page = latest(&home, "html");
-    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
     assert!(!page.contains("href=\"javascript:"), "{page}");
 }

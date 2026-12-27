@@ -1,4 +1,3 @@
-tests/oracles/rust23.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-23 differential gate
 crates/voice/Cargo.toml,keep-native,rust-00,Component-only voice models and judge crate manifest
 crates/voice/src/lib.rs,port,rust-23,Component-only error mapping typed report and path helpers
 crates/voice/src/shlex.rs,port,rust-23,POSIX shlex split and quote for the speech-to-text command
@@ -8,3 +7,4 @@ crates/voice/src/judge.rs,port,rust-23,Eval judge prompts finish-reason check ca
 crates/voice/src/voice.rs,port,rust-23,Speech-to-text adapter temporary audio cues grading and drill speak
 crates/voice/src/synthetic.rs,port,rust-23,Synthetic routes judge labels and voice workload with fake engines
 crates/voice/src/bin/voice-component.rs,port,rust-23,Synthetic-only native voice candidate entry point
+crates/voice/tests/common/oracle/us66.json,keep-native,rust-00,Double-recorded US-66 judge report from the pinned Python runner

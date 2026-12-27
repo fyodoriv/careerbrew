@@ -1,6 +1,5 @@
-//! `tests/unit/test_issue_408.py` against the native live feed (#2088 Part A):
-//! the health of a required source is separate from new intake. The expected
-//! values are the ones the Python tests assert. Synthetic data only.
+//! Native live-feed source health and intake (#408, #2088 Part A).
+//! These tests use synthetic fixtures.
 
 use careerbrew_live::{cli, live};
 use serde_json::{json, Value};

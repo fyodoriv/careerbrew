@@ -169,19 +169,26 @@ impl Transport {
     pub fn get_calendar(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
-            Self::Network { deadline } => {
-                let (code, reason, body) = request(
+            // `urllib` limits each step of a link, not the whole read.
+            Self::Network { .. } => {
+                let (code, reason, body) = exchange(
                     url,
                     &[],
                     None,
-                    *deadline,
+                    None,
                     allowed,
                     None,
                     false,
                     true,
                     own_proxy,
                     false,
-                )?;
+                    Limits::EachStep,
+                )
+                // `urllib` raises HTTPError for a redirect loop.
+                .map_err(|error| match error.message.as_str() {
+                    "too many redirects" => SourceError::new("HTTPError", error.message),
+                    _ => error,
+                })?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -288,7 +295,7 @@ impl Transport {
         }
         let mut names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
         // `urllib`'s redirect policy counts the proxy's password as a secret.
-        if route.login.is_some() {
+        if route.login.is_some() || route.forwarded_login.is_some() {
             names.push("Proxy-Authorization".to_owned());
         }
         http::redirect(
@@ -590,7 +597,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    own_proxy,
+                    page_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
@@ -1084,10 +1091,18 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
             Ok(Some((address, login))) => (address, login, false),
             Ok(None) => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
-                if behind_a_proxy(&value) {
-                    return None;
-                }
                 let (address, login) = split_login(&tunnel_address(&value, 443).ok()?);
+                if let Some(outer) = proxy_tunnel(&value).ok()? {
+                    let (peer, credentials) = split_login(&outer);
+                    return Some(proxy_send::Route {
+                        server: peer.strip_prefix("http://")?.to_owned(),
+                        login: credentials,
+                        tls: false,
+                        direct: false,
+                        tunnel: Some(address.strip_prefix("http://")?.to_owned()),
+                        forwarded_login: login,
+                    });
+                }
                 (address, login, true)
             }
             Err(_) => return None,
@@ -1095,6 +1110,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
     };
     let server = address.strip_prefix("http://").unwrap_or(&address);
     Some(proxy_send::Route {
+        forwarded_login: None,
         server: server.trim_end_matches('/').to_owned(),
         tls,
         login,
@@ -1127,6 +1143,7 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
         ":80"
     };
     Some(proxy_send::Route {
+        forwarded_login: None,
         server: format!("{netloc}{port}"),
         tls: https,
         login: None,
@@ -1136,12 +1153,12 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
 }
 
 /// `urllib` picks a proxy for an `https://` proxy too: it then tunnels to it
-/// through `HTTPS_PROXY`, which only Python does here.
-fn behind_a_proxy(setting: &str) -> bool {
+/// through the proxy selected for the inner server.
+fn proxy_tunnel(setting: &str) -> std::result::Result<Option<String>, ProxyProblem> {
     let rest = setting.split_once("://").map_or(setting, |(_, rest)| rest);
     let netloc = rest.split('/').next().unwrap_or_default();
     let netloc = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
-    !matches!(tunnel_for(&netloc.to_ascii_lowercase()), Ok(None))
+    tunnel_for(&netloc.to_ascii_lowercase())
 }
 
 /// The address and the `user:password` of a `tunnel_address`.
@@ -1177,9 +1194,7 @@ fn urllib_stops(url: &str) -> Result<()> {
         // `proxy_send` speaks to this one.
         Err(PlainProblem::Tls(value)) => {
             tunnel_address(&value, 443).map_err(problem)?;
-            if behind_a_proxy(&value) {
-                return Err(SourceError::connector(PROXY_UNREAD));
-            }
+            proxy_tunnel(&value).map_err(problem)?;
             return Ok(());
         }
         other => other,
@@ -1265,6 +1280,65 @@ fn plain_rule(
         Some((login, server)) => (format!("http://{server}"), Some(login.to_owned())),
         None => (address.clone(), None),
     }))
+}
+
+/// Validate checkup's environment before either collection or refresh can send.
+/// Only return schema labels, never the configured address or credentials.
+pub fn checkup_proxy_error() -> Option<(String, &'static str, &'static str)> {
+    proxy_error(std::env::vars_os(), system_settings)
+}
+
+fn proxy_error(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    system: impl FnOnce() -> std::result::Result<String, ()>,
+) -> Option<(String, &'static str, &'static str)> {
+    let mut configured = false;
+    for (key, value) in vars {
+        let Ok(name) = key.into_string() else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !lower.ends_with("_proxy") {
+            continue;
+        }
+        configured |= !value.is_empty();
+        if !matches!(
+            lower.as_str(),
+            "http_proxy" | "https_proxy" | "all_proxy" | "no_proxy"
+        ) {
+            continue;
+        }
+        let Some(value) = value.to_str() else {
+            return Some((
+                name,
+                "the proxy setting is not UTF-8",
+                "write the setting as UTF-8",
+            ));
+        };
+        if lower == "no_proxy" {
+            continue;
+        }
+        let rest = value.split_once("://").map_or(value, |(_, rest)| rest);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        if let Some((_, port)) = host.rsplit_once(':') {
+            let port = unquoted(port);
+            if !port.contains(']') && port.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+                return Some((
+                    name,
+                    "the proxy port contains non-ASCII digits",
+                    "write the port with digits 0 to 9",
+                ));
+            }
+        }
+    }
+    (!configured && system().is_err()).then(|| {
+        (
+            "macOS proxy settings".to_owned(),
+            "cannot read the system proxy",
+            "set HTTP_PROXY and HTTPS_PROXY to your proxy address",
+        )
+    })
 }
 
 /// `tunnel_rule` over this process and this machine.
@@ -1741,8 +1815,21 @@ fn urllib_reason(error: &ureq::Transport) -> &'static str {
     "OSError"
 }
 
-/// One request and its redirects: (status, reason, body). A POST is not
-/// redirected.
+/// What bounds a request: the whole read by time and size, or each step of
+/// it by time, as `urllib` does.
+#[derive(Clone, Copy, PartialEq)]
+enum Limits {
+    Whole,
+    EachStep,
+}
+
+/// True when a read or write gave no byte in its time.
+fn stalled(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{TimedOut, WouldBlock};
+    matches!(error.kind(), TimedOut | WouldBlock)
+}
+
+/// One request and its redirects under the `Whole` limits.
 #[allow(clippy::too_many_arguments)]
 fn request(
     url: &str,
@@ -1756,12 +1843,45 @@ fn request(
     rule: ProxyRule,
     keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
+    exchange(
+        url,
+        headers,
+        body,
+        deadline,
+        allowed,
+        public,
+        no_redirect,
+        plain_http,
+        rule,
+        keep_partial,
+        Limits::Whole,
+    )
+}
+
+/// One request and its redirects: (status, reason, body). A POST is not
+/// redirected.
+#[allow(clippy::too_many_arguments)]
+fn exchange(
+    url: &str,
+    headers: &[(&str, String)],
+    body: Option<&str>,
+    deadline: Option<Instant>,
+    allowed: Option<&[String]>,
+    public: Option<PublicPage>,
+    no_redirect: bool,
+    plain_http: bool,
+    rule: ProxyRule,
+    keep_partial: bool,
+    limits: Limits,
+) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
     let names = headers
         .iter()
         .map(|(name, _)| (*name).to_owned())
         .collect::<Vec<_>>();
+    // How often `urllib` was sent to each address.
+    let mut visited = std::collections::BTreeMap::<String, u32>::new();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
         let host = &parsed.host;
@@ -1783,6 +1903,13 @@ fn request(
                 http::policy_host(host)
             )));
         }
+        // Read the trust roots before the time left is counted.
+        let tunnel = if proxy.is_some() && parsed.scheme == "https" {
+            let tls = proxy_send::TunnelTls::shared();
+            Some(tls.map_err(|error| SourceError::new("URLError", error.to_string()))?)
+        } else {
+            None
+        };
         let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);
         if let Some(end) = deadline {
             let left = end.saturating_duration_since(Instant::now());
@@ -1791,10 +1918,17 @@ fn request(
             }
             limit = limit.min(left);
         }
-        let mut builder = ureq::AgentBuilder::new()
+        let builder = ureq::AgentBuilder::new()
             .try_proxy_from_env(false)
-            .redirects(0)
-            .timeout(limit);
+            .redirects(0);
+        // An overall timeout would replace the limits of each step.
+        let mut builder = match limits {
+            Limits::Whole => builder.timeout(limit),
+            Limits::EachStep => builder
+                .timeout_connect(limit)
+                .timeout_read(limit)
+                .timeout_write(limit),
+        };
         if let Some(page) = public {
             let addresses = (page.resolve)(&parsed)?;
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
@@ -1806,6 +1940,9 @@ fn request(
         }
         if let Some(proxy) = proxy {
             builder = builder.proxy(proxy);
+        }
+        if let Some(tls) = tunnel {
+            builder = builder.tls_connector(tls);
         }
         let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);
@@ -1820,6 +1957,16 @@ fn request(
             Ok(response) | Err(ureq::Error::Status(_, response)) => response,
             Err(ureq::Error::Transport(error)) => {
                 if deadline.is_some_and(|end| Instant::now() >= end) {
+                    return Err(timed_out());
+                }
+                // `urllib` raises TimeoutError for an answer that does not
+                // come, and URLError for a host it cannot connect to.
+                if limits == Limits::EachStep
+                    && error.kind() == ureq::ErrorKind::Io
+                    && std::error::Error::source(&error)
+                        .and_then(|cause| cause.downcast_ref::<std::io::Error>())
+                        .is_some_and(stalled)
+                {
                     return Err(timed_out());
                 }
                 if public.is_some() && error.kind() == ureq::ErrorKind::BadStatus {
@@ -1839,7 +1986,12 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() && !no_redirect {
+        // `urllib` follows only these codes of a link.
+        let follows = match limits {
+            Limits::Whole => (300..400).contains(&code) && body.is_none() && !no_redirect,
+            Limits::EachStep => matches!(code, 301..=303 | 307 | 308),
+        };
+        if follows {
             if let Some(next) = response.header("location").and_then(|location| {
                 // A calendar link follows a relative target, as `urllib` does.
                 if public.is_some() || plain_http {
@@ -1852,12 +2004,26 @@ fn request(
                 target(&url, location)
             }) {
                 url = http::redirect(&url, &next, &names, allowed)?;
+                if limits == Limits::EachStep {
+                    let times = visited.entry(url.clone()).or_default();
+                    if *times >= 4 {
+                        break;
+                    }
+                    *times += 1;
+                    // `urllib` reads the body before it goes on.
+                    std::io::copy(&mut response.into_reader(), &mut std::io::sink()).map_err(
+                        |error| match stalled(&error) {
+                            true => timed_out(),
+                            false => SourceError::new("OSError", "redirect answer was cut off"),
+                        },
+                    )?;
+                }
                 continue;
             }
         }
-        // `urllib` follows these as a GET; a stream caller does not, and says
-        // why a target the redirect rules refuse is refused.
-        if keep_partial && matches!(code, 301..=303) {
+        // Keep POST data at the first endpoint. Report a denied destination
+        // before returning the redirect status to the caller.
+        if body.is_some() && matches!(code, 301..=303) {
             if let Some(next) = response
                 .header("location")
                 .and_then(|location| target(&url, location))
@@ -1865,13 +2031,23 @@ fn request(
                 http::redirect(&url, &next, &names, allowed)?;
             }
         }
+        // `urllib` raises for the status of a link and reads no body.
+        if limits == Limits::EachStep && !(200..300).contains(&code) {
+            return Ok((code, reason, Vec::new()));
+        }
         let mut data = Vec::new();
+        let most = match limits {
+            Limits::Whole => http::MAX_RESPONSE_BYTES,
+            // `urllib` reads any size.
+            Limits::EachStep => u64::MAX - 1,
+        };
         response
             .into_reader()
-            .take(public.map_or(http::MAX_RESPONSE_BYTES + 1, |page| page.max_bytes as u64))
+            .take(public.map_or(most + 1, |page| page.max_bytes as u64))
             .read_to_end(&mut data)
-            .or_else(|_| {
-                if deadline.is_some_and(|end| Instant::now() >= end) {
+            .or_else(|error| {
+                let late = limits == Limits::EachStep && stalled(&error);
+                if late || deadline.is_some_and(|end| Instant::now() >= end) {
                     Err(timed_out())
                 } else if keep_partial && !data.is_empty() {
                     Ok(data.len())
@@ -1882,7 +2058,7 @@ fn request(
                     ))
                 }
             })?;
-        if data.len() as u64 > http::MAX_RESPONSE_BYTES {
+        if data.len() as u64 > most {
             return Err(SourceError::new("OSError", "response exceeds its bound"));
         }
         return Ok((code, reason, data));
@@ -2879,6 +3055,14 @@ esac
 
     #[test]
     fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        assert_eq!(
+            proxy_error(std::iter::empty(), || Err(())),
+            Some((
+                "macOS proxy settings".to_owned(),
+                "cannot read the system proxy",
+                "set HTTP_PROXY and HTTPS_PROXY to your proxy address"
+            ))
+        );
         for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
             let mut answers = [Err(()), second.clone()].into_iter();
             assert_eq!(read_proxy_with_retry(|| answers.next().unwrap()), second);

@@ -733,15 +733,40 @@ fn queued_promise_close(home: &Home) {
         .contains("the notification changed"));
 }
 
+/// Waits until the server stands at the lock. By then it has read the old file.
+/// The kernel lists a blocked `flock` on Linux; a fixed wait is too short on a
+/// busy runner.
+fn until_a_reader_waits(lock: &std::path::Path) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let inode = format!(":{}", std::fs::metadata(lock).unwrap().ino());
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !std::fs::read_to_string("/proc/locks")
+            .unwrap()
+            .lines()
+            .any(|line| line.contains("-> FLOCK") && line.split(' ').any(|f| f.ends_with(&inode)))
+        {
+            assert!(std::time::Instant::now() < end, "nobody waits for {lock:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = lock;
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
 fn queued_replacement(
     state: &State,
     path: &std::path::Path,
-    lock: &std::path::Path,
+    lock_path: &std::path::Path,
     target: &str,
     replacement: &str,
 ) -> (u16, Value) {
     let answer = std::thread::scope(|scope| {
-        let lock = careerbrew_vault::lock::acquire_exact(lock).unwrap();
+        let lock = careerbrew_vault::lock::acquire_exact(lock_path).unwrap();
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         scope.spawn(move || {
@@ -751,11 +776,12 @@ fn queued_replacement(
                 .unwrap();
         });
         started_rx.recv().unwrap();
-        let waiting = done_rx.recv_timeout(std::time::Duration::from_millis(100));
+        until_a_reader_waits(lock_path);
+        let waiting = done_rx.try_recv();
         std::fs::write(path, replacement).unwrap();
         drop(lock);
         assert!(
-            matches!(waiting, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
+            matches!(waiting, Err(std::sync::mpsc::TryRecvError::Empty)),
             "{waiting:?}"
         );
         done_rx.recv().unwrap()

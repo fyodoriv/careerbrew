@@ -14,6 +14,10 @@ pub fn repo() -> PathBuf {
     if let Some(root) = std::env::var_os("CAREERBREW_STEP_RECORD_ROOT") {
         return PathBuf::from(root).canonicalize().unwrap();
     }
+    assert!(
+        std::env::var_os("CAREERBREW_STEP_RECORD").is_none(),
+        "recording requires the pinned checkout"
+    );
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -126,14 +130,13 @@ pub fn with_env(home: &mut Home, key: &str, value: &str) {
 /// native client and the Python guard both read it.
 pub const MODEL_SERVERS: &str = "CAREERBREW_MODEL_SERVERS";
 
-/// The folder whose `sitecustomize` guards the Python side. It comes from
-/// this checkout, also while the recorder runs a pinned tree.
+/// Use the guard shipped with the interpreter's checkout, including on record.
 pub fn model_guard() -> String {
-    concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../tests/oracles/model_guard"
-    )
-    .to_owned()
+    repo()
+        .join("tests/oracles/model_guard")
+        .to_str()
+        .unwrap()
+        .to_owned()
 }
 
 pub fn base(cmd: &mut Command, home: &Home) {
@@ -521,16 +524,27 @@ pub fn prepare(scenario: &Scenario) -> Home {
     prepare_with(scenario, tempfile::tempdir().unwrap(), python_setup)
 }
 
+/// Keep the interpreter, startup guard and import directory together.
+pub fn setup_python(home: &Home) -> Command {
+    let mut child = Command::new(repo().join(".venv/bin/python"));
+    base(&mut child, home);
+    child
+}
+
+pub fn legacy_archive(home: &Home) -> Command {
+    let mut child = setup_python(home);
+    // Python -c searches the command's working directory first.
+    child.args([
+        "-c",
+        "from tests.oracles.legacy_archive import create; print(create()[0])",
+    ]);
+    child
+}
+
 pub fn python_setup(home: &Home, scenario: &Scenario) {
     for args in scenario.cli {
         let mut child = if *args == ["backup", "create"] {
-            let mut child = Command::new(repo().join(".venv/bin/python"));
-            base(&mut child, home);
-            child.args([
-                "-c",
-                "from tests.oracles.legacy_archive import create; create()",
-            ]);
-            child
+            legacy_archive(home)
         } else {
             python(home, args)
         };
@@ -649,8 +663,23 @@ pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl 
     assert_eq!(data(), before, "{want}: wrote");
 }
 
-/// Damages one file of the home (a folder or a mode the snapshot cannot
-/// hold), then requires a hand-over that leaves every data file as it was.
+/// Verify the damage boundary alongside the existing Python control.
+#[allow(dead_code)]
+pub fn assert_repairs(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let out = cmd.current_dir(&home.data).args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{label}: {out:?}");
+    assert!(out.stdout.is_empty(), "{label}: {out:?}");
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        err.starts_with("error: ") && err.ends_with("). Nothing was changed.\n"),
+        "{label}: {err}"
+    );
+}
+
 #[allow(dead_code)]
 pub fn assert_hands_over_damaged(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
     restore(home);

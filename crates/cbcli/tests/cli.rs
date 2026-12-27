@@ -816,36 +816,24 @@ fn package_lock_telemetry_and_release_use_the_project_version() {
         careerbrew_cli::events::version(),
         vault["package"]["version"].as_str().unwrap()
     );
-    // Until #304 the Python package carries the version of the native program.
-    if !root.join("pyproject.toml").is_file() {
-        return;
-    }
-    let project: toml::Table = toml::from_str(&read("pyproject.toml")).unwrap();
-    let project = &project["project"];
-    let version = project["version"].as_str().unwrap();
-    assert_eq!(
-        project["scripts"]["careerbrew"].as_str(),
-        Some("careerbrew.console:main")
-    );
-    assert_eq!(careerbrew_cli::events::version(), version);
-    assert!(!read("src/careerbrew/__init__.py")
-        .lines()
-        .any(|s| s.starts_with("__version__ = \"")));
-    let lock: toml::Table = toml::from_str(&read("uv.lock")).unwrap();
+    let version = vault["package"]["version"].as_str().unwrap();
+    let lock: toml::Table = toml::from_str(&read("Cargo.lock")).unwrap();
     let versions: Vec<_> = lock["package"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|p| p["name"].as_str() == Some("careerbrew"))
+        .filter(|p| p["name"].as_str() == Some("careerbrew-vault"))
         .map(|p| p["version"].as_str().unwrap())
         .collect();
     assert_eq!(versions, [version]);
-    let probe=console_probe(&query_home(), "from careerbrew import __version__, telemetry; print(__version__, bool(telemetry._VERSION.match(__version__)))",&[]);
-    assert!(probe.status.success());
-    assert_eq!(text(&probe.stdout), format!("{version} True\n"));
     let tmp = tempfile::tempdir().unwrap();
     std::fs::create_dir(tmp.path().join("scripts")).unwrap();
-    for path in ["scripts/release.sh", "pyproject.toml"] {
+    std::fs::create_dir_all(tmp.path().join("crates/vault")).unwrap();
+    for path in [
+        "scripts/release.sh",
+        "crates/vault/Cargo.toml",
+        "Cargo.lock",
+    ] {
         std::fs::copy(root.join(path), tmp.path().join(path)).unwrap();
     }
     for value in ["1.2", "v1.2.3", "1.2.3-rc1", "", version] {
