@@ -3781,12 +3781,9 @@ pub(crate) fn prepare_save(
     home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    // A list that cannot be read stops here. Overlapping plugin terms keep the
-    // log as Python writes it.
-    let terms = match ctx.scan_terms()? {
-        (terms, false) => terms,
-        (_, true) => Vec::new(),
-    };
+    // A list that cannot be read stops here. Overlapping terms are joined by
+    // the cut, so they are all given to it.
+    let (terms, _) = ctx.scan_terms()?;
     let log = day_log(
         &planner,
         &day_plan,

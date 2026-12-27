@@ -546,7 +546,7 @@ fn collect(
             } else {
                 r["repo"].as_str()?.into()
             };
-            let mut project = project(&r["project"], &[]);
+            let mut project = project(&r["project"], terms);
             if project.is_empty() && !ranked.is_empty() {
                 let keys = project_priority::keys(&title, &repo, url, "", ranked);
                 if let Some(hit) = project_priority::matching(&keys, ranked) {

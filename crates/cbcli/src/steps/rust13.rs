@@ -3140,7 +3140,11 @@ type ProjectSources = (
 
 /// The proposed sources of each project, in file order, the refs of every
 /// project source, and whether a project is saved.
-pub(super) fn project_sources(store: &Store<'_>, root: &Path) -> Option<ProjectSources> {
+pub(super) fn project_sources(
+    store: &Store<'_>,
+    root: &Path,
+    terms: &[String],
+) -> Option<ProjectSources> {
     let names = project_names(store, root)?;
     let mut proposed = Vec::new();
     let mut refs = std::collections::BTreeSet::new();
@@ -3157,7 +3161,7 @@ pub(super) fn project_sources(store: &Store<'_>, root: &Path) -> Option<ProjectS
             continue;
         }
         for found in project["proposed"].as_array().into_iter().flatten() {
-            proposed.push(inbox::candidates::source_item(name, found).ok()?);
+            proposed.push(inbox::candidates::source_item(name, found, terms).ok()?);
         }
     }
     Some((proposed, refs, true))
@@ -3434,6 +3438,8 @@ impl TicketSearch {
     fn send(&self, ctx: &Ctx, tracked: &str) -> Result<Vec<(String, Pairs)>, &'static str> {
         use careerbrew_sources::{connectors, transport};
 
+        // Read before the token, so a list that cannot be read sends nothing.
+        let (terms, _) = ctx.scan_terms().ok_or("ValueError")?;
         let token = match transport::secret_waiting(&self.reference) {
             Ok(token) => token,
             Err(error) => {
@@ -3493,7 +3499,7 @@ impl TicketSearch {
                 } else {
                     String::new()
                 };
-                let item = inbox::assigned_ticket_item(key, &said, &title);
+                let item = inbox::assigned_ticket_item(key, &said, &title, &terms);
                 candidates.push(item.map_err(|_| "ValueError")?);
             }
         }
@@ -3659,6 +3665,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .map(careerbrew_setup::value::from_canon)
         .collect::<Vec<_>>();
     let results = inbox::candidates::done_today(&results).ok()?;
+    // Every saved term, for the cuts of the item texts. A list that cannot
+    // be read stops here.
+    let (all_terms, _) = ctx.scan_terms()?;
     let mut finished = Vec::new();
     let mut recorded = watch::Recorded::default();
     // The inbox reads no link and rewrites no task, so an old one is fine here.
@@ -3677,7 +3686,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 tracked.push(title.to_owned());
                 if !results.is_empty() {
                     let tid = cstr(&task, "id")?;
-                    finished.extend(inbox::candidates::task_done(tid, title, &results).ok()?);
+                    finished.extend(
+                        inbox::candidates::task_done(tid, title, &results, &all_terms).ok()?,
+                    );
                 }
                 if unmapped_task(&task)? {
                     let tid = cstr(&task, "id")?;
@@ -3708,7 +3719,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         if show && jira.is_some() && tid.contains(['\n', '\r']) {
             return None;
         }
-        let (id, item) = inbox::agent_task_item(tid, title, why).ok()?;
+        let (id, item) = inbox::agent_task_item(tid, title, why, &all_terms).ok()?;
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
@@ -3791,7 +3802,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         None
     };
-    let (proposed_sources, refs, has_projects) = project_sources(&store, root)?;
+    let (proposed_sources, refs, has_projects) = project_sources(&store, root, &all_terms)?;
     // The assigned tickets go here, before the project sources.
     let tickets_at = fresh.len();
     fresh.extend(proposed_sources);
@@ -3822,8 +3833,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let notes = inbox::candidates::note_text(&notes).ok()?;
         let answered =
             |title: &str, link: &str| recorded.answers(&serde_json::json!({"url": link}), title);
-        let asked =
-            inbox::candidates::result_questions(&results, &notes, answered, &refs, has_projects);
+        let asked = inbox::candidates::result_questions(
+            &results,
+            &notes,
+            answered,
+            &refs,
+            has_projects,
+            &all_terms,
+        );
         fresh.extend(asked.ok()?);
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
@@ -4064,12 +4081,9 @@ fn competency_questions(
     if tasks.is_empty() {
         return Some(Vec::new());
     }
-    // A list that cannot be read stops here. Overlapping plugin terms keep the
-    // question as Python writes it.
-    let terms = match ctx.scan_terms()? {
-        (terms, false) => terms,
-        (_, true) => Vec::new(),
-    };
+    // A list that cannot be read stops here. Overlapping terms are joined by
+    // the cut, so they are all given to it.
+    let (terms, _) = ctx.scan_terms()?;
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let ladder = match settings.get("ladder") {
         None => "generic-swe",
@@ -4625,7 +4639,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done_code(stdout, 0);
     };
     let offered = stored.and_then(|stored| {
-        let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
+        let (iid, item) = inbox::agent_task_item(&tid, title, &why, &ctx.scan_terms()?.0).ok()?;
         let (items, status) = inbox::offer(&stored, &item, &iid, added_at).ok()?;
         let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
             ctext("items"),

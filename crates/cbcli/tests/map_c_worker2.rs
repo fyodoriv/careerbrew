@@ -117,10 +117,10 @@ fn a_review_reply_cannot_close_a_question_changed_while_it_waited() {
 
 #[test]
 fn a_task_offer_keeps_its_identity_and_does_not_reopen_a_decision() {
-    let (id, item) = agent_task_item("t160", "Synthetic first title", "First reason").unwrap();
+    let (id, item) = agent_task_item("t160", "Synthetic first title", "First reason", &[]).unwrap();
     let (first, status) = offer(&[], &item, &id, NOW.into()).unwrap();
     assert_eq!(status, "new");
-    let (same, item) = agent_task_item("t160", "Synthetic revised title", "New reason").unwrap();
+    let (same, item) = agent_task_item("t160", "Synthetic revised title", "New reason", &[]).unwrap();
     assert_eq!(same, id);
     let later = "2026-10-21T09:00:00+00:00";
     let (revised, status) = offer(&first, &item, &id, later.into()).unwrap();

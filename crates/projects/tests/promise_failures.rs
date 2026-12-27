@@ -37,6 +37,7 @@ fn one_failed_promise_save_keeps_the_others() {
         &rows,
         &pairs,
         None::<&chrono::Utc>,
+        &[],
         |name, title, parent, link, kind, promise| {
             calls += 1;
             if calls == 1 {

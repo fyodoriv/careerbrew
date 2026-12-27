@@ -1757,6 +1757,7 @@ fn collect(
     };
     if let Some(conn) = conn.as_mut() {
         conn.turn = matches!(run, Run::Turn(_));
+        conn.terms = ctx.scan_terms()?.0;
     }
     let mut source_events: Vec<Ev> = Vec::new();
     let clock_was_pinned = careerbrew_vault::clock::text().is_some();
