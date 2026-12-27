@@ -2233,6 +2233,16 @@ mod tests {
         let answer = read_daylog(&state, "?x=3");
         assert!(answer.ends_with("python"), "{answer}");
         assert_eq!(forwarded.load(Ordering::SeqCst), 1);
+        // An installed server has no relay. A refused read still gets JSON.
+        state.backend.store(0, Ordering::SeqCst);
+        let answer = read_daylog(&state, "?x=4");
+        let (_, body) = answer.split_once("\r\n\r\n").unwrap();
+        let repair: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert!(
+            repair["error"].as_str().unwrap().starts_with(NO_PYTHON),
+            "{answer}"
+        );
+        assert_eq!(forwarded.load(Ordering::SeqCst), 1);
     }
 
     #[test]

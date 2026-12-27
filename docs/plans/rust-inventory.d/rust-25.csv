@@ -1,7 +1,7 @@
 tests/fixtures/web/rust25-cases.json,keep-native,rust-00,Synthetic rust-25 HTTP request cases and seed
 crates/web/Cargo.toml,keep-native,rust-00,Native web front crate manifest
 crates/web/src/lib.rs,port,rust-25,Native web front module root
-crates/web/src/backend.rs,keep-native,rust-25,Public facts provider for native profession fixtures
+crates/web/src/backend.rs,keep-native,rust-00,Public facts provider for native profession fixtures
 crates/web/src/server.rs,port,rust-25,Guard sign-in cookie security headers per-route owner table and forwarding
 crates/web/src/token.rs,port,rust-25,Web token source expiry settings and clock
 crates/web/src/version.rs,port,rust-25,Change version feed with skip rules
@@ -10,4 +10,4 @@ crates/web/src/http.rs,port,rust-25,HTTP/1.0 request reading and response writin
 crates/web/src/json.rs,port,rust-25,Python-default JSON text for web answers
 crates/web/src/mime.rs,port,rust-25,Static file content types in Python mimetypes order
 crates/web/src/cases.rs,port,rust-25,Synthetic-only differential case runner
-crates/web/src/bin/web-component.rs,port,rust-25,Native web front entry point and Python handler supervisor
+crates/web/src/bin/web-component.rs,port,rust-25,Native web server entry point and loopback listener

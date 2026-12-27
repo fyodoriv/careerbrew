@@ -1,6 +1,6 @@
 //! A request the native server cannot read gets a repair in the usual JSON.
 use careerbrew_vault::transfer::Context;
-use careerbrew_web::server::{bind, serve_one, State, NO_PYTHON};
+use careerbrew_web::server::{bind, serve_one, State};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 
@@ -31,14 +31,10 @@ fn unreadable_settings_get_a_repair_without_an_interpreter() {
     let mut response = String::new();
     client.read_to_string(&mut response).unwrap();
     let (header, body) = response.split_once("\r\n\r\n").unwrap();
-    assert!(header.contains("502"), "{response}");
+    assert!(header.contains("500"), "{response}");
     let json: serde_json::Value = serde_json::from_str(body).unwrap();
     let message = json["error"].as_str().unwrap();
-    assert!(message.starts_with(NO_PYTHON), "{message}");
-    assert!(
-        message.contains("careerbrew data edit settings.yaml"),
-        "{message}"
-    );
+    assert_eq!(message,"The settings file contains invalid values, so correct it with careerbrew data edit settings.yaml.");
     assert_eq!(
         std::fs::read_to_string(root.join("settings.yaml")).unwrap(),
         "broken: ["

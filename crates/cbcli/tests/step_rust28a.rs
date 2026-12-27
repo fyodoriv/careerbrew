@@ -837,28 +837,22 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
 }
 
 #[test]
-fn a_missing_python_refuses_the_hand_over() {
+fn start_refuses_an_invalid_clock_without_an_interpreter() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // A source outside the collector's supported kinds needs Python.
-        files: &[
-            ZONE,
-            PLAIN,
-            (
-                "work/sources.yaml",
-                "sources: [{kind: sample-unsupported}]\n",
-            ),
-        ],
+        files: &[ZONE, PLAIN],
     });
     let mut cmd = Command::new(BIN);
     cmd.args(["start", "--no-watch"]);
     base(&mut cmd, &h);
     let out = cmd
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("CAREERBREW_NOW", "bad-clock")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(64), "start");
+    assert!(out.stderr.starts_with(b"refused: "));
     assert!(out.stdout.is_empty(), "start");
 }
 
@@ -1570,8 +1564,7 @@ fn stop_tracked(data: &Path, port: u16) {
 /// The usual run: a stored token and a stale `day/web.json` (the server
 /// ended). Both sides start a new server, track it, and open the same link.
 /// A test child serves the health endpoint. The command's
-/// own handling runs natively, and a missing interpreter refuses before any
-/// write.
+/// own handling and the server start need no interpreter.
 #[test]
 fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     let port_n = free_port();
@@ -1603,8 +1596,7 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         if oracle::recording() {
             stop_tracked(&h.data, port_n);
         }
-        // No interpreter: refused before any write, `day/web.json` untouched.
-        let before = std::fs::read(h.data.join("day/web.json")).unwrap();
+        let links_before = lines(&browser.1).len();
         let mut cmd = Command::new(BIN);
         cmd.args(&args);
         base(&mut cmd, &h);
@@ -1613,22 +1605,6 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(2), "{label}: no python");
-        assert!(
-            out.stdout
-                .starts_with(b"error: No web server can start here"),
-            "{label}: no python"
-        );
-        assert_eq!(
-            std::fs::read(h.data.join("day/web.json")).unwrap(),
-            before,
-            "{label}: no python wrote"
-        );
-        let links_before = lines(&browser.1).len();
-        let mut cmd = Command::new(BIN);
-        cmd.args(&args);
-        base(&mut cmd, &h);
-        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
         let links = lines(&browser.1)[links_before..].to_vec();
         assert_eq!(out.status.code(), want.code, "{label}: exit code");
         assert_eq!(

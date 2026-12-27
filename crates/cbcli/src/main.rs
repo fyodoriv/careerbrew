@@ -188,7 +188,8 @@ fn main() {
         careerbrew_cli::steps::daily_send(&env);
     }
     // `--version` and `where` never reach Python, and launchers ask them often.
-    if args != ["--version"]
+    if outcome.code != careerbrew_cli::UNSUPPORTED
+        && args != ["--version"]
         && args != ["where"]
         && !(args.first().is_some_and(|arg| arg == "backup") && !outcome.emit_event)
     {
@@ -199,7 +200,7 @@ fn main() {
                 "other"
             },
         );
-        handovers::record(command, outcome.code == careerbrew_cli::UNSUPPORTED);
+        handovers::record(command, false);
     }
     std::process::exit(outcome.code);
 }

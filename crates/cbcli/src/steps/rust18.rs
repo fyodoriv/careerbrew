@@ -1128,6 +1128,14 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
     }
 }
 
+fn unread_standup<T>(key: &str) -> Option<T> {
+    if key == "rows" {
+        crate::handover::blame("The --rows input cannot be used")
+    } else {
+        crate::handover::blame("A standup note needs repair")
+    }
+}
+
 /// `work standup`: the report, then the `cli.run` row Python writes for it
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -1159,15 +1167,13 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     // Python stops at bytes that are not text, before it
                     // opens the next input.
                     if !text {
-                        return crate::handover::blame("A standup note needs repair");
+                        return unread_standup(key);
                     }
                 }
                 Err(Unread::Refused(class, message)) => {
                     return Some(standup_refusal(ctx, terms, class, &message))
                 }
-                Err(Unread::Python) => {
-                    return crate::handover::blame("A standup note needs repair")
-                }
+                Err(Unread::Python) => return unread_standup(key),
                 Err(Unread::Stdin) => {
                     return super::said(
                         super::rust16::fail(
@@ -1198,7 +1204,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 None | Some(Some(true)) => {
                     return Some(standup_refusal(ctx, terms, "standuperror", message))
                 }
-                Some(None) => return crate::handover::blame("A standup note needs repair"),
+                Some(None) => return unread_standup("rows"),
                 // The file may be replaced already, so Python must not run.
                 Some(Some(false)) => (super::say_text(SAVE_FAILED, terms), 1),
             }
@@ -1209,7 +1215,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     if let Some(message) = proof_refusal(ctx, input) {
                         return Some(standup_refusal(ctx, terms, "standuperror", &message));
                     }
-                    return crate::handover::blame("A standup note needs repair");
+                    return None;
                 }
                 None => return None,
             }
@@ -1594,8 +1600,7 @@ fn standup_report(
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let rows_path = ctx.root.join("work/standup.json");
     let saved = match inputs.get("rows") {
-        Some(data) => standup::parse_rows(data, &stamp)
-            .or_else(|| crate::handover::blame("The --rows input cannot be used"))?,
+        Some(data) => standup::parse_rows(data, &stamp).or_else(|| unread_standup("rows"))?,
         None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
     };
     let rows = saved["rows"].as_array();
@@ -1619,7 +1624,7 @@ fn standup_report(
     }
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)
-            .or_else(|| crate::handover::blame("A standup note needs repair"))?
+            .or_else(|| unread_standup("notes"))?
     } else if current["window"] == window {
         current.clone()
     } else {

@@ -55,7 +55,7 @@ fn twenty_refused_commands_print_their_sentence() {
             let text = line.strip_prefix("refused: ").expect("a sentence line");
             let text = text.strip_prefix("- ").unwrap_or(text);
             assert!(
-                text == format!("could not understand the input for {name}. Check the arguments with `careerbrew --help` and retry. Nothing was changed.")
+                text == "this input is not supported." || text == format!("could not understand the input for {name}. Check the arguments with `careerbrew --help` and retry. Nothing was changed.")
                     || text == "possible causes; it may be none of these:"
                     || ledger.contains(text)
                     || ledger.contains(&text.replace('"', "\"\"")),
@@ -744,7 +744,7 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
         (
             &["work", "standup", "--rows", "-"][..],
             &[0xff][..],
-            "A standup note needs repair",
+            "The --rows input cannot be used",
         ),
     ] {
         let out = run(args, input);
