@@ -1,5 +1,9 @@
 # Rust migration plan
 
+In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
+Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+[Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
+
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 
@@ -15,6 +19,34 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 - Success: 11 fewer Python files and 0 failed checks.
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
+
+## Native story handovers (#2246, #2767)
+
+Use the hosted `e2e` part with `no_python=true` to check the commands in `tests/e2e/handovers.tsv`.
+Read the blocked run's story report as well as the job result.
+An ignored exit status can hide a handover even when the story finishes.
+The planner compares the pinned instant with local work hours when both clocks name the same day.
+The inbox accepts notification settings, and saving a task migrates its old link.
+Invalid ladders, goal dates, locked profiles and invalid standup notes stop in the CLI.
+An empty legacy link, including false or zero, adds no URL on save.
+A false or zero live adapter uses the file inbox.
+Standup actions turn numeric titles into text and fold whitespace in row names.
+The CLI checks each talking point's row before its bullets and gives the repair without printing the row name.
+Outlook can show a device prompt on a pipe only with recorded HTTP responses in a marked test home.
+Live status checks the saved receipts for file adapters and direct cycles.
+It reads cursors and validation receipts only for configured adapters.
+An empty last cycle means no cycle to display. The CLI prints the full saved cycle count.
+The text view stops before writing if a nonempty last cycle lacks its number, status or time.
+The JSON view returns that saved cycle as it is.
+When `not_stored` is a mapping, the text view lists its keys in file order.
+It escapes line breaks inside lists and mappings. A null `running` value displays as stopped and stays null in JSON.
+Without a direct cycle, an unreadable check time gives no evidence of a recent check.
+The CLI names invalid feed filters and source kinds before saving anything.
+The ambiguous `jobs search` command prints both alternatives on standard error.
+Project updates and source checks take the existing project lock before reading the records.
+[US-77](../tests/e2e/us-77-project-watch.sh) checks that the concurrent import and project writers keep each other's edits.
+The project view and day warnings use the same plugin host rules.
+An unmarked URL outside the allowed hosts stays a reference unless the plugin delegates URL reads to the agent.
 
 ## CLI reference and session checks (#2767)
 
@@ -41,11 +73,110 @@ The driver paths below describe historical recordings. For rust-04 use the check
 
 ## Follow-up audit of native tests (#2276)
 
+### Unit files on CF-next (26 December 2026)
+
+The map and proofs track files that still exist. These are the callers, native checks and remaining gaps at the time of removal.
+Test names below refer to `crates/cbcli/tests`.
+
+| Python file | Caller and Rust coverage | Decision |
+| --- | --- | --- |
+| `test_checkup.py` | The plugin wrapper calls checkup. `checkup_history::the_built_program_works_from_any_folder_without_python_or_cargo` checks plugin paths and saved history. | Remove. Forwarding arguments and the Cargo status through Python only tested the wrapper. |
+| `test_issue_73.py` | Watcher collection and day logs. `python_ports_303::watcher_repairs_stale_titles_kinds_and_duplicate_ids_once` checks both stores and the next turns. | Remove after covering the command source and duplicate IDs. |
+| `test_issue_147.py` | Inbox research and group decisions. `map_issue_147::https_research_keeps_both_ticket_links` and `the_web_app_needs_yes_for_a_group` cover HTTPS and numbered titles. | Remove. Both inputs now have direct checks. |
+| `test_issue_239.py` | The PM draft reads calendar results. `rows_issue_239::a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project` checks the saved local calendar turn. | Remove. The original case used a local ICS file. |
+| `watch_gate_child.py` | No caller remains. `watch_loop::a_scripted_day_starts_python_at_most_once_a_turn` exercises the native watcher. | Remove the unused Python resource probe. |
+| `test_issue_72.py` | `map_72` covers real collection with owner rules, private busy time, feed marks, evidence, PM drafts, and piped output. | Retired. |
+| `test_watch_mail_plan.py` | `day_rows` covers real watcher polls, corporate exclusion, and private notices. Both partial mail cases keep the last good window and notify once even when recovery returns the same interview. It also checks inbox deduplication across providers, days and manual scans. | Retired. |
+| `test_exercise_complexity.py` | `exercise_growth_rows` and the exercises crate cover grading. | Retired. The learner interpreter remains available. |
+| `conftest.py` | Native tests create their own homes. | Retired with the Python unit suite. |
+| `__init__.py` | The unit folder had an empty Python package marker. | Retired with the Python unit suite. |
+
+The native proofs also check how data reaches the output.
+
+- `upsert_rows::two_writers_lose_no_row` starts separate processes against the same day file and compares every saved ID, including the shared one.
+- `wrong_answers_1812c::a_kept_promise_keeps_its_chore_in_a_crowded_line` reads the pull request URL from evidence. Only a completed promise with that exact URL keeps the chore visible in a crowded PM draft.
+- `day_rows::the_plan_and_prep_gate_notices_are_private_and_run_once` checks the captured notices for both a profile marker and a separate task title marker.
+
+### Earlier review
+
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
 - Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
 - Success: 0 missed owner-visible assertions in the independent review.
 - Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
 - Anchor: Feathers (2004), Working Effectively with Legacy Code.
+
+## Selected company team in a watcher turn (#1835)
+
+- Hypothesis: A saved team selection can shape the watcher plan without starting Python.
+- Measurement: Compare the saved plan, events and exit status in `step_rust29f_changes` with the pinned Python recording.
+- Success: 1 native turn with the selected team's hours and 0 differences.
+- Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
+- Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
+
+Start and watcher turns read only the workflow keys in the pinned Python
+settings loader. Extra keys stay in the plugin defaults and team file.
+A damaged team file stops the turn before writes. The running watcher retries
+on its next turn. Connector checks still run in the source readers.
+A plugin that sets only `policy.allowed_hosts` also runs natively.
+Startup warnings, the run page and the log use the same policy when deciding
+whether a project URL is a reference. With two unchecked URLs and one allowed
+host, `step_rust29f_used` expects one warning and a page count of one.
+The watcher saves the reason a link went unread when business reading is off.
+The `checkup_refresh` suite checks that reason for a host containing `~`.
+The day log uses the same reader policy to omit an unlisted host containing `_`.
+A damaged plugin lock stops the turn. If the JSON reader fails, the message
+names the unreadable file. Only a readable lock with a missing or malformed
+plugin map gets the message about the `plugins` key.
+Status also stops because it needs the plugin's redaction terms before printing.
+Restore the lock from a backup before retrying.
+Start and watcher turns check the same policy and named team settings.
+An unmatched team selection leaves the plugin defaults in effect.
+
+[Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
+recorded two identical sets of answers from Python revision `58dc01c8`.
+All 81 tests passed on native replay. The selected team moved the first task
+from the plugin default of 09:00 to 10:30. The original test expected a hand-over for an unknown
+key. The checks below replace that expectation. `damaged_watch` checks the lock error and repair separately.
+
+### Extra workflow keys (#2767)
+
+- Hypothesis: Removing the duplicate key check keeps team hours and leaves plugin files intact.
+- Measurement: Run `step_rust29f_used` and `step_rust29f_changes` against the pinned answers on hosted Linux.
+- Success: 0 differences on start and refresh and 0 edits to plugin files.
+- Pivot: Revisit the settings loader for 1 mismatch or 1 changed plugin file.
+- Anchor: [Python team settings at 58dc01c8](https://github.com/fyodoriv/careerbrew/blob/58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1/src/careerbrew/team_settings.py).
+
+## Watcher turns with a linked calendar (#1835)
+
+- Hypothesis: The watcher can keep organizer and recurrence facts without falling back to Python.
+- Measurement: Compare the calendar cases in step_rust29f_changes with the pinned Python answers on hosted Linux. Check the row with `cargo xtask handover-ledger`.
+- Success: 4 local file address forms keep the meeting and 0 differences appear in the recorded output, files and events.
+- Pivot: Keep a row open for 1 difference or any hand-over after an external action.
+- Anchor: [Runtime migration #1835](https://github.com/fyodoriv/careerbrew/issues/1835).
+
+The watcher checks the calendar configuration before it resolves a subscription
+or requests Graph events. When the calendar step runs, it keeps the original
+meeting reference, organizer, recurrence and privacy flags for busy meetings
+that ended today. The daily plan still uses busy times.
+The refresh owns one calendar snapshot per start or watcher turn. Preflight uses `Check` without credentials or requests.
+After startup commits, `Facts` collects the planning window. Only the first day supplies results.
+`WatchPlan` uses the snapshot for the log, plan and suggestion. Standalone commands use `Plan`.
+The linked calendar case in `step_rust29f_changes` checks both sources in one
+turn. If a proxy may apply, the watcher hands over before reading the
+subscription URL from the keychain. A due linked calendar can add meetings
+even when today's log exists. The watcher checks the possible rebuild before
+fetching the calendar. After preflight, a bad subscription produces a
+calendar error for that source. The watcher keeps the other meetings
+when it saves results, rebuilds the log and plans the next step.
+A new meeting triggers the native research refresh
+before the inbox and log are rebuilt. The regression checks that a due
+document gets a new status and a fresh document keeps its last check.
+The structure check accepts a leading byte-order mark on calendar exports.
+Local subscriptions accept `file:/path`, `file:///path`, `file://localhost/path`
+and uppercase schemes. The watcher never treats a remote host as a local path.
+[Run 52004568579](https://github.com/fyodoriv/careerbrew/actions/runs/52004568579)
+recorded the same answers twice at Python revision `58dc01c8` and passed
+all 76 cases on native replay.
 
 ## Recorded step comparisons (#1236 package 1, #303)
 
@@ -187,7 +318,7 @@ with placeholders for values that each run makes new.
 ### Record the project and telemetry suite (#2247)
 
 `step_rust24` replays recorded answers.
-The web version token comes from file inodes and write times, so that case stays live in `step_rust24_live`.
+`step_rust24_live` checks the web version token against the synthetic files' own metadata.
 The signals reset dates its two planted files from today, so the signature leaves their content out.
 
 **Hypothesis.** The recorder keeps the same proof for this suite.
@@ -278,6 +409,10 @@ it and its Python behavior has not changed. Remove it when that suite moves.
 Name every affected suite in the hosted dispatch. If the affected set is
 unclear or the file format changes, dispatch all suites in named batches.
 Review each changed answer before committing.
+
+The `step_rust14` suite replays recorded feed and notification answers.
+For a multiline reply with `NaN`, the recorded answer shows that Python accepted the whole document.
+Native must match that answer or hand over before writing anything.
 
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
@@ -583,6 +718,8 @@ For a sealed record or one-line JSON use an item number and key instead. Never s
 The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
 The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI against Python answers recorded at `58dc01c8`.
+For direct-cycle receipts, the matrix accepts the older live-status refusal only for a known fixture, field and mutation with the matching reason and no writes.
+Valid edits still have to match the recorded answer.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
@@ -4525,8 +4662,8 @@ keeps locked (#1498).
 `logs/watcher.log` says `watcher: paused` at each paused pass, and says when a
 stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
-`day watch on` hands over before any write when the native clock gives no
-answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
+`day watch on` uses UTC when there is no saved zone, no `TZ`, and
+`/etc/localtime` is a regular file outside the zoneinfo tree.
 At this step, 2 of the 3 watcher rows were native. The signed-plugin home
 still started Python. `tests/oracles/day_watch_loop.py` records the
 expected answers.
@@ -5680,6 +5817,13 @@ Keep the Python cases if any confirmation fails that check.
     refused.
   - **Pivot:** a reference that cannot pass without changing its YAML file
     stays on Python, and its exercise moves to a later slice.
+- **AI exercise content replay (#2767):** the hosted recorder reads the
+  pinned learner harness and saves the case verdicts for the catalog solutions,
+  empty answers and constant answers. The Rust suite uses the catalog's AI
+  patterns to select exercises and requires a recording for each exact
+  exercise and its answers. The corporate CLI check uses a fixture for the learner
+  process and checks both acceptance and rejection. Explicit learner practice
+  still runs with its installed interpreter.
 - **Native references, slice 2 (#297, 2026-12-15).** At `b22bfec81`,
   9 of 151 references run natively and 0 of 9 design exercises can run.
   This component covers exercises 001–027 and every design exercise.
@@ -6517,7 +6661,7 @@ Before replacing the project file, the editor takes the same lock as the Rust wr
 A stale edit exits 1. Closing the editor removes its plaintext copy.
 The lock file stays in place so two writers cannot lock different inodes.
 Both web readers ignore the empty lock and count a nonempty file as a change.
-The [live regression](../crates/cbcli/tests/step_rust24_live.rs) compares the Python and Rust tokens on the same files.
+The [native regression](../crates/cbcli/tests/step_rust24_live.rs) checks the token against the project file's metadata and includes a project lock only when it has content.
 A denied native save reports `permissionerror` and exits 2, even when the old and requested text match.
 
 #### Confirmed project removal (#1576, #303)
@@ -10971,7 +11115,7 @@ on train D in each home.
 - `src/careerbrew/day/` (10): `__init__.py`, `done_elsewhere.py`, `handoff.py`, `inbox.py`, `log.py`, `planner.py`, `pm_learn.py`, `pm_promises.py`, `results.py`, `watch.py`
 - `tests/fixtures/pm-promise-outcomes/` (2): `histories.json`, `skipped-workday.json`
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_issue_239.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`
 
 #### Learning from a shown update in an encrypted home (#1277)
 
@@ -11002,7 +11146,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
 - `tests/fixtures/standup/` (2): `extra.json`, `proof.json`
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_issue_72.py`, `test_issue_73.py`
+- Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`
 
 - Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
@@ -11011,7 +11155,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/` (3): `interview.py`, `prep.py`, `research.py`
 - `src/careerbrew/jobs/` (2): `__init__.py`, `strategy.py` (the boards, criteria, Want scores and LinkedIn alerts left on 2026-12-03: career-ops covers them)
 - CLI handlers it ports out of `cli.py` (12): `cmd_interview`, `cmd_interview_patterns`, `cmd_jobs_choose`, `cmd_jobs_interview_gaps`, `cmd_jobs_log`, `cmd_jobs_strategy`, `cmd_jobs_unchoose`, `cmd_mail_scan`, `cmd_prep_check`, `cmd_prep_story`, `cmd_research_page`, `cmd_research_stale`
-- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-15-machines-sync.sh`, `us-17-interview.sh`, `us-21-mail.sh`, `us-26-sources.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-48-job-choice.sh`, `test_watch_mail_plan.py`
+- Assertions it ports (8 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-15-machines-sync.sh`, `us-17-interview.sh`, `us-21-mail.sh`, `us-26-sources.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-48-job-choice.sh`
 
 #### rust-20: Port flashcards, FSRS and Notion import (12 files)
 
@@ -11035,7 +11179,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/tutor/` (1): `exercises.py`
 - `tests/fixtures/exercises/` (1): `001-contains-duplicate.yaml`
 - CLI handlers it ports out of `cli.py` (4): `cmd_exercises_check`, `cmd_exercises_list`, `cmd_exercises_submit`, `cmd_exercises_sync`
-- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-46-exercises.sh`, `us-49-mistakes.sh`, `test_exercise_complexity.py`
+- Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `us-46-exercises.sh`, `us-49-mistakes.sh`
 
 #### rust-23: Port local voice, model routes and judge adapters (6 files)
 
@@ -11073,7 +11217,7 @@ All 14 missing or incorrect key cases stopped before writing.
 - `web/` (4): `playwright.config.ts`, `playwright.promise.config.ts`, `playwright.visual.config.ts`, `vite.config.ts`
 - `web/src/` (1): `api.ts`
 - CLI handlers it ports out of `cli.py` (4): `cmd_open`, `cmd_serve`, `cmd_start`, `cmd_web_rotate_token`
-- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`, `test_issue_147.py`
+- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-37-web-api.sh`, `us-52-daily-log.sh`, `us-71-web-sign-in.sh`
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
@@ -11093,9 +11237,8 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
 
 #### rust-27: Port developer tools, test harnesses, installers and release checks (431 files)
 
-- **rust-27a, shared test harness** (246 files):
+- **rust-27a, shared test harness** (241 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
-  - `tests/` (1): `__init__.py`
   - `tests/fixtures/claims/candidates/` (1): `records.json`
   - `tests/fixtures/claims/` (1): `manifest.json`
   - `tests/fixtures/claims/truth/` (1): `records.json`
@@ -11103,7 +11246,6 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (10): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_239.py`, `test_issue_72.py`, `test_issue_73.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -14397,6 +14539,7 @@ Some forms still hand over: a bad port that only a redirect would use, a port su
 A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
 A page change there rebuilds the job strategy natively: the rebuild reads no company file of a plugin, in either language (#2274).
 The check is `-f suites=step_rust25`.
+The sealed lost-key case calls the native command and checks that it stops before output, events, file changes, or key creation.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
 One difference: the native run reads the stored snapshot before the fetch, Python after it.
@@ -14488,11 +14631,22 @@ Every repository's cache entry is read before the first `git log`, so a bad entr
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
-A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
-Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
+Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
+Startup checks plugin Outlook sources even when `day/calendars.yaml` is empty or missing.
+The host policy and proxy check use the configured Graph API address. Only a missing API setting selects the default.
+Before checking proxies, looking up credentials or reading subscriptions, native validates all Graph addresses.
+It hands over non-ASCII addresses because the two URL parsers can choose different hosts.
+A denied Graph host produces a `calendar.error` before any Graph token lookup or request.
+Other calendars still supply meetings in either source order.
+Each start or watcher turn fetches each subscription once and shares its events or error with the log, plan and suggestion.
+Graph requests one planning window. A bad timestamp affects only the local day identified by the other timestamp.
+If neither timestamp identifies a day, the turn reports the error and keeps the other meetings.
+Only meetings that ended today become results.
+The next turn resolves credentials again. IMAP ports may be quoted numbers.
+A missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
-An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work and no source still uses Python.
-So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
+A linked calendar can create the first result in a home with no tasks. The watcher checks the input files before it resolves the subscription link.
+Python may still read a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
 ## Four saved inputs (#1835, #1995)
 
@@ -14932,6 +15086,15 @@ The command center, web API, fast view and web sign-in stories run the native te
 The cases that those rows still list as unproven are covered by the Python unit job until it goes.
 A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
 On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
+The native work day reads live feed records, PM edits and growth metrics beside the plan.
+A missing growth helper leaves the rest of the plan available.
+PM reports and day end keep the explicit offset of the pinned clock.
+An explicit day end saves the pin's date and time even when the configured zone is still on the previous day.
+The PM edit keeps its own modification time in the configured zone.
+Before ending a day, the CLI checks that each nonblank line of `day/pm-edits.jsonl` is a JSON object.
+If a line contains a list, a number of any size or another invalid edit, the CLI names the line and the repair on stderr without showing the draft or writing any records.
+Question validation reports a bad step, empty question or invalid choice before checking the recheck command.
+An unclosed question command and a job-hunt goal on a work machine return their ledger repairs directly.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
 `scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
 US-117 checks the deeply nested array with the native command center suite. The object limit is a separate case (#2552).
@@ -15252,6 +15415,9 @@ names the file, line and repair.
 The startup probes in `step_rust29f_used` set `CAREERBREW_NATIVE_REASON=1`.
 They check the selected team with a local ladder, a roster, a personal
 machine, work hours, a promotion target and an empty source list.
+The target check uses the same leadership evidence and tasks in both homes.
+The plan names the leadership gap for staff. With no matching team, the
+evidence meets the default senior bar and the plan omits that gap.
 Startup reads only the sources list in a source file. A comment-only
 file means no sources. The run summary and terminal use the same
 privacy terms as the open command. An unregistered source kind is skipped.
@@ -15453,9 +15619,25 @@ The hosted `step_calendar_blocks` and `step_calendar_notes` suites compare the c
 ## Odd calendar `me` values (#1995)
 
 A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
+An owner value of `0.0` gives no addresses.
+Calendar files accept a carriage return as a line ending. A subscription keeps it inside a value.
+Folded properties can cross a blank line, and component markers can have parameters.
+Damage reports use the original line numbers. A zone name with no mapping or definition uses local time.
+With `X-WR-TIMEZONE`, a UTC instant keeps its place in the repeated hour when clocks go back.
+The pinned Python reader moves 06:30 UTC to 05:30 UTC on 1 November 2026 with a Toronto calendar default.
+Native keeps the explicit 06:30 UTC start. The recorded test compares the resulting plan with the same UTC event without the default.
+Timed durations run from each occurrence’s instant. A 15-minute meeting at the second 01:30 ends at the second 01:45.
+Exclusions and overrides use the full instant. All-day events still end at local midnight, even on a 25-hour day.
+Local files and subscriptions can contain nested calendars. The reader walks their events in file order and fetches each subscription once.
 A file where a second top-level component closes is noted as `ValueError`, as in Python.
 Native reads the events of a calendar inside a calendar, as Python does. Lines after the calendar that close no second one go to Python before the first write. A day end after its claim, and a run whose secret tool already ran, record a calendar error for them instead.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
+
+## A replacement promotion ladder (#2391)
+
+`day send` and `day pm-grade` read the installed ladder even if it has the built-in name.
+When the replacement omits the target level, sending skips the grade event.
+Grading saves the draft and reports which levels the ladder offers.
 
 ## A feed import next to an odd project file (#2496)
 
@@ -15790,8 +15972,8 @@ The numbers identify related work, including drafts that CE does not yet contain
 | unedited cannot read a saved example | Sealed profile.yaml written by data encrypt | Vault read before collection |
 | unedited rejects a schedule | work_days set to a word by hand | Stop with the line and repair |
 | unedited rejects source kinds | work/sources.yaml edited by hand | Git, gh and command in #2770, broken rows in #2771 |
-| watch_source sees a configured mailbox | mail.yaml edited by hand | Only when due, remote polling still open |
-| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Local ICS served, subscribed ICS and Graph collection still open |
+| watch_source sees a configured mailbox | mail.yaml edited by hand | Poll only when due. Keep the previous successful check on a partial scan. |
+| watch_source sees a remote calendar | day/calendars.yaml edited by hand | Read subscribed ICS and Graph after checking local files. An unavailable feed produces a note and the other sources continue. |
 | save_for_watch cannot use the selected ladder | ladders/sample.yaml written by ladder import | Use the day end settings reader |
 | save_for_watch rejects a nonpersonal machine | machine.yaml written by machine set | #2711 |
 | save_for_watch cannot read the machine | machine.yaml cut during a write | Stop before startup |
@@ -15862,9 +16044,16 @@ the encrypted file has no editable line numbers.
 
 Watcher status counts today's results by kind even when a row has no ID.
 A refresh needs each ID to match saved results before it appends new rows.
-With a saved plan and a usable end hour, an interval turn can still suggest
-a task despite a malformed start hour. Python handles that turn before any
-native collection. The web watcher checks that the source and connector
+With today's saved plan and a usable end hour, the pinned Python watcher
+could silently suggest a task despite an invalid `work_start`.
+The native interval launcher stops before writing or collecting and exits 1.
+The repair names the setting in `settings.yaml`. Set it to a quoted time such as `'09:00'`.
+A running interval watcher logs the repair and retries on the next turn.
+It keeps retrying across a reload, including one requested with SIGUSR2.
+With no configured zone or `TZ`, a regular localtime file outside the zoneinfo tree means UTC.
+Quoted hours accept Unicode decimal digits, signed zero and underscores between digits.
+`POST /api/watch/on` returns the same repair with HTTP 400 before starting the watcher.
+The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.
 If the watcher cannot open a sealed record, restore the matching backup
 key. The watcher keeps the sealed file and retries on the next turn.
@@ -16030,3 +16219,11 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Success**: 0 handovers on damaged records and 0 changed files. The oldest bad question in the window is named first.
 - **Pivot**: 1 wrong file, changed byte or refusal after repair means revisit the read order and window boundaries.
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+### Startup with mail and subscribed calendars (#1835)
+
+- **Hypothesis**: Sharing the watcher readers keeps startup native when a mail account or calendar subscription is due, fresh or unavailable.
+- **Measurement**: Run the hosted `step_rust29f_used` comparisons against the pinned Python revision. Check daily rows, mail inbox, cursors, events and the startup report.
+- **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
+- **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1835

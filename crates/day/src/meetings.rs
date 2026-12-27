@@ -37,8 +37,23 @@ pub struct Meeting {
     pub end_text: String,
 }
 
+/// The watcher checks source shapes before committing to the turn.
+/// Only the calendar step needs facts beyond the planner's busy times.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum CalendarRead {
+    #[default]
+    Plan,
+    Check,
+    /// A committed startup or watcher building its plan or log after preflight.
+    WatchPlan,
+    /// The turn snapshot includes the first day’s organizer and recurrence facts.
+    Facts,
+}
+
 #[derive(Clone, Default)]
 pub struct Calendar {
+    pub linked: bool,
+    pub events: Vec<calendar::Event>,
     /// Any calendar is configured.
     pub connected: bool,
     /// The local sources Python cannot read, shared by all days.
@@ -48,6 +63,14 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    /// Only the first day supplies watcher results. Keep its errors in source order.
+    pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
+        (
+            self.events,
+            self.day_errors.into_values().next().unwrap_or(self.errors),
+        )
+    }
+
     /// Known reconnect notes are safe to display in web planner views.
     pub(crate) fn only_reconnect_notes(&self) -> bool {
         self.errors
@@ -99,7 +122,13 @@ type Read = std::result::Result<String, &'static str>;
 /// `Path(file).read_text`. None for a failure whose name is not recorded.
 fn file_text(file: &Path) -> Option<Read> {
     let class = match std::fs::read(file) {
-        Ok(bytes) => return Some(String::from_utf8(bytes).map_err(|_| "UnicodeDecodeError")),
+        Ok(bytes) => {
+            return Some(
+                String::from_utf8(bytes)
+                    .map(|text| calendar::universal_newlines(&text))
+                    .map_err(|_| "UnicodeDecodeError"),
+            )
+        }
         Err(error) => match error.kind() {
             std::io::ErrorKind::NotFound => "FileNotFoundError",
             std::io::ErrorKind::IsADirectory => "IsADirectoryError",
@@ -124,7 +153,10 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
 /// text with a byte-order mark, with no whole component, or cut before the
 /// calendar closes. None for a shape only Python reads.
 fn calendar_text(text: String) -> Option<Read> {
-    let text = closed(text);
+    let text = calendar::python_lines(&closed(text));
+    if calendar::bare_line(&text) {
+        return Some(Err("ValueError"));
+    }
     let bad_start = text.starts_with('\u{feff}') || !begins(&text, "BEGIN:");
     if bad_start || !begins(&text, "END:") || cut(&text) {
         return Some(Err("ValueError"));
@@ -346,9 +378,37 @@ enum Located {
     Read(Read),
 }
 
+/// Python reads a literal file:// path directly. Other spellings go through
+/// check_host and urllib, which removes fragments and decodes the path.
+fn file_link(url: &str, rest: &str, allowed: Option<&[String]>) -> Option<Read> {
+    let direct = url.starts_with("file:///");
+    let rest = if direct {
+        rest
+    } else {
+        rest.split('#').next()?
+    };
+    let (host, path) = match rest.strip_prefix("//") {
+        Some(address) => address.split_at(address.find('/').unwrap_or(address.len())),
+        None => ("", rest),
+    };
+    let host = host.to_ascii_lowercase();
+    if !matches!(host.as_str(), "" | "localhost" | "127.0.0.1" | "[::1]") {
+        return Some(Err("URLError"));
+    }
+    if direct {
+        return file_text(Path::new(path));
+    }
+    let policy_host = if rest.starts_with("//") { &host } else { url };
+    if !careerbrew_sources::http::host_allowed(policy_host, allowed) {
+        return Some(Err("ConnectorError"));
+    }
+    let path = transport::unquoted(path);
+    file_text(Path::new(&path)).map(|result| result.map_err(|_| "URLError"))
+}
+
 /// The `url` of a row, resolved. None when only Python can fetch it. With
-/// `kept` there is no hand-over: a secret tool ran or the day is claimed, so
-/// a link this program cannot read is an error.
+/// `kept`, an unreadable subscription is a source error after a watcher
+/// preflight, a secret command or a day-end claim.
 fn located(
     reference: &str,
     network: &Transport,
@@ -365,17 +425,33 @@ fn located(
         Ok(url) => url,
         Err(class) => return Some(Located::Read(Err(class))),
     };
-    if let Some(path) = url.strip_prefix("file://") {
-        let read = file_text(Path::new(path)).or(kept.then_some(Err("OSError")));
-        return read.map(Located::Read);
+    if let Some((scheme, rest)) = url.split_once(':') {
+        if scheme.eq_ignore_ascii_case("file") {
+            return file_link(&url, rest, allowed)
+                .or(kept.then_some(Err("OSError")))
+                .map(Located::Read);
+        }
     }
     // Neither the policy check nor the request sees the part after `#`.
     let url = url
         .split_once('#')
         .map_or(url.as_str(), |(before, _)| before);
     let url = url.replacen("webcal://", "https://", 1);
+    // urllib validates bracketed addresses before opening a connection.
+    if let Some((_, rest)) = url.split_once("://") {
+        let authority = rest.split(['/', '?']).next().unwrap_or_default();
+        if authority.contains(['[', ']'])
+            && !authority
+                .strip_prefix('[')
+                .and_then(|s| s.split_once(']'))
+                .is_some_and(|(address, _)| address.parse::<std::net::Ipv6Addr>().is_ok())
+        {
+            return Some(Located::Read(Err("ValueError")));
+        }
+    }
     let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
-        return kept.then(|| Located::Read(Err(refused_link(&url, allowed))));
+        let class = refused_link(&url, allowed);
+        return (kept || class == "ValueError").then_some(Located::Read(Err(class)));
     };
     if network.proxied(&parsed.host) {
         return None;
@@ -388,6 +464,7 @@ fn located(
 /// instead. `others` are the texts read so far.
 fn feed(
     text: String,
+    me: Vec<String>,
     index: usize,
     kept: bool,
     others: &[&str],
@@ -411,7 +488,7 @@ fn feed(
         None => return None,
     };
     Some(match read {
-        Ok(text) => Source::Ics(text),
+        Ok(text) => Source::Ics(text, me),
         Err(class) => Source::Note(format!("ics: {class}")),
     })
 }
@@ -485,7 +562,7 @@ fn drop_unread(
         let taken = sources.iter().enumerate().filter_map(|(at, source)| {
             let counts = !linked.contains(&at) || at <= index;
             match source {
-                Source::Ics(text) if counts => Some(text.as_str()),
+                Source::Ics(text, _) if counts => Some(text.as_str()),
                 _ => None,
             }
         });
@@ -500,20 +577,20 @@ fn read_texts(sources: &[Source]) -> Vec<&str> {
     sources
         .iter()
         .filter_map(|source| match source {
-            Source::Ics(text) => Some(text.as_str()),
+            Source::Ics(text, _) => Some(text.as_str()),
             _ => None,
         })
         .collect()
 }
 
 enum Source {
-    Ics(String),
+    Ics(String, Vec<String>),
     /// A link that is checked and not fetched yet, and whether it may still
     /// hand over (`false`) or must end as an error row (`true`).
-    Link(String, bool),
+    Link(String, bool, Vec<String>),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
-    Graph(Fields),
+    Graph(Fields, String),
 }
 
 /// The note `events_for` adds when the sign-in gives no token. `msauth` turns a
@@ -568,22 +645,25 @@ pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
-fn graph_config(row: &Fields, network: &Transport, allowed: Option<&[String]>) -> Option<()> {
-    match field(row, "api") {
-        None => {}
-        Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
+fn graph_api(row: &Fields) -> Option<(String, String)> {
+    let api = match field(row, "api") {
+        None => GRAPH_API,
+        // Python and the native transport can map a Unicode host differently.
+        Some(Canon::Str(api)) if api.is_ascii() => api.trim_end_matches('/'),
         _ => return None,
-    }
-    let Some(Canon::Str(_)) = field(row, "token") else {
-        return None;
     };
-    if !device(row) {
-        return Some(());
-    }
-    if network.proxied("login.microsoftonline.com") {
+    let parsed = careerbrew_sources::http::parse_url(api).ok()?;
+    if api.contains(['?', '#'])
+        || careerbrew_sources::http::rewritten(api)
+        || (parsed.scheme != "https"
+            && !matches!(
+                careerbrew_sources::http::policy_host(&parsed.host),
+                "127.0.0.1" | "localhost" | "::1"
+            ))
+    {
         return None;
     }
-    careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).ok()
+    Some((api.to_owned(), parsed.host))
 }
 
 fn device(row: &Fields) -> bool {
@@ -617,6 +697,7 @@ fn me_addresses(value: Option<&Canon>) -> Option<Vec<String>> {
     let all: Vec<String> = match value {
         None | Some(Canon::Null | Canon::Bool(false)) => Vec::new(),
         Some(Canon::Int(n)) if n.to_string() == "0" => Vec::new(),
+        Some(Canon::Float(n)) if *n == 0.0 => Vec::new(),
         Some(Canon::Str(text)) => text
             .chars()
             .map(|c| me_item(&Canon::Str(c.to_string())))
@@ -702,6 +783,7 @@ pub fn load(
     fetch: Fetch,
     checks_only: bool,
     links: &Links,
+    mode: CalendarRead,
 ) -> Option<Calendar> {
     damage::check(damage::local_problem(store, root, home))?;
     let mut rows = configured(store, root)?;
@@ -744,30 +826,65 @@ pub fn load(
         return Some(out);
     }
     let zone = calendar::zone(zone).ok()?;
+    // Even a proxy check can start a command. Validate the entire list,
+    // including plugin calendars, before processing the first source.
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let address = match field(&row, "kind") {
+                Some(Canon::Str(kind)) if kind == "graph" => Some(graph_api(&row)?),
+                _ => None,
+            };
+            Some((row, address))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let mut network = Transport::from_env().within(Duration::from_secs(30));
     let parses = |zones: &mut calendar::ZoneBlocks, text: &str, date| {
         zones.parse(text, date, zone, &[]).is_ok()
     };
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
-    for (index, row) in rows.into_iter().enumerate() {
+    let committed = matches!(mode, CalendarRead::Facts | CalendarRead::WatchPlan);
+    let facts = matches!(mode, CalendarRead::Check | CalendarRead::Facts);
+    for (index, (row, address)) in rows.into_iter().enumerate() {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
         match kind.as_str() {
             "ics" if remote && link(&row).is_some() => {
+                out.linked = true;
+                let me = if facts {
+                    me_addresses(field(&row, "me"))?
+                } else {
+                    vec![]
+                };
+                if mode == CalendarRead::Check {
+                    // The host is part of the secret. Only a blanket proxy
+                    // exemption can be established without resolving it.
+                    if network.proxied("") {
+                        return None;
+                    }
+                    continue;
+                }
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let link = link(&row)?;
-                // A day end cannot hand over after its claim, and no run can
-                // after its secret tool.
-                let kept = runs_a_tool(link) || refresh_started.is_some();
-                sources.push(match located(link, &network, allowed, links, kept)? {
-                    Located::Link(url) => Source::Link(url, kept),
+                // After preflight the watcher must keep the other calendars,
+                // even when the link came from an environment variable.
+                let kept = committed || runs_a_tool(link) || refresh_started.is_some();
+                let located = located(link, &network, allowed, links, kept)
+                    .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
+                sources.push(match located {
+                    Located::Link(url) => Source::Link(url, kept, me),
+                    Located::Read(Ok(text))
+                        if committed && damage::component_problem(&text, FILE).is_some() =>
+                    {
+                        Source::Note(UNREAD.into())
+                    }
                     Located::Read(Ok(text)) => {
-                        feed(text, index, kept, &read_texts(&sources), &days, parses)?
+                        feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
                     }
                     Located::Read(Err(class)) => Source::Note(format!("ics: {class}")),
                 });
@@ -778,7 +895,14 @@ pub fn load(
                     Err(class) => Err(class),
                 };
                 match read {
-                    Ok(text) => sources.push(Source::Ics(text)),
+                    Ok(text) => {
+                        let me = if facts {
+                            me_addresses(field(&row, "me"))?
+                        } else {
+                            vec![]
+                        };
+                        sources.push(Source::Ics(text, me));
+                    }
                     Err(class) => {
                         let note = format!("ics: {class}");
                         out.errors.push(note.clone());
@@ -787,31 +911,49 @@ pub fn load(
                 }
             }
             "graph" if remote => {
+                let (api, host) = address?;
                 if allowed_hosts.is_none() {
-                    let allowed = careerbrew_sources::allowed_hosts().ok()?;
-                    careerbrew_sources::http::check_host(GRAPH_API, allowed.as_deref()).ok()?;
-                    if network.proxied("graph.microsoft.com") {
-                        return None;
-                    }
-                    allowed_hosts = Some(allowed);
+                    allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
-                graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
-                sources.push(Source::Graph(row));
+                out.linked = true;
+                // Cache the policy, but check each source before resolving its token.
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                let mut hosts = std::iter::once(api.as_str())
+                    .chain(device(&row).then_some("login.microsoftonline.com"));
+                if let Err(error) =
+                    hosts.try_for_each(|host| careerbrew_sources::http::check_host(host, allowed))
+                {
+                    let note = graph_error(error);
+                    out.errors.push(note.clone());
+                    sources.push(Source::Note(note));
+                    continue;
+                }
+                if !matches!(field(&row, "token"), Some(Canon::Str(_)))
+                    || network.proxied(&host)
+                    || (device(&row) && network.proxied("login.microsoftonline.com"))
+                {
+                    return None;
+                }
+                if mode != CalendarRead::Check {
+                    sources.push(Source::Graph(row, api));
+                }
             }
             _ => return None,
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    readable(&read_texts(&sources), &days, parses)?;
+    if !committed {
+        readable(&read_texts(&sources), &days, parses)?;
+    }
     if checks_only {
         return Some(out);
     }
     if fetch == Fetch::Skip {
-        sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(_)));
+        sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(..)));
     }
     let mut linked = Vec::new();
     for index in 0..sources.len() {
-        let Source::Link(url, kept) = &sources[index] else {
+        let Source::Link(url, kept, me) = &sources[index] else {
             continue;
         };
         linked.push(index);
@@ -822,12 +964,16 @@ pub fn load(
         let allowed = allowed_hosts.as_ref()?.as_deref();
         // From here None ends the command: see `LINK_STOP`.
         let source = match fetched(url, &network, allowed) {
+            Ok(text) if committed && damage::component_problem(&text, FILE).is_some() => {
+                Source::Note(UNREAD.into())
+            }
             Ok(text) => {
                 if !kept && fetch == Fetch::Tolerant {
                     damage::subscription(&text, index)?;
                 }
                 feed(
                     text,
+                    me.clone(),
                     index,
                     *kept || fetch == Fetch::Tolerant,
                     &read_texts(&sources[..index]),
@@ -846,20 +992,27 @@ pub fn load(
             drop_unread(&mut sources, &linked, &days, parses);
         }
         // A feed the parser refuses stops before a token refresh writes.
-        readable(&read_texts(&sources), &days, parses)?;
+        if !committed {
+            readable(&read_texts(&sources), &days, parses)?;
+        }
     }
     enum CalendarFeed {
-        Ics(String),
+        Ics(String, Vec<String>),
         Note(String),
-        Graph { token: String, device: bool },
+        Graph {
+            token: String,
+            device: bool,
+            api: String,
+        },
+        Window(calendar::GraphWindow),
     }
     let mut calendars = Vec::new();
     for source in sources {
         match source {
-            Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Ics(text, me) => calendars.push(CalendarFeed::Ics(text, me)),
             Source::Link(..) => return None,
             Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
-            Source::Graph(row) => {
+            Source::Graph(row, api) => {
                 let device = device(&row);
                 if device {
                     // A refresh can rotate the credential before the calendar
@@ -872,7 +1025,27 @@ pub fn load(
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 match transport::outlook_bearer(&network, &cfg, allowed) {
-                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
+                    Ok(token) if committed => {
+                        let headers = graph_headers(&token);
+                        let mut request = |url: &str| network.get_json(url, &headers, allowed);
+                        match calendar::graph_calendar_window(
+                            date_of(days.start)?,
+                            date_of(days.end)?,
+                            zone,
+                            &api,
+                            &mut request,
+                        ) {
+                            Ok(events) => calendars.push(CalendarFeed::Window(events)),
+                            Err(error) => {
+                                let note = graph_error(error);
+                                if device && !out.errors.contains(&note) {
+                                    out.errors.push(note.clone());
+                                }
+                                calendars.push(CalendarFeed::Note(note));
+                            }
+                        }
+                    }
+                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device, api }),
                     Err(error) => {
                         let note = token_failure(&cfg, &error);
                         out.errors.push(note.clone());
@@ -890,9 +1063,10 @@ pub fn load(
         let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
-                CalendarFeed::Ics(text) => match zones.parse(text, date, zone, &[]).ok()? {
-                    Some(events) => events,
-                    None => {
+                CalendarFeed::Ics(text, me) => match zones.parse(text, date, zone, me) {
+                    Ok(Some(events)) => events,
+                    Err(_) if !committed => return None,
+                    Ok(None) | Err(_) => {
                         let note = "ics: ValueError".to_owned();
                         if day == first_day {
                             out.errors.push(note.clone());
@@ -905,14 +1079,30 @@ pub fn load(
                     errors.push(note.clone());
                     continue;
                 }
-                CalendarFeed::Graph { token, device } => {
-                    let headers = [
-                        ("Authorization", format!("Bearer {token}")),
-                        ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
-                    ];
+                CalendarFeed::Window(window) => {
+                    if window.invalid_days.contains(&date) {
+                        errors.push("graph: ValueError".to_owned());
+                        continue;
+                    }
+                    if day == first_day && window.undated_error {
+                        errors.push("graph: ValueError".to_owned());
+                    }
+                    // The API returns overlaps, including events that began yesterday.
+                    let start = date.and_hms_opt(0, 0, 0)?;
+                    let end = date.succ_opt()?.and_hms_opt(0, 0, 0)?;
+                    window
+                        .events
+                        .iter()
+                        .filter(|e| e.start.naive_local() < end && e.end.naive_local() > start)
+                        .take(100)
+                        .cloned()
+                        .collect()
+                }
+                CalendarFeed::Graph { token, device, api } => {
+                    let headers = graph_headers(token);
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
-                    match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
+                    match calendar::graph_calendar(date, zone, api, &mut fetch) {
                         Ok(events) => events,
                         Err(error) => {
                             let error = graph_error(error);
@@ -929,6 +1119,9 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
+                if facts && day == first_day {
+                    out.events.push(event.clone());
+                }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
                 // Python prints and compares wall-clock times only.
                 meetings.push(Meeting {
@@ -944,12 +1137,20 @@ pub fn load(
         out.days.insert(day, meetings);
         out.day_errors.insert(day, errors);
     }
+    out.events.sort_by_key(|event| event.start);
     Some(out)
 }
 
 /// The date `day` days after 1970-01-01.
 fn date_of(day: i64) -> Option<chrono::NaiveDate> {
     chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?.checked_add_signed(chrono::Duration::days(day))
+}
+
+fn graph_headers(token: &str) -> [(&'static str, String); 2] {
+    [
+        ("Authorization", format!("Bearer {token}")),
+        ("Prefer", r#"outlook.timezone="UTC""#.to_owned()),
+    ]
 }
 
 fn graph_error(error: careerbrew_sources::SourceError) -> String {
@@ -1006,6 +1207,7 @@ mod tests {
         let seven = Canon::Int("7".parse().unwrap());
         let list = Canon::List(vec![seven, Canon::Bool(true), Canon::Null, text("")]);
         assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
+        assert!(me_addresses(Some(&Canon::Float(-0.0))).unwrap().is_empty());
         assert!(me_addresses(None).unwrap().is_empty());
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
         assert_eq!(
@@ -1013,6 +1215,43 @@ mod tests {
             ["[7, true, none, '']"]
         );
         assert!(me_addresses(Some(&Canon::Int("7".parse().unwrap()))).is_none());
+    }
+
+    #[test]
+    fn odd_line_forms_read_as_python_reads_them() {
+        let plain = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        for (old, new) in [
+            ("BEGIN:VEVENT", "BEGIN;X-P=\"a:b\":VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN :VEVENT"),
+            ("END:VEVENT", "END ;X-P=1:VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN:VE\r\n\r\n VENT"),
+        ] {
+            let text = plain.replace(old, new);
+            assert_eq!(calendar::python_lines(&text), plain, "{text:?}");
+            assert_eq!(calendar_text(text), Some(Ok(plain.to_owned())));
+        }
+        let only_cr = plain.replace("\r\n", "\r");
+        assert_eq!(calendar_text(only_cr.clone()), Some(Err("ValueError")));
+        assert_eq!(
+            calendar::universal_newlines(&only_cr),
+            plain.replace('\r', "")
+        );
+        let bare = plain.replace("BEGIN:VEVENT\r\n", "BEGIN:VEVENT\r\nsync\r\n");
+        assert_eq!(calendar::python_lines(&bare), plain);
+        let outside = plain.replace("BEGIN:VEVENT", "sync\r\nBEGIN:VEVENT");
+        assert_eq!(calendar_text(outside), Some(Err("ValueError")));
+        assert_eq!(calendar::python_lines(&format!("\n {plain}")), plain);
+        let empty = plain.replace("BEGIN:VEVENT", "X-NOTE;LANGUAGE=en\r\nBEGIN:VEVENT");
+        // `icalendar` ends a line of parameters and no value with a colon.
+        let ended = empty.replace("LANGUAGE=en", "LANGUAGE=en:");
+        assert_eq!(calendar_text(empty), Some(Ok(ended)));
+        let bogus = plain.replace("END:VEVENT", "END;BOGUS:VCALENDAR\r\nEND:VEVENT");
+        assert_eq!(calendar::python_lines(&bogus), plain);
+        for (value, held) in [("VEVENT\r", "VEVENT\u{fdd0}"), ("VEVENT ", "VEVENT ")] {
+            let text = plain.replace("BEGIN:VEVENT", &format!("BEGIN:{value}"));
+            let want = plain.replace("BEGIN:VEVENT", &format!("BEGIN:{held}"));
+            assert_eq!(calendar::python_lines(&text), want, "{value:?}");
+        }
     }
 
     #[test]

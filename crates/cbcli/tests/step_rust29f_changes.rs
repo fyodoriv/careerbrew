@@ -52,12 +52,15 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// Read plaintext or sealed stale marks from the last native refresh.
-fn prep_marks(h: &Home) -> serde_json::Value {
+fn saved_text(h: &Home, rel: &str) -> String {
     let key = std::fs::read_to_string(&h.key).ok();
-    let bytes = std::fs::read(h.data.join("prep/stale.json")).unwrap();
+    let bytes = std::fs::read(h.data.join(rel)).unwrap();
     let text = careerbrew_vault::open(key.as_deref().map(str::trim), &bytes).unwrap();
-    serde_json::from_slice(&text).unwrap()
+    String::from_utf8(text).unwrap()
+}
+
+fn prep_marks(h: &Home) -> serde_json::Value {
+    serde_json::from_str(&saved_text(h, "prep/stale.json")).unwrap()
 }
 
 /// The refresh marks prep stale even when today's log already exists.
@@ -73,15 +76,50 @@ fn a_company_change_marks_prep_stale_on_start() {
             cli: &[ARGS],
             files,
         });
+        // The refresh rebuilds a missing plan but keeps a populated one.
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+        };
+        let store = careerbrew_vault::store::Store::new(&h.data, files.is_empty(), &keys);
+        let read = |rel| serde_json::from_str::<serde_json::Value>(&saved_text(&h, rel)).unwrap();
+        let inbox_path = "day/inbox.json";
+        let plan_path = "day/plan-2026-11-30.json";
+        let mut inbox = read(inbox_path);
+        let goal = inbox["items"][0]["id"].as_str().unwrap().to_owned();
+        inbox["items"][0]["id"] = "retired-goal".into();
+        std::fs::remove_file(h.data.join(plan_path)).unwrap();
+        store
+            .write_text(&h.data.join(inbox_path), &inbox.to_string())
+            .unwrap();
+        store
+            .write_text(
+                &h.data.join("day/log-2026-11-30.md"),
+                "# Previous work log\n",
+            )
+            .unwrap();
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
+        assert_eq!(want.code, Some(0), "{id}: {want:?}");
         assert!(
             want.events.iter().any(|e| e.contains("changes.pivot")),
             "{id}: {:?}",
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
+        let inbox = read(inbox_path);
+        assert_eq!(inbox["items"][0]["id"], goal);
+        assert!(inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["id"] != "retired-goal"));
+        let log = saved_text(&h, "day/log-2026-11-30.md");
+        assert!(log.starts_with("# Work log 2026-11-30\n"));
+        assert!(log.contains("\n## Done today\n"));
+        let plan = read(plan_path);
+        assert_eq!(plan["day"], "2026-11-30");
+        assert!(plan["schedule"].is_array() && plan["unplaced"].is_array());
         let marks = prep_marks(&h);
         assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
         for change in ["company changed", "company added"] {
@@ -113,6 +151,61 @@ fn a_start_after_a_company_change_keeps_stale_marks() {
     assert_eq!(again.code, Some(0), "{again:?}");
     assert!(!again.events.iter().any(|e| e.contains("changes.pivot")));
     assert_eq!(prep_marks(&h), marks);
+}
+
+#[test]
+fn a_failed_strategy_write_keeps_the_company_change_due() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-company-strategy",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            (
+                "career-ops/reports/007-synthetic-co.md",
+                "# Evaluation: Synthetic Co \u{2014} Staff Engineer\n**Score:** 4/5\n",
+            ),
+            ("out/strategy.md", "old"),
+        ],
+    );
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    let snapshot = h.data.join("changes/snapshot.json");
+    let before = fs::read(&snapshot).unwrap();
+    let page = h.data.join("out/strategy.md");
+    // The mode passes the read-only preflight but denies the owner's write.
+    fs::set_permissions(&page, fs::Permissions::from_mode(0o466)).unwrap();
+    let output = observe_current(&h, ARGS, &Side::Native);
+    fs::set_permissions(&page, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(output.code, Some(0), "{output:?}");
+    assert!(output.stdout.contains("start: ok"), "{output:?}");
+    assert_eq!(fs::read_to_string(&page).unwrap(), "old");
+    assert_eq!(fs::read(&snapshot).unwrap(), before);
+    let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events.lines().any(|line| {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            row["event"] == "day.source.error"
+                && row["source_kind"] == "changes"
+                && row["error"] == "permissionerror"
+        }),
+        "{events}"
+    );
+    let cursors: serde_json::Value =
+        serde_json::from_slice(&fs::read(h.data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["changes"]["ok"], false, "{cursors}");
+    assert_eq!(cursors["changes"]["error"], "PermissionError", "{cursors}");
+    age_cursors(&h);
+    let retry = observe_current(&h, ARGS, &Side::Native);
+    assert_eq!(retry.code, Some(0), "{retry:?}");
+    assert_ne!(fs::read(snapshot).unwrap(), before);
+    assert_ne!(fs::read_to_string(page).unwrap(), "old");
+    assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
 }
 
 #[test]
@@ -265,6 +358,31 @@ fn a_second_company_change_on_one_day_counts_no_new_result() {
     );
     assert_eq!(again.code, Some(0), "{again:?}");
     assert!(again.events.iter().any(|e| e.contains("changes.pivot")));
+    let rows = |rel| {
+        saved_text(&h, rel)
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let events = rows("changes/events.jsonl");
+    let results = rows("day/2026-11-30.jsonl");
+    let pivots: Vec<_> = results
+        .iter()
+        .filter(|r| r["kind"] == "pivot" && r["source"] == "changes")
+        .collect();
+    assert_eq!(events.len(), 4);
+    assert_eq!(pivots.len(), 3);
+    for event in &events {
+        assert_eq!(event["kind"], "company");
+        let prefix = format!("pivot:company:{}:", event["id"].as_str().unwrap());
+        assert_eq!(
+            pivots
+                .iter()
+                .filter(|row| row["id"].as_str().unwrap().starts_with(&prefix))
+                .count(),
+            1
+        );
+    }
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
@@ -774,6 +892,240 @@ fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
 const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n";
 const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
 
+/// Keep today's log. Only the subscription can add a result and force a rebuild.
+fn linked_only() -> Home {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-grant-due",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'keychain:example-link'}\n",
+            ),
+        ],
+    );
+    assert!(h.data.join("day/log-2026-11-30.md").is_file());
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let path = h.data.join("day/cursors.json");
+    let mut cursors: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+    for name in ["feed", "mail", "changes"] {
+        cursors[name]["at"] = now.clone().into();
+    }
+    cursors["calendar"]["at"] = "2000-01-01T00:00:00".into();
+    std::fs::write(path, cursors.to_string()).unwrap();
+    std::fs::write(h.home.join("work.ics"), MEETINGS).unwrap();
+    with_env(&mut h, "USER", "sample");
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"echo called >> "$HOME/lookup"
+echo "${SYNTH_URL:-file://$HOME/work.ics}""#,
+        )],
+    );
+    h
+}
+
+#[test]
+fn proxied_subscription_hands_over_before_the_keychain_or_request() {
+    let mut h = linked_only();
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    with_env(
+        &mut h,
+        "HTTPS_PROXY",
+        &format!("http://{}", proxy.local_addr().unwrap()),
+    );
+    with_env(&mut h, "NO_PROXY", "other.example.invalid");
+    with_env(
+        &mut h,
+        "SYNTH_URL",
+        "https://calendar.example.invalid/work.ics",
+    );
+    keep(&h);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], "proxied subscription");
+    assert!(!h.home.join("lookup").exists());
+    proxy.set_nonblocking(true).unwrap();
+    assert_eq!(
+        proxy.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn local_file_subscription_forms_keep_the_meeting() {
+    for prefix in ["file:", "file://", "file://localhost", "FILE:"] {
+        let mut h = linked_only();
+        let path = h.home.join("work.ics");
+        let url = format!("{prefix}{}", path.display());
+        with_env(&mut h, "SYNTH_ICS", &url);
+        plant(
+            &h,
+            &[(
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n",
+            )],
+        );
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{prefix}: {:?}", got.events);
+        assert!(
+            !got.events
+                .iter()
+                .any(|event| event.contains("calendar.error")),
+            "{prefix}: {:?}",
+            got.events
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"), "{prefix}: {rows}");
+    }
+}
+
+#[test]
+fn an_invalid_subscription_keeps_the_other_calendars_results() {
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n- {kind: ics, path: ~/work.ics}\n";
+    for (url, class) in [
+        ("invalid-url", "valueerror"),
+        ("https://[", "valueerror"),
+        ("unknown://example.invalid/", "urlerror"),
+    ] {
+        let mut h = linked_only();
+        with_env(&mut h, "SYNTH_ICS", url);
+        plant(&h, &[("day/calendars.yaml", calendars)]);
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{:?}", got.events);
+        assert!(
+            got.events
+                .iter()
+                .any(|row| row.contains("calendar.error") && row.contains(class)),
+            "{:?}",
+            got.events
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"), "{url}: {rows}");
+    }
+}
+
+#[test]
+fn a_linked_calendar_alone_can_trigger_due_research() {
+    for (checked, expected) in [
+        ("null", "refreshed: 1 note(s)"),
+        ("'2026-11-29T09:00:00+00:00'", "unchanged"),
+    ] {
+        let h = linked_only();
+        plant_read_grant(&h, checked);
+        let path = h.home.join("design.txt");
+        std::fs::write(&path, "Decision: ship the sample plan\n").unwrap();
+        // Normalizing a changed reference resets its last check.
+        let document = path.canonicalize().unwrap();
+        let projects = format!(
+            "projects:\n  parser:\n    sources:\n    - {{kind: doc, ref: '{}', checked_at: {checked}, status: unchanged}}\n    tasks: []\n",
+            document.display()
+        );
+        plant(&h, &[("work/projects.yaml", &projects)]);
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        // The result triggers a rebuild. It must reuse the poll’s subscription.
+        assert_eq!(
+            std::fs::read_to_string(h.home.join("lookup")).unwrap(),
+            "called\n"
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"));
+
+        let saved = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        let ledger = careerbrew_setup::value::yaml_read(&saved).unwrap();
+        let source = &ledger["projects"]["parser"]["sources"][0];
+        assert_eq!(source["status"], expected);
+        let stamp = source["checked_at"].as_str().unwrap();
+        if checked == "null" {
+            assert!(stamp.starts_with("2026-11-30T"), "{stamp}");
+        } else {
+            assert_eq!(stamp, checked.trim_matches('\''));
+        }
+    }
+}
+
+/// A linked feed must keep facts that a free/busy planner does not need.
+#[test]
+fn linked_calendars_keep_the_organizer_series_and_privacy_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "watch-linked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS', me: [me@example.invalid]}\n- {kind: graph, token: 'env:SYNTH_GRAPH'}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("day/calendars.yaml", calendars),
+        ],
+    );
+    let subscription = h.home.join("work.ics");
+    std::fs::write(&subscription, MEETINGS).unwrap();
+    with_env(
+        &mut h,
+        "SYNTH_ICS",
+        &format!("file://{}", subscription.display()),
+    );
+    h.oracle_inputs.push(subscription);
+    let http = h.home.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    let reply = graph.join("v1.0_me_calendarView.json");
+    let event = |id: &str, show: &str, hour: &str| {
+        serde_json::json!({
+            "subject": id, "id": id, "type": "exception", "isOrganizer": true,
+            "sensitivity": "private", "showAs": show,
+            "start": {"dateTime": format!("2026-11-30T{hour}:00:00Z")},
+            "end": {"dateTime": format!("2026-11-30T{hour}:30:00Z")}
+        })
+    };
+    let response = serde_json::json!({"value": [
+        event("earlier", "busy", "05"), event("free", "free", "04"), event("later", "busy", "12")
+    ]});
+    std::fs::write(&reply, response.to_string()).unwrap();
+    h.oracle_inputs.push(reply);
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+    with_env(&mut h, "SYNTH_GRAPH", "synthetic");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "linked calendar turn");
+    let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = results
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for title in ["Weekly review", "earlier"] {
+        let row = rows.iter().find(|r| r["title"] == title).unwrap();
+        assert_eq!(row["led"], true, "{row}");
+        assert_eq!(row["recurring"], true, "{row}");
+        if title == "earlier" {
+            assert_eq!(row["ref"], "outlook:earlier");
+            assert_eq!(row["personal"], true);
+        }
+    }
+    assert!(!rows
+        .iter()
+        .any(|r| r["title"] == "free" || r["title"] == "later"));
+}
+
 /// The calendar step adds one result for each ended meeting and logs a
 /// missing file; the next turn finds nothing new.
 #[test]
@@ -839,7 +1191,7 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
 /// Calendar files and `me` values Python reads or names in a note: a folder,
 /// an empty, blank, marked, non-text or broken file, a path relative to the
 /// command's folder, and a `me` that is a text, a map or odd list items.
-const ODD_CALENDARS: &str = "calendars:\n- kind: ics\n  path: '~'\n- kind: ics\n  path: ~/folder.ics\n- kind: ics\n  path: ~/empty.ics\n- kind: ics\n  path: ~/blank.ics\n- kind: ics\n  path: ~/mark.ics\n- kind: ics\n  path: ~/latin.ics\n- kind: ics\n  path: ~/page.ics\n- kind: ics\n  path: ~/open.ics\n- kind: ics\n  path: ~/two.ics\n- kind: ics\n  path: tests/fixtures/calendar/work.ics\n- kind: ics\n  path: tests/fixtures/calendar/gone.ics\n- kind: ics\n  path: ~/me1.ics\n  me: me@example.invalid\n- kind: ics\n  path: ~/me2.ics\n  me: {Me@Example.invalid: 1}\n- kind: ics\n  path: ~/me3.ics\n  me: [5, true, null, me@example.invalid]\n- kind: ics\n  path: ~/me4.ics\n  me: 0\n";
+const ODD_CALENDARS: &str = "calendars:\n- kind: ics\n  path: '~'\n- kind: ics\n  path: ~/folder.ics\n- kind: ics\n  path: ~/empty.ics\n- kind: ics\n  path: ~/blank.ics\n- kind: ics\n  path: ~/mark.ics\n- kind: ics\n  path: ~/latin.ics\n- kind: ics\n  path: ~/page.ics\n- kind: ics\n  path: ~/open.ics\n- kind: ics\n  path: ~/two.ics\n- kind: ics\n  path: tests/fixtures/calendar/work.ics\n- kind: ics\n  path: tests/fixtures/calendar/gone.ics\n- kind: ics\n  path: ~/me1.ics\n  me: me@example.invalid\n- kind: ics\n  path: ~/me2.ics\n  me: {Me@Example.invalid: 1}\n- kind: ics\n  path: ~/me3.ics\n  me: [5, true, null, me@example.invalid]\n- kind: ics\n  path: ~/me4.ics\n  me: 0\n- kind: ics\n  path: ~/lines.ics\n";
 
 #[test]
 fn a_work_turn_with_odd_calendar_files_is_like_python() {
@@ -877,6 +1229,14 @@ fn a_work_turn_with_odd_calendar_files_is_like_python() {
         let own = MEETINGS.replace("UID:u", &format!("UID:me{n}-u"));
         std::fs::write(h.home.join(format!("me{n}.ics")), own).unwrap();
     }
+    // A lone CR, a fold across a blank line and odd BEGIN and END lines.
+    let lines = MEETINGS
+        .replace("UID:u", "UID:lines-u")
+        .replace("BEGIN:VEVENT", "BEGIN;X-P=1:VEVENT")
+        .replace("END:VEVENT", "END :VEVENT")
+        .replace("Sample sync", "Sample\rsync")
+        .replace("Weekly review", "Weekly \n\n review");
+    std::fs::write(h.home.join("lines.ics"), lines).unwrap();
     edit_state(&h, |state| {
         state.insert("state".into(), "on".into());
     });
@@ -1365,6 +1725,71 @@ fn a_turn_beside_team_work_hours_like_python() {
     same_turn(&h, "rust29f-team-hours");
 }
 
+/// The saved team overrides the manifest's work start. A watcher that
+/// ignores the selection schedules the first task at 09:00 instead.
+#[test]
+fn selected_team_sets_the_first_work_block_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-selected-team",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_team_hours(&h, "09:00", "17:00");
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  work_start: '10:30'\n  target_level: staff\n  pm_report_title: Team update\n  future_team: [a, b]\n",
+            ),
+            ("plugins/demo/evidence.yaml", "sources: []\n"),
+            ("plugins/demo/commands/sync.md", "List the current tasks.\n"),
+            ("plugins/demo/team.yaml", "team: []\n"),
+            ("plugins/demo/careerbrew-plugin.yaml", r#"name: demo
+version: '1'
+team_settings: teams.yaml
+settings_defaults:
+  work_start: '09:00'
+  work_end: '17:00'
+  ladder: generic-swe
+  standup_minutes: 15
+  future_default: {nested: true}
+provides:
+  evidence_sources: evidence.yaml
+  commands: commands/
+connector_defaults:
+  jira: {base_url: https://jira.example.com}
+live: {team: team.yaml}
+policy:
+  agent_may_read_business: false
+  allowed_routes: [local]
+"#,
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for rel in ["day/log-2026-11-30.md", "day/plan-2026-11-30.json"] {
+        let _ = std::fs::remove_file(h.data.join(rel));
+    }
+    age_cursors(&h);
+    let files = [
+        "plugins/demo/teams.yaml",
+        "plugins/demo/careerbrew-plugin.yaml",
+    ];
+    let read = || files.map(|path| std::fs::read(h.data.join(path)).unwrap());
+    let before = read();
+    same_turn(&h, "rust29f-selected-team");
+    assert_eq!(read(), before);
+    let saved = std::fs::read(h.data.join("day/plan-2026-11-30.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(plan["schedule"][0]["start"], "2026-11-30T10:30+00:00");
+}
+
 /// A company plugin that lets an agent read business data, and one project
 /// source last checked at `checked`.
 fn plant_read_grant(h: &Home, checked: &str) {
@@ -1497,9 +1922,8 @@ fn a_turn_beside_team_file_hours_like_python() {
     same_turn(&h, "rust29f-team-file");
 }
 
-/// A granted source runs natively. Other team settings still hand over.
 #[test]
-fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
+fn a_rebuild_reads_due_sources_and_ignores_unselected_team_keys() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1513,23 +1937,19 @@ fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
     };
     let due = home();
     plant_read_grant(&due, "null");
-    // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
     assert_eq!(run(&due, args, &Side::Native, false).code, Some(0));
+
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
-    plant(
-        &team,
-        &[
-            (
-                "plugins/demo/teams.yaml",
-                "example:\n  target_level: staff\n",
-            ),
-            ("settings.yaml", "selected_team: example\n"),
-        ],
-    );
+    let teams = "plugins/demo/teams.yaml";
+    plant(&team, &[(teams, "example:\n  target_level: staff\n")]);
     keep(&team);
-    assert_refused_unwritten(&team, args, "a team value besides work hours");
+    assert_eq!(run(&team, args, &Side::Native, false).code, Some(0));
+    restore(&team);
+    plant(&team, &[(teams, "example:\n  future_setting: 1\n")]);
+    keep(&team);
+    assert_eq!(run(&team, args, &Side::Native, false).code, Some(0));
 }
 
 /// Without an interval the loop turns only in work hours. 07:00 is inside the

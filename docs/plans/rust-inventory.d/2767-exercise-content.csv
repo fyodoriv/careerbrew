@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_exercise_content.rs,keep-native,rust-00,Replay pinned AI exercise grades and reject vacuous answers (#2767)
+crates/cbcli/tests/common/oracle/step_exercise_content.json,keep-native,rust-00,Pinned learner verdicts for the AI exercise catalog (#2767)

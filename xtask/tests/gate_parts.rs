@@ -741,6 +741,7 @@ fn the_parts_run_every_gate_step_exactly_once() {
     // run only with CHECK_EVALS=1.
     let mut expected = gate_steps();
     expected.remove("evals");
+    expected.remove("unit");
     for os in OSES {
         let mut seen: Vec<String> = Vec::new();
         for part in parts(os) {
@@ -822,29 +823,6 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
     rust.extend(set(&NATIVE_CLI));
     assert_eq!(names("linux-rust"), rust);
     assert_eq!(names("broken-inputs"), set(&BROKEN_INPUTS));
-}
-
-#[test]
-fn only_linux_checks_uses_four_pytest_workers() {
-    let with_jobs: Vec<(String, i64)> = parts("linux")
-        .iter()
-        .filter(|p| !p["unit_jobs"].is_badvalue())
-        .map(|p| (part_name(p), p["unit_jobs"].as_i64().unwrap()))
-        .collect();
-    assert_eq!(with_jobs, [("checks".to_owned(), 4)]);
-    let linux = &workflow(CI)["jobs"]["linux"];
-    assert_eq!(
-        text(&linux["with"]["unit_jobs"]),
-        "${{ matrix.part.unit_jobs || 2 }}"
-    );
-    let nightly = &workflow(NIGHTLY)["jobs"]["macos"];
-    assert!(nightly["with"]["unit_jobs"].is_badvalue());
-    let part = called(text(&linux["uses"]));
-    assert_eq!(
-        part["on"]["workflow_call"]["inputs"]["unit_jobs"]["default"].as_i64(),
-        Some(2)
-    );
-    assert_eq!(text(&part["env"]["UNIT_JOBS"]), "${{ inputs.unit_jobs }}");
 }
 
 // ---------- the shell of the workflow steps ----------

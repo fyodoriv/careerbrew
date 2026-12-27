@@ -197,8 +197,7 @@ impl Runners {
             .env("FAKE_GATE_LOG", self.outside.path().join("calls"))
             .env("FAKE_GATE_FAILURE", self.outside.path().join("fail"))
             .env("CAREERBREW_NATIVE_TOOLS", "0")
-            .env("HEAVY_RUN_HELD", "1")
-            .env("UNIT_JOBS", "0");
+            .env("HEAVY_RUN_HELD", "1");
         cmd
     }
 
@@ -295,7 +294,6 @@ fn external_failures_override_legacy_passes() {
         ("format", "uv run ruff format --check ."),
         ("lint", "uv run ruff check ."),
         ("types", "uv run pyright"),
-        ("unit", "uv run pytest -q -n 0"),
         ("web-types", "npm run --silent typecheck"),
         ("rust-fmt", "cargo fmt --all --check"),
         ("rust-clippy", "cargo clippy --all-targets -- -D warnings"),
@@ -319,7 +317,6 @@ fn replacing_a_tool_outside_git_cannot_keep_a_pass() {
     for (step, tool) in [
         ("format", "uv"),
         ("lint", "uv"),
-        ("unit", "uv"),
         ("rust-test", "cargo"),
         ("rust-clippy", "cargo"),
         ("rust-fmt", "cargo"),

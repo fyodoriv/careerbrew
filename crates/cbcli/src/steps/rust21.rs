@@ -426,6 +426,20 @@ fn owner_goal(
         "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
         "minutes_per_day":args.int("minutes")?,
     });
+    // GoalError is printed by the owner command before a queue edit.
+    if args
+        .text("date")
+        .is_some_and(|date| !date.is_empty() && super::rust16::iso_date(date).is_none())
+        && !args.text("title")?.trim().is_empty()
+        && (10..=600).contains(&args.int("minutes")?)
+    {
+        return ok("date must be a date like 2026-11-05\n".into(), 1);
+    }
+    if matches!(goal["kind"].as_str(), Some("interview" | "job-search"))
+        && matches!(vault.role(), Ok(careerbrew_vault::sync::Role::Corporate))
+    {
+        return ok("This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.\n".to_owned(),1);
+    }
     match careerbrew_web::goals_act::set_owner_goal(
         vault,
         &repo()?,

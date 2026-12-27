@@ -1461,6 +1461,43 @@ fn day_update_keeps_completed_durations_on_summary_edits() {
 }
 
 #[test]
+fn earlier_question_errors_take_priority_over_an_unclosed_recheck() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "question-order",
+        cli: &[],
+        files: PLAIN,
+    });
+    for (step, text, pick, reason) in [
+        ("absent", "Ready?", "yes", "not in today's plan"),
+        ("/careerbrew", " ", "yes", "the question text is empty"),
+        (
+            "/careerbrew",
+            "Ready?",
+            "no",
+            "--pick must be one of the --option values",
+        ),
+    ] {
+        let args = [
+            "day",
+            "question",
+            "add",
+            step,
+            text,
+            "--option",
+            "yes",
+            "--pick",
+            pick,
+            "--recheck",
+            "sh -c 'open",
+        ];
+        let (got, _) = compare_live(&home, &args, true, reason);
+        assert_eq!(got.code, Some(2));
+        assert!(got.stdout.contains(reason), "{got:?}");
+    }
+}
+
+#[test]
 fn day_question_add_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {
@@ -2063,6 +2100,76 @@ const ENDED_BY_CLOCK: &[(&str, &str)] = &[
 ];
 
 #[test]
+fn damaged_pm_edits_stop_day_end_before_the_first_write() {
+    strict(NOW);
+    for (history, line) in [
+        ("[1]\n", 1),
+        ("100000000000000000000\n", 1),
+        ("{}\n\n[1]\n", 3),
+        ("{}\n{\n", 2),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "damaged-pm-edits",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        });
+        let day = home.data.join("day");
+        std::fs::create_dir_all(&day).unwrap();
+        std::fs::write(day.join("pm-edits.jsonl"), history).unwrap();
+        let expected = format!("error: day/pm-edits.jsonl, line {line}: a PM edit must be a JSON object (fix: restore the PM edit history from a backup). Nothing was changed.");
+        for args in [&["day", "end"][..], &["day", "end", "--json"]] {
+            assert_damage(&home, args, &expected);
+        }
+    }
+    // An ended day never reads the edits, so they cannot stop it.
+    let home = prepare_setup(&Setup {
+        id: "damaged-pm-edits",
+        cli: &[],
+        files: ENDED,
+    });
+    std::fs::write(home.data.join("day/pm-edits.jsonl"), "[1]\n").unwrap();
+    let mut command = std::process::Command::new(BIN);
+    common::base(&mut command, &home);
+    let output = command.args(["day", "end"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("already ended at"));
+}
+
+#[test]
+fn explicit_day_end_keeps_the_pinned_day_across_midnight() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-pinned-offset",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/GMT+4\nrun_pages: false\n"),
+            ("day/pm-2026-10-21.md", "Today:\n- Reviewed the change.\n"),
+        ],
+    });
+    // The PM update uses the saved edit's mtime in the configured zone.
+    let edited = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_792_542_600);
+    std::fs::File::open(home.data.join("day/pm-2026-10-21.md"))
+        .unwrap()
+        .set_modified(edited)
+        .unwrap();
+    keep(&home);
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-21T01:00+00:00");
+    let (got, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "explicit end across midnight",
+    );
+    assert_eq!(got.code, Some(0));
+    let saved = std::fs::read(home.data.join("day/work-2026-10-21.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(record["end"]["at"], "2026-10-21T01:00+00:00");
+    assert_eq!(record["end"]["pm"]["updated_at"], "2026-10-20T20:30-04:00");
+    assert!(!home.data.join("day/work-2026-10-20.json").exists());
+}
+
+#[test]
 fn day_end_on_an_ended_day_matches_python() {
     strict(NOW);
     let owner = prepare_setup(&Setup {
@@ -2414,6 +2521,76 @@ fn a_hostless_url_does_not_match_a_saved_pull_request() {
     let saved = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
     assert!(saved.contains("select the new owner"));
     assert!(saved.contains("review the draft"));
+}
+
+#[test]
+fn plugin_steps_leave_live_link_checks_available() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-link-stamp",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    plant(
+        &home,
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+    );
+    plant(
+        &home,
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: 1.0.0\nwork_steps: [{step: /sample-review, scope: review}]\n",
+    );
+    for (args, code) in [
+        (&check_text("pick a reviewer")[..], 2),
+        (&stamp(ASKED_ID, "https://example.com/evidence/1")[..], 0),
+    ] {
+        let (got, _) = compare_live(&home, args, true, "plugin link evidence");
+        assert_eq!(got.code, Some(code));
+    }
+}
+
+#[test]
+fn live_feed_records_allow_the_work_day_to_continue() {
+    strict(NOW);
+    const LIVE: &str = "timezone: Etc/UTC\nlive_source_max_age_minutes: 10080\nfeed_tool_sources: ['mcp__chat__*=chat']\nrun_pages: false\n";
+    let home = prepare_setup(&Setup {
+        id: "live-feed-work-day",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", LIVE),
+            ("work/live/state.json", "{}"),
+        ],
+    });
+    for args in [
+        &["day", "check"][..],
+        &[
+            "day",
+            "update",
+            "/careerbrew",
+            "--status",
+            "done",
+            "--link",
+            "https://example.com/pull/12",
+            "--handled",
+            "pr:demo/project#7",
+        ],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "Ready?",
+            "--recheck",
+            "true",
+        ],
+    ] {
+        assert_same(&home, args, true, "live feed settings");
+    }
+    plant(&home, ENDED[1].0, ENDED[1].1);
+    plant(&home, "metrics.jsonl", "{}\n");
+    assert_same(&home, &["day", "end"], true, "end alongside growth metrics");
 }
 
 #[test]

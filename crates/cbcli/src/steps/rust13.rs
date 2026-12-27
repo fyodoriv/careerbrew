@@ -261,7 +261,18 @@ fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None => &[][..],
             value => list(value)?,
         };
-        let rules = careerbrew_feed::feed::rules(root).ok()?;
+        let rules = match careerbrew_feed::feed::rules(root) {
+            Ok(rules) => rules,
+            Err(error) => {
+                let out = cli_error(
+                    ctx,
+                    "work.feed",
+                    &error.class.to_ascii_lowercase(),
+                    &error.message,
+                )?;
+                return super::said(out, terms, Said::One);
+            }
+        };
         for (rule, validated) in own.iter().zip(rules) {
             let name = validated["name"].as_str()?;
             let when = match get(rule, "when") {
@@ -2916,7 +2927,10 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 36] = [
+const INBOX_SETTINGS: [&str; 39] = [
+    "notify_backend",
+    "notify_quiet_hours",
+    "notify_batch_minutes",
     "inbox_expire_done",
     "inbox_group_min",
     "backup_targets",

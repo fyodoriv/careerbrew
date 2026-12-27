@@ -214,6 +214,9 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         ),
         "/good.ics" => (ok, EVENT.as_bytes().to_vec()),
         "/partial.ics" => (ok, EVENT.replace("END:VCALENDAR\r\n", "END:V").into_bytes()),
+        "/weekly.ics" => (ok, weekly().into_bytes()),
+        "/unknown.ics" => (ok, zoned("Synthetic/Nowhere").into_bytes()),
+        "/deep.ics" => (ok, nested().into_bytes()),
         "/zone.ics" => (ok, zoned("Eastern Standard Time").into_bytes()),
         "/outlook.ics" => (ok, outlook("-0500").into_bytes()),
         "/other-block.ics" => (ok, outlook("+0300").into_bytes()),
@@ -232,6 +235,34 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         "/card.ics" => (ok, b"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n".to_vec()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
+}
+
+fn weekly() -> String {
+    let rule = |name: &str, month: &str, week: &str, from: &str, to: &str| {
+        format!(
+            "BEGIN:{name}\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\nRRULE:FREQ=YEARLY;BYDAY={week}SU;BYMONTH={month}\r\nEND:{name}\r\n"
+        )
+    };
+    let zone = "Eastern Standard Time";
+    format!(
+        "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{}{}END:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:weekly\r\nDTSTART;TZID={zone}:20261026T090000\r\nDTEND;TZID={zone}:20261026T093000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Synthetic weekly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        rule("STANDARD", "11", "1", "-0400", "-0500"),
+        rule("DAYLIGHT", "3", "2", "-0500", "-0400"),
+    )
+}
+
+fn nested() -> String {
+    let event = |uid: &str, hour: &str| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261130T{hour}0000Z\r\nDTEND:20261130T{hour}3000Z\r\nSUMMARY:Synthetic {uid}\r\nEND:VEVENT\r\n"
+        )
+    };
+    let calendar = |body: String| format!("BEGIN:VCALENDAR\r\n{body}END:VCALENDAR\r\n");
+    let inner = calendar(event("inner", "15") + &calendar(event("deep", "16")));
+    calendar(format!(
+        "X-WR-TIMEZONE:America/Toronto\r\n{}{inner}",
+        event("outer", "14")
+    ))
 }
 
 fn reply(mut stream: std::net::TcpStream) {
@@ -301,23 +332,21 @@ fn requests(path: &str) -> usize {
     COUNTS.lock().unwrap().iter().filter(|p| *p == path).count()
 }
 
-/// A calendar server on this machine; it lives as long as the test process.
-/// The port is fixed: the link is part of each recorded case's inputs. So the
-/// tests of one process share one server, and a test in another process waits.
+// The recorded inputs use this authority. Each nextest process needs its own
+// listener because a slow subscription can outlive another test's timeout.
+const RECORDED_BASE: &str = "http://127.0.0.1:47371";
+
 fn serve() -> String {
     static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ADDRESS.get_or_init(listen).clone()
 }
 
 fn listen() -> String {
-    let started = std::time::Instant::now();
     let listener = loop {
-        match TcpListener::bind(("127.0.0.1", 47_371)) {
-            Ok(listener) => break listener,
-            Err(error) if started.elapsed() > std::time::Duration::from_secs(60) => {
-                panic!("the calendar server port stays busy: {error}")
-            }
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        // The refused-link case expects no listener on this port.
+        if socket.local_addr().unwrap().port() != 47_372 {
+            break socket;
         }
     };
     let address = listener.local_addr().unwrap();
@@ -362,6 +391,7 @@ fn put(home: &Home, name: &str, content: Option<&[u8]>) {
 fn linked(name: &str, address: &str) -> Home {
     let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
     let mut home = home(format!("calendar-link-{name}"), calendars, &[]);
+    home.aliases.push((serve(), RECORDED_BASE));
     with_env(&mut home, "SYNTHETIC_ICS", address);
     home
 }
@@ -453,13 +483,96 @@ fn a_subscribed_link_is_like_python() {
         }
     }
     // A link typed into the file as plain text is never fetched.
-    let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
+    let calendars = format!("calendars:\n- {{kind: ics, url: '{RECORDED_BASE}/words.ics'}}\n");
     let h = home("calendar-link-literal".to_owned(), calendars, &[]);
     compare_live(&h, &["day", "plan"], true, "link literal");
     // A link with a query right after its host, with a meeting on this day.
     let h = linked("query", &format!("{base}?feed=work"));
     compare_live(&h, &["day", "plan"], true, "link query");
     assert!(requests("/?feed=work") > 0);
+    for name in ["weekly", "unknown"] {
+        let h = linked(name, &format!("{base}/{name}.ics"));
+        compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
+    }
+    // A local file listed after a subscription is read after the fetch.
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n- {kind: ics, path: '~/cal.ics'}\n";
+    let mut h = home(
+        "calendar-link-then-file".to_owned(),
+        calendars.to_owned(),
+        &[],
+    );
+    with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/empty.ics"));
+    put(&h, "cal.ics", Some(EVENT.as_bytes()));
+    compare_live(&h, &["day", "plan"], true, "link then file");
+
+    let h = linked("deep", &format!("{base}/deep.ics"));
+    let before = requests("/deep.ics");
+    let (plan, _) = compare_live(&h, &["day", "plan"], true, "nested calendar");
+    assert!(plan.stdout.contains("3 meeting(s)"), "{plan:?}");
+    // Recording runs Python, native and the console. Replay runs native once.
+    if !recording() {
+        assert_eq!(requests("/deep.ics"), before + 1);
+    }
+}
+
+#[test]
+fn a_calendar_zone_preserves_the_second_0130() {
+    common::strict_here("2026-11-01T05:00:00");
+    let h = prepare_setup(&Setup {
+        id: "calendar-second-0130",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nwork_days: [0, 1, 2, 3, 4, 5, 6]\nwork_start: '05:00'\n"),
+            ("day/calendars.yaml", "calendars:\n- {kind: ics, path: '~/fold.ics'}\n"),
+        ],
+    });
+    let calendar = "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:second\r\nDTSTART:20261101T063000Z\r\nDTEND:20261101T070000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let args = ["day", "plan"];
+    let observe_plan = |side| {
+        let result = observe(&h, &args, &side);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        let bytes = std::fs::read(h.data.join("day/plan-2026-11-01.json")).unwrap();
+        let plan: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        serde_json::json!({"result": oracle::result(&result), "plan": plan})
+    };
+    let recorded = |key: &str, text: &str| {
+        put(&h, "fold.ics", Some(text.as_bytes()));
+        oracle::answer(
+            key,
+            serde_json::json!([oracle::start(&h, &args), text]),
+            || observe_plan(Side::Python),
+        )
+    };
+    // The pinned expander loses the fold with X-WR-TIMEZONE. Record that
+    // behavior alongside the same UTC event without a calendar default.
+    let utc = recorded(
+        "fold/utc",
+        &calendar.replace("X-WR-TIMEZONE:America/Toronto\r\n", ""),
+    );
+    let toronto = recorded("fold/toronto", calendar);
+    let native = observe_plan(Side::Native);
+    let start = "/plan/meetings/0/start";
+    assert_eq!(toronto.pointer(start).unwrap(), "2026-11-01T05:30+00:00");
+    assert_eq!(native.pointer(start).unwrap(), "2026-11-01T06:30+00:00");
+    assert_eq!(native, utc, "an explicit UTC instant must survive the fold");
+
+    let duration = calendar.replace("DTEND:20261101T070000Z", "DURATION:PT15M");
+    let control = recorded(
+        "fold/utc-duration",
+        &duration.replace("X-WR-TIMEZONE:America/Toronto\r\n", ""),
+    );
+    assert_eq!(control.pointer(start).unwrap(), "2026-11-01T06:30+00:00");
+    assert_eq!(
+        control["plan"]["meetings"][0]["end"],
+        "2026-11-01T06:45+00:00"
+    );
+    for extra in ["", "RRULE:FREQ=DAILY;COUNT=1\r\n"] {
+        let event = duration.replace("SUMMARY:", &format!("{extra}SUMMARY:"));
+        put(&h, "fold.ics", Some(event.as_bytes()));
+        assert_eq!(observe_plan(Side::Native), control, "{extra}");
+    }
 }
 
 /// A day end claims the day and then reads its calendars, so it stays native
@@ -474,6 +587,7 @@ fn a_day_end_with_a_subscribed_calendar_is_like_python() {
     ] {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-end-{name}"), calendars, &[]);
+        h.aliases.push((base.clone(), RECORDED_BASE));
         with_env(&mut h, "SYNTHETIC_ICS", &link);
         let start = oracle::start(&h, &["day", "end"]);
         let want = oracle::answer(&format!("end-{name}"), start, || {

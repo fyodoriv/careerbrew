@@ -1,11 +1,105 @@
 // Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
 #![allow(clippy::disallowed_methods)]
-//! rust-14 native handlers against Python: `work live stop`, `notify list`,
-//! `notify status`, `notify act`, `work session list` and the argument
-//! error of `work session end`, in synthetic homes (`common`).
+//! rust-14 native handlers against recorded Python answers: `work live stop`,
+//! `notify list`, `notify status`, `notify act`, `work session list` and the
+//! argument error of `work session end`, in synthetic homes (`common`).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{answer, assert_same, compare_live, control, next_case, observed, result, start};
+use serde_json::json;
+use terminal::{assert_same_tty, observe_tty};
+
+/// The inbox fingerprint of Python: a digest of the file's device, inode, size,
+/// times and bytes. No two runs share it, so a record holds `<fingerprint>`.
+fn inbox_fingerprint(reply: &std::path::Path) -> String {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(reply).unwrap();
+    let nanos = |seconds: i64, rest: i64| seconds * 1_000_000_000 + rest;
+    let stamp = format!(
+        "[{}, {}, {}, {}, {}]",
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        nanos(meta.mtime(), meta.mtime_nsec()),
+        nanos(meta.ctime(), meta.ctime_nsec()),
+    );
+    careerbrew_day::sha256_hex(&(stamp + &std::fs::read_to_string(reply).unwrap()))
+}
+
+/// The live state and cycle that a run saved, with the fingerprint checked and
+/// masked.
+fn saved_live(home: &Home, reply: &std::path::Path) -> serde_json::Value {
+    let fingerprint = inbox_fingerprint(reply);
+    let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap();
+    let state = read("work/live/state.json");
+    check_fingerprints(&state, &fingerprint);
+    let parsed = |text: String| -> serde_json::Value {
+        serde_json::from_str(&text.replace(&fingerprint, "<fingerprint>")).unwrap()
+    };
+    json!({"state": parsed(state), "cycle": parsed(read("work/live/cycles.jsonl"))})
+}
+
+fn check_fingerprints(state: &str, fingerprint: &str) {
+    let state: serde_json::Value = serde_json::from_str(state).unwrap();
+    for field in ["seen", "validated"] {
+        assert_eq!(state[field]["chat"]["fingerprint"], fingerprint, "{field}");
+    }
+}
+
+/// A run's answer without the digests of the two files that hold the fingerprint.
+fn without_live_digests(mut out: Observed) -> serde_json::Value {
+    for row in &mut out.files {
+        if row.starts_with("work/live/state.json ") || row.starts_with("work/live/cycles.jsonl ") {
+            row.truncate(row.rfind(' ').unwrap());
+        }
+    }
+    result(&out)
+}
+
+/// The recorded setup with the `PATH` of a replay: `cat`, `dirname` and `git`.
+/// No system notifier is on it, so macOS and Linux answer the same.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    let tools = home._dir.path().join("few-tools");
+    std::fs::create_dir(&tools).unwrap();
+    for tool in ["cat", "dirname", "git"] {
+        let found = home
+            .path
+            .split(':')
+            .map(|dir| std::path::Path::new(dir).join(tool))
+            .find(|file| file.is_file())
+            .unwrap();
+        std::os::unix::fs::symlink(found, tools.join(tool)).unwrap();
+    }
+    home.path = tools.display().to_string();
+    home
+}
+
+/// A source file at a fixed path: a saved source identity holds the path, so a
+/// random one would not replay. Its modification time is the fetch time.
+fn fixed_reply(home: &mut Home, name: &str, text: &str) -> tempfile::TempPath {
+    use std::io::Write;
+    // Create exclusively and remove the fixture when this test ends.
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("careerbrew-rust14-{name}"))
+        .rand_bytes(0)
+        .suffix(".json")
+        .tempfile_in("/tmp")
+        .unwrap();
+    file.write_all(text.as_bytes()).unwrap();
+    let fetched = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140);
+    file.as_file()
+        .set_times(std::fs::FileTimes::new().set_modified(fetched))
+        .unwrap();
+    let path = file.into_temp_path();
+    home.oracle_inputs.push(path.to_path_buf());
+    path
+}
 
 const LIVE_STOP: &str = "work.live.stop";
 
@@ -259,7 +353,7 @@ fn the_comparison_detects_a_planted_difference() {
         ],
     });
     let open = observe(&rows, &["notify", "list"], &Side::Native);
-    let every = observe(&rows, &["notify", "list", "--all"], &Side::Python);
+    let every = control(&rows, &["notify", "list", "--all"]);
     assert_ne!(open, every);
     assert!(open.stdout.contains("n-0001 [new] p3"), "{}", open.stdout);
     assert!(!open.stdout.contains("n-0005"), "{}", open.stdout);
@@ -279,7 +373,7 @@ fn the_comparison_detects_a_planted_difference() {
         files: &[],
     });
     let stopped = observe(&running, &["work", "live", "stop"], &Side::Native);
-    let idle = observe(&never, &["work", "live", "stop"], &Side::Python);
+    let idle = control(&never, &["work", "live", "stop"]);
     assert_ne!(stopped, idle);
     assert!(stopped
         .stdout
@@ -928,10 +1022,12 @@ fn notify_act_refuses_what_it_cannot_copy() {
 const SESSION_LIST: &str = "work.session.list";
 const SESSION_END: &str = "work.session.end";
 
-const OPEN_SESSION: &[&[&str]] = &[
-    &["work", "project", "add", "synth-proj"],
-    &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-];
+/// One open session as fixed facts: a session that setup opens holds its
+/// write time, so no recording of it can be replayed.
+const OPEN_SESSION: &str = r#"{"sessions": [
+ {"id": "sess-1", "project": "synth-proj", "day": "2026-11-20", "started": "2026-11-20T08:00:00+00:00", "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""}
+]}
+"#;
 
 /// Sessions of every state: one ended past `agent_keep_days`, one ended
 /// within it, one from yesterday with a stale handoff, two live ones (one
@@ -976,8 +1072,8 @@ fn work_session_list_matches_python() {
         },
         Setup {
             id: "sessions-opened",
-            cli: OPEN_SESSION,
-            files: &[],
+            cli: &[],
+            files: &[("work/sessions.json", OPEN_SESSION)],
         },
         Setup {
             id: "sessions-every-state",
@@ -1040,12 +1136,19 @@ fn work_session_list_refuses_what_it_cannot_copy() {
 #[test]
 fn work_session_end_argument_error_matches_python() {
     strict("2026-11-20T09:00:00");
-    for (id, cli) in [("end-none", &[][..]), ("end-opened", OPEN_SESSION)] {
-        let home = prepare_setup(&Setup {
-            id,
-            cli,
-            files: &[],
-        });
+    let opened = Setup {
+        id: "end-opened",
+        cli: &[],
+        files: &[("work/sessions.json", OPEN_SESSION)],
+    };
+    let none = Setup {
+        id: "end-none",
+        cli: &[],
+        files: &[],
+    };
+    for setup in [none, opened] {
+        let id = setup.id;
+        let home = prepare_setup(&setup);
         for argv in [
             &["work", "session", "end"][..],
             &["work", "session", "end", "--json"][..],
@@ -1169,7 +1272,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[],
     });
     let native = observe(&off, &["notify", "status"], &Side::Native);
-    let python = observe(&on, &["notify", "status"], &Side::Python);
+    let python = control(&on, &["notify", "status"]);
     assert_ne!(native, python);
     assert!(native.stdout.starts_with("notifications: off"));
     let rows = prepare_setup(&Setup {
@@ -1178,11 +1281,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[("day/notifications.json", NOTIFICATIONS)],
     });
     let read = observe(&rows, &["notify", "act", "n-0004", "read"], &Side::Native);
-    let dismiss = observe(
-        &rows,
-        &["notify", "act", "n-0004", "dismiss"],
-        &Side::Python,
-    );
+    let dismiss = control(&rows, &["notify", "act", "n-0004", "dismiss"]);
     assert_ne!(read, dismiss);
     assert_eq!(read.stdout, "n-0004: read\n");
     let every = prepare_setup(&Setup {
@@ -1191,7 +1290,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[("work/sessions.json", SESSIONS)],
     });
     let open = observe(&every, &["work", "session", "list"], &Side::Native);
-    let all = observe(&every, &["work", "session", "list", "--all"], &Side::Python);
+    let all = control(&every, &["work", "session", "list", "--all"]);
     assert_ne!(open, all);
     assert!(all.stdout.contains("ended  sess-done"), "{}", all.stdout);
     assert!(!open.stdout.contains("sess-done"), "{}", open.stdout);
@@ -1232,6 +1331,36 @@ fn live_start_accepts_a_home_relative_source_file() {
         true,
         "home-relative live sources",
     );
+}
+
+#[test]
+fn false_and_zero_adapters_save_file_sources() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home=prepare_setup(&Setup{
+        id:"empty-live-adapters", cli:&[],
+        files:&[(".plaintext",""),("settings.yaml","timezone: Etc/UTC\n"),("sources.yaml","sources:\n- {name: chat, kind: chat, adapter: false, inbox: /nonexistent/chat.json}\n- {name: tickets, kind: tickets, adapter: 0, inbox: /nonexistent/tickets.json}\n")],
+    });
+    let config = home.data.join("sources.yaml");
+    let (got, _) = compare_live(
+        &home,
+        &[
+            "work",
+            "live",
+            "start",
+            "--sources",
+            config.to_str().unwrap(),
+        ],
+        true,
+        "empty adapters default to file",
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/live-sources.yaml")).unwrap();
+    let data = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let sources = data["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2);
+    for source in sources {
+        assert_eq!(source["adapter"], "file");
+    }
 }
 
 #[test]
@@ -1293,11 +1422,14 @@ fn configured_start_and_status_match_python() {
         &format!("{LIVE_START} config")
     ));
     assert_same(&config, &["work", "live", "status"], true, LIVE_STATUS);
-    assert_refused(
+    let status = observe(
         &config,
         &["work", "live", "status", "--json"],
-        "unverified health JSON",
+        &Side::Native,
     );
+    assert_eq!(status.code, Some(0));
+    let state: serde_json::Value = serde_json::from_str(&status.stdout).unwrap();
+    assert_eq!(state["health"]["status"], "stopped");
     assert_refused(
         &config,
         &["work", "live", "start", "--sources", "-"],
@@ -1423,15 +1555,7 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
             ("work/live/state.json", STARTED_NO_SOURCES),
         ],
     });
-    let reply = home._dir.path().join("reply.json");
-    std::fs::write(&reply, r#"{"messages":[]}"#).unwrap();
-    let acquired_at = chrono::DateTime::parse_from_rfc3339("2026-11-20T08:59:00+00:00").unwrap();
-    std::fs::File::open(&reply)
-        .unwrap()
-        .set_times(std::fs::FileTimes::new().set_modified(
-            std::time::UNIX_EPOCH + std::time::Duration::from_secs(acquired_at.timestamp() as u64),
-        ))
-        .unwrap();
+    let reply = fixed_reply(&mut home, "fraction", r#"{"messages":[]}"#);
     std::fs::write(
         home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
@@ -1443,35 +1567,25 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
     let clock = "2026-11-20T09:00:00.125000+00:00";
     with_env(&mut home, "CAREERBREW_NOW", clock);
     let args = ["work", "live", "cycle"];
-    let run = |side| {
-        let output = observe(&home, &args, &side);
-        let saved = |path| {
-            let text = std::fs::read_to_string(home.data.join(path)).unwrap();
-            serde_json::from_str::<serde_json::Value>(&text).unwrap()
-        };
-        (
-            output,
-            saved("work/live/cycles.jsonl"),
-            saved("work/live/state.json"),
-        )
-    };
-    let (python, python_cycle, python_state) = run(Side::Python);
-    let (native, native_cycle, native_state) = run(Side::Native);
-    assert_eq!(python.code, Some(0), "{python:?}");
-    assert_eq!(native.code, python.code);
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(native.events, python.events);
-    assert_eq!(native_cycle, python_cycle);
-    assert_eq!(native_state, python_state);
-    assert_eq!(native_cycle["sources"]["chat"]["health"], "healthy");
-    assert_eq!(native_cycle["at"], clock);
-    assert_eq!(native_state["last"]["at"], clock);
+    let key = next_case();
+    let saved = answer(&key, start(&home, &args), || {
+        let python = observe(&home, &args, &Side::Python);
+        json!({"result": without_live_digests(python), "live": saved_live(&home, &reply)})
+    });
+    let native = observe(&home, &args, &Side::Native);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert_eq!(without_live_digests(native), saved["result"]);
+    let live = saved_live(&home, &reply);
+    assert_eq!(live, saved["live"]);
+    assert_eq!(live["cycle"]["sources"]["chat"]["health"], "healthy");
+    assert_eq!(live["cycle"]["at"], clock);
+    assert_eq!(live["state"]["last"]["at"], clock);
 }
 
 #[test]
 fn live_cycle_reuses_the_python_inbox_fingerprint() {
     strict("2026-11-20T09:00:00+00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "live-cycle-python-fingerprint",
         cli: &[],
         files: &[
@@ -1479,8 +1593,7 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
             ("work/live/state.json", STARTED_NO_SOURCES),
         ],
     });
-    let inbox = home._dir.path().join("reply.json");
-    std::fs::write(&inbox, r#"{"messages":[]}"#).unwrap();
+    let inbox = fixed_reply(&mut home, "fingerprint", r#"{"messages":[]}"#);
     std::fs::write(
         home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
@@ -1490,9 +1603,22 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
     )
     .unwrap();
     let args = ["work", "live", "cycle"];
-    let first = observe(&home, &args, &Side::Python);
+    let key = next_case();
+    let saved = answer(&key, start(&home, &args), || {
+        let first = observe(&home, &args, &Side::Python);
+        let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+        let fingerprint = inbox_fingerprint(&inbox);
+        check_fingerprints(&state, &fingerprint);
+        let state = state.replace(&fingerprint, "<fingerprint>");
+        json!({"result": without_live_digests(first), "state": state})
+    });
+    let first = observed(saved["result"].clone());
     assert_eq!(first.code, Some(0), "{first:?}");
     assert!(first.stdout.contains("0 item(s), 0 new"));
+    restore(&home);
+    let state = saved["state"].as_str().unwrap();
+    let state = state.replace("<fingerprint>", &inbox_fingerprint(&inbox));
+    std::fs::write(home.data.join("work/live/state.json"), state).unwrap();
     let second = observe_current(&home, &args, &Side::Native);
     assert_eq!(second.code, Some(0), "{second:?}");
     assert!(second.stdout.contains("no new intake"), "{second:?}");
@@ -1640,20 +1766,11 @@ fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
             ),
         ],
     });
-    let reply = home._dir.path().join("reply.json");
-    std::fs::write(
-        &reply,
+    let reply = fixed_reply(
+        &mut home,
+        "links",
         r#"[{"id":"link-demo","at":"2026-11-20T08:50:00Z","title":"Synthetic links","source":"chat","kind":"message","text":"Read https://1.1.1.1/budget and http://127.0.0.1/status"}]"#,
-    )
-    .unwrap();
-    std::fs::File::open(&reply)
-        .unwrap()
-        .set_times(
-            std::fs::FileTimes::new().set_modified(
-                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140),
-            ),
-        )
-        .unwrap();
+    );
     std::fs::write(
         home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
@@ -1675,7 +1792,18 @@ fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
         fixtures.to_str().unwrap(),
     );
     let args = ["work", "live", "cycle"];
-    assert_same_tty(&home, &args, "recorded public and private links");
+    let key = next_case();
+    let saved = answer(&key, start(&home, &args), || {
+        let python = common::observe_tty(&home, &args, &Side::Python);
+        let live = saved_live(&home, &reply);
+        let console = common::observe_tty(&home, &args, &Side::Console);
+        let python = without_live_digests(python);
+        assert_eq!(without_live_digests(console), python);
+        json!({"result": python, "live": live})
+    });
+    let native = observe_tty(&home, &args, &Side::Native);
+    assert_eq!(without_live_digests(native), saved["result"]);
+    assert_eq!(saved_live(&home, &reply), saved["live"]);
     let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
     assert!(saved.contains("Synthetic budget"));
     assert!(saved.contains("private or local address"));
@@ -1811,7 +1939,7 @@ fn enabled_idle_check_never_launches_the_notifier() {
     });
     fake_tools(
         &mut home,
-        &[("alerter", "touch \"$CAREERBREW_HOME/unsolicited\"")],
+        &[("alerter", ": > \"$CAREERBREW_HOME/unsolicited\"")],
     );
     for args in [&["notify", "check"][..], &["notify", "check", "--wait"][..]] {
         assert_same(&home, args, true, NOTIFY_CHECK);
@@ -1849,7 +1977,7 @@ fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
     });
     fake_tools(
         &mut home,
-        &[("alerter", "touch \"$CAREERBREW_HOME/notification-shown\"")],
+        &[("alerter", ": > \"$CAREERBREW_HOME/notification-shown\"")],
     );
     let out = observe(&home, &["notify", "check"], &Side::Native);
     assert_eq!(out.code, Some(0), "{out:?}");
@@ -1875,18 +2003,16 @@ fn observe_piped(home: &Home, args: &[&str], body: &str, side: &Side) -> Observe
 }
 
 fn assert_piped_parity(home: &Home, args: &[&str], body: &str) {
-    let want = observe_piped(home, args, body, &Side::Python);
-    assert_eq!(want.code, Some(0), "{args:?}: {want:?}");
-    assert_eq!(
-        observe_piped(home, args, body, &Side::Native),
-        want,
-        "{args:?}"
-    );
-    assert_eq!(
-        observe_piped(home, args, body, &Side::Console),
-        want,
-        "{args:?}"
-    );
+    let key = next_case();
+    let saved = answer(&key, json!([start(home, args), body]), || {
+        let want = observe_piped(home, args, body, &Side::Python);
+        let console = observe_piped(home, args, body, &Side::Console);
+        assert_eq!(console, want, "{args:?}");
+        result(&want)
+    });
+    assert_eq!(saved["code"], 0, "{args:?}: {saved}");
+    let native = observe_piped(home, args, body, &Side::Native);
+    assert_eq!(result(&native), saved, "{args:?}");
 }
 
 #[test]
@@ -1972,11 +2098,14 @@ fn multiline_ticket_with_nan_is_a_document_before_it_is_json_lines() {
     });
     let file = home.data.join("reply.json");
     let args = ["work", "feed", "add", file.to_str().unwrap()];
-    let (want, served) = compare_live(&home, &args, false, "ticket with NaN");
+    let want = control(&home, &args);
     assert_eq!(want.code, Some(0), "{want:?}");
     assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
-    if !served {
+    let native = observe(&home, &args, &Side::Native);
+    if native.code == Some(64) {
         assert_refused_unwritten(&home, &args, "ticket with NaN");
+    } else {
+        assert_eq!(native, want);
     }
 }
 
@@ -2088,7 +2217,7 @@ fn the_comparison_detects_planted_differences_in_wave_four() {
         files: &[("work/live/state.json", STARTED_NO_SOURCES)],
     });
     let native = observe(&empty, &["work", "live", "status"], &Side::Native);
-    let python = observe(&started, &["work", "live", "status"], &Side::Python);
+    let python = control(&started, &["work", "live", "status"]);
     assert_ne!(native, python);
     assert!(native.stdout.starts_with("live feed: stopped; 0 cycle(s)"));
     let start = observe(&empty, &["work", "live", "start"], &Side::Native);
@@ -2488,6 +2617,8 @@ fn inbox_reads_assignments_from_an_installed_jira_source() {
             ),
         ],
     });
+    // The frozen console reads knowledge from the built checkout.
+    native_checkout(&mut home);
     let fixtures = home._dir.path().join("http-fixtures");
     let jira = fixtures.join("jira.example.invalid");
     std::fs::create_dir_all(&jira).unwrap();
@@ -2673,8 +2804,11 @@ fn review_asks_protect_sensitive_terms_with_an_installed_business_grant() {
         "ana-dev\nretry This PR needs\n",
     )
     .unwrap();
-    for side in [Side::Native, Side::Console] {
-        let out = observe(&home, &args, &side);
+    let key = next_case();
+    let console = observed(answer(&key, start(&home, &args), || {
+        result(&observe(&home, &args, &Side::Console))
+    }));
+    for out in [observe(&home, &args, &Side::Native), console] {
         assert_eq!(out.code, clean.code, "{out:?}");
         let without_terms = |files: &[String]| {
             files
@@ -2849,15 +2983,18 @@ fn adding_a_teammate_reloads_the_roster_under_its_lock() {
         drop(lock);
         observation(&home, child.wait_with_output().unwrap())
     };
-    let mut python = python(&home, &args);
-    python.env("CAREERBREW_NATIVE", "off");
-    let expected = run(python);
+    let key = next_case();
+    let expected = observed(answer(&key, start(&home, &args), || {
+        let mut python = python(&home, &args);
+        python.env("CAREERBREW_NATIVE", "off");
+        result(&run(python))
+    }));
     let mut actual = Command::new(BIN);
     actual.args(args);
     base(&mut actual, &home);
     let actual = run(actual);
     assert_eq!(expected.code, Some(0), "{expected:?}");
-    assert_eq!(actual, expected);
+    assert_eq!(result(&actual), result(&expected));
     let saved = std::fs::read_to_string(home.data.join("work/team.yaml")).unwrap();
     assert!(saved.contains("Second Person"));
     assert!(saved.contains("Third Person"));
@@ -3128,7 +3265,7 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
         });
         assert_same(&home, &["work", "live", "status"], true, checked);
     }
-    // A number with a point stays with Python.
+    // Like an integer, a decimal supplies no usable check time.
     let home = prepare_setup(&Setup {
         id: "status-float-checked",
         cli: &[],
@@ -3140,7 +3277,16 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
         ],
     });
     let direct = observe(&home, &["work", "live", "status"], &Side::Native);
-    assert_eq!(direct.code, Some(64), "{direct:?}");
+    assert_eq!(direct.code, Some(0), "{direct:?}");
+    assert_eq!(
+        direct.stdout,
+        concat!(
+            "live feed: stopped; 0 cycle(s)\n",
+            "source health: stopped; 0 of 1 required source(s); adapter coverage\n",
+            "  fix: careerbrew work live start\n",
+            "  chat       chat     required  file; since -; last cycle stored nothing  (user)\n",
+        )
+    );
     // Spaces around a saved value are part of it for both readers.
     let yaml: &'static str =
         Box::leak(format!("{NULL_INBOX}  connector: ' slack '\n").into_boxed_str());

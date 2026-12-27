@@ -459,22 +459,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
         return Some(stop);
     }
-    if !args.flag("no_refresh") {
-        if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &store) {
-            args.accept(&["no_watch", "no_web"]);
-            return Some(crate::steps::rust23::watch_damage::stop(problem));
-        }
-    }
-    // A start takes the settings a watcher turn takes.
-    let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
-    let selected = match super::field(&saved_settings, "selected_team") {
-        Some(Canon::Str(team)) => Some(team.as_str()),
-        _ => None,
+    let problem = if args.flag("no_refresh") {
+        careerbrew_web::watch_input::plugin_problem(&vault)
+    } else {
+        crate::steps::rust23::watch_damage::turn(ctx, &vault)
     };
-    if let Some(problem) = careerbrew_setup::plugins::team_file_problem(&vault, selected) {
+    if let Some(problem) = problem {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
-        return Some(crate::steps::rust28c::damaged_stop(problem));
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
+    let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     let skip_collection = args.flag("no_refresh") && !want_watch;
@@ -549,8 +543,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let calendar_error = crate::steps::rust28c::watch_source(&store, &root, "calendar")?.failure();
-    let saved = if calendar_error.is_none() {
+    let calendar = crate::steps::rust28c::watch_source(&store, &root, "calendar")?;
+    let calendar_error = calendar.failure();
+    // A subscription needs the work turn. Preflight checks the source here.
+    // The first read follows the startup commit in used::start.
+    let saved = if calendar_error.is_none()
+        && !matches!(calendar, crate::steps::rust28c::WatchSource::Linked)
+    {
         super::super::rust28c::prepare_save(ctx, false, &extra)
     } else {
         None
@@ -600,16 +599,22 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             // The watcher checks the kept work records before its turn; this
             // start does not, so a configured source would be skipped.
-            if refresh::keeps_work_records(&root) {
+            if refresh::keeps_work_records(&root)
+                || matches!(
+                    crate::steps::rust28c::watch_source(&store, &root, "mail"),
+                    Some(crate::steps::rust28c::WatchSource::Mail)
+                )
+            {
                 return None;
             }
             // The meetings that ended are results, and this start's log
             // leaves results out.
-            if careerbrew_day::meetings::any_configured(&store, &root)? {
+            if calendar_error.is_none() && careerbrew_day::meetings::any_configured(&store, &root)?
+            {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
-            Some(refresh::plan(ctx, &store, &vault, watching, false)?)
+            Some(refresh::plan(ctx, &store, &vault, watching)?)
         };
         let goal = match cycle.as_mut() {
             Some(plan) => plan.goal.take(),
@@ -1085,9 +1090,9 @@ fn text_lists(
         .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
         .ok()?;
     let stale = super::super::rust28c::daylog::stale_warnings(
+        ctx,
         Some(&projects).filter(|file| **file != Canon::Null),
         careerbrew_teacher::now_local(root),
-        super::super::rust28c::daylog::open_hosts(ctx),
         terms,
     )?;
     lines.push_str(&stale);

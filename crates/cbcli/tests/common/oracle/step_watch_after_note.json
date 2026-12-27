@@ -43,6 +43,67 @@
         }
       },
       "start": "d248c56bed4cf2a6df22fa870e4bc17143710c3cb81ae5603827582c42f1eb6a"
+    },
+    "refresh/watch feed connector": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "count\": 0;event\": \"work.feed.replies\";skipped\": 0;status\": \"ok\";story\": \"us-78\";v\": \"0.1.0\";",
+            "event\": \"connector.feed\";items\": 5;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.feed.ingest\";new\": 5;pruned\": 0;source_kind\": \"slack\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.feed.pull\";new\": 5;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"connector.run\";items\": 5;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 5;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 5;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-10-21.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-10-20.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-10-21.lock 0 cbf29ce484222325",
+            "day/2026-10-21.jsonl 817 0347ae7d6e4310fc",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 21b70e2e8d334037",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-10-21.md 368 24bce3762b012d75",
+            "day/plan-2026-10-21.json 202 6efce793c0d1ee1c",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":5,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 68 cc3f241a73216e42",
+            "work/evidence.jsonl 1416 ece19efa536945c2",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 2819 bc5f3ea57f0f609c",
+            "work/feed/feed-cycle.json 405 fedb7f7ce5be9f79",
+            "work/feed/originals.jsonl 1985 abbfb69a3086d31d",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "cycle: 5 new result(s), <usage>\n"
+        }
+      },
+      "start": "a2ea79c972b6067bfca8e9f4f5b2b07b49ce15b01eeb608afe923f9d0477bf10"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

@@ -206,9 +206,9 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
     for (bad, n, key) in [
         ("BEGIN:VCARD\nEND:VCARD\n", 1, "BEGIN"),
         (
-            "BEGIN:VCALENDAR\nBEGIN:VCALENDAR\nEND:VCALENDAR\nEND:VCALENDAR\n",
-            2,
-            "BEGIN",
+            "BEGIN:VCALENDAR\nBEGIN:VCALENDAR\nEND:VEVENT\nEND:VCALENDAR\n",
+            3,
+            "END",
         ),
         ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR\n", 2, "BEGIN"),
         (
@@ -231,6 +231,12 @@ fn calendar_stops_before_a_plan_or_watch_turn() {
             refuses(root,args,&format!("{file}, line {n}: invalid calendar component at key {key} (fix: restore it from a backup)"));
         }
     }
+    put(
+        root,
+        file,
+        "BEGIN:VCALENDAR\nBEGIN:VCALENDAR\nEND:VCALENDAR\nEND:VCALENDAR\n",
+    );
+    repaired(root, &["day", "plan"]);
     put(root, file, good);
     repaired(root, &["day", "watch", "status"]);
     for bad in ["1", "100000000000000000000", "true", "2026-12-26", "1.5"] {

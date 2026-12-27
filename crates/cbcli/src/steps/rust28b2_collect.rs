@@ -1719,7 +1719,8 @@ fn collect(
             "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 origins.insert(wanted.len(), origin.clone());
-                let settings = super::rust29b_connectors::validate_settings(other, item)
+                let checkup = step.is_some() && !matches!(run, Run::Turn(_));
+                let settings = super::rust29b_connectors::validate_settings(other, item, checkup)
                     .map(|()| item.clone());
                 wanted.push(Want::Connector(other.to_owned(), settings));
             }

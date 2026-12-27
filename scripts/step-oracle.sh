@@ -352,9 +352,13 @@ replay|hosted)
     # One suite: fail it unless it passes and uses every recorded answer.
     run_suite() {
         local suite=$1 binary used="$scratch/run/$1.used" output="$scratch/run/$1.out" status=0
+        local runner=()
+        if [[ -n ${REHEARSAL_TEST_RUNNER:-} ]]; then runner=("$REHEARSAL_TEST_RUNNER"); fi
         binary="$(jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable' "$scratch/built")" || return 1
         : > "$used"
-        without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$output" || status=$?
+        without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i \
+            CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" \
+            ${runner[@]+"${runner[@]}"} "$binary" | tee "$output" || status=$?
         if (( status != 0 )); then
             (( status != 124 && status != 137 )) || echo "$suite: stopped at the time limit of $seconds s" >&2
             return 1

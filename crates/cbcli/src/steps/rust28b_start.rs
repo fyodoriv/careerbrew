@@ -787,17 +787,19 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, String)> = Vec::new();
     if !refused {
-        let mut commands: Vec<(&str, Vec<String>)> = vec![(
-            "launcher",
-            vec!["bash".into(), "scripts/install-launcher.sh".into()],
-        )];
+        let python_project = repo.join("pyproject.toml").is_file();
+        let mut launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
+        if !python_project {
+            launcher.push("--native".into());
+        }
+        let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
         // A machine without uv runs no Python: the program repairs itself
         // (#2251). So does one with a released program and no `.venv` (#2482).
         let program_only = !repo.join(".venv").exists()
             && repo
                 .join("target/release/careerbrew-native.release")
                 .is_file();
-        let uv = !program_only && which("uv").is_some();
+        let uv = python_project && !program_only && which("uv").is_some();
         let plugin_refresh = if uv {
             ["uv", "run", "careerbrew", "plugin", "refresh"]
                 .map(String::from)
@@ -807,7 +809,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             vec![program, "plugin".into(), "refresh".into()]
         };
         commands.push(("plugins", plugin_refresh));
-        if uv && repo.join("pyproject.toml").is_file() {
+        if uv {
             commands.insert(0, ("dependencies", vec!["uv".into(), "sync".into()]));
         }
         // The daily refresh keeps the native program and the web pages as new
@@ -860,6 +862,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 // 64: the program hands this refresh to Python (#2482).
                 if !good
                     && name == "plugins"
+                    && python_project
                     && program_only
                     && detail.starts_with("exit code 64")
                     && which("uv").is_some()

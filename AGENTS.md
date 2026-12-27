@@ -47,7 +47,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 - Personal and business data live in `private/` (allowlist `.gitignore`). The few plaintext files outside it are in the "Where data lives" table of [`docs/privacy.md`](docs/privacy.md); read it first.
 - Learn about the user's work data from CLI output (aggregates, ids, paths). Do not open `private/work/` or `private/out/promo-*` unless the plugin policy sets `agent_may_read_business: true`.
 - Data records are encrypted at rest by default (the plaintext exceptions are in the "Where data lives" table of [`docs/privacy.md`](docs/privacy.md)). Read and write them with `store.read_text` / `store.write_text` (never `Path.read_text`); people edit them with `careerbrew data edit <file>`. To check a file without changing it, run `careerbrew data show <file> --keys` (key names and types, never a value).
-- Tests use synthetic canaries only (`tests/unit/conftest.py`). `scripts/leak-check.sh` runs in the gate and the git hooks.
+- Tests use synthetic canaries only. `scripts/leak-check.sh` runs in the gate and the git hooks.
 - On a corporate-role machine, job-hunt commands are blocked by design ([`docs/integrations.md`](docs/integrations.md)).
 
 ## Where to change what

@@ -1,8 +1,1 @@
 file,status,port_rows,other_blockers,confidence
-tests/unit/test_checkup.py,partly,,Only the wrapper forwarding checks remain. They retire with the wrapper in #1986,high
-tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
-tests/unit/test_issue_73.py,partly,172 178 179,refuse rows: day.watch day.log; proof gap; no Rust parity record for component_parity,medium
-tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
-tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exercises.submit; learner code runs need Python (ledger refuse 615),medium
-tests/unit/test_issue_147.py,partly,700 875 907,refuse rows: day.inbox day.accept-all day.dismiss-all checklist; proof gap; py web inbox-group route,medium
-tests/unit/test_issue_239.py,partly,856 871 172,refuse rows: day.log day.watch; proof gap,medium

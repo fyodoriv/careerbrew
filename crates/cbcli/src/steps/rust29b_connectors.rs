@@ -703,11 +703,11 @@ impl Conn {
                 ("Content-Type", "application/json".to_owned()),
             ]
         };
+        let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+        careerbrew_sources::http::check_host(&url, allowed.as_deref())
+            .map_err(|error| Fail::Reason(error.message))?;
         let token = match get(cfg, "auth") {
             Some(Canon::Str(auth)) if auth == "device" => {
-                let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
-                careerbrew_sources::http::check_host(&url, allowed.as_deref())
-                    .map_err(|error| Fail::Reason(error.message))?;
                 let transport = Transport::from_env().within(Duration::from_secs(TIMEOUT_SECONDS));
                 // A refresh can update the reconnect record or the stored
                 // reference. The caller must not replay this collection.
@@ -1239,9 +1239,9 @@ pub(super) fn connector_address(address: &str) -> bool {
     })
 }
 
-/// Check each optional reader before proxy selection, token lookup or requests.
+/// Check each optional reader before token lookup or requests.
 /// The caller keeps the failure in source order alongside healthy readers.
-pub(super) fn validate_settings(kind: &str, cfg: &Canon) -> Result<(), String> {
+pub(super) fn validate_settings(kind: &str, cfg: &Canon, checkup: bool) -> Result<(), String> {
     let fields: &[&str] = match kind {
         "github" | "outlook" | "pagerduty" => &["api", "token"],
         "jira" => &["base_url", "token", "jql"],
@@ -1255,6 +1255,12 @@ pub(super) fn validate_settings(kind: &str, cfg: &Canon) -> Result<(), String> {
             return Err(format!("{key} must be text"));
         };
         if matches!(key, "api" | "base_url") && !connector_address(value) {
+            // Checkup collects Jira evidence through the same local proxy as
+            // its tracker refresh. A direct remote HTTP request stays blocked.
+            if checkup && kind == "jira" && careerbrew_sources::transport::via_loopback_proxy(value)
+            {
+                continue;
+            }
             return Err(format!("{key} needs HTTPS or a loopback HTTP address"));
         }
     }
@@ -1572,7 +1578,7 @@ mod turn_tests {
 
     #[test]
     fn a_turn_runs_a_connector_only_on_a_safe_address() {
-        assert!(validate_settings("github", &connector(&[])).is_ok());
+        assert!(validate_settings("github", &connector(&[]), false).is_ok());
         for api in [
             "http://127.0.0.1:1",
             "http://localhost",
@@ -1580,7 +1586,7 @@ mod turn_tests {
             "https://example.invalid",
         ] {
             assert!(
-                validate_settings("github", &connector(&[("api", api)])).is_ok(),
+                validate_settings("github", &connector(&[("api", api)]), false).is_ok(),
                 "{api}"
             );
         }
@@ -1592,7 +1598,7 @@ mod turn_tests {
             "http://[2001:db8::1]",
         ] {
             assert!(
-                validate_settings("github", &connector(&[("api", api)])).is_err(),
+                validate_settings("github", &connector(&[("api", api)]), false).is_err(),
                 "{api}"
             );
         }

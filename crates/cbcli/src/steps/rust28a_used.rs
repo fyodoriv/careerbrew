@@ -77,7 +77,7 @@ pub(super) fn start(
             || daily_record(root, rel)
     };
     // Python also counts the promises a project of that kind holds.
-    stale(root)?;
+    stale(ctx, &store)?;
     let terms = super::super::open_terms(ctx).ok()?;
     let cycle = if no_refresh {
         None
@@ -93,7 +93,7 @@ pub(super) fn start(
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
         Some(refresh::plan_work(
-            ctx, &store, vault, watch_on, false, &extra, None,
+            ctx, &store, vault, watch_on, &extra, None,
         )?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
@@ -172,8 +172,16 @@ pub(super) fn start(
     if crate::steps::rust16::inbox_now(root).is_none() {
         return crash(ctx, "inbox");
     }
+    let snapshot = match cycle
+        .as_ref()
+        .map(|plan| plan.calendar_snapshot(ctx, &store))
+        .transpose()
+    {
+        Ok(value) => value.flatten(),
+        Err(step) => return crash(ctx, step),
+    };
     let Some(day) = crate::steps::rust28c::wall_now(ctx)
-        .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra))
+        .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra, snapshot))
         .and_then(|day| Day::read(&day))
     else {
         return crash(ctx, "day-log");
@@ -181,7 +189,7 @@ pub(super) fn start(
     let Ok(items) = inbox::open_items(&store, root, now) else {
         return crash(ctx, "inbox");
     };
-    let Some(stale) = stale(root) else {
+    let Some(stale) = stale(ctx, &store) else {
         return crash(ctx, "report");
     };
     let Some(promises) = promises_step(root) else {
@@ -210,11 +218,19 @@ fn field(item: &Canon, name: &str) -> String {
 
 /// The stale sources the page lists and counts, as (project, kind, ref).
 /// None for a promise record Python reads another way.
-fn stale(root: &std::path::Path) -> Option<Vec<(String, String, String)>> {
+fn stale(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+) -> Option<Vec<(String, String, String)>> {
+    let root = &ctx.root;
     let every = careerbrew_projects::projects::load(root).ok()?;
     let mut records = every.as_object().into_iter().flat_map(|rows| rows.values());
     if !records.all(promise_read) {
         return None;
+    }
+    if ctx.plugins_present() && every.as_object().is_some_and(|rows| !rows.is_empty()) {
+        let file = careerbrew_projects::projects::read_document(store, root, false).ok()?;
+        return crate::steps::rust28c::daylog::stale_for_start(ctx, &file);
     }
     let text = |row: &serde_json::Value, key: &str| Some(row[key].as_str()?.to_owned());
     careerbrew_projects::projects::stale_sources(root)

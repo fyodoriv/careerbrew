@@ -1,1 +1,1 @@
-xtask/src/check_unit_test_map.rs,keep-native,rust-00,Check the Python unit test map against the test tree (#1802)
+xtask/src/check_unit_test_map.rs,keep-native,rust-00,Reject new tracked Python tests after unit suite retirement (#2767)

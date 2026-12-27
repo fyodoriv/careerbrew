@@ -1,6 +1,7 @@
 //! Native answers for bad hours and dates, promotion gaps, a corporate-role
 //! machine, the web server setting, and the shared session rules.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -16,7 +17,12 @@ fn home(files: &[(&str, &str)]) -> tempfile::TempDir {
 }
 
 fn native(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+    command(home, args).output().unwrap()
+}
+
+fn command(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    command
         .args(args)
         .env_clear()
         .env("HOME", home)
@@ -24,9 +30,8 @@ fn native(home: &Path, args: &[&str]) -> Output {
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
-        .env("TZ", "UTC")
-        .output()
-        .unwrap()
+        .env("TZ", "UTC");
+    command
 }
 
 fn said(out: &Output) -> String {
@@ -213,12 +218,39 @@ fn work_and_indie_keep_one_shared_sessions_block() {
 #[test]
 fn the_exercise_check_runs_on_a_corporate_machine() {
     let temp = home(&[("machine.yaml", "role: corporate\n")]);
+    let tools = temp.path().join(".venv/bin");
+    std::fs::create_dir_all(&tools).unwrap();
+    let interpreter = tools.join("python");
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../knowledge/exercises/001-contains-duplicate.yaml")
+        .join("../../knowledge/exercises/008-valid-sudoku.yaml")
         .canonicalize()
         .unwrap();
-    let out = native(temp.path(), &["exercises", "check", file.to_str().unwrap()]);
-    let text = said(&out);
-    assert_eq!(out.status.code(), Some(0), "{text}");
-    assert!(text.contains("1 checked, 0 problem"), "{text}");
+    for accepted in [true, false] {
+        let rows: Vec<_> = (0..6)
+            .map(|i| serde_json::json!({"i": i, "ok": accepted || i > 0}))
+            .collect();
+        let reply = serde_json::json!({"results": rows, "scale": []});
+        let script = format!(
+            "#!/bin/sh\ncase \"$(/bin/cat)\" in\n*'\"function\":\"is_valid_sudoku\"'*) printf '%s\\n' '{reply}' ;;\n*) exit 3 ;;\nesac\n"
+        );
+        std::fs::write(&interpreter, script).unwrap();
+        std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let out = command(temp.path(), &["exercises", "check", file.to_str().unwrap()])
+            .env("CAREERBREW_NATIVE_REPO", temp.path())
+            .output()
+            .unwrap();
+        let text = said(&out);
+        let problems = i32::from(!accepted);
+        assert_eq!(out.status.code(), Some(problems), "{text}");
+        assert!(
+            text.contains(&format!("1 checked, {problems} problem")),
+            "{text}"
+        );
+        if !accepted {
+            assert!(
+                text.contains("valid-sudoku: reference solution fails tests [0]"),
+                "{text}"
+            );
+        }
+    }
 }

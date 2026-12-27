@@ -3,6 +3,7 @@
 //! way back. The release is a `file://` folder that holds the program built for
 //! this test run, and the home folder is made up.
 
+mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -51,6 +52,10 @@ fn script(path: &Path, body: &str) {
 
 /// A checkout of the tracked files, tagged as a release, and that release.
 fn machine() -> Machine {
+    checkout_machine(true)
+}
+
+fn checkout_machine(python_project: bool) -> Machine {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -62,6 +67,13 @@ fn machine() -> Machine {
         .args(["ls-files", "-z"])
         .current_dir(&source));
     for file in listed.split('\0').filter(|file| !file.is_empty()) {
+        if !python_project
+            && (matches!(file, "pyproject.toml" | "uv.lock")
+                || file.starts_with("src/careerbrew/")
+                || file.starts_with(".venv/"))
+        {
+            continue;
+        }
         let from = source.join(file);
         let to = checkout.join(file);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -73,6 +85,13 @@ fn machine() -> Machine {
                 std::fs::copy(&from, &to).unwrap();
             }
         }
+    }
+    if python_project && !checkout.join("pyproject.toml").exists() {
+        std::fs::write(
+            checkout.join("pyproject.toml"),
+            "[project]\nname = 'careerbrew'\n",
+        )
+        .unwrap();
     }
     // The daily update refreshes only a branch that has an upstream.
     let origin = base.join("origin.git");
@@ -618,7 +637,7 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     if triple().is_none() {
         return;
     }
-    let machine = machine();
+    let machine = checkout_machine(false);
     machine.install();
     script(
         &machine.fake.join("uv"),
@@ -633,6 +652,24 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");
     assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
+    let tools = machine.home.join("tools");
+    std::fs::create_dir(&tools).unwrap();
+    for tool in [
+        "git", "bash", "dirname", "grep", "cut", "sed", "awk", "head", "uname", "find", "sort",
+        "tr", "date", "cat", "basename", "env", "wc", "readlink", "xargs", "tail", "ls", "stat",
+    ] {
+        std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), tools.join(tool)).unwrap();
+    }
+    let missing = machine
+        .command("/bin/bash")
+        .env("PATH", tools)
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    let out = text(&missing);
+    assert_eq!(missing.status.code(), Some(1), "{out}");
+    assert!(out.lines().any(|line| line == "FAIL  Node missing or unsupported -> fix: install Node 22.13+ on 22.x, or 23.4+ (brew install node)"),"{out}");
+    assert!(!out.contains("python deps"), "{out}");
 }
 
 /// The count for "no command needs Python" (#1236): a normal install and the
@@ -769,7 +806,7 @@ fn a_download_that_stops_halfway_is_fetched_again() {
 /// The count for "no command needs Python" (#1236): a start on a clean home
 /// runs with no Python, with the `machine.yaml` that the install wrote there
 /// (#2488). The second start takes the refresh. A file that is not a mapping
-/// still refuses, because Python stops on it. The web app and the watcher are
+/// gets a repair message before any write. The web app and the watcher are
 /// left out: the test would leave them running.
 #[test]
 fn a_start_on_a_clean_home_runs_no_python() {
@@ -782,13 +819,59 @@ fn a_start_on_a_clean_home_runs_no_python() {
     assert!(file.is_file());
     machine.careerbrew(&["start", "--no-web", "--no-watch", "--no-refresh"]);
     machine.careerbrew(&["start", "--no-web", "--no-watch"]);
+    let original = std::fs::read(&file).unwrap();
     std::fs::write(&file, "- personal\n").unwrap();
+    let data = machine.checkout.join("private");
+    let before = common::data_tree(&data);
     let done = machine
         .command(machine.launcher())
+        .env("CAREERBREW_EVENTS", "off")
         .args(["start", "--no-web", "--no-watch", "--no-refresh"])
         .output()
         .unwrap();
-    assert_eq!(done.status.code(), Some(64), "{}", text(&done));
+    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
+    assert!(done.stdout.is_empty(), "{}", text(&done));
+    assert_eq!(String::from_utf8_lossy(&done.stderr),"error: machine.yaml, line 1: expected a mapping for role (fix: restore it from a backup). Nothing was changed.\n");
+    assert_eq!(common::data_tree(&data), before);
+    // Give refresh real work. The Git stand-in records the first source read.
+    std::fs::write(
+        data.join("work/tasks.yaml"),
+        "tasks:\n- {id: t1, title: Synthetic task, status: open, source: user, estimate_h: 1}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        data.join("work/sources.yaml"),
+        "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+    )
+    .unwrap();
+    script(
+        &machine.fake.join("git"),
+        r#"
+if [ "$2" = "$HOME/sample-repo" ]; then
+    echo "$3" >> "$HOME/refresh-calls"
+    if [ "$3" = rev-parse ]; then echo 1111111111111111111111111111111111111111; fi
+    exit 0
+fi
+exec /usr/bin/git "$@""#,
+    );
+    let calls = machine.home.join("refresh-calls");
+    let args = ["start", "--no-web", "--no-watch"];
+    let refreshed = machine
+        .command(machine.launcher())
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(refreshed.status.code(), Some(1), "{}", text(&refreshed));
+    assert!(refreshed.stdout.is_empty());
+    assert_eq!(refreshed.stderr, done.stderr);
+    assert!(!calls.exists(), "refresh ran before the machine repair");
+
+    std::fs::write(file, original).unwrap();
+    machine.careerbrew(&args);
+    assert!(std::fs::read_to_string(calls)
+        .unwrap()
+        .lines()
+        .any(|line| line == "log"));
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),

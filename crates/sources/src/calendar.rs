@@ -4,7 +4,7 @@
 use crate::windows_zones::WINDOWS_ZONES;
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
-use icalendar::parser::{read_calendar, unfold, Calendar, Component, Property};
+use icalendar::parser::{read_calendar, Calendar, Component, Parameter, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +54,21 @@ fn windows_zone(name: &str) -> Option<&'static str> {
 
 /// The zone of a `TZID`: an IANA name, else a Windows zone name.
 fn tzid_zone(name: &str) -> Result<Tz> {
-    zone(name).or_else(|error| windows_zone(name).map_or(Err(error), zone))
+    let clean = block_name(name);
+    zone(clean).or_else(|error| {
+        windows_zone(clean)
+            .and_then(|id| zone(id).ok())
+            .or_else(|| {
+                name.starts_with('/')
+                    .then(|| {
+                        clean
+                            .match_indices('/')
+                            .find_map(|(at, _)| zone(&clean[at + 1..]).ok())
+                    })
+                    .flatten()
+            })
+            .ok_or(error)
+    })
 }
 
 /// Seconds east of UTC. Older zone definitions can include seconds.
@@ -248,9 +262,10 @@ impl ZoneBlocks {
         tz: Tz,
         me: &[String],
     ) -> Result<Option<Vec<Event>>> {
-        let unfolded = upper_names(&unfold(source));
+        let unfolded = upper_names(&python_lines(source));
         let mut calendar =
             read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+        in_calendar_zone(&mut calendar);
         let components = std::mem::take(&mut calendar.components);
         walk_calendar(components, &mut calendar.components);
         if !self.blocks_hold(&calendar) {
@@ -495,8 +510,193 @@ fn prop<'a>(event: &'a Component, name: &str) -> Option<&'a Property<'a>> {
         .find(|property| property.name.as_str().eq_ignore_ascii_case(name))
 }
 
+/// A lone CR, which stays in its value, as `python_lines` holds it.
+const LONE_CR: char = '\u{fdd0}';
+
 fn property_text(event: &Component, name: &str) -> Option<String> {
-    prop(event, name).map(|property| property.val.as_str().to_owned())
+    prop(event, name).map(|property| property.val.as_str().replace(LONE_CR, "\r"))
+}
+
+/// Python's text mode, which reads every calendar file: CR LF and a lone CR
+/// each end a line.
+pub fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The lines as `icalendar` reads them, joined with CR LF. A line ends at LF
+/// or CR LF only, and a blank one counts for nothing, so a fold joins across
+/// it. The reader skips a bare line inside an event.
+pub fn python_lines(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 2);
+    let mut open = Vec::new();
+    for (_, line) in numbered_lines(source) {
+        if !line.contains(':') && open.last().is_some_and(|name| name == "VEVENT") {
+            continue;
+        }
+        track(&mut open, &line);
+        out.push_str(&line);
+        out.push_str("\r\n");
+    }
+    out
+}
+
+/// Keep physical line numbers for damage reports before parsing the event.
+pub fn numbered_lines(source: &str) -> impl Iterator<Item = (usize, String)> {
+    let mut lines: Vec<(usize, String)> = Vec::new();
+    for (i, raw) in source.split_inclusive('\n').enumerate() {
+        let line = raw
+            .strip_suffix('\n')
+            .map_or(raw, |line| line.strip_suffix('\r').unwrap_or(line))
+            .replace('\r', "\u{fdd0}");
+        if line.is_empty() {
+            continue;
+        }
+        match (line.strip_prefix([' ', '\t']), lines.last_mut()) {
+            (Some(rest), Some((_, last))) => last.push_str(rest),
+            (Some(rest), None) => lines.push((i + 1, rest.into())),
+            (None, _) => lines.push((i + 1, line)),
+        }
+    }
+    lines.into_iter().map(|(n, line)| (n, content_line(line)))
+}
+
+/// The components open after `line`.
+fn track(open: &mut Vec<String>, line: &str) {
+    if let Some((word, name)) = line.split_once(':') {
+        if word.eq_ignore_ascii_case("BEGIN") {
+            open.push(name.to_ascii_uppercase());
+        } else if word.eq_ignore_ascii_case("END") {
+            open.pop();
+        }
+    }
+}
+
+/// A line with no `:` outside the parts of a calendar, which `icalendar`
+/// refuses. `lines` come from `python_lines`.
+pub fn bare_line(lines: &str) -> bool {
+    let mut open = Vec::new();
+    lines.lines().any(|line| {
+        track(&mut open, line);
+        !line.contains(':') && open.last().is_none_or(|name| name == "VCALENDAR")
+    })
+}
+
+/// The line as `icalendar` splits it: `BEGIN:VALUE` for an opening or closing
+/// line, `name;a=1:` for a property with parameters and no value, and a line
+/// with no `:` for one it refuses.
+fn content_line(line: String) -> String {
+    let (cuts, colon) = unquoted(&line, ';', Some(':'));
+    let head = &line[..colon.unwrap_or(line.len())];
+    let name = &head[..cuts.first().copied().unwrap_or(head.len())];
+    let word = name.trim_end().to_ascii_uppercase();
+    let marker = matches!(word.as_str(), "BEGIN" | "END");
+    let valid = !name.is_empty()
+        && cuts.iter().enumerate().all(|(n, &cut)| {
+            let end = cuts.get(n + 1).copied().unwrap_or(head.len());
+            is_parameter(&head[cut + 1..end])
+        });
+    match colon {
+        Some(colon) if marker && valid => format!("{word}:{}", &line[colon + 1..]),
+        Some(_) if marker => "REFUSED".into(),
+        None if valid && !marker && !cuts.is_empty() => line + ":",
+        _ => line,
+    }
+}
+
+/// The places of `mark` outside quotes and escapes, up to the first `stop`.
+fn unquoted(text: &str, mark: char, stop: Option<char>) -> (Vec<usize>, Option<usize>) {
+    let (mut marks, mut quoted, mut escaped) = (Vec::new(), false, false);
+    for (at, c) in text.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && Some(c) == stop {
+            return (marks, Some(at));
+        } else if !quoted && c == mark {
+            marks.push(at);
+        }
+    }
+    (marks, None)
+}
+
+/// `key=value`, where a quote may only hold a whole item of the value.
+fn is_parameter(text: &str) -> bool {
+    let Some((key, value)) = text.split_once('=') else {
+        return false;
+    };
+    let key = key.trim();
+    let mut start = 0;
+    let mut ends = unquoted(value, ',', None).0;
+    ends.push(value.len());
+    !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        && ends.into_iter().all(|end| {
+            let item = &value[start..end];
+            start = end + 1;
+            !item.contains('"')
+                || item
+                    .strip_prefix('"')
+                    .and_then(|item| item.strip_suffix('"'))
+                    .is_some_and(|inner| !inner.contains('"'))
+        })
+}
+
+/// With `X-WR-TIMEZONE`, Python reads the UTC and zone-less times of the
+/// calendar's own events in that zone. Nested events keep theirs.
+fn in_calendar_zone(calendar: &mut Calendar) {
+    let Some(zone) = calendar
+        .properties
+        .iter()
+        .find(|property| property.name.as_str() == "X-WR-TIMEZONE")
+        .and_then(|property| property.val.as_str().parse::<chrono_tz::Tz>().ok())
+    else {
+        return;
+    };
+    let events = calendar.components.iter_mut();
+    for event in events.filter(|component| component.name.as_str() == "VEVENT") {
+        for property in &mut event.properties {
+            let timed = ["DTSTART", "DTEND", "RDATE", "EXDATE", "RECURRENCE-ID"]
+                .contains(&property.name.as_str());
+            let tzid = property
+                .params
+                .iter()
+                .find(|param| param.key.as_str().eq_ignore_ascii_case("TZID"))
+                .map(|param| param.val.as_ref().map_or("", |value| value.as_str()));
+            let utc = matches!(tzid, Some("UTC" | "Etc/UTC"));
+            if !timed || (tzid.is_some() && !utc) {
+                continue;
+            }
+            // Preserve the instant, including the second occurrence of a
+            // repeated hour. Mark explicit UTC values before changing TZID.
+            if utc {
+                let values = property
+                    .val
+                    .as_str()
+                    .split_inclusive([',', '/'])
+                    .map(|part| {
+                        let (time, mark) = part.split_at(part.trim_end_matches([',', '/']).len());
+                        if time.contains('T') && !time.starts_with('P') && !time.ends_with('Z') {
+                            format!("{time}Z{mark}")
+                        } else {
+                            part.to_owned()
+                        }
+                    });
+                property.val = values.collect::<String>().into();
+            }
+            property
+                .params
+                .retain(|param| !param.key.as_str().eq_ignore_ascii_case("TZID"));
+            property.params.push(Parameter {
+                key: "TZID".into(),
+                val: Some(zone.name().to_owned().into()),
+            });
+        }
+    }
 }
 
 fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
@@ -518,12 +718,18 @@ fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
             if let Some(utc) = raw.strip_suffix('Z') {
                 let naive = NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S")
                     .map_err(|_| SourceError::value("bad calendar time"))?;
-                return Ok((Tz::UTC.from_utc_datetime(&naive), false));
+                // X-WR-TIMEZONE supplies the recurrence clock, not a new instant.
+                let clock = tzid
+                    .as_deref()
+                    .and_then(|name| tzid_zone(name).ok())
+                    .unwrap_or(Tz::UTC);
+                return Ok((clock.from_utc_datetime(&naive), false));
             }
             let naive = NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S")
                 .map_err(|_| SourceError::value("bad calendar time"))?;
             let zone = match tzid.as_deref() {
-                Some(name) => tzid_zone(name)?,
+                // An unregistered TZID is a floating value.
+                Some(name) => tzid_zone(name).unwrap_or(tz),
                 None => tz,
             };
             zone.from_local_datetime(&naive)
@@ -611,15 +817,11 @@ fn span(event: &Component, tz: Tz) -> Result<(DateTime<Tz>, DateTime<Tz>, bool)>
                         Duration::zero()
                     }
                 });
-            let end = start
-                .naive_local()
-                .checked_add_signed(duration)
-                .ok_or_else(|| SourceError::value("calendar duration ends out of range"))?;
-            start
-                .timezone()
-                .from_local_datetime(&end)
-                .earliest()
-                .ok_or_else(|| SourceError::value("no such local calendar time"))?
+            if all_day {
+                clock_add(start, duration)?
+            } else {
+                elapsed_end(start, duration)?
+            }
         }
     };
     // Python swaps reversed ends.
@@ -661,15 +863,56 @@ fn clock_between(later: DateTime<Tz>, earlier: DateTime<Tz>) -> Duration {
     }
 }
 
+fn elapsed_end(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
+    at.checked_add_signed(by)
+        .ok_or_else(|| SourceError::value("calendar duration ends out of range"))
+}
+
 fn clock_add(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
     let local = at
         .naive_local()
         .checked_add_signed(by)
         .ok_or_else(|| SourceError::value("calendar time out of range"))?;
+    // Prefer the same occurrence of an ambiguous wall time. A whole
+    // calendar day still ends at local midnight across an offset change.
+    if let Some(end) = at
+        .checked_add_signed(by)
+        .filter(|end| end.naive_local() == local)
+    {
+        return Ok(end);
+    }
     at.timezone()
         .from_local_datetime(&local)
         .earliest()
         .ok_or_else(|| SourceError::value("no such local calendar time"))
+}
+
+/// A timed duration measures elapsed time. Date spans and recurring
+/// wall-clock endpoints follow the calendar across clock changes.
+#[derive(Clone, Copy)]
+enum Length {
+    Elapsed(Duration),
+    Wall(Duration),
+}
+
+impl Length {
+    fn between(event: &Component, start: DateTime<Tz>, end: DateTime<Tz>, all_day: bool) -> Self {
+        if all_day
+            || (prop(event, "DURATION").is_none()
+                && (prop(event, "RRULE").is_some() || prop(event, "RECURRENCE-ID").is_some()))
+        {
+            Self::Wall(clock_between(end, start))
+        } else {
+            Self::Elapsed(end - start)
+        }
+    }
+
+    fn end(self, start: DateTime<Tz>) -> Result<DateTime<Tz>> {
+        match self {
+            Self::Elapsed(by) => elapsed_end(start, by),
+            Self::Wall(by) => clock_add(start, by),
+        }
+    }
 }
 
 /// A `RECURRENCE-ID;RANGE=THISANDFUTURE` change: later instances move by the
@@ -677,7 +920,7 @@ fn clock_add(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
 struct Onward {
     after: DateTime<Tz>,
     shift: Duration,
-    length: Duration,
+    length: Length,
     all_day: bool,
     facts: Facts,
 }
@@ -703,7 +946,7 @@ fn onward(
             out.push(Onward {
                 after: *after,
                 shift: clock_between(start, *after),
-                length: clock_between(end, start),
+                length: Length::between(event, start, end, all_day),
                 all_day,
                 facts: facts(event, me),
             });
@@ -737,7 +980,7 @@ fn periods(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, Duration)>>
             let length = if last.starts_with(['P', '+']) {
                 ics_duration(last)?
             } else {
-                clock_between(one(last)?.0, start)
+                one(last)?.0 - start
             };
             if length < Duration::zero() {
                 return Err(SourceError::value("event ends before it starts"));
@@ -745,6 +988,42 @@ fn periods(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, Duration)>>
             Ok((start, length))
         })
         .collect()
+}
+
+/// The rule iterator constructs local times from midnight, so it would
+/// discard a second-hour DTSTART as earlier than the supplied instant.
+/// Count from the first wall occurrence, restore the exact start, then
+/// apply explicit inclusion and exclusion dates to the resulting instants.
+fn series_set(rule: &str, start: DateTime<Tz>, limit: DateTime<Tz>) -> Result<RRuleSet> {
+    let seed = start
+        .timezone()
+        .from_local_datetime(&start.naive_local())
+        .earliest()
+        .unwrap_or(start);
+    let set = rule
+        .parse::<RRule<Unvalidated>>()
+        .map_err(|_| SourceError::value("bad recurrence rule"))?
+        .build(seed)
+        .map_err(|_| SourceError::value("bad recurrence rule"))?;
+    if seed == start {
+        return Ok(set);
+    }
+    let until = set
+        .get_rrule()
+        .first()
+        .and_then(|rule| rule.get_until())
+        .copied();
+    let mut found = set.before(limit).all(u16::MAX);
+    if found.limited {
+        return Err(SourceError::value("recurrence limit reached"));
+    }
+    if found.dates.first() == Some(&seed) {
+        found.dates[0] = start;
+    }
+    found
+        .dates
+        .retain(|date| *date >= start && until.is_none_or(|last| *date <= last));
+    Ok(RRuleSet::new(start).set_rdates(found.dates))
 }
 
 fn occurrences(
@@ -757,21 +1036,26 @@ fn occurrences(
     recurring: bool,
 ) -> Result<Vec<Event>> {
     let (start, end, all_day) = span(event, tz)?;
-    let length = end - start;
+    let length = Length::between(event, start, end, all_day);
     let rule = property_text(event, "RRULE");
     // A series keeps the wall-clock end across a clock change, as Python does.
     // Ends in two zones have no one wall clock.
     if rule.is_some() && start.timezone() != end.timezone() {
         return Err(SourceError::value("series ends in another time zone"));
     }
-    let wall = (rule.is_some() || all_day || prop(event, "DURATION").is_some())
-        .then(|| end.naive_local() - start.naive_local());
+    let changes = if prop(event, "RECURRENCE-ID").is_some() {
+        Vec::new()
+    } else {
+        onward(exceptions, tz, me)?
+    };
+    // An instance moved earlier can start past the window's end.
+    let reach = changes
+        .iter()
+        .map(|change| -change.shift)
+        .fold(Duration::zero(), Duration::max);
+    let limit = clock_add(to, reach)?;
     let mut set = match rule {
-        Some(rule) => rule
-            .parse::<RRule<Unvalidated>>()
-            .map_err(|_| SourceError::value("bad recurrence rule"))?
-            .build(start)
-            .map_err(|_| SourceError::value("bad recurrence rule"))?,
+        Some(rule) => series_set(&rule, start, limit)?,
         None => RRuleSet::new(start).rdate(start),
     };
     let mut lengths = BTreeMap::new();
@@ -783,7 +1067,7 @@ fn occurrences(
         if property.val.as_str().contains('/') {
             for (date, length) in periods(property, tz)? {
                 let date = date.with_timezone(&start.timezone());
-                lengths.insert(date, length);
+                lengths.insert(date, Length::Elapsed(length));
                 set = set.rdate(date);
             }
             continue;
@@ -810,20 +1094,11 @@ fn occurrences(
             set = set.exdate(date);
         }
     }
-    let changes = if prop(event, "RECURRENCE-ID").is_some() {
-        Vec::new()
-    } else {
-        onward(exceptions, tz, me)?
-    };
-    // An instance moved earlier can start past the window's end.
-    let reach = changes
-        .iter()
-        .map(|change| -change.shift)
-        .fold(Duration::zero(), Duration::max);
-    let found = set.before(clock_add(to, reach)?).all(u16::MAX);
+    let found = set.before(limit).all(u16::MAX);
     if found.limited {
         return Err(SourceError::value("recurrence limit reached"));
     }
+    let set_start = start;
     let own = facts(event, me);
     let mut out = Vec::new();
     for instant in found.dates {
@@ -841,14 +1116,14 @@ fn occurrences(
             ),
             None => (instant, all_day, &own),
         };
-        let by_clock = lengths
-            .get(&instant)
-            .copied()
-            .or_else(|| change.map(|change| change.length))
-            .or(wall);
-        let end = match by_clock {
-            Some(by) => clock_add(start, by)?,
-            None => start + length,
+        let end = if let Some(by) = lengths.get(&instant) {
+            by.end(start)?
+        } else if let Some(change) = change {
+            change.length.end(start)?
+        } else if instant == set_start {
+            end
+        } else {
+            length.end(start)?
         };
         if start < to && (end > from || (start == end && start >= from)) {
             out.push(occurrence(
@@ -872,11 +1147,11 @@ pub fn ics_text(
 ) -> Result<String> {
     let path = text(field(cfg, "path"));
     if !path.is_empty() {
-        return Ok(std::fs::read_to_string(path)?);
+        return Ok(universal_newlines(&std::fs::read_to_string(path)?));
     }
     let url = resolve(&text(field(cfg, "url")))?;
     if let Some(path) = url.strip_prefix("file://") {
-        return Ok(std::fs::read_to_string(path)?);
+        return Ok(universal_newlines(&std::fs::read_to_string(path)?));
     }
     let url = url.replacen("webcal://", "https://", 1);
     let bytes = crate::http::get_bytes(fixture_root, &url, allowed)?;
@@ -904,7 +1179,7 @@ pub fn upper_names(unfolded: &str) -> String {
 /// `source` is a calendar that both readers parse. Python walks a calendar's
 /// `me` only after this; an empty, HTML or broken file is an error it catches.
 pub fn is_calendar(source: &str) -> bool {
-    let unfolded = upper_names(&unfold(source));
+    let unfolded = upper_names(&python_lines(source));
     unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
 }
 
@@ -1017,14 +1292,39 @@ pub fn graph_calendar(
     api: &str,
     fetch: crate::connectors::Fetch,
 ) -> Result<Vec<Event>> {
+    Ok(graph_calendar_window(day, day + Duration::days(1), tz, api, fetch)?.events)
+}
+
+/// Graph reads one window, but a malformed time only invalidates the
+/// corresponding local day. An undated error must not erase any day's rows.
+#[derive(Default)]
+pub struct GraphWindow {
+    pub events: Vec<Event>,
+    pub invalid_days: BTreeSet<NaiveDate>,
+    pub undated_error: bool,
+}
+
+/// One calendarView for the half-open planning window, in local dates.
+pub fn graph_calendar_window(
+    day: NaiveDate,
+    until: NaiveDate,
+    tz: Tz,
+    api: &str,
+    fetch: crate::connectors::Fetch,
+) -> Result<GraphWindow> {
+    let top = if (until - day).num_days() == 1 {
+        100
+    } else {
+        1000
+    };
     let start = midnight(day, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let end = midnight(day + Duration::days(1), tz)?
+    let end = midnight(until, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top=100"))?;
-    let mut out = Vec::new();
+    let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top={top}"))?;
+    let mut out = GraphWindow::default();
     for event in field(&data, "value")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
@@ -1034,9 +1334,31 @@ pub fn graph_calendar(
         let busy = !matches!(show.as_str(), "free" | "workingElsewhere")
             && field(event, "isAllDay") != Some(&Value::Bool(true));
         let id = text(field(event, "id"));
-        out.push(Event {
-            start: graph_time(object_field(event, "start"), tz)?,
-            end: graph_time(object_field(event, "end"), tz)?,
+        let start = graph_time(object_field(event, "start"), tz);
+        let end = graph_time(object_field(event, "end"), tz);
+        let (start, end) = match (start, end) {
+            (Ok(start), Ok(end)) => (start, end),
+            (start, end) => {
+                if day.succ_opt() == Some(until) {
+                    return Err(SourceError::value("bad Graph calendar time"));
+                }
+                // Graph's end is exclusive. Midnight belongs to the preceding day.
+                let affected = start.ok().map(|at| at.date_naive()).or_else(|| {
+                    end.ok()?
+                        .checked_sub_signed(Duration::nanoseconds(1))
+                        .map(|at| at.date_naive())
+                });
+                if let Some(date) = affected {
+                    out.invalid_days.insert(date);
+                } else {
+                    out.undated_error = true;
+                }
+                continue;
+            }
+        };
+        out.events.push(Event {
+            start,
+            end,
             title: text(field(event, "subject")),
             busy,
             personal: matches!(
@@ -1065,6 +1387,61 @@ fn object_field<'a>(value: &'a Value, key: &str) -> &'a Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_calendar_zone_applies_to_floating_times_but_keeps_utc_instants() {
+        let text = "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:local\r\nDTSTART:20261130T100000\r\nDTEND:20261130T160000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let events = parse_ics(text, day, Tz::UTC, &[]).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].start.format("%H:%M").to_string(), "15:00");
+        assert_eq!(events[0].end.format("%H:%M").to_string(), "16:00");
+    }
+
+    #[test]
+    fn duration_and_exceptions_distinguish_both_toronto_hours() {
+        let day = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let events = |body: &str| {
+            let text = format!("BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\nBEGIN:VEVENT\r\nUID:a\r\n{body}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+            parse_ics(&text, day, Tz::UTC, &[])
+                .unwrap()
+                .into_iter()
+                .map(|e| {
+                    (
+                        e.start.format("%H:%M").to_string(),
+                        e.end.format("%H:%M").to_string(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let second = "DTSTART:20261101T063000Z\r\nDURATION:PT15M\r\nRRULE:FREQ=DAILY;COUNT=1";
+        let expected = [("06:30".to_owned(), "06:45".to_owned())];
+        assert_eq!(
+            events(&format!("{second}\r\nEXDATE:20261101T053000Z")),
+            expected
+        );
+        assert!(events(&format!("{second}\r\nEXDATE:20261101T063000Z")).is_empty());
+        let first = "DTSTART:20261031T053000Z\r\nDURATION:PT15M";
+        for date in [
+            "RDATE:20261101T063000Z",
+            "RDATE;VALUE=PERIOD:20261101T063000Z/PT15M",
+        ] {
+            assert_eq!(events(&format!("{first}\r\n{date}")), expected);
+        }
+        let moved = format!("{second}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20261101T063000Z\r\nDTSTART:20261101T063500Z\r\nDURATION:PT15M");
+        assert_eq!(events(&moved), [("06:35".to_owned(), "06:50".to_owned())]);
+    }
+
+    #[test]
+    fn all_day_ends_at_local_midnight_after_the_repeated_hour() {
+        let day = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261031\r\nDURATION:P1D\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let tz = zone("America/Toronto").unwrap();
+        let events = parse_ics(text, day, tz, &[]).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].end - events[0].start, Duration::hours(25));
+        assert_eq!(events[0].end.time(), NaiveTime::MIN);
+    }
 
     #[test]
     fn recurrence_exdate_and_private_organizer_survive() {

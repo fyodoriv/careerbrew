@@ -158,11 +158,13 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
     Some(Some((id, title)))
 }
 
+pub(super) const NO_NATIVE: &str = "The growth report needs careerbrew-native, which is missing or failed: run `cargo build --release -p careerbrew-cli`.";
+
 /// Run the growth upkeep from day start, which never prints the proposal.
 pub(super) fn keep_proposal(ctx: &Ctx, repo: &std::path::Path) -> String {
     let started = std::time::Instant::now();
     if propose(ctx, repo).is_none() {
-        return "The growth report needs careerbrew-native, which is missing or failed: run `cargo build --release -p careerbrew-cli`.\n".to_owned();
+        return format!("{NO_NATIVE}\n");
     }
     crate::events::emit_command(
         &ctx.env.caps,

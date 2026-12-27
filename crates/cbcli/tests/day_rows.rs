@@ -595,6 +595,75 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
     }
 }
 
+#[test]
+fn the_plan_and_prep_gate_notices_are_private_and_run_once() {
+    const EMPLOYER: &str = "PrivateProfileCanary";
+    const TITLE: &str = "SecretTitle";
+    if let Ok(pass) = std::env::var("PREP_NOTICE_PASS") {
+        let notices = std::cell::RefCell::new(Vec::new());
+        let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
+            notices.borrow_mut().push(args.last()?.clone());
+            Some(())
+        });
+        assert_eq!(code, 0);
+        let messages = notices.into_inner();
+        if pass == "first" {
+            assert_eq!(messages.len(), 2, "{messages:?}");
+            assert!(
+                messages[0].starts_with("Today's plan is ready: "),
+                "{messages:?}"
+            );
+            assert_eq!(
+                messages[1],
+                "Next: close the open prep gate in today's plan."
+            );
+            for message in &messages {
+                for private in [EMPLOYER, TITLE, "demo"] {
+                    assert!(!message.contains(private), "private text in watcher notice");
+                }
+            }
+        } else {
+            assert!(messages.is_empty(), "{messages:?}");
+        }
+        return;
+    }
+    let mut day = Day::new("prep-notices");
+    day.stamp("2026-11-02T09:00");
+    day.put("profile.yaml", &format!("employer: {EMPLOYER}\n"));
+    day.tasks(&[(&format!("{TITLE} {EMPLOYER}"), 1, 1.0)]);
+    day.put("day/watch.json", r#"{"state":"on"}"#);
+    day.run(&[
+        "work",
+        "project",
+        "add",
+        "demo",
+        "--kind",
+        "prep",
+        "--event-on",
+        "2026-11-03",
+    ]);
+    for pass in ["first", "repeat"] {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        base(&mut child, &day.home);
+        let out = child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env("PREP_NOTICE_PASS", pass)
+            .env("CAREERBREW_NOTIFY", "on")
+            .env("CAREERBREW_NATIVE_PYTHON", "off")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let saved = std::fs::read_to_string(day.home.data.join("day/suggestions.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["kind"], "gate");
+    assert_eq!(row["task"], "gate:demo:tool");
+}
+
 /// A feed ask stays on the next-step screen and out of watcher suggestions.
 #[test]
 fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
@@ -670,4 +739,275 @@ fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
     day.put(&format!("day/{MONDAY}.jsonl"),
         "{\"id\":\"pr:1\",\"at\":\"2026-10-19T17:00:00-04:00\",\"kind\":\"pr\",\"title\":\"Synthetic shipped work\"}\n");
     assert_eq!(turn("1")["last_suggestion"], "log:");
+}
+
+const SUBJECT: &str = "Zebraquartz technical interview invitation";
+const SENDER: &str = "private-sender@example.invalid";
+const MAIL_NOTICE: &str =
+    "1 new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>";
+
+fn graph_message(provider_id: &str) -> Value {
+    json!({
+        "id": provider_id, "internetMessageId": "shared-interview",
+        "subject": SUBJECT, "receivedDateTime": "2026-10-19T12:30:00Z",
+        "from": {"emailAddress": {"address": SENDER}}
+    })
+}
+
+fn graph_reply(message: &Value) -> (u16, Vec<u8>) {
+    (200, json!({"value":[message]}).to_string().into_bytes())
+}
+
+fn mail_watcher(id: &'static str, accounts: &[(String, &str)]) -> Day {
+    let mut day = Day::new(id);
+    with_env(&mut day.home, "TEST_MAIL_TOKEN", "synthetic-dev-token");
+    day.put("day/watch.json", r#"{"state":"on"}"#);
+    let accounts: Vec<Value> = accounts
+        .iter()
+        .enumerate()
+        .map(|(index, (api, machine))| {
+            json!({"kind":"graph", "name":format!("mailbox-{index}"), "api":api,
+                "machine":machine, "token":"env:TEST_MAIL_TOKEN"})
+        })
+        .collect();
+    day.put("mail.yaml", &json!({"accounts":accounts}).to_string());
+    day
+}
+
+fn mail_notices(day: &Day) -> Vec<String> {
+    use std::process::Stdio;
+    use std::time::Duration;
+    use wait_timeout::ChildExt;
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    base(&mut command, &day.home);
+    let mut child = command
+        .args(["--exact", "capture_mail_watcher_turn", "--nocapture"])
+        .env("WATCH_MAIL_CHILD", "1")
+        .env("CAREERBREW_NOTIFY", "on")
+        .env("CAREERBREW_NATIVE_PYTHON", "off")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(Duration::from_secs(60))
+        .unwrap()
+        .is_none()
+    {
+        child.kill().unwrap();
+        let out = child.wait_with_output().unwrap();
+        panic!("native mail turn timed out: {out:?}");
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("NATIVE_MAIL_TURN_DONE"), "{stdout}");
+    stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("MAIL_NOTICE="))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn capture_mail_watcher_turn() {
+    if std::env::var_os("WATCH_MAIL_CHILD").is_none() {
+        return;
+    }
+    let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
+        let message = args.last()?;
+        assert!(!message.contains(SUBJECT) && !message.contains(SENDER));
+        assert!(!message.contains("Zebraquartz") && !message.contains("example.invalid"));
+        if message.contains("interview email") {
+            println!("\nMAIL_NOTICE={message}");
+        }
+        Some(())
+    });
+    assert_eq!(code, 0);
+    println!("NATIVE_MAIL_TURN_DONE");
+}
+
+fn saved_mail_rows(day: &Day, path: &str) -> Vec<Value> {
+    let path = day.home.data.join(path);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(error) => panic!("{}: {error}", path.display()),
+    }
+}
+
+fn mail_checkpoint(day: &Day) -> Value {
+    let text = std::fs::read_to_string(day.home.data.join("day/cursors.json")).unwrap();
+    let cursors: Value = serde_json::from_str(&text).unwrap();
+    cursors["mail"].clone()
+}
+
+/// Mail throttling uses wall time. Move only its last attempt back to
+/// model an elapsed interval without changing the last successful window.
+fn mail_attempt_is_due(day: &Day) {
+    let text = std::fs::read_to_string(day.home.data.join("day/cursors.json")).unwrap();
+    let mut cursors: Value = serde_json::from_str(&text).unwrap();
+    let earlier = chrono::Local::now().naive_local() - chrono::Duration::minutes(16);
+    cursors["mail"]["at"] = earlier.format("%Y-%m-%dT%H:%M:%S").to_string().into();
+    day.put("day/cursors.json", &cursors.to_string());
+}
+
+#[test]
+fn the_watcher_notifies_once_for_an_interview_in_two_mailboxes() {
+    use careerbrew_voice::http::Fixture;
+    let first = Fixture::start(vec![graph_reply(&graph_message("first-copy")); 3]).unwrap();
+    let second = Fixture::start(vec![graph_reply(&graph_message("second-copy")); 3]).unwrap();
+    let mut day = mail_watcher(
+        "duplicate-watch-mail",
+        &[(first.url(), "any"), (second.url(), "any")],
+    );
+    assert_eq!(mail_notices(&day), [MAIL_NOTICE]);
+    assert_eq!(first.seen().len(), 1);
+    assert_eq!(second.seen().len(), 1);
+    let inbox = saved_mail_rows(&day, "jobs/inbox.jsonl");
+    assert_eq!(inbox.len(), 1, "{inbox:?}");
+    assert_eq!(inbox[0]["id"], "shared-interview");
+    assert_eq!(inbox[0]["subject"], SUBJECT);
+    assert_eq!(inbox[0]["sender_domain"], "example.invalid");
+    let first_day = saved_mail_rows(&day, "day/2026-10-19.jsonl");
+    let row: Vec<_> = first_day
+        .iter()
+        .filter(|r| r["kind"] == "mail-interview")
+        .collect();
+    assert_eq!(row.len(), 1, "{first_day:?}");
+    assert_eq!(row[0]["title"], SUBJECT);
+
+    day.clock("09:10");
+    assert!(mail_notices(&day).is_empty());
+    assert_eq!(first.seen().len(), 1);
+    assert_eq!(second.seen().len(), 1);
+
+    day.stamp("2026-10-20T09:00");
+    mail_attempt_is_due(&day);
+    assert!(mail_notices(&day).is_empty());
+    assert_eq!(first.seen().len(), 2);
+    assert_eq!(second.seen().len(), 2);
+    assert!(saved_mail_rows(&day, "day/2026-10-20.jsonl")
+        .iter()
+        .all(|r| r["kind"] != "mail-interview"));
+    day.run(&["mail", "scan"]);
+    assert_eq!(first.seen().len(), 3);
+    assert_eq!(second.seen().len(), 3);
+    assert_eq!(saved_mail_rows(&day, "jobs/inbox.jsonl"), inbox);
+}
+
+#[test]
+fn the_corporate_watcher_polls_work_mail_and_leaves_the_job_inbox_empty() {
+    use careerbrew_voice::http::Fixture;
+    let work = Fixture::start(vec![graph_reply(&graph_message("work-copy"))]).unwrap();
+    let personal = Fixture::start(vec![graph_reply(&graph_message("personal-copy"))]).unwrap();
+    let day = mail_watcher(
+        "corporate-watch-mail",
+        &[(work.url(), "corporate"), (personal.url(), "personal")],
+    );
+    day.put("machine.yaml", "role: corporate\n");
+    assert!(mail_notices(&day).is_empty());
+    assert_eq!(work.seen().len(), 1);
+    assert!(personal.seen().is_empty());
+    assert_eq!(mail_checkpoint(&day)["ok"], true);
+    assert!(!day.home.data.join("jobs").exists());
+    assert!(saved_mail_rows(&day, "day/2026-10-19.jsonl")
+        .iter()
+        .all(|row| row["kind"] != "mail-interview"));
+}
+
+fn a_partial_mail_scan_then_recovery(day: &mut Day) {
+    let earlier = chrono::Local::now().naive_local() - chrono::Duration::days(2);
+    let last_good = earlier.format("%Y-%m-%dT%H:%M:%S").to_string();
+    day.put(
+        "day/cursors.json",
+        &json!({"mail":{"at":last_good,"last_good":last_good,"ok":true}}).to_string(),
+    );
+
+    assert_eq!(mail_notices(day), [MAIL_NOTICE]);
+    let partial = mail_checkpoint(day);
+    assert_eq!(partial["ok"], false);
+    assert_eq!(partial["error"], "RuntimeError");
+    assert_eq!(partial["last_good"], last_good);
+    let inbox = saved_mail_rows(day, "jobs/inbox.jsonl");
+    assert_eq!(inbox.len(), 1, "{inbox:?}");
+    assert_eq!(inbox[0]["id"], "shared-interview");
+    assert_eq!(inbox[0]["subject"], SUBJECT);
+    let results = saved_mail_rows(day, "day/2026-10-19.jsonl");
+    assert_eq!(results.len(), 1, "{results:?}");
+    assert_eq!(results[0]["kind"], "mail-interview");
+    assert_eq!(results[0]["title"], SUBJECT);
+
+    assert!(mail_notices(day).is_empty());
+    assert_eq!(mail_checkpoint(day), partial);
+
+    day.clock("09:16");
+    mail_attempt_is_due(day);
+    assert!(mail_notices(day).is_empty());
+    assert_eq!(saved_mail_rows(day, "jobs/inbox.jsonl"), inbox);
+    assert_eq!(saved_mail_rows(day, "day/2026-10-19.jsonl"), results);
+    let recovered = mail_checkpoint(day);
+    assert_eq!(recovered["ok"], true);
+    assert!(recovered.get("error").is_none(), "{recovered}");
+    let saved = recovered["last_good"].as_str().unwrap();
+    assert!(saved > last_good.as_str(), "{recovered}");
+    assert!(saved <= recovered["at"].as_str().unwrap(), "{recovered}");
+}
+
+#[test]
+fn the_watcher_keeps_an_interview_when_another_mail_account_fails() {
+    use careerbrew_voice::http::Fixture;
+    let message = graph_message("same-copy");
+    let healthy = Fixture::start(vec![graph_reply(&message); 2]).unwrap();
+    let failed = Fixture::start(vec![
+        (401, b"{}".to_vec()),
+        (200, br#"{"value":[]}"#.to_vec()),
+    ])
+    .unwrap();
+    let mut day = mail_watcher(
+        "retry-failed-mail-account",
+        &[(healthy.url(), "any"), (failed.url(), "any")],
+    );
+    a_partial_mail_scan_then_recovery(&mut day);
+    for server in [&healthy, &failed] {
+        let seen = server.seen();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen[0].path.contains("2026-10-16T13:00:00Z"), "{seen:?}");
+        assert!(seen[1].path.contains("2026-10-16T13:16:00Z"), "{seen:?}");
+    }
+}
+
+#[test]
+fn the_watcher_keeps_an_interview_when_mail_paging_is_cut_off() {
+    use careerbrew_voice::http::{Fixture, Reply};
+    let message = graph_message("same-copy");
+    let cut_page = |value: Value| {
+        let body = json!({
+            "value":value, "@odata.nextLink":"http://127.0.0.1:{port}/next"
+        });
+        Reply::Raw(format!("HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}").into_bytes())
+    };
+    let server = Fixture::start(vec![
+        cut_page(json!([message])),
+        cut_page(json!([])),
+        cut_page(json!([])),
+        cut_page(json!([])),
+        cut_page(json!([])),
+        Reply::from(graph_reply(&message)),
+    ])
+    .unwrap();
+    let mut day = mail_watcher("retry-cut-off-mail", &[(server.url(), "any")]);
+    a_partial_mail_scan_then_recovery(&mut day);
+
+    let seen = server.seen();
+    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert!(seen[0].path.contains("2026-10-16T13:00:00Z"), "{seen:?}");
+    assert!(seen[5].path.contains("2026-10-16T13:16:00Z"), "{seen:?}");
+    assert!(
+        seen[1..5].iter().all(|request| request.path == "/next"),
+        "{seen:?}"
+    );
 }

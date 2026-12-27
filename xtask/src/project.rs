@@ -39,7 +39,7 @@ pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
 }
 
 /// The trees #304 deletes the Python code from.
-pub const PYTHON_TREES: [&str; 2] = ["src/careerbrew", "tests/unit"];
+pub const PYTHON_TREES: [&str; 1] = ["src/careerbrew"];
 
 /// True when `folder` still holds a `.py` file. A folder that cannot be read
 /// counts as holding one, so an unsure answer keeps the checks.

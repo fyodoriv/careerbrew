@@ -222,16 +222,6 @@ fn installed() -> tempfile::TempDir {
         )
         .unwrap();
     }
-    let python = Command::new("python3")
-        .args(["-I", "-c", "import sys; print(sys.executable)"])
-        .output()
-        .unwrap();
-    assert!(python.status.success());
-    symlink(
-        String::from_utf8(python.stdout).unwrap().trim(),
-        bin.join("python3"),
-    )
-    .unwrap();
     for name in ["git", "gitleaks", "uv"] {
         stub(&bin.join(name), "exit 0");
     }
@@ -480,7 +470,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
     let dir = installed();
     let root = dir.path();
-    for path in ["pyproject.toml", "bin/python3", "bin/uv", "bin/node"] {
+    for path in ["pyproject.toml", "bin/uv", "bin/node"] {
         fs::remove_file(root.join(path)).unwrap();
     }
     fs::write(root.join("web/package.json"), "{}").unwrap();
@@ -512,8 +502,8 @@ fn setup_repairs_legacy_launchers_after_a_move() {
     stub(&root.join("bin/uv"), r#"printf 'uv %s\n' "$*" >> calls"#);
     let bin = root.join(".venv/bin");
     fs::create_dir_all(&bin).unwrap();
-    let pytest = bin.join("pytest");
-    fs::write(&pytest, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
+    let launcher = bin.join("careerbrew");
+    fs::write(&launcher, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
     let (out, calls) = run_script(root, "scripts/setup.sh", &[], 0);
     assert!(
         out.contains("venv scripts point at an old folder: reinstalling"),
@@ -521,7 +511,7 @@ fn setup_repairs_legacy_launchers_after_a_move() {
     );
     assert_eq!(calls, "uv sync\nuv sync --reinstall\n");
 
-    fs::write(pytest, format!("#!{}\n", bin.join("python").display())).unwrap();
+    fs::write(launcher, format!("#!{}\n", bin.join("python").display())).unwrap();
     let (_, calls) = run_script(root, "scripts/setup.sh", &[], 0);
     assert_eq!(calls, "uv sync\n");
 }

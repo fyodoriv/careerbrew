@@ -62,7 +62,6 @@ const VECTORS: &[Vector] = &[
     ("uv", "run --quiet pyright --version", "python"),
     ("uv", "run pyright", "python"),
     ("cargo", "xtask gen-registry --check", "python"),
-    ("uv", "run pytest -q -n 0", "python"),
     ("native", "cards public-check", "python"),
     (
         "gitleaks",
@@ -94,7 +93,6 @@ const VALUES: &[(&str, &str)] = &[
     ("UV_OFFLINE", "1"),
     ("UV_NO_SYNC", "1"),
     ("UV_PYTHON_DOWNLOADS", "never"),
-    ("UNIT_JOBS", "0"),
     ("CHECK_OFFLINE", "1"),
 ];
 const PATHS: &[(&str, &str)] = &[
@@ -463,14 +461,10 @@ exit 0"#,
             }
             calls.push(json!({"tool":tool,"argv":argv}));
         }
-        for check in [
-            "run ruff format --check .",
-            "run ruff check .",
-            "run pytest -q -n 0",
-        ] {
+        for check in ["run ruff format --check .", "run ruff check ."] {
             assert_eq!(observed.get(check), Some(&1), "{journal}");
         }
-        let legacy = ["format", "lint", "unit"];
+        let legacy = ["format", "lint"];
         let cache = repo.join(".metrics/cache");
         for name in legacy {
             assert!(!cache.join(name).exists());
@@ -522,7 +516,8 @@ fn g01_python_format_does_not_hide_rustfmt() {
 fn g02_python_lint_does_not_hide_clippy() {
     Case::new("G02", "lint", "rust-clippy").check();
 }
+
 #[test]
-fn g03_python_unit_does_not_hide_cargo_test() {
+fn g03_python_checks_do_not_hide_cargo_test() {
     Case::new("G03", "unit", "rust-test").check();
 }

@@ -123,7 +123,7 @@ jobs:
           STEP_SUITES: ${{ inputs.suites }}
         run: scripts/step-oracle.sh hosted
       - name: Upload changed answers only
-        if: steps.record.outputs.changed == 'true'
+        if: always() && steps.record.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: step-answers
@@ -196,8 +196,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            unit_jobs: 4
-            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
             select: e2e
             steps: e2e
@@ -222,7 +221,6 @@ jobs:
       shard: ${{ matrix.part.shard || '' }}
       # The stories without Python (#2246): every night, and by hand with the switch.
       no_python: ${{ github.event_name == 'schedule' || inputs.no_python == true }}
-      unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}

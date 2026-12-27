@@ -92,8 +92,8 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
-if [ -f .venv/bin/pytest ]; then
-  shebang="$(head -1 .venv/bin/pytest | sed 's/^#!//')"
+if [ -f .venv/bin/careerbrew ]; then
+  shebang="$(head -1 .venv/bin/careerbrew | sed 's/^#!//')"
   # Compare physical paths: /var and /private/var (or any symlinked folder) are the same place.
   bin_dir="$(cd "$(dirname "$shebang")" 2>/dev/null && pwd -P || true)"
   if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else fail "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
