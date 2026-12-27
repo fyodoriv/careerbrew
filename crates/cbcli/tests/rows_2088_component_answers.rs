@@ -572,8 +572,10 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
             let answer = python(&home, "on", COMPLETE, &[&body]);
             json!({"answer": mask(&home, &answer), "files": done_files(&home), "events": events(&home, false)})
         });
-        // The grader of a solution is Python, which the traced replay forbids.
-        if name.starts_with("exercise") && traced() {
+        // The grader of a solution is Python: the traced replay forbids it, and only
+        // a share has it, so this question also keeps the suite in the shares.
+        if name.starts_with("exercise") && (traced() || !repo().join(".venv/bin/python").is_file())
+        {
             continue;
         }
         let home = teach_home(&record_files(files));

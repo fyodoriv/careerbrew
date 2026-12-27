@@ -569,6 +569,7 @@ Its two halves do not need each other, so they run at the same time.
 nextest puts each test in one share by its name.
 The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
+A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
 The replay builds all suites in one `cargo` call and runs as many suites at a time as the machine has processors (`REPLAY_JOBS`).
 The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
