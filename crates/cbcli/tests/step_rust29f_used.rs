@@ -164,7 +164,8 @@ fn a_start_warns_only_about_project_links_the_plugin_tracks() {
         std::fs::write(h.data.join("work/projects.yaml"),
             "projects:\n  parser:\n    tasks: [t1]\n    sources:\n    - {kind: url, ref: 'https://read.example.org/a', checked_at: null, status: ''}\n    - {kind: url, ref: 'https://skip.example.org/b', checked_at: null, status: ''}\n").unwrap();
         keep(&h);
-        same(&h, args, false, id);
+        let (result, _) = oracle::compare_live(&h, args, true, id);
+        assert_eq!(result.code, Some(0), "{result:?}");
         if pages {
             let summary = report(&h, "latest.json");
             assert_eq!(
@@ -174,7 +175,6 @@ fn a_start_warns_only_about_project_links_the_plugin_tracks() {
                 "{summary}"
             );
         } else {
-            let result = run(&h, args, &Side::Native, false);
             assert!(result.stdout.contains("read.example.org/a"), "{result:?}");
             assert!(!result.stdout.contains("skip.example.org/b"), "{result:?}");
         }
