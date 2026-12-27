@@ -581,7 +581,7 @@ fn the_run_without_python_counts_and_restores_the_venv() {
 }
 
 #[test]
-fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
+fn listed_refusals_never_retry_and_unlisted_ones_fail_even_if_ignored() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -597,7 +597,7 @@ fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
             "target/release/careerbrew-native",
             "#!/bin/sh\nprintf 'refused: possible causes; it may be none of these:\\n' >&2\nexit 64\n",
         ),
-        (".venv/bin/careerbrew", "#!/bin/sh\n"),
+        (".venv/bin/careerbrew", "#!/bin/sh\ntouch \"$STORY_MARKER\"\n"),
     ] {
         fs::write(root.join(file), body).unwrap();
         fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o755)).unwrap();
@@ -625,6 +625,7 @@ fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
         .arg("scripts/e2e.sh")
         .current_dir(root)
         .env("CI", "true")
+        .env("STORY_MARKER", root.join("console-started"))
         .env("E2E_SHARD", "")
         .env("E2E_STORIES", "")
         .env("HEAVY_RUN_HELD", "1")
@@ -633,8 +634,12 @@ fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(!root.join("console-started").exists());
+    assert!(text.contains("story exit status: 64"), "{text}");
+    assert!(text.contains("careerbrew --help"), "{text}");
     assert!(
-        text.contains("1 of 2 file(s) failed: tests/e2e/us-02-other.sh"),
+        text.contains("2 of 2 file(s) failed: tests/e2e/us-01-listed.sh tests/e2e/us-02-other.sh"),
         "{text}"
     );
     assert!(
