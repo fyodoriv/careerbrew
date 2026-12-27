@@ -812,6 +812,38 @@ fn differs(
             &input(home, argv, path, damage, seal),
             serde_json::json!(answer(home, &python, &key, before, tree(home))),
         );
+        if matches!(damage, Damage::Nothing) {
+            prepare();
+            let native =
+                common::observe_configured(home, argv, &Side::Native, |cmd| away(home, cmd));
+            let clean = |s: &str| {
+                s.replace(common::repo().to_str().unwrap(), "<repo>")
+                    .replace(
+                        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                            .join("../..")
+                            .canonicalize()
+                            .unwrap()
+                            .to_str()
+                            .unwrap(),
+                        "<repo>",
+                    )
+                    .replace(live(home).to_str().unwrap(), "<live>")
+            };
+            let a = clean(&python.stdout);
+            let b = clean(&native.stdout);
+            for (i, (one, two)) in a.lines().zip(b.lines()).enumerate() {
+                if one != two {
+                    println!("different row {} {i}: {one:?} vs {two:?}", home.fixture);
+                }
+            }
+            println!(
+                "control {} lines {} {}, events equal {}",
+                home.fixture,
+                a.lines().count(),
+                b.lines().count(),
+                events(&python) == events(&native)
+            );
+        }
         return None;
     }
     // Observed keeps stdout only. Check the new stderr contract before
@@ -1095,6 +1127,24 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
                     work.get(next.fetch_add(1, Ordering::Relaxed))
                 {
                     let path = live(&home).join(rel);
+                    // The generated manifest can contain the first home's
+                    // absolute path. Each worker must read its own repository.
+                    let rebound;
+                    let damage = match damage {
+                        Damage::Text(bytes) if rel.ends_with("learn/alpha/manifest.json") => {
+                            rebound = Damage::Text(match std::str::from_utf8(bytes) {
+                                Ok(text) => text
+                                    .replace(
+                                        live(&first).to_str().unwrap(),
+                                        live(&home).to_str().unwrap(),
+                                    )
+                                    .into_bytes(),
+                                Err(_) => bytes.clone(),
+                            });
+                            &rebound
+                        }
+                        other => other,
+                    };
                     let once = || differs(&home, &argv, &path, damage, *seal);
                     // A second look drops a difference of the real clock.
                     if let Some((outcome, python, rust)) = once().and_then(|_| once()) {

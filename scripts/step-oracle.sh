@@ -179,11 +179,9 @@ case "$mode" in
             [[ $DAMAGE_PART =~ ^[1-6]$ ]]
             git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
             uv sync --directory "$scratch" --locked --no-dev --quiet
-            git -C "$scratch" init -q
-            git -C "$scratch" add config/native-routes.txt
             export DAMAGE_OUTPUT="$scratch/damage.jsonl" BROKEN_INPUTS_SHARD="$DAMAGE_PART/6"
             CAREERBREW_STEP_RECORD="$pin" CAREERBREW_STEP_RECORD_ROOT="$scratch" \
-                cargo test --locked -p careerbrew-cli --test broken_inputs -- --ignored --exact day_end checkup --test-threads 2 --nocapture
+                cargo test --locked -p careerbrew-cli --test broken_inputs -- --ignored --exact day_run day_start learn_list --test-threads 3 --nocapture
             suites=(broken_inputs)
             jq -sc --arg revision "$pin" '{revision:$revision,cases:from_entries}' "$DAMAGE_OUTPUT" > "$fixtures/broken_inputs.json"
             stage_answers
