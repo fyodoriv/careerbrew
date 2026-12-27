@@ -1,10 +1,10 @@
 //! The start's refresh (`watch.run_cycle`, step `rust-29f`, #452) in the
 //! homes the native start serves (`rust28a_start`).
 //!
-//! The cycle reads each due source after preflight. A subscription can
-//! add an ended meeting. A mail check can add a new interview and keeps
-//! its previous successful window when an account fails. Each source
-//! checkpoints `day/cursors.json`. A
+//! The cycle reads each due source after preflight. The feed reads its
+//! configured connectors, and a calendar can add an ended meeting. A mail
+//! check can add an interview and keeps its previous successful window
+//! when an account fails. Each source checkpoints `day/cursors.json`. A
 //! source whose cursor is younger than its gap (`MIN_GAP_S`, on the wall
 //! clock as Python measures it) is skipped, and a paused watcher skips all.
 //!
@@ -198,6 +198,8 @@ pub(super) struct Refresh {
     day: String,
     /// The evidence source of a work turn.
     evidence: evidence::Evidence,
+    /// The connectors the `feed` source reads.
+    feed: Vec<serde_json::Value>,
     /// The days the cycle learns sent updates of.
     sent: Vec<String>,
     runs: Vec<&'static str>,
@@ -1204,7 +1206,15 @@ fn plan_as(
     crate::steps::rust14::watch_notify_readable(root).then_some(())?;
     // Resolve the same notifier as delivery before any source can start Git.
     let (backend, _, _) = careerbrew_live::notify::backend(root).ok()?;
+    let feed = if runs.contains(&"feed") {
+        crate::steps::rust09::populated::turn_sources(ctx)?
+    } else {
+        Vec::new()
+    };
     // A home with no work and saved evidence or a feed hands over.
+    if quiet && !feed.is_empty() {
+        return None;
+    }
     let sourced = !quiet && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
         // The evidence plan starts `git`: what can hand over comes first.
@@ -1220,6 +1230,7 @@ fn plan_as(
         calendar_error,
         day: day.to_string(),
         evidence,
+        feed,
         sent,
         runs,
         source_errors,
@@ -1464,6 +1475,12 @@ impl Refresh {
                 .find(|(source, _)| source == name)
                 .map(|(_, class)| (*class).to_owned());
             match *name {
+                // The pull logs its own rows.
+                "feed" if !self.feed.is_empty() => {
+                    failed = crate::steps::rust09::populated::pull_turn(root, &self.feed)
+                        .err()
+                        .map(str::to_owned);
+                }
                 "feed" => emit_fields(
                     root,
                     "work.feed.pull",
@@ -1654,7 +1671,9 @@ impl Refresh {
             // reads the projects the two steps above may rewrite.
             let fresh;
             let inbox = match &self.work {
-                Some(work) if added == 0 && !self.projects => Some(&work.inbox),
+                Some(work) if added == 0 && !self.projects && self.feed.is_empty() => {
+                    Some(&work.inbox)
+                }
                 _ => {
                     fresh = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS);
                     fresh.as_ref()

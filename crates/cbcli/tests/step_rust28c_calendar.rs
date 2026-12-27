@@ -320,7 +320,9 @@ fn local_calendar_files_match_python() {
         assert!(assert_same(&marked, args, true, "calendar-markers"));
     }
     for args in FORMS {
-        refuses("calendar-unknown-zone", BASE, UNKNOWN_ZONE, args);
+        // A zone name that means nothing is local time, as in Python.
+        let unknown = home("calendar-unknown-zone", BASE, UNKNOWN_ZONE);
+        assert!(compare_live(&unknown, args, true, "calendar-unknown-zone").1);
     }
     // No workday at all: `work focus` must refuse before it saves a plan.
     // Python looks for the next workday without end, so only the native
