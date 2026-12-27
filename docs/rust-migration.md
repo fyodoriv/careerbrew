@@ -14490,7 +14490,9 @@ Python also reads it for a job-search goal with a switch plan, for a pace warnin
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
 Each start or watcher turn fetches each subscription once and shares its events or error with the log, plan and suggestion.
-Graph requests one planning window. Only meetings that ended today become results.
+Graph requests one planning window. A bad timestamp affects only the local day identified by the other timestamp.
+If neither timestamp identifies a day, the turn reports the error and keeps the other meetings.
+Only meetings that ended today become results.
 The next turn resolves credentials again. IMAP ports may be quoted numbers.
 A missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.

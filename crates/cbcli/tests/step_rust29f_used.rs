@@ -1618,6 +1618,49 @@ fn start_refreshes_subscribed_calendars_and_survives_unavailable_feeds() {
     }
 }
 
+/// Python reads days separately. One shared Graph reply must keep today's
+/// results even when the next day's calendar cannot be parsed.
+#[test]
+fn malformed_graph_times_tomorrow_keep_todays_completed_meeting() {
+    strict(NOW);
+    for (start, end) in [
+        ("bad-start", "2026-12-01T07:30:00Z"),
+        ("2026-12-01T07:00:00Z", "bad-end"),
+        ("bad-start", "bad-end"),
+    ] {
+        let mut h = subscription_home("graph-day-error", "calendar", STALE_SOURCE);
+        with_env(&mut h, "TZ", "UTC");
+        let http = h.home.join("http");
+        let host = http.join("graph.microsoft.com");
+        std::fs::create_dir_all(&host).unwrap();
+        let reply = host.join("v1.0_me_calendarView.json");
+        let response = serde_json::json!({"value":[
+            {"subject":"Broken future meeting","start":{"dateTime":start},"end":{"dateTime":end}},
+            {"subject":"Completed today","start":{"dateTime":"2026-11-30T07:00:00Z"},"end":{"dateTime":"2026-11-30T07:30:00Z"}}
+        ]});
+        std::fs::write(&reply, response.to_string()).unwrap();
+        std::fs::write(
+            h.data.join("day/calendars.yaml"),
+            "calendars:\n- {kind: graph, token: 'env:CB_SAMPLE'}\n",
+        )
+        .unwrap();
+        with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+        with_env(&mut h, "CB_SAMPLE", "synthetic");
+        #[cfg(target_os = "linux")]
+        let reads = count_reads(&reply);
+        let result = observe_current(&h, ARGS, &Side::Native);
+        assert_eq!(result.code, Some(0));
+        #[cfg(target_os = "linux")]
+        assert_eq!(reads(), 1);
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert_eq!(rows.matches("Completed today").count(), 1);
+        assert!(!rows.contains("Broken future meeting"));
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        assert!(events.contains("calendar.error"));
+        private_logs(&h, &["Broken future meeting", "bad-start", "bad-end"]);
+    }
+}
+
 fn private_logs(h: &Home, planted: &[&str]) {
     for (_, bytes) in data_tree(&h.data.join("logs")) {
         for value in planted {

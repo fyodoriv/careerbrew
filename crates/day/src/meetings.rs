@@ -914,7 +914,7 @@ pub fn load(
         Ics(String, Vec<String>),
         Note(String),
         Graph { token: String, device: bool },
-        Window(Vec<calendar::Event>),
+        Window(calendar::GraphWindow),
     }
     let mut calendars = Vec::new();
     for source in sources {
@@ -988,11 +988,19 @@ pub fn load(
                     errors.push(note.clone());
                     continue;
                 }
-                CalendarFeed::Window(events) => {
+                CalendarFeed::Window(window) => {
+                    if window.invalid_days.contains(&date) {
+                        errors.push("graph: ValueError".to_owned());
+                        continue;
+                    }
+                    if day == first_day && window.undated_error {
+                        errors.push("graph: ValueError".to_owned());
+                    }
                     // The API returns overlaps, including events that began yesterday.
                     let start = date.and_hms_opt(0, 0, 0)?;
                     let end = date.succ_opt()?.and_hms_opt(0, 0, 0)?;
-                    events
+                    window
+                        .events
                         .iter()
                         .filter(|e| e.start.naive_local() < end && e.end.naive_local() > start)
                         .take(100)
