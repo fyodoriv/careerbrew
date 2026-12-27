@@ -20,7 +20,7 @@ use careerbrew_reports::review::{
     get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of, Clock,
     Iso, Num, Pairs, Reader,
 };
-use careerbrew_reports::run::{evaluate, preflight, record, stops_on_untimed_evidence};
+use careerbrew_reports::run::{evaluate, preflight, record, review_evidence_error};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -88,8 +88,8 @@ fn repo_root() -> Option<PathBuf> {
 
 /// The exception `review.measure` is sure to raise on the tutor stamps: a
 /// stamp with no digit does not parse (ValueError), and a stamp with no zone
-/// does not compare with the aware clock (TypeError). An evidence log with no
-/// time also raises ValueError. None refuses: any other input the review
+/// does not compare with the aware clock (TypeError). Evidence with no
+/// times raises ValueError and a local time raises TypeError. None refuses: any other input the review
 /// reads must be a served form, and only one kind may occur.
 fn review_error(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<&'static str> {
     goals(r, repo)?;
@@ -114,7 +114,7 @@ fn review_error(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Opti
     match (unparsed, naive) {
         (true, false) => Some("ValueError"),
         (false, true) => Some("TypeError"),
-        (false, false) => stops_on_untimed_evidence(r, vault, clock, repo).then_some("ValueError"),
+        (false, false) => review_evidence_error(r, vault, clock, repo),
         _ => None,
     }
 }

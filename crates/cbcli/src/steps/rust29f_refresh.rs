@@ -1531,7 +1531,9 @@ impl Refresh {
                     fresh.as_ref()
                 }
             };
+            let promo_failed = crate::steps::rust28c::watch_promo_fails(store, root);
             let written = match inbox {
+                Some(inbox) if promo_failed && inbox.failed.is_none() => Err("TypeError"),
                 // The plan already knows that Python's inbox step fails.
                 Some(inbox) => match inbox.failed {
                     Some(class) => Err(class),
@@ -1547,6 +1549,8 @@ impl Refresh {
                 step_failed(root, "log", class);
             } else if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
                 step_failed(root, "log", "ValueError");
+            } else if promo_failed {
+                step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
                 let saved = crate::steps::rust28c::daylog::save_for_watch_why(

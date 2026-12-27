@@ -163,6 +163,8 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" if page.is_some() => hashable_tags(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
+                    // The watcher catches promotion errors inside each step.
+                    "at" if watching && matches!(value, Canon::Str(_)) => true,
                     _ if page.is_some() => evidence_time_reads(&row, || {
                         ladder.get_or_init(|| ladder_competencies(root))
                     }),
@@ -1035,6 +1037,21 @@ fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
         }
         evidence_time_reads(row, || &ladder)
     })
+}
+
+pub(in crate::steps) fn watch_promo_fails(store: &Store<'_>, root: &Path) -> bool {
+    store
+        .read_jsonl(&root.join("work/evidence.jsonl"), false)
+        .is_ok_and(|rows| promo_time_error(&rows, root))
+}
+
+/// A matching local time fails only when the ladder and level are valid.
+pub(in crate::steps) fn promo_time_error(rows: &[Canon], root: &Path) -> bool {
+    let ladder = std::cell::OnceCell::new();
+    rows.iter().any(|row| {
+        matches!(get(row, "at"), Some(Canon::Str(_)))
+            && !evidence_time_reads(row, || ladder.get_or_init(|| ladder_competencies(root)))
+    }) && ladder_known(root)
 }
 
 // promo.assess only subtracts a time for matching notes. An unparseable

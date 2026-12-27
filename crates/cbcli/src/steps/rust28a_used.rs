@@ -84,7 +84,10 @@ pub(super) fn start(
     } else {
         // As the watcher's turn: a saved record Python reads another way
         // hands over before any write.
-        read_as_python(ctx, &store)?;
+        // Unlike a turn, start needs a day log to build its own page.
+        if read_as_python(ctx, &store)? {
+            return None;
+        }
         // The start page reads the notices too.
         (!crate::steps::rust13::watch::broken_notices(&store, root)).then_some(())?;
         // A start that turns the watcher on ends a stored pause first.
