@@ -1069,6 +1069,33 @@ fn names_outside_ascii_match_python() {
     for (words, label) in cases {
         check(&home, &words, true, label);
     }
+    // Every Unicode space around a name goes, and the event is stored.
+    let spaced = [
+        (event("\u{a0}bot\u{3000}", &[]), "event: a spaced agent"),
+        (
+            event("bot", &["--run", "\u{3000}r-1\u{a0}"]),
+            "event: a spaced run",
+        ),
+    ];
+    for (words, label) in spaced {
+        check(&home, &words, true, label);
+    }
+    // One difference from Python (docs/rust-migration.md): the term is hidden
+    // before the cut, so the shown part is always 60 characters. "quokka" is
+    // shorter than "[REDACTED]".
+    std::fs::write(home.data.join("sensitive-terms.txt"), "quokka\n").unwrap();
+    let cut = format!("é quokka{}", "a".repeat(70));
+    let mut cmd = std::process::Command::new(common::BIN);
+    base(&mut cmd, &home);
+    let out = cmd.args(event(&cut, &[])).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let shown = format!("é [REDACTED]{}", "a".repeat(48));
+    let printed = [out.stdout, out.stderr].concat();
+    let printed = String::from_utf8_lossy(&printed);
+    assert!(
+        printed.contains(&format!("bad agent name '{shown}':")),
+        "{printed}"
+    );
 }
 
 const QUOTED_LOG: &str = concat!(

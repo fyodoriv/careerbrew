@@ -1447,9 +1447,7 @@ pub(crate) mod work {
         if names_open_session(&st, target) {
             return None;
         }
-        let shown: String = target.chars().take(64).collect();
-        let message =
-            super::super::rust15::no_session_text(&careerbrew_policy::approvals::py_repr(&shown));
+        let message = super::super::rust15::no_session_text(&cut_repr(target, 64, ctx)?);
         served(format!("error: {message} (breaks US-107)\n"), 2)
     }
 
@@ -1475,7 +1473,8 @@ pub(crate) mod work {
 
     /// An agent, run or session outside ASCII: Python's refusal, in its order
     /// (`cmd_work_agent`, then `agents._check`), with no write. `Ok` holds the
-    /// session to go on with: the id that a project name stands for.
+    /// agent, run and session to go on with: the names without the space around
+    /// them, and the session id that a project name stands for.
     fn foreign_names(
         agent: &str,
         run: &str,
@@ -1483,11 +1482,11 @@ pub(crate) mod work {
         project: &str,
         status: &str,
         ctx: &Ctx,
-    ) -> Option<Result<String, Outcome>> {
+    ) -> Option<Result<(String, String, String), Outcome>> {
         if [agent, run, session].iter().all(|text| text.is_ascii())
             || !["running", "done", "failed"].contains(&status)
         {
-            return Some(Ok(session.to_owned()));
+            return Some(Ok((agent.to_owned(), run.to_owned(), session.to_owned())));
         }
         let (mut run, mut session) = (run.to_owned(), session.to_owned());
         if !session.is_empty() {
@@ -1519,8 +1518,11 @@ pub(crate) mod work {
                 }
             }
         }
-        let agent = strip(agent);
-        let run = strip(if run.is_empty() { agent } else { &run });
+        // Python's `str.strip` takes every Unicode space.
+        let agent = careerbrew_policy::text::strip(agent);
+        // An empty run stays empty: the agent stands in for it later.
+        let named = !run.is_empty();
+        let run = careerbrew_policy::text::strip(if named { &run } else { agent });
         for (label, value) in [("agent", agent), ("run", run)] {
             if !name_ok(value) {
                 let shown = cut_repr(value, 60, ctx)?;
@@ -1528,7 +1530,8 @@ pub(crate) mod work {
                 return Some(Err(agent_fail(&message)?));
             }
         }
-        Some(Ok(session))
+        let run = if named { run } else { "" };
+        Some(Ok((agent.to_owned(), run.to_owned(), session)))
     }
 
     pub(super) fn agent_event(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -1545,10 +1548,10 @@ pub(crate) mod work {
             given("session"),
         );
         let checked = match foreign_names(agent, run, session, project, status, ctx)? {
-            Ok(session) => session,
+            Ok(names) => names,
             Err(refused) => return Some(refused),
         };
-        let session = checked.as_str();
+        let (agent, run, session) = (checked.0.as_str(), checked.1.as_str(), checked.2.as_str());
         if !session.is_empty() && ["running", "done", "failed"].contains(&status) {
             if let Some(refused) = no_such_session(session, ctx) {
                 return Some(refused);
