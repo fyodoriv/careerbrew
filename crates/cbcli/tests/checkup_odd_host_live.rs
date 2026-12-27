@@ -1,6 +1,11 @@
-//! A host with a `%xx` code or a letter outside ASCII, sent by `checkup` and
-//! by the running Python: the same request and the same row (#2327). Local
-//! listeners only. Deleted with the Python code (#304).
+//! Compare checkup's saved result and request bytes with the pinned answers
+//! for escaped and non-ASCII hosts (#2327). Only loopback listeners run.
+mod common;
+#[path = "common/odd_record.rs"]
+mod odd_record;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 mod port_home;
 use port_home::{Home, BIN};
 
@@ -87,14 +92,7 @@ fn home(saved: &str) -> Home {
 }
 
 /// The status or stale reason the source keeps after a `checkup`.
-fn checkup(home: &Home, python: bool, env: &[(&str, &str)]) -> String {
-    let mut command = if python {
-        let mut command = Command::new(repo().join(".venv/bin/python"));
-        command.args(["-m", "careerbrew"]);
-        command
-    } else {
-        Command::new(BIN)
-    };
+fn checkup(home: &Home, mut command: Command, reference: bool, env: &[(&str, &str)]) -> String {
     let out = command
         .arg("checkup")
         .current_dir(repo())
@@ -107,14 +105,14 @@ fn checkup(home: &Home, python: bool, env: &[(&str, &str)]) -> String {
         .env("CAREERBREW_NOW", NOW)
         .env("CAREERBREW_MODEL_SERVERS", "")
         .env("DO_NOT_TRACK", "1")
-        .env("CAREERBREW_NATIVE", if python { "off" } else { "on" })
+        .env("CAREERBREW_NATIVE", if reference { "off" } else { "on" })
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .envs(env.iter().copied())
         .output()
         .unwrap();
     assert!(
         matches!(out.status.code(), Some(0 | 1)),
-        "python={python}: {out:?}"
+        "reference={reference}: {out:?}"
     );
     let text = home.read(LEDGER);
     let canon = careerbrew_vault::json_yaml::yaml_read(&text).unwrap();
@@ -127,10 +125,9 @@ fn checkup(home: &Home, python: bool, env: &[(&str, &str)]) -> String {
         .to_owned()
 }
 
-/// Run both sides against their own server. `saved` and the proxy take its
-/// port. Returns the row and the requests, which are equal.
+/// Sign the address templates and replies before assigning a loopback port.
 fn same(saved: &str, env: &[(&str, &str)], answers: &[&str]) -> (String, Vec<Vec<Vec<u8>>>) {
-    let [python, native] = [true, false].map(|python| {
+    let run = |command, reference| {
         let (port, asked) = server(answers.iter().map(|a| (*a).to_owned()).collect());
         let home = home(&saved.replace("{port}", &port.to_string()));
         let address = format!("127.0.0.1:{port}");
@@ -139,7 +136,7 @@ fn same(saved: &str, env: &[(&str, &str)], answers: &[&str]) -> (String, Vec<Vec
             .map(|(name, value)| (*name, value.replace("{proxy}", &address)))
             .collect();
         let env: Vec<(&str, &str)> = env.iter().map(|(n, v)| (*n, v.as_str())).collect();
-        let row = checkup(&home, python, &env);
+        let row = checkup(&home, command, reference, &env).replace(&port.to_string(), "PORT");
         // Each side has its own port.
         let mut asked = asked.lock().unwrap().clone();
         // Python 3.12 opens the proxy before it refuses a tunnel host.
@@ -154,8 +151,14 @@ fn same(saved: &str, env: &[(&str, &str)], answers: &[&str]) -> (String, Vec<Vec
             })
             .collect::<Vec<Vec<Vec<u8>>>>();
         (row, asked)
-    });
-    assert_eq!(native, python, "{saved} {env:?}");
+    };
+    let expected = oracle::answer(
+        &oracle::next_case(),
+        serde_json::json!([NOW, SETTINGS, saved, env, answers]),
+        || serde_json::json!(run(odd_record::checkup(), true)),
+    );
+    let native = run(Command::new(BIN), false);
+    assert_eq!(serde_json::json!(native), expected, "{saved} {env:?}");
     native
 }
 

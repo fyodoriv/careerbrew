@@ -90,6 +90,14 @@ then the hosted `native-cli-replay` job.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Saved inputs and checkup replay (#2767)
+
+`step_odd_typed_inputs` and `step_odd_saved_inputs` use pinned CLI answers and HTTP statuses.
+They still check the native response and the data folder after a refusal.
+`step_settings_rewrite_writers` installs its team plugin with the native CLI and compares the setup result with the recording.
+`checkup_odd_host_live` keeps its local server. It compares the saved source result and request bytes, including the Host and authorization headers, after masking the listener port.
+Only the hosted recorder starts the reference program.
+
 ### Record six more live suites (#2247)
 
 `ai_track`, `handover_review_parity`, `step_checkup_records`,
@@ -13653,7 +13661,7 @@ Online checkup stops before any request if a proxy variable is not UTF-8, a prox
 The error names the setting and a repair without printing the address.
 One difference stays (#2327): the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
-The cases are in `crates/cbcli/tests/checkup_refresh.rs` and, against the running Python, `checkup_odd_host_live.rs`.
+The cases are in `crates/cbcli/tests/checkup_refresh.rs` and `checkup_odd_host_live.rs`, which replays pinned request lines and source results.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
 
