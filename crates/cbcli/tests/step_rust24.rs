@@ -6721,7 +6721,7 @@ fn project_text_outside_ascii_matches_python() {
     plant(
         &home,
         "work/projects.yaml",
-        "projects:\n  delta:\n    title: Étude — café 🚀\n    group: équipe 東京\n",
+        "projects:\n  delta:\n    title: Étude — café 🚀\n    group: équipe 東京\n    sources: []\n    tasks: []\n",
     );
     for args in [
         &["work", "project", "show", "delta"][..],
