@@ -15529,3 +15529,10 @@ In a snapshot object or list, a lone surrogate stays a JSON escape such as
 - **Success**: 26 functions accounted for, 3 files retired and 0 failed focused tests.
 - **Pivot**: Keep a suite if 1 observable behavior lacks proof or 1 focused test fails.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: A corporate scan ignores personal IMAP even when all three providers are configured.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_map_b2_remaining`
+- **Success**: 0 IMAP connections on a corporate scan and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
