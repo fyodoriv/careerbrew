@@ -14488,6 +14488,7 @@ Where Python stops with a traceback, the command says so in one sentence:
 Native stops before writing on the following damaged inputs (#2380).
 Feed import and promise tracking read project YAML with the same PyYAML-compatible reader (#2381).
 Merge keys, tags and aliases can supply existing promises.
+Empty quotes after a tag supply a value. For example, `!!str ""` gives an empty string and `!!null ''` gives null.
 Duplicate anchors, missing aliases and unclosed collections stop import before any write.
 The error names the project file, the location and how to restore it.
 
