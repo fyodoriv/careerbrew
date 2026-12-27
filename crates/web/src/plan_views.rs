@@ -429,11 +429,9 @@ pub(crate) fn load_at(
         metrics: exists("metrics.jsonl")?,
         yesterday: exists(&yesterday)?,
     };
-    let repo = if exists(GOALS)? {
-        Some(checkout()?)
-    } else {
-        None
-    };
+    // Only the planner decides whether to open goals. A first save can
+    // finish between this setup and that read, so keep the checkout ready.
+    let repo = checkout();
     day_plan.interview_loops = repo
         .as_deref()
         .map(|repo| crate::jobs_views::planning_loops(ctx, repo));
