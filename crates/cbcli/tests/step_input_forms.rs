@@ -28,11 +28,14 @@ fn put(root: &Path, file: &str, text: &str) {
 }
 
 fn run(root: &Path, args: &[&str]) -> std::process::Output {
+    // Keep CLI handover diagnostics outside the data tree under test.
+    let state = tempfile::tempdir().unwrap();
     Command::new(common::BIN)
         .args(args)
         .env_clear()
         .current_dir(root)
         .env("HOME", root)
+        .env("XDG_STATE_HOME", state.path())
         .env("CAREERBREW_HOME", root)
         .env("PATH", root.join("traps"))
         .env("CAREERBREW_KEY_FILE", root.join("backup.key"))
@@ -154,12 +157,14 @@ fn learning_action_returns_the_same_repair() {
         serde_json::json!({"token":"sample".repeat(5),"created":"2026-11-20T08:00:00+00:00"});
     put(root, "day/web-token.json", &sample.to_string());
     let before = snapshot(root);
+    let state = tempfile::tempdir().unwrap();
     let out = Command::new(std::env::current_exe().unwrap())
         .env_clear()
         .args(["--exact", "learning_action_returns_the_same_repair"])
         .env("SYNTHETIC_ACTION_CHILD", "1")
         .env("CAREERBREW_NATIVE_BIN", common::BIN)
         .env("HOME", root)
+        .env("XDG_STATE_HOME", state.path())
         .env("CAREERBREW_HOME", root)
         .env("PATH", root.join("traps"))
         .env("CAREERBREW_KEY_FILE", root.join("backup.key"))
