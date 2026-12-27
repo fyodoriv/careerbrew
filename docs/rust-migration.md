@@ -279,6 +279,10 @@ Name every affected suite in the hosted dispatch. If the affected set is
 unclear or the file format changes, dispatch all suites in named batches.
 Review each changed answer before committing.
 
+The `step_rust14` suite replays recorded feed and notification answers.
+For a multiline reply with `NaN`, the recorded answer shows that Python accepted the whole document.
+Native must match that answer or hand over before writing anything.
+
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
 holds `start`, `args`, `label`, `served` and `python`. The latter holds the exit

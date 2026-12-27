@@ -52,12 +52,15 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// Read plaintext or sealed stale marks from the last native refresh.
-fn prep_marks(h: &Home) -> serde_json::Value {
+fn saved_text(h: &Home, rel: &str) -> String {
     let key = std::fs::read_to_string(&h.key).ok();
-    let bytes = std::fs::read(h.data.join("prep/stale.json")).unwrap();
+    let bytes = std::fs::read(h.data.join(rel)).unwrap();
     let text = careerbrew_vault::open(key.as_deref().map(str::trim), &bytes).unwrap();
-    serde_json::from_slice(&text).unwrap()
+    String::from_utf8(text).unwrap()
+}
+
+fn prep_marks(h: &Home) -> serde_json::Value {
+    serde_json::from_str(&saved_text(h, "prep/stale.json")).unwrap()
 }
 
 /// The refresh marks prep stale even when today's log already exists.
@@ -73,6 +76,18 @@ fn a_company_change_marks_prep_stale_on_start() {
             cli: &[ARGS],
             files,
         });
+        // An unchanged setup file must fail the rebuild checks.
+        plant(
+            &h,
+            &[
+                (
+                    "day/inbox.json",
+                    r#"{"items":[{"id":"retired-question","type":"question","kind":"impact","status":"open","text":"Previous question","created_at":"2026-11-29T09:00:00+00:00"}]}"#,
+                ),
+                ("day/log-2026-11-30.md", "# Previous work log\n"),
+                ("day/plan-2026-11-30.json", "{}"),
+            ],
+        );
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
@@ -82,6 +97,21 @@ fn a_company_change_marks_prep_stale_on_start() {
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
+        assert_eq!(want.code, Some(0));
+        let inbox: serde_json::Value =
+            serde_json::from_str(&saved_text(&h, "day/inbox.json")).unwrap();
+        assert!(inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["id"] != "retired-question"));
+        let log = saved_text(&h, "day/log-2026-11-30.md");
+        assert!(log.starts_with("# Work log 2026-11-30\n"));
+        assert!(log.contains("\n## Done today\n"));
+        let plan: serde_json::Value =
+            serde_json::from_str(&saved_text(&h, "day/plan-2026-11-30.json")).unwrap();
+        assert_eq!(plan["day"], "2026-11-30");
+        assert!(plan["schedule"].is_array() && plan["unplaced"].is_array());
         let marks = prep_marks(&h);
         assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
         for change in ["company changed", "company added"] {
@@ -320,6 +350,31 @@ fn a_second_company_change_on_one_day_counts_no_new_result() {
     );
     assert_eq!(again.code, Some(0), "{again:?}");
     assert!(again.events.iter().any(|e| e.contains("changes.pivot")));
+    let rows = |rel| {
+        saved_text(&h, rel)
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let events = rows("changes/events.jsonl");
+    let results = rows("day/2026-11-30.jsonl");
+    let pivots: Vec<_> = results
+        .iter()
+        .filter(|r| r["kind"] == "pivot" && r["source"] == "changes")
+        .collect();
+    assert_eq!(events.len(), 4);
+    assert_eq!(pivots.len(), 3);
+    for event in &events {
+        assert_eq!(event["kind"], "company");
+        let prefix = format!("pivot:company:{}:", event["id"].as_str().unwrap());
+        assert_eq!(
+            pivots
+                .iter()
+                .filter(|row| row["id"].as_str().unwrap().starts_with(&prefix))
+                .count(),
+            1
+        );
+    }
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
