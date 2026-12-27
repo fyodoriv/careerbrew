@@ -3394,6 +3394,20 @@ fn ladder_damage(
     None
 }
 
+fn mixed_gap_error(
+    gaps: &[careerbrew_career::promo::Row],
+    record: &Ladder,
+    command: &str,
+) -> Option<String> {
+    // Python cannot sort a number against a text.
+    gaps
+        .windows(2)
+        .any(|w| w[0].priority == w[1].priority && w[0].number.is_some() != w[1].number.is_some()).then(|| format!(
+            "{} gives a number id and a text id to competencies of equal priority, so write every id the same way and run `careerbrew {command}` again",
+            record.file
+        ))
+}
+
 fn prepare_replan(
     ctx: &Ctx,
     files: &Files,
@@ -3552,15 +3566,9 @@ fn prepare_replan(
         }
     }
     let assessment = assessed(ctx, files, ladder, level, record, &words)?;
-    // Python cannot sort a number against a text.
-    let mixed = promo::gaps(&assessment)
-        .windows(2)
-        .any(|w| w[0].priority == w[1].priority && w[0].number.is_some() != w[1].number.is_some());
-    if mixed {
-        return Some(LadderPivot::stop(format!(
-            "{} gives a number id and a text id to competencies of equal priority, so write every id the same way and run `careerbrew changes` again",
-            record.file
-        )));
+    let gaps = promo::gaps(&assessment);
+    if let Some(message) = mixed_gap_error(&gaps, record, "changes") {
+        return Some(LadderPivot::stop(message));
     }
     // Everything the model call needs, checked while the run can still hand
     // over. In a plugin home, a business route to another machine without a
@@ -3602,7 +3610,6 @@ fn prepare_replan(
         let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
         (path, DayRecord::Empty(plan))
     };
-    let gaps = promo::gaps(&assessment);
     let top = gaps.first().map_or("none", |gap| &gap.id);
     Some(LadderPivot {
         action: format!("promotion case re-assessed; top gap now {top}; today's plan rebuilt"),
@@ -3868,6 +3875,11 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     files.jsonl("metrics.jsonl")?;
     let words = goal_words(&files)?;
     let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
+    let gaps = promo::gaps(&assessment);
+    if let Some(message) = mixed_gap_error(&gaps, record, "work promo") {
+        args.accept(&["show"]);
+        return Some(stopped(&message, terms));
+    }
     if ctx.plugins_present() {
         if let Some(stop) = promo_route_stop()? {
             return Some(stop);
@@ -3897,7 +3909,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     );
     rep.kpis(&[
         ("overall coverage".into(), py::percent(assessment.overall)),
-        ("gaps".into(), promo::gaps(&assessment).len().to_string()),
+        ("gaps".into(), gaps.len().to_string()),
     ]);
     let rows: Vec<(String, f64)> = assessment
         .rows
