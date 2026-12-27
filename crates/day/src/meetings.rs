@@ -37,8 +37,20 @@ pub struct Meeting {
     pub end_text: String,
 }
 
+/// The watcher checks source shapes before committing to the turn.
+/// Only the calendar step needs facts beyond the planner's busy times.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum CalendarRead {
+    #[default]
+    Plan,
+    Check,
+    Facts,
+}
+
 #[derive(Clone, Default)]
 pub struct Calendar {
+    pub linked: bool,
+    pub events: Vec<calendar::Event>,
     /// Any calendar is configured.
     pub connected: bool,
     /// The local sources Python cannot read, shared by all days.
@@ -48,6 +60,14 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    /// The watcher requests one day. Preserve its errors in source order.
+    pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
+        (
+            self.events,
+            self.day_errors.into_values().next().unwrap_or(self.errors),
+        )
+    }
+
     /// Known reconnect notes are safe to display in web planner views.
     pub(crate) fn only_reconnect_notes(&self) -> bool {
         self.errors
@@ -388,6 +408,7 @@ fn located(
 /// instead. `others` are the texts read so far.
 fn feed(
     text: String,
+    me: Vec<String>,
     index: usize,
     kept: bool,
     others: &[&str],
@@ -411,7 +432,7 @@ fn feed(
         None => return None,
     };
     Some(match read {
-        Ok(text) => Source::Ics(text),
+        Ok(text) => Source::Ics(text, me),
         Err(class) => Source::Note(format!("ics: {class}")),
     })
 }
@@ -485,7 +506,7 @@ fn drop_unread(
         let taken = sources.iter().enumerate().filter_map(|(at, source)| {
             let counts = !linked.contains(&at) || at <= index;
             match source {
-                Source::Ics(text) if counts => Some(text.as_str()),
+                Source::Ics(text, _) if counts => Some(text.as_str()),
                 _ => None,
             }
         });
@@ -500,17 +521,17 @@ fn read_texts(sources: &[Source]) -> Vec<&str> {
     sources
         .iter()
         .filter_map(|source| match source {
-            Source::Ics(text) => Some(text.as_str()),
+            Source::Ics(text, _) => Some(text.as_str()),
             _ => None,
         })
         .collect()
 }
 
 enum Source {
-    Ics(String),
+    Ics(String, Vec<String>),
     /// A link that is checked and not fetched yet, and whether it may still
     /// hand over (`false`) or must end as an error row (`true`).
-    Link(String, bool),
+    Link(String, bool, Vec<String>),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
     Graph(Fields),
@@ -702,6 +723,7 @@ pub fn load(
     fetch: Fetch,
     checks_only: bool,
     links: &Links,
+    mode: CalendarRead,
 ) -> Option<Calendar> {
     damage::check(damage::local_problem(store, root, home))?;
     let mut rows = configured(store, root)?;
@@ -756,6 +778,20 @@ pub fn load(
         };
         match kind.as_str() {
             "ics" if remote && link(&row).is_some() => {
+                out.linked = true;
+                let me = if mode == CalendarRead::Plan {
+                    vec![]
+                } else {
+                    me_addresses(field(&row, "me"))?
+                };
+                if mode == CalendarRead::Check {
+                    // The host is part of the secret. Only a blanket proxy
+                    // exemption can be established without resolving it.
+                    if network.proxied("") {
+                        return None;
+                    }
+                    continue;
+                }
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
@@ -765,9 +801,9 @@ pub fn load(
                 // after its secret tool.
                 let kept = runs_a_tool(link) || refresh_started.is_some();
                 sources.push(match located(link, &network, allowed, links, kept)? {
-                    Located::Link(url) => Source::Link(url, kept),
+                    Located::Link(url) => Source::Link(url, kept, me),
                     Located::Read(Ok(text)) => {
-                        feed(text, index, kept, &read_texts(&sources), &days, parses)?
+                        feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
                     }
                     Located::Read(Err(class)) => Source::Note(format!("ics: {class}")),
                 });
@@ -778,7 +814,14 @@ pub fn load(
                     Err(class) => Err(class),
                 };
                 match read {
-                    Ok(text) => sources.push(Source::Ics(text)),
+                    Ok(text) => {
+                        let me = if mode == CalendarRead::Plan {
+                            vec![]
+                        } else {
+                            me_addresses(field(&row, "me"))?
+                        };
+                        sources.push(Source::Ics(text, me));
+                    }
                     Err(class) => {
                         let note = format!("ics: {class}");
                         out.errors.push(note.clone());
@@ -796,7 +839,10 @@ pub fn load(
                     allowed_hosts = Some(allowed);
                 }
                 graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
-                sources.push(Source::Graph(row));
+                out.linked = true;
+                if mode != CalendarRead::Check {
+                    sources.push(Source::Graph(row));
+                }
             }
             _ => return None,
         }
@@ -811,7 +857,7 @@ pub fn load(
     }
     let mut linked = Vec::new();
     for index in 0..sources.len() {
-        let Source::Link(url, kept) = &sources[index] else {
+        let Source::Link(url, kept, me) = &sources[index] else {
             continue;
         };
         linked.push(index);
@@ -828,6 +874,7 @@ pub fn load(
                 }
                 feed(
                     text,
+                    me.clone(),
                     index,
                     *kept || fetch == Fetch::Tolerant,
                     &read_texts(&sources[..index]),
@@ -849,14 +896,14 @@ pub fn load(
         readable(&read_texts(&sources), &days, parses)?;
     }
     enum CalendarFeed {
-        Ics(String),
+        Ics(String, Vec<String>),
         Note(String),
         Graph { token: String, device: bool },
     }
     let mut calendars = Vec::new();
     for source in sources {
         match source {
-            Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Ics(text, me) => calendars.push(CalendarFeed::Ics(text, me)),
             Source::Link(..) => return None,
             Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
             Source::Graph(row) => {
@@ -890,7 +937,7 @@ pub fn load(
         let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
-                CalendarFeed::Ics(text) => match zones.parse(text, date, zone, &[]).ok()? {
+                CalendarFeed::Ics(text, me) => match zones.parse(text, date, zone, me).ok()? {
                     Some(events) => events,
                     None => {
                         let note = "ics: ValueError".to_owned();
@@ -929,6 +976,9 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
+                if mode != CalendarRead::Plan {
+                    out.events.push(event.clone());
+                }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
                 // Python prints and compares wall-clock times only.
                 meetings.push(Meeting {
@@ -944,6 +994,7 @@ pub fn load(
         out.days.insert(day, meetings);
         out.day_errors.insert(day, errors);
     }
+    out.events.sort_by_key(|event| event.start);
     Some(out)
 }
 
