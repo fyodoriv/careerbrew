@@ -1369,6 +1369,8 @@ pub(super) fn evidence_sources(
             Some(Canon::List(list)) => {
                 items.extend(list.iter().map(|item| ("user".to_owned(), item.clone())));
             }
+            // `for s in {}` gives Python no source.
+            Some(Canon::Map(pairs)) if pairs.is_empty() => {}
             Some(_) => return None,
         }
     }

@@ -6043,11 +6043,14 @@ fn long_term_owner_edits_leave_the_plan_alone() {
             assert_eq!(saved["long_term"][1]["by"], "2027-06-30");
         }
     }
-    assert_refused_unwritten(
-        &h,
-        &["goals", "add-long-term", "Learn", "--by", "2027-02-29"],
-        "invalid date",
-    );
+    // The native program answers an impossible date itself and keeps the list;
+    // `step_handover_2767_learning` compares the sentence with Python.
+    let bad = ["goals", "add-long-term", "Learn", "--by", "2027-02-29"];
+    let seen = observe(&h, &bad, &Side::Native);
+    assert_eq!(seen.code, Some(2), "{seen:?}");
+    assert_eq!(seen.stdout, "error: by must be a date like 2026-11-05\n");
+    let kept = std::fs::read_to_string(h.data.join("goals.yaml")).unwrap();
+    assert_eq!(kept, SAVED);
     seed("long_term: {}\n");
     assert_refused_unwritten(&h, ADD, "malformed saved list");
 }

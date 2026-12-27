@@ -120,7 +120,18 @@ fn plain(value: &str) -> String {
         .into_owned()
 }
 
-pub fn sources_table(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
+/// The source rows by id, as Python's dict holds them: in the order of the
+/// table, and the last row of a doubled id wins.
+pub type Sources = Vec<(String, BTreeMap<String, String>)>;
+
+pub fn source<'a>(sources: &'a Sources, id: &str) -> Option<&'a BTreeMap<String, String>> {
+    sources
+        .iter()
+        .find(|(known, _)| known == id)
+        .map(|(_, row)| row)
+}
+
+pub fn sources_table(text: &str) -> Sources {
     for (heading, lines) in sections(text) {
         if base(&heading) == "Sources" {
             let (head, rows) = table(&lines);
@@ -128,26 +139,25 @@ pub fn sources_table(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
                 .iter()
                 .map(|cell| cell.to_lowercase())
                 .collect::<Vec<_>>();
-            return rows
-                .into_iter()
-                .filter(|row| !row.is_empty() && !row[0].is_empty())
-                .map(|row| {
-                    let id = row[0].clone();
-                    let values = columns
-                        .iter()
-                        .cloned()
-                        .zip(row.iter().cloned())
-                        .collect::<BTreeMap<_, _>>();
-                    (id, values)
-                })
-                .collect();
+            let mut sources = Sources::new();
+            for row in rows {
+                let Some(id) = row.first().filter(|id| !id.is_empty()).cloned() else {
+                    continue;
+                };
+                let values = columns.iter().cloned().zip(row).collect();
+                match sources.iter_mut().find(|(known, _)| *known == id) {
+                    Some(seen) => seen.1 = values,
+                    None => sources.push((id, values)),
+                }
+            }
+            return sources;
         }
     }
-    BTreeMap::new()
+    Sources::new()
 }
 
-pub fn source_problems(sources: &BTreeMap<String, BTreeMap<String, String>>) -> Vec<String> {
-    let locator = Regex::new(r"^(https?://\S+|[A-Z][A-Z0-9]+-\d+|doc-[\w-]+|[\w./-]+@[0-9a-f]{7,40}|[\w.-]*/[\w./-]*|[\w-]+\.\w+)$").expect("locator");
+pub fn source_problems(sources: &Sources) -> Vec<String> {
+    let locator = Regex::new(r"^(https?://\S+|[A-Z][A-Z0-9]+-\d+|doc-[\p{L}\p{N}_-]+|[\p{L}\p{N}_./-]+@[0-9a-f]{7,40}|[\p{L}\p{N}_.-]*/[\p{L}\p{N}_./-]*|[\p{L}\p{N}_-]+\.[\p{L}\p{N}_]+)$").expect("locator");
     let read = Regex::new(r"^(\d{4}-\d{2}-\d{2}|[0-9a-f]{7,40})$").expect("read");
     let mut problems = Vec::new();
     if sources.is_empty() {
@@ -208,7 +218,10 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
     problems.extend(source_problems(&sources));
     let mut used = BTreeSet::new();
     let mut seen_acronyms = BTreeSet::new();
-    let acronym = Regex::new(r"\b[A-Z][A-Z0-9]*[A-Z][A-Z0-9]*s?\b").expect("acronym");
+    // Python's `\w` is a letter, a number or `_`; this crate's `\w` also takes
+    // marks, so `\b` would differ after an emoji. Match whole Python words.
+    let word = Regex::new(r"[\p{L}\p{N}_]+").expect("word");
+    let acronym = Regex::new(r"^[A-Z][A-Z0-9]*[A-Z][A-Z0-9]*s?$").expect("acronym");
     let bullets_pattern = bullet_pattern();
     let command = Regex::new(r"`[^`]+`").expect("command");
     for (heading, lines) in &sections {
@@ -241,14 +254,14 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
                 continue;
             }
             for id in &ids {
-                if !sources.contains_key(id) {
+                if source(&sources, id).is_none() {
                     problems.push(format!("{name}: cites {id}, which is not in Sources"));
                 }
             }
-            if ids.iter().all(|id| sources.contains_key(id))
+            if ids.iter().all(|id| source(&sources, id).is_some())
                 && ids.iter().all(|id| {
-                    sources[id]
-                        .get("kind")
+                    source(&sources, id)
+                        .and_then(|row| row.get("kind"))
                         .is_some_and(|kind| kind.to_lowercase() == "lead")
                 })
             {
@@ -343,7 +356,10 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
         if name != "Glossary" {
             for line in lines {
                 let plain = plain(line);
-                for found in acronym.find_iter(&plain) {
+                for found in word
+                    .find_iter(&plain)
+                    .filter(|found| acronym.is_match(found.as_str()))
+                {
                     let value = found.as_str();
                     let key = if value.ends_with('s')
                         && value[..value.len() - 1]
@@ -371,7 +387,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
             }
         }
     }
-    for id in sources.keys() {
+    for (id, _) in &sources {
         if !used.contains(id) {
             problems.push(format!("Sources {id}: unused (cite it or remove it)"));
         }
