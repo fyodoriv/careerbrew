@@ -83,7 +83,7 @@
 //!
 //! The settings helpers (`settings_op` to `written_yaml`) are private copies
 //! of the ones in `rust05.rs`, which keeps them private.
-use super::rust05::{edit_setting, editable_settings, set_plan, SetPlan};
+use super::rust05::{edit_setting_checked, editable_settings, set_plan, SetPlan};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::handover::blame;
@@ -268,6 +268,12 @@ pub(super) fn said(stdout: String, code: i32) -> Option<Outcome> {
 /// Python's `str.strip` and `len` read it as Rust does.
 pub(super) fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
+}
+
+/// One line that Python and Rust read the same: no control character or line
+/// separator. A letter outside ASCII also needs UTF-8 output.
+fn typed_line(text: &str) -> bool {
+    printable(text) || (one_line(text) && super::unowned::utf8_stdout())
 }
 
 fn printable_name(args: &Parsed) -> Option<&str> {
@@ -638,11 +644,12 @@ fn writer_early_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
 /// `projects.label`'s check of printable ASCII text: the stripped text, or
 /// the error when it is longer than `limit`.
 fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>> {
-    if !printable(text) {
+    if !typed_line(text) {
         return None;
     }
-    let value = text.trim_matches(' ');
-    Some(if value.len() > limit {
+    // `str.strip` and `len`: the same spaces, counted in characters.
+    let value = text.trim();
+    Some(if value.chars().count() > limit {
         Err(format!("{what} is one line of at most {limit} characters"))
     } else {
         Ok(value.to_owned())
@@ -1002,7 +1009,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     // Python refuses a second line with its own sentence.
-    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+    if text.trim().contains('\n') && text.split('\n').all(typed_line) {
         return writer_early_error(ctx, "an update is one line of at most 200 characters");
     }
     let value = match label(text, "an update", 200)? {
@@ -1034,7 +1041,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     save_yaml(&every)?;
     store.prepare_write_key().ok()?;
-    let stamp = under_lock(ctx, || {
+    let (stamp, saved) = under_lock(ctx, || {
         if load_projects(&store, &ctx.root)? != every {
             return None;
         }
@@ -1051,11 +1058,14 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "updates",
             Canon::List(updates),
         );
-        store
-            .write_text(&ctx.root.join("work/projects.yaml"), &save_yaml(&every)?)
-            .ok()?;
-        Some(stamp)
+        let file = ctx.root.join("work/projects.yaml");
+        Some((stamp, save_confirmed(&store, &file, &save_yaml(&every)?)))
     })??;
+    match saved {
+        Saved::Yes => {}
+        Saved::Denied => return denied(ctx),
+        Saved::Unknown => return project_error(ctx, UNCONFIRMED),
+    }
     emit(
         ctx,
         "work.project",
@@ -2246,6 +2256,47 @@ enum Change {
     },
 }
 
+enum Saved {
+    Yes,
+    Denied,
+    Unknown,
+}
+
+/// Saves the records under the caller's lock. A trace receipt can fail after
+/// the atomic rename, so a failed write is checked against the committed text:
+/// a write never goes to Python, which would save it again.
+fn save_confirmed(store: &Store, file: &std::path::Path, yaml: &str) -> Saved {
+    // Only create a key under the lock.
+    let Err(error) = store
+        .prepare_write_key()
+        .and_then(|()| store.write_text(file, yaml))
+    else {
+        return Saved::Yes;
+    };
+    if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        return Saved::Denied;
+    }
+    let committed = store.read_text(file, None, false).ok().flatten();
+    if committed.as_deref() == Some(yaml) {
+        Saved::Yes
+    } else {
+        Saved::Unknown
+    }
+}
+
+const UNCONFIRMED: &str =
+    "could not confirm the project write; check work project show before trying again";
+
+fn denied(ctx: &Ctx) -> Option<Outcome> {
+    cli_error(
+        ctx,
+        "work.project",
+        "permissionerror",
+        "permission denied saving work/projects.yaml",
+    )
+}
+
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
@@ -2294,37 +2345,16 @@ fn project_write_event(
                         .into(),
                 ));
             }
-            // Only create a key under the lock. A trace receipt can fail
-            // after the atomic rename. Check the committed text under this
-            // same lock and never ask the launcher to repeat a write.
-            if let Err(error) = store
-                .prepare_write_key()
-                .and_then(|()| store.write_text(&file, yaml))
-            {
-                if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
-                {
-                    return Some(Change::PermissionDenied);
-                }
-                if store
-                    .read_text(&file, None, false)
-                    .ok()
-                    .flatten()
-                    .as_deref()
-                    != Some(yaml.as_str())
-                {
-                    return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
-                }
+            match save_confirmed(&store, &file, yaml) {
+                Saved::Yes => {}
+                Saved::Denied => return Some(Change::PermissionDenied),
+                Saved::Unknown => return Some(Change::Error(UNCONFIRMED.into())),
             }
         }
         Some(again)
     })??;
     match done {
-        Change::PermissionDenied => cli_error(
-            ctx,
-            "work.project",
-            "permissionerror",
-            "permission denied saving work/projects.yaml",
-        ),
+        Change::PermissionDenied => denied(ctx),
         Change::Error(message) => project_error(ctx, &message),
         Change::Save { out, event, .. } => {
             if let Some(fields) = event {
@@ -3189,7 +3219,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group].iter().flatten().any(|text| !printable(text)) {
+    if [title, group]
+        .iter()
+        .flatten()
+        .any(|text| !typed_line(text))
+    {
         return None;
     }
     project_write(ctx, |store| {
@@ -3292,7 +3326,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         "quiet until must be a date like 2026-11-03, or none".into(),
                     ));
                 };
-                if !previous.is_empty() && !super::rust28absorb::valid_day(&previous) {
+                let saved = super::rust16::iso_date(&previous);
+                if !previous.is_empty() && saved.is_none() {
                     return Some(Change::Error(
                         "saved quiet date is invalid; set it again with --quiet-until".into(),
                     ));
@@ -3300,7 +3335,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let today = careerbrew_teacher::now_local(&ctx.root)
                     .date_naive()
                     .to_string();
-                if previous.is_empty() || previous <= today {
+                if saved.is_none_or(|day| day <= today) {
                     put(record, "quiet_generation", Canon::Str(generation.clone()));
                 }
                 pop(record, "quiet_resumed");
@@ -3316,7 +3351,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         };
         let parent = shown("parent")?;
-        let group = shown("group")?;
+        // The owner types a group in any language.
+        let group = match get(record, "group") {
+            Some(Canon::Str(text)) if !text.is_empty() && typed_line(text) => text.clone(),
+            _ => shown("group")?,
+        };
         let links = match get(record, "links") {
             Some(Canon::List(items)) => items
                 .iter()
@@ -3444,17 +3483,14 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
         std::fs::read_to_string(real).ok()?
     };
     // Python splitlines and strip recognize more separators than Rust.
-    if text
-        .bytes()
-        .any(|b| !matches!(b, b'\n' | b'\t' | b' '..=b'~'))
-    {
+    if !text.split(['\n', '\t']).all(typed_line) {
         return None;
     }
     let problems = match doc {
         Document::Explain { short, deep } => careerbrew_learn::explain::check(&text, short, deep),
         Document::Prd(_) => careerbrew_learn::prd::check(&text),
     };
-    if !problems.iter().all(|p| printable(p)) {
+    if !problems.iter().all(|p| typed_line(p)) {
         return None;
     }
     let mut out = String::new();
@@ -3697,7 +3733,8 @@ fn checklist(ctx: &Ctx) -> Option<Outcome> {
 fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let action = args.text("action")?;
     let raw = args.text("minutes")?;
-    if !printable(action) || !printable(raw) {
+    // `int()` reads any decimal digit; an error echoes the text.
+    if !printable(action) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
         return None;
     }
     let key = format!("time_baseline_{action}");
@@ -3723,8 +3760,24 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
         return Some(super::rust05::settings_refusal(message));
     }
-    let before = editable_settings(&ctx.root, &store)?;
-    edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
+    let saved = edit_setting_checked(&ctx.root, &store, None, &key, Some(value.clone()))?;
+    // The receipt of a write can fail after the file changed: a failed save
+    // is checked on disk and never goes to Python, which would save again.
+    let committed = || {
+        editable_settings(&ctx.root, &store).is_some_and(|items| {
+            items.iter().any(|(name, stored)| {
+                matches!(name, Canon::Str(name) if *name == key) && *stored == value
+            })
+        })
+    };
+    if saved.is_err() && !committed() {
+        return cli_error(
+            ctx,
+            "time.baseline",
+            "oserror",
+            super::rust05::SETTING_RETRY,
+        );
+    }
     emit(ctx, "config.set", &[("status", "ok")]);
     said(line, 0)
 }
@@ -4664,8 +4717,11 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         text("event_on"),
     );
     let links = args.list("link");
-    let every_text = [stale, title, group, parent, kind, event_on];
-    if !every_text.iter().all(|t| printable(t)) || !links.iter().all(|t| printable(t)) {
+    let every_text = [stale, parent, kind, event_on];
+    if !every_text.iter().all(|t| printable(t))
+        || ![title, group].iter().all(|t| typed_line(t))
+        || !links.iter().all(|t| printable(t))
+    {
         return None;
     }
     let vault = vault_context()?;
@@ -5193,7 +5249,10 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let proposed = proposed_of(record)?;
-    let group = shown_text(record, "group")?;
+    let group = owner_text(record, "group")?;
+    if !typed_line(&group) {
+        return None;
+    }
     let parent = shown_text(record, "parent")?;
     let links = links_of(&Canon::Map(record.clone()))?;
     if !links.iter().all(|link| printable(link)) {
@@ -6037,6 +6096,19 @@ pub(super) fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
         Canon::Map(pairs) => Some(pairs),
         other if !truthy(&other) => Some(Vec::new()),
         _ => None,
+    }
+}
+
+/// `telemetry._state()`: Python takes a `telemetry.json` that holds something
+/// other than a map as empty.
+pub(super) fn telemetry_state(store: &Store, path: &Path) -> Option<Pairs> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    match store.read_json(path, Canon::Map(Vec::new()), false).ok()? {
+        value @ Canon::Map(_) if !distinct_keys(&value) => None,
+        Canon::Map(pairs) => Some(pairs),
+        _ => Some(Vec::new()),
     }
 }
 
@@ -7059,7 +7131,7 @@ fn send_of(
     let settings = plain_map(&settings)?.clone();
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let refusal = destination_refusal(ctx)?;
     let stamp = refusal.is_none()
         && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
@@ -7070,7 +7142,7 @@ fn send_of(
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
-        state = json_map(&store, &path)?;
+        state = telemetry_state(&store, &path)?;
     }
     let miss = |missing: bool| {
         if missing {
@@ -7088,7 +7160,7 @@ fn send_of(
         _ => random_install_id()?,
     };
     let save = |name: &str, value: Canon| -> Option<()> {
-        let mut state = json_map(&store, &path)?;
+        let mut state = telemetry_state(&store, &path)?;
         put(&mut state, name, value);
         store
             .write_json_if_changed(&path, &Canon::Map(state))
@@ -7156,7 +7228,7 @@ fn send_of(
     // Python's gate, read again: an answer or a plugin can change mid-send.
     let gate = || -> Option<String> {
         let settings = stored_settings(&store)?;
-        let state = json_map(&store, &path)?;
+        let state = telemetry_state(&store, &path)?;
         if plugin_sink_named()? {
             return Some(SINK_SET.to_owned());
         }
@@ -7166,7 +7238,7 @@ fn send_of(
     };
     let stop = |why: String| done(format!("nothing sent: {why}\n"), 0);
     // Read under the lock: a send that just ended has moved the cursor.
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let (items, end) = pending_events(&state, &log, &install)?;
     let mut seen = careerbrew_web::consent::cursor(&state, "telemetry_consent_time");
     let mut move_to = |offset: usize| -> Option<()> {
@@ -7319,7 +7391,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         .map(|at| at.date_naive())
         .unwrap_or_else(|| chrono::Local::now().date_naive());
     let path = ctx.root.join("telemetry.json");
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let today = now.to_string();
     if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
         return None;
@@ -7339,13 +7411,13 @@ fn daily(ctx: &Ctx) -> Option<()> {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
     }
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
     if !telemetry_blocked(refusal, role_consent(ctx, consent)?)?.is_empty() {
         return None;
     }
     let patch = |name: &str, value: String| -> Option<()> {
-        let mut state = json_map(&store, &path)?;
+        let mut state = telemetry_state(&store, &path)?;
         put(&mut state, name, Canon::Str(value));
         store
             .write_json_if_changed(&path, &Canon::Map(state))
@@ -7503,7 +7575,7 @@ pub(super) fn brief_line(ctx: &Ctx) -> Option<String> {
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?;
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    let state = telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
     if telemetry_env_off()?.is_empty() && plugin_sink_named().is_none() {
         return Some(format!("telemetry: off ({UNREADABLE_SINK})"));
     }
@@ -7573,7 +7645,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let refusal = destination_refusal(ctx)?;
     // A yes saved with `config set` has no time yet: Python stamps one.
     let stamp = refusal.is_none()
@@ -7607,7 +7679,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
-        state = json_map(&store, &path)?;
+        state = telemetry_state(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
         text if text.is_empty() => String::new(),
@@ -7648,7 +7720,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     for _ in 0..early {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    let pending = pending_events(&json_map(&store, &path)?, &log, &install)?
+    let pending = pending_events(&telemetry_state(&store, &path)?, &log, &install)?
         .0
         .len();
     for _ in early..misses {
@@ -7704,7 +7776,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>>
     }
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
-            let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+            let state = telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
             if destination_refusal(ctx)?.is_some()
                 || get(&state, "telemetry_consent_time").is_some_and(truthy)
             {
@@ -7733,7 +7805,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>>
         return Some(Err(message));
     }
     editable_settings(&ctx.root, &store)?;
-    json_map(&store, &ctx.root.join("telemetry.json"))?;
+    telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
     consent_offset(&ctx.root.join("logs/events.jsonl"))?;
     Some(Ok(StartQuestion::Ask))
 }
@@ -7776,7 +7848,7 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
         return None;
     }
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let asked = match get(&state, "ask_count") {
         Some(Canon::Int(n)) => n.to_string().parse::<u64>().ok()?,
@@ -7842,7 +7914,7 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
         return Some(());
     }
     save_consent(ctx, store, "yes")?;
-    let state = json_map(store, path)?;
+    let state = telemetry_state(store, path)?;
     if !get(&state, "install_sent").is_some_and(truthy)
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
         && ctx.env.caps.events_on
@@ -7867,7 +7939,7 @@ pub(super) fn consent_open(ctx: &Ctx) -> Option<bool> {
 /// `telemetry._emit_install()`: the one install event, after a yes, then
 /// the mark that stops a second one.
 fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()> {
-    let state = json_map(store, path)?;
+    let state = telemetry_state(store, path)?;
     let install = match get(&state, "install") {
         Some(Canon::Map(install)) if !get(&state, "install_sent").is_some_and(truthy) => install,
         _ => return Some(()),
@@ -7887,7 +7959,7 @@ fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()>
             ("story", Canon::Str("us-89".to_owned())),
         ],
     );
-    let mut next = json_map(store, path)?;
+    let mut next = telemetry_state(store, path)?;
     put(&mut next, "install_sent", Canon::Bool(true));
     store.write_json_if_changed(path, &Canon::Map(next)).ok()?;
     Some(())
@@ -7910,7 +7982,7 @@ pub(super) fn record_install(ctx: &Ctx, started: i64, ok: bool) -> Option<Outcom
     let vault = vault_context()?;
     let store = vault.store();
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let saved = "install numbers saved locally (they leave only after a yes)\n";
     let kept = match get(&state, "install") {
         Some(Canon::Map(install)) => Some((
@@ -8047,7 +8119,7 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let accept = !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
         || !get(&state, "telemetry_consent_time").is_some_and(truthy);
     if accept {

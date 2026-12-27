@@ -1308,7 +1308,7 @@ fn a_corporate_machine_saves_no_job_hunt_goal() {
             "--date",
             "2031-01-02",
         ];
-        ledger_refused(&home, &OWNER, &set, "job-hunt goals are not saved here");
+        ledger_refused(&home, &OWNER, &set, "job-search goals are personal-only");
         assert!(!home.data.join("goals.yaml").exists(), "{kind}");
     }
     let set = ["goals", "set", "Made-up case", "--kind", "promotion"];
