@@ -3820,10 +3820,6 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
 /// Finish a new work day or read back the saved end result.
 fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    if let Some(stop) = end_first::pm_edit_stop(root)? {
-        args.accept(&["json"]);
-        return Some(stop);
-    }
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today();
     let rel = format!("day/work-{day}.json");
@@ -3840,6 +3836,11 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     if get(&data, "end").is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty()))
     {
+        // An ended day never reads the edits again, so only a first end stops.
+        if let Some(stop) = end_first::pm_edit_stop(root)? {
+            args.accept(&["json"]);
+            return Some(stop);
+        }
         let taken = std::cell::Cell::new(false);
         let first = end_first::first_end(args, ctx, pages, &taken);
         if !taken.get() {
