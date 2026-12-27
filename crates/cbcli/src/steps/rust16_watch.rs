@@ -506,6 +506,7 @@ pub(super) fn run(
         "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
         "run" => watch::run_with(
             root,
+            resume_count(),
             |count| {
                 // Keep wall time and settings fresh on every production pass.
                 restore_now(pin);
@@ -550,6 +551,13 @@ pub(super) fn run(
             2,
         ),
     })
+}
+
+fn resume_count() -> Option<usize> {
+    const KEY: &str = "CAREERBREW_WATCH_RESUME_COUNT";
+    let count = std::env::var(KEY).ok()?;
+    std::env::remove_var(KEY);
+    count.parse().ok()
 }
 
 fn render(action: &str, json: bool, result: &Value, terms: &[String]) -> Outcome {
