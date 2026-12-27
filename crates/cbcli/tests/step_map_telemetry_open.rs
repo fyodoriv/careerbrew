@@ -796,8 +796,15 @@ fn check_emissions(
                 .map(ToString::to_string)
         };
         let name = previous(1).unwrap_or_default();
+        // The inbox and LinkedIn event helpers start with a fixed event
+        // name. transcript::event takes a feed object instead.
+        let named_event = name == "event"
+            && matches!(
+                group.stream().into_iter().next(),
+                Some(TokenTree::Literal(_))
+            );
         let call = group.delimiter() == Delimiter::Parenthesis
-            && (name == "emit" || name.starts_with("emit_") || name == "event");
+            && (name == "emit" || name.starts_with("emit_") || named_event);
         let staged = (name == "push" && previous(3).as_deref() == Some("events"))
             || (name == "Some" && previous(3).as_deref() == Some("event"))
             || (name == "!"
@@ -915,7 +922,8 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
     }
     let mut actions = std::collections::BTreeSet::new();
     check_emissions(
-        r#"let events = vec![event("cli.run", "1970-01-02T00:00:00Z", "start")];"#
+        r#"let events = vec![event("cli.run", "1970-01-02T00:00:00Z", "start")];
+           transcript::event(&json!({"id": stamp, "title":"bad"}), "chat");"#
             .parse()
             .unwrap(),
         false,
@@ -934,11 +942,12 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
             "{bad}"
         );
     }
-    for text in program() {
-        if text.contains("emit") || text.contains("event") {
-            check_emissions(text.parse().unwrap(), false, &mut actions).unwrap();
-        }
-    }
+    let errors: Vec<_> = program()
+        .into_iter()
+        .filter(|text| text.contains("emit") || text.contains("event"))
+        .filter_map(|text| check_emissions(text.parse().unwrap(), false, &mut actions).err())
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
     for id in [
         "add", "set", "remove", "import", "update", "handoff", "close",
     ] {
