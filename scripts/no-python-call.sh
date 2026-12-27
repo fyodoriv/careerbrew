@@ -1,3 +1,4 @@
+# rust-tooling: matches process names and test binary paths in the caller list.
 # Appended to the Bash stand-in with a fixed report path. Even env -i callers
 # have /proc, including the nextest test binary and its --exact argument.
 export LC_ALL=C
