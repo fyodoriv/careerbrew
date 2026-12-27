@@ -526,7 +526,12 @@ fn a_timed_out_posting_reader_explains_the_limit() {
 }
 
 /// Prepare the report and its cache writes. A handover cannot commit a cache.
-pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<ApiResult<Read>> {
+pub(super) fn collect(
+    ctx: &Context,
+    repo: &Path,
+    request: &Value,
+    read: impl FnOnce(Command, &str, Duration) -> (Option<String>, Duration),
+) -> Option<ApiResult<Read>> {
     let query: Query = serde_json::from_value(request.clone()).ok()?;
     let (home, commit) = pinned(ctx, repo).filter(|(path, _)| installed(path))?;
     let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
@@ -587,13 +592,7 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let request = posting_request(&home, &query.2, &meanings)?;
     let reply = match reads.cached(json!(["profession-postings", commit, request]), DAY, |_| {
-        postings(repo, &home, &request, |reader, input, limit| {
-            let start = std::time::Instant::now();
-            (
-                transport::read_tool_input(reader, input, limit),
-                start.elapsed(),
-            )
-        })
+        postings(repo, &home, &request, read)
     }) {
         Ok(reply) => reply,
         Err(READER_TIMEOUT) => return Some(Err(refuse(READER_TIMEOUT))),
@@ -644,4 +643,68 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
         }),
         caches: reads.caches,
     }))
+}
+
+#[test]
+fn timeout_reaches_the_caller_once_without_partial_writes() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    if env::var_os("CB_TEST_READER_LIMIT").is_none() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("data/jobs")).unwrap();
+        fs::create_dir_all(root.join("checkout/templates")).unwrap();
+        fs::write(root.join("data/.plaintext"), "").unwrap();
+        fs::write(root.join("data/profile.yaml"), "name: Synthetic\n").unwrap();
+        fs::write(root.join("checkout/package.json"), "{}").unwrap();
+        fs::write(
+            root.join("checkout/templates/portals.example.yml"),
+            "tracked_companies:\n- {name: Sample board, provider: sample}\n",
+        )
+        .unwrap();
+        let child = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "profession::public::timeout_reaches_the_caller_once_without_partial_writes",
+            ])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("CB_TEST_READER_LIMIT", "1")
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root.join("data"))
+            .env("CAREERBREW_KEY_FILE", root.join("key"))
+            .env("CAREERBREW_CAREER_OPS_DIR", root.join("checkout"))
+            .env("CAREERBREW_HTTP_FIXTURES", repo.join("tests/fixtures/http"))
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
+        return;
+    }
+    let ctx = Context::from_env().unwrap();
+    let body = json!({"from":"software developer","to":"AI engineer","country":"CA","place":"remote",
+        "meanings":["AI engineer=ai engineer@15-2051.00"],"fresh":true,"me":{"education":"bachelor"}});
+    let fields = super::request_fields(body.to_string().as_bytes())
+        .ok()
+        .unwrap();
+    let mut calls = 0;
+    let result = super::check_saved_with(&ctx, &fields, |request| {
+        collect(&ctx, &repo, request, |_, _, limit| {
+            calls += 1;
+            (None, limit)
+        })
+    });
+    let Some(Err(error)) = result else {
+        panic!("expected a refusal without handover")
+    };
+    assert_eq!(calls, 1);
+    assert_eq!(error.status, 400);
+    assert_eq!(error.message, READER_TIMEOUT);
+    assert!(!ctx.root.join(super::INPUTS).exists());
+    assert!(!ctx.root.join(super::FOLDER).exists());
+    assert!(!cache_file(&ctx, &onet_key()).unwrap().exists());
 }

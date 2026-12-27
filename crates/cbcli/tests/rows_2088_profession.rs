@@ -450,7 +450,12 @@ fn nothing_private_is_sent() {
             assert!(!asked.contains(word), "{word}: {asked}");
         }
     };
+    let mine = json!({"pay_floor": "154321", "current_base": "165432"});
     let mut home = home;
+    if std::env::var_os("CB_TEST_PUBLIC_WIRE").is_some() {
+        public_wire(&mut home, &private, mine);
+        return;
+    }
     guarded(&mut home, &private);
     let public = ["O*NET 31.1", "Bank of Canada rates"];
     let report = public_reads(&home, 1, || home.check());
@@ -459,7 +464,6 @@ fn nothing_private_is_sent() {
         assert!(!unread(&report).contains(name), "{}", unread(&report));
     }
     // The page's own numbers stay home too.
-    let mine = json!({"pay_floor": "154321", "current_base": "165432"});
     let page = public_reads(&home, 1, || home.post(&with(question(), "me", mine)));
     clean(&home);
     let report = home.saved(text_of(&page["report"]["id"]));
@@ -1345,6 +1349,23 @@ fn the_catalog_adds_only_the_profession_report() {
 /// The one test here: the web app reads this process's environment.
 #[test]
 fn the_profession_report_from_the_public_reads_to_the_verdict() {
+    if std::env::var_os("CB_TEST_PUBLIC_WIRE").is_some() {
+        return nothing_private_is_sent();
+    }
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "the_profession_report_from_the_public_reads_to_the_verdict",
+        ])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("CB_TEST_PUBLIC_WIRE", "1")
+        .output()
+        .unwrap();
+    assert!(
+        child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+        "{child:?}"
+    );
     nothing_private_is_sent();
     companies_and_the_job_bank();
     verdicts_and_labels();
@@ -1357,4 +1378,109 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     wrong_requests();
     the_command_runs_the_whole_path();
     the_catalog_adds_only_the_profession_report();
+}
+
+fn test_tls(dir: &Path) -> std::sync::Arc<rustls::ServerConfig> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    let config =
+        "[req]\ndistinguished_name=name\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n";
+    fs::write(dir.join("ca.cnf"), config).unwrap();
+    let extensions = "subjectAltName=DNS:www.onetcenter.org,DNS:www.bankofcanada.ca\nextendedKeyUsage=serverAuth\n";
+    fs::write(dir.join("server.ext"), extensions).unwrap();
+    for args in [
+        "req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=Test-CA -config ca.cnf -extensions ca -keyout ca.key -out ca.pem",
+        "req -newkey rsa:2048 -nodes -subj /CN=localhost -keyout server.key -out server.csr",
+        "x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile server.ext -out server.pem",
+    ] {
+        let mut openssl = Command::new("openssl");
+        let out = openssl.current_dir(dir).args(args.split(' ')).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let cert = CertificateDer::from_pem_file(dir.join("server.pem")).unwrap();
+    let key = PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap();
+    let server = rustls::ServerConfig::builder().with_no_client_auth();
+    std::sync::Arc::new(server.with_single_cert(vec![cert], key).unwrap())
+}
+
+fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+    fn head(stream: &mut impl std::io::Read) -> String {
+        BufReader::new(stream)
+            .lines()
+            .map(Result::unwrap)
+            .take_while(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    let certs = tempfile::tempdir().unwrap();
+    let tls = test_tls(certs.path());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    // This process handles only the synthetic search. The proxy never forwards.
+    std::env::set_var("SSL_CERT_FILE", certs.path().join("ca.pem"));
+    std::env::set_var("https_proxy", format!("http://{address}"));
+    let fixtures = std::mem::take(&mut home.fixtures);
+    let server = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        for socket in listener.incoming() {
+            let mut socket = socket.unwrap();
+            socket
+                .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                .unwrap();
+            let connect = head(&mut socket);
+            if connect.is_empty() {
+                break;
+            }
+            let host = connect
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .strip_suffix(":443")
+                .unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let connection = rustls::ServerConnection::new(tls.clone()).unwrap();
+            let mut stream = rustls::StreamOwned::new(connection, socket);
+            let request = head(&mut stream);
+            let path = request.split_whitespace().nth(1).unwrap();
+            let url = format!("https://{host}{path}");
+            let ext = if path.ends_with(".csv") {
+                ".csv"
+            } else {
+                ".json"
+            };
+            let file = careerbrew_sources::http::fixture_path(&fixtures, &url, ext).unwrap();
+            let bytes = fs::read(file).unwrap();
+            seen.push(format!("{connect}\n{request}"));
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                bytes.len()
+            )
+            .unwrap();
+            stream.write_all(&bytes).unwrap();
+            stream.flush().unwrap();
+        }
+        seen
+    });
+    home.check();
+    let first = home.asked().unwrap();
+    home.post(&with(question(), "me", mine));
+    drop(TcpStream::connect(address).unwrap());
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 2 * ADDRESSES.len());
+    let all = format!(
+        "{}\n{first}\n{}",
+        requests.join("\n"),
+        home.asked().unwrap()
+    )
+    .to_lowercase();
+    for word in private {
+        assert!(
+            !all.contains(&word.to_lowercase()),
+            "private field reached a public request"
+        );
+    }
 }

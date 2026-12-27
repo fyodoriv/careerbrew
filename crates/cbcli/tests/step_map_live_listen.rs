@@ -253,7 +253,7 @@ fn a_direct_ask_gets_a_holding_reply_draft_that_is_never_sent() {
     assert_eq!(ask["verdict"], "answer");
     assert!(has(&record, ASK, "reply draft saved: chat:a1"), "{ask}");
     assert!(record["actions"].to_string().contains("never sent"));
-    assert!(home.draft("chat:a1").contains(HOLDING));
+    assert_eq!(home.draft("chat:a1"), HOLDING);
 }
 
 #[test]
@@ -542,8 +542,10 @@ fn a_draft_you_wrote_is_kept() {
         actions(&record, ASK).contains(&"draft kept: chat:a1 already has one".to_owned()),
         "{record}"
     );
-    let shown = home.draft("chat:a1");
-    assert!(shown.contains("my own words, written earlier") && !shown.contains(HOLDING));
+    assert_eq!(home.draft("chat:a1"), "my own words, written earlier");
+    home.again();
+    assert_eq!(home.cycle()["followups"], json!([]));
+    assert_eq!(home.draft("chat:a1"), "my own words, written earlier");
 }
 
 #[test]
@@ -621,7 +623,7 @@ fn draft_show_hides_the_text_unless_business_data_may_show() {
         hidden.contains(&count) && !hidden.contains(HOLDING),
         "{hidden}"
     );
-    assert!(home.draft("chat:a1").contains(HOLDING));
+    assert_eq!(home.draft("chat:a1"), HOLDING);
     assert_eq!(
         home.run(&["draft", "show", "chat:none"]).status.code(),
         Some(1)
