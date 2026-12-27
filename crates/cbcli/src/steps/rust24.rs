@@ -3327,7 +3327,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         };
         let parent = shown("parent")?;
-        let group = shown("group")?;
+        // The owner types a group in any language.
+        let group = match get(record, "group") {
+            Some(Canon::Str(text)) if !text.is_empty() && typed_line(text) => text.clone(),
+            _ => shown("group")?,
+        };
         let links = match get(record, "links") {
             Some(Canon::List(items)) => items
                 .iter()
