@@ -604,8 +604,8 @@ fn the_owner_maps_and_orders_work_steps() {
     );
 }
 
-/// Python refuses these two values too. The native command does not have
-/// Python's sentence for them, so this case is not a recorded comparison.
+/// Python refuses these two values too. The native command has Python's
+/// sentence for a missing bracket and its own for a list that nests too deep.
 #[test]
 fn a_broken_or_deep_step_list_changes_nothing() {
     let home = oracle::prepare_setup(&Setup {
@@ -619,15 +619,17 @@ fn a_broken_or_deep_step_list_changes_nothing() {
     let before = "work_steps:\n- /standup\n";
     fs::write(&path, before).unwrap();
     let deep = "[".repeat(1200) + &"]".repeat(1200);
-    for value in [r#"[{"step":"/x"}"#, &deep] {
+    for (value, said) in [
+        (
+            r#"[{"step":"/x"}"#,
+            "work_steps: Expecting ',' delimiter: line 1 column 15 (char 14)",
+        ),
+        (deep.as_str(), "work_steps: the JSON list"),
+    ] {
         let args = ["config", "set", "work_steps", value];
         let got = observe_configured(&home, &args, &Side::Native, |_| {});
         assert_eq!(got.code, Some(2), "{value:.20}: {}", got.stdout);
-        assert!(
-            got.stdout.contains("work_steps: the JSON list"),
-            "{}",
-            got.stdout
-        );
+        assert!(got.stdout.contains(said), "{}", got.stdout);
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
 }
