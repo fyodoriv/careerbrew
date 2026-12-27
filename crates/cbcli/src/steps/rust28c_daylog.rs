@@ -347,13 +347,15 @@ pub(in crate::steps) fn save_for_end<T>(
     ctx: &Ctx,
     wall: i64,
     cfg: Option<careerbrew_day::loader::Cfg>,
-    refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    checks_only: bool,
+    links: careerbrew_day::meetings::Links,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let view = View::End {
         cfg: cfg.map(Box::new),
-        refresh_started,
+        checks_only,
+        links,
     };
     save(ctx, wall, view, also, check, &mut "")
 }
@@ -436,7 +438,8 @@ enum View {
     Watch,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
-        refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        checks_only: bool,
+        links: careerbrew_day::meetings::Links,
     },
 }
 
@@ -490,13 +493,21 @@ fn save<T>(
             settings(&store, root, true)
         }
     };
-    let refresh_started = match &view {
-        View::End {
-            refresh_started, ..
-        } => Some(refresh_started.clone()),
-        _ => None,
-    };
+    // An end reads an Outlook calendar with a saved sign-in.
+    let refresh_started = matches!(view, View::End { .. })
+        .then(std::sync::Arc::<std::sync::atomic::AtomicBool>::default);
     let remote = calendars || refresh_started.is_some();
+    let checks_only = matches!(
+        view,
+        View::End {
+            checks_only: true,
+            ..
+        }
+    );
+    let links = match &view {
+        View::End { links, .. } => links.clone(),
+        _ => Default::default(),
+    };
     let requested = match &view {
         View::Log(day) => *day,
         _ => None,
@@ -513,6 +524,8 @@ fn save<T>(
     today.remote_calendars |= remote;
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
+    today.calendar_checks_only = checks_only;
+    today.calendar_links = links;
     if web {
         today.interview_loops = repo
             .as_deref()
