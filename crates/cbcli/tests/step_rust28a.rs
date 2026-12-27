@@ -2732,17 +2732,128 @@ fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
     assert_eq!(saved, state);
 }
 
+/// Count successful probes by selector. A retry must repeat the same
+/// selector. The first address and owner checks happen before the trial.
+fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) {
+    let port = free_port();
+    let mut h = upgrade_home("rust28a-interrupted", port);
+    let browser = fake_browser(&h.home);
+    let mut old = if matches!(stage, "term" | "kill" | "after-kill") {
+        ignores_term(&h, port)
+    } else {
+        running_server(&h, port)
+    };
+    let saved = save_server(&h, old.0.id(), port, "");
+    let _rust = RustServer(h.data.clone(), port);
+    executable(
+        &h.home.join("lsof"),
+        &format!(
+            r#"#!/bin/sh
+PATH=/usr/bin:/bin:/usr/sbin
+case " $* " in
+  *' -u '*) kind=owner ;;
+  *' -i4TCP@'*) kind=address ;;
+  *) kind=all ;;
+esac
+n=0
+if test -f "$HOME/$kind"; then read -r n < "$HOME/$kind"; fi
+n=$((n+1))
+point="$kind-$n"
+case "$point" in
+  owner-2) point=owner ;;
+  address-3) point=proof ;;
+  address-4) point=signal ;;
+  address-5) point=kill ;;
+  all-2) point=term ;;
+esac
+if test "$kind" = all && test -f "$HOME/address" && test "$(cat "$HOME/address")" = 5; then
+  point=after-kill
+fi
+if test "$point" = "{stage}" && {{ {refuses} || test ! -e "$HOME/interrupted"; }}; then
+  touch "$HOME/interrupted"
+  {fault}
+fi
+echo "$n" > "$HOME/$kind"
+exec lsof "$@"
+"#
+        ),
+    );
+    let path = format!("{}:/usr/bin:/bin:/usr/sbin", h.home.display());
+    with_env(&mut h, "PATH", &path);
+    let result = run(&h, &browser, &["open"], true);
+    assert!(
+        h.home.join("interrupted").exists(),
+        "{stage} was not reached"
+    );
+    if refuses {
+        assert_ne!(result.code, Some(0), "{stage}");
+        assert!(old.0.try_wait().unwrap().is_none(), "{stage}");
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
+            saved
+        );
+        assert!(!result.stderr.contains("stopped the web server"));
+    } else {
+        assert_eq!(
+            result.code,
+            Some(0),
+            "{stage}: {}{}",
+            result.stdout,
+            result.stderr
+        );
+        assert!(old.0.try_wait().unwrap().is_some(), "{stage}");
+        assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
+        assert!(
+            result.stderr.contains("stopped the web server"),
+            "{stage}: {}",
+            result.stderr
+        );
+        assert!(
+            !lines(&h.data.join("logs/events.jsonl"))
+                .iter()
+                .any(|line| line.contains("web.untracked")),
+            "{stage}: stopped through untracked cleanup"
+        );
+    }
+}
+
+#[test]
+fn open_retries_a_failed_lookup_while_replacing_its_server() {
+    for stage in ["proof", "signal", "owner", "term", "kill", "after-kill"] {
+        interrupted_lookup(stage, "exit 1", false);
+    }
+}
+
+#[test]
+fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
+    for stage in ["signal", "proof", "owner", "term", "kill", "after-kill"] {
+        interrupted_lookup(stage, "exec sleep 60", false);
+    }
+}
+
+#[test]
+fn open_needs_proof_before_signalling_and_before_claiming_a_stop() {
+    interrupted_lookup("signal", "exit 0", true);
+    for stage in ["signal", "term"] {
+        interrupted_lookup(stage, "exit 1", true);
+    }
+}
+
+fn ignores_term(h: &Home, port: u16) -> Child {
+    let mut cmd = Command::new("/bin/sh");
+    let script = "trap '' TERM; exec \"$0\" serve --port \"$1\"";
+    cmd.args(["-c", script, BIN, &port.to_string()]);
+    base(&mut cmd, h);
+    Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap())
+}
+
 /// An older server that ignores SIGTERM is killed, then replaced.
 #[test]
 fn open_kills_an_older_server_that_ignores_sigterm() {
     let port = free_port();
     let h = upgrade_home("rust28a-ignores-term", port);
     let browser = fake_browser(&h.home);
-    let mut cmd = Command::new("/bin/sh");
-    let script = "trap '' TERM; exec \"$0\" serve --port \"$1\"";
-    cmd.args(["-c", script, BIN, &port.to_string()]);
-    base(&mut cmd, &h);
-    let mut old = Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap());
+    let mut old = ignores_term(&h, port);
     save_server(&h, old.0.id(), port, "");
     let term = Command::new("/bin/kill")
         .args(["-TERM", &old.0.id().to_string()])
