@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: builds native tests to replay pinned fixtures.
 # Sourced by step-oracle.sh for the hosted recording job.
 
 driver_fixture_matches() {
@@ -101,10 +102,12 @@ replay_driver_fixtures() {
         'careerbrew-cli day_end a_first_day_end_is_native_and_matches_python'
         'careerbrew-cli day_plugin day_commands_in_a_plugin_home_are_native_and_match_python'
         'careerbrew-cli day_log day_log_is_native_and_matches_python'
+        'careerbrew-cli day_log api_daylog_is_native_and_matches_python'
         'careerbrew-cli step_day_send the_recorded_runs_print_write_and_log_as_python_does'
         'careerbrew-cli watch_loop work_hours_and_waits_are_pythons'
         'careerbrew-cli watch_loop twenty_turns_with_work_need_no_python'
         'careerbrew-cli web_inbox every_recorded_case_answers_writes_and_logs_as_python'
+        'careerbrew-cli web_inbox dismiss_all_skips_a_member_dismissed_while_waiting'
         'careerbrew-cli web_pm_send the_recorded_cases_answer_send_write_and_log_as_python_does'
         'careerbrew-day log_detail'
         'careerbrew-day log_parts'
