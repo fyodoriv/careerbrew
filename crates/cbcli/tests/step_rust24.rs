@@ -6899,13 +6899,18 @@ fn a_file_path_outside_ascii_matches_python() {
         same(&home, &["work", "project", "memory", "gamma", path], label);
     }
     let saved = "/nonexistent-synthetic/référence.md";
-    for args in [
-        &["work", "project", "reference", "alpha", saved][..],
-        &["work", "project", "source", "alpha", "doc", saved],
-        &["work", "project", "reference", "alpha", saved],
-    ] {
-        same(&home, args, "reference");
-    }
+    let reference = ["work", "project", "reference", "alpha", saved];
+    same(&home, &reference, "reference no source");
+    // Saved by hand: `source` is not one of the commands of row 12.
+    let records = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let with_source = records.replacen(
+        "sources: []",
+        &format!("sources:\n  - kind: doc\n    ref: {saved}"),
+        1,
+    );
+    assert_ne!(with_source, records);
+    plant(&home, "work/projects.yaml", &with_source);
+    same(&home, &reference, "reference a saved source");
 }
 
 /// Row 13: the data folder spelled with `/` at the end or with `//`, or
