@@ -1410,49 +1410,45 @@ fn a_host_in_no_proxy_is_read_directly() {
     assert_eq!(asked.lock().unwrap()[0], "GET /plan HTTP/1.1");
 }
 
-/// A hand-over after the refresh would make Python send the requests again,
-/// so every refusal comes before the first one.
+/// A Unicode folder name is valid. The refresh must run exactly once.
+/// Invalid file contents still stop before any request, as checked by
+/// `invalid_utf8_inside_the_data_folder_hands_over_before_any_request`.
 #[test]
-fn a_run_that_hands_over_has_sent_no_request() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
-    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let api = format!("https://{}", server.local_addr().unwrap());
-    let count = Arc::new(AtomicUsize::new(0));
-    let seen = Arc::clone(&count);
-    std::thread::spawn(move || {
-        for link in server.incoming() {
-            seen.fetch_add(1, Ordering::SeqCst);
-            drop(link);
-        }
-    });
-    let home = Home::new(&[SETTINGS]);
-    plugin(&home, "policy:\n  agent_may_read_business: true\n");
-    github(&home, &api);
-    home.ok(NOW, &["work", "project", "add", "billing"]);
-    let source = [
-        "work",
-        "project",
-        "source",
-        "billing",
-        "repo",
-        "acme/billing",
-    ];
-    home.ok(NOW, &source);
-    // The run page names the data folder, and only an ASCII path is native.
-    let odd = home.base.join("dat\u{e9}");
+fn a_unicode_data_folder_refreshes_once_without_python() {
+    use std::os::unix::fs::PermissionsExt;
+    let (address, asked) = proxy(|_| PAGE);
+    let mut home = with_source("url", "http://pages.example.net/plan");
+    let odd = home.base.join("daté");
     std::fs::rename(&home.data, &odd).unwrap();
+    home.data = odd;
+
+    let python = home.base.join("python");
+    std::fs::write(
+        &python,
+        "#!/bin/sh\n: > \"$HOME/python-started\"\nexit 99\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for tool in ["python3", "uv"] {
+        std::os::unix::fs::symlink(&python, home.base.join(tool)).unwrap();
+    }
+    let path = format!("{}:/usr/bin:/bin", home.base.display());
     let env = [
-        ("SYNTH_TOKEN", "synthetic"),
-        ("CAREERBREW_HOME", odd.to_str().unwrap()),
+        ("http_proxy", address.as_str()),
+        ("CAREERBREW_NATIVE_PYTHON", python.to_str().unwrap()),
+        ("PATH", path.as_str()),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(count.load(Ordering::SeqCst), 0, "{out}{err}");
-    // The control: the same source is read once the folder is ASCII again.
-    std::fs::rename(&odd, &home.data).unwrap();
-    let (code, out, err) = home.run_with(NOW, &env[..1], &["checkup"]);
-    assert!(count.load(Ordering::SeqCst) > 0, "exit {code}: {out}{err}");
+    assert!(
+        matches!(code, 0 | 1) && out.contains("checkup:"),
+        "exit {code}: {out}{err}"
+    );
+    assert!(!home.base.join("python-started").exists(), "{out}{err}");
+    assert_eq!(
+        *asked.lock().unwrap(),
+        ["GET http://pages.example.net/plan HTTP/1.1"],
+        "{out}{err}"
+    );
 }
 
 /// A stale repository with a notes file, a github connector, and a recorded

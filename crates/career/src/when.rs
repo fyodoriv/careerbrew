@@ -16,12 +16,9 @@ pub fn zone(name: &str) -> Result<Tz> {
         .map_err(|_| Error::new("ZoneInfoNotFoundError", "unknown time zone"))
 }
 
-/// `calendar.system_tz()` with an injected `TZ` (UTC when unset or unknown).
+/// Resolve the machine zone in the same way as project and report clocks.
 pub fn system_tz() -> Tz {
-    let name = std::env::var("TZ").unwrap_or_default();
-    name.trim_start_matches(':')
-        .parse::<Tz>()
-        .unwrap_or(Tz::UTC)
+    careerbrew_projects::zone::system_zone()
 }
 
 /// `calendar.local_tz()`: the `timezone` setting, else the system zone.

@@ -730,8 +730,9 @@ pub fn declared(
     root: &Path,
     configured: &Value,
     plugins: &[(String, Value)],
-    default_timeout: i64,
+    default_timeout: impl Into<Value>,
 ) -> Result<Vec<Value>> {
+    let default_timeout = default_timeout.into();
     let mut found = vec![entry(&json!("/careerbrew"), "careerbrew")?];
     found.extend(validate(configured, "settings")?);
     for (origin, raw) in plugins {
@@ -751,13 +752,14 @@ pub fn declared(
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let own_timeout = field(&step, "timeout")
-            .and_then(Value::as_i64)
-            .unwrap_or(default_timeout);
+            .filter(|v| !v.is_null())
+            .unwrap_or(&default_timeout)
+            .clone();
         let mut step = step;
         step["timeout"] = if long_running {
             Value::Null
         } else {
-            json!(own_timeout)
+            own_timeout
         };
         if let Some(items) = resolved.as_object() {
             for (key, value) in items {

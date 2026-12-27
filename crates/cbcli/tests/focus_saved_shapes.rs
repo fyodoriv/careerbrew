@@ -280,7 +280,8 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
             continue;
         }
         assert_eq!(native.code, reference.code, "{said}");
-        if reference.code == Some(0) {
+        if reference.code == Some(0) || matches!(name.as_str(), "unknown ladder" | "unknown level")
+        {
             let native = oracle::observed(oracle::result(&native));
             assert_eq!(native.stdout, reference.stdout, "{said}");
             assert_eq!(native.files, reference.files, "{said}");

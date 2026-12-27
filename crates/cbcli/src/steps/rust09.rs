@@ -803,8 +803,16 @@ mod priority {
 
     /// `project_priority.entries()`, rank order.
     fn entries(raw: Option<&Canon>) -> Option<Vec<Entry>> {
+        let letters;
         let raw = match raw {
             None | Some(Canon::Null) => return Some(Vec::new()),
+            Some(Canon::Str(text)) => {
+                letters = text
+                    .chars()
+                    .map(|c| Canon::Str(c.to_string()))
+                    .collect::<Vec<_>>();
+                &letters
+            }
             Some(Canon::List(items)) => items,
             Some(_) => return None,
         };
