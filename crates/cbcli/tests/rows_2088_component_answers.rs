@@ -1150,3 +1150,75 @@ fn a_team_home_action_answers_and_saves_as_python() {
         );
     }
 }
+
+/// Hand-written values the card and drill views once forwarded (#2905).
+#[test]
+fn card_and_drill_views_read_hand_written_values_as_python() {
+    const DECK: &str = "cards:\n- {id: d-1, question: q1, answer: a, topic: heaps}\n- {id: d-2, question: q2, answer: a, topic: heaps}\n";
+    const NUMBERED: &str = "cards:\n- {id: 1, question: q1, answer: a, topic: heaps}\n";
+    const MAPPED: &str = "items:\n- id: arrays-two-pointers-1\n  topic: data structures\n  round: coding\n  rubric: coding\n  prompt: A synthetic prompt\n  notes: {zeta: 1, alpha: [b, {d: 2, c: 3}]}\n  last: yes\n";
+    let rows: [(&str, &str, &str, &str, &str); 4] = [
+        (
+            "limit-as-text",
+            "/api/cards",
+            "tutor/decks/mine.yaml",
+            DECK,
+            "cards_new_per_day: \"1\"\n",
+        ),
+        (
+            "number-card-id",
+            "/api/cards",
+            "tutor/decks/mine.yaml",
+            NUMBERED,
+            "",
+        ),
+        (
+            "item-with-a-map",
+            "/api/drill",
+            "tutor/gap-items.yaml",
+            MAPPED,
+            "",
+        ),
+        (
+            "editor-lock-link",
+            "/api/cards",
+            "tutor/decks/mine.yaml",
+            DECK,
+            "",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, path, file, text, setting) in rows {
+        let home = || {
+            let home = empty_home();
+            // No cache warmer: it runs on its own in each server.
+            let settings = format!("timezone: UTC\nweb_cache_seconds: 0\n{setting}");
+            put(&home.data, "settings.yaml", &settings);
+            put(&home.data, file, text);
+            if name == "editor-lock-link" {
+                let lock = home.data.join("tutor/decks/.#mine.yaml");
+                std::os::unix::fs::symlink("writer@host.123:1700000000", lock).unwrap();
+            }
+            home
+        };
+        let case = signed("GET", path, "");
+        let answered = |home: &Home, port: u16| {
+            let (status, body) = ask(port, &case);
+            json!({"status": status, "body": mask(home, &body)})
+        };
+        let inputs = json!([name, path, file, text, setting]);
+        let want = oracle::answer(&format!("views/{name}"), inputs, || {
+            let home = home();
+            let server = python_server(&home);
+            answered(&home, server.1)
+        });
+        let home = home();
+        let server = native(&home, "off");
+        let got = answered(&home, server.1);
+        assert_eq!(want["status"], 200, "{name}: {want}");
+        if got != want {
+            wrong.push(format!("{name}: native {got} python {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

@@ -9300,9 +9300,17 @@ since #1356).
 engine and voice grader that the CLI uses. A confirmed attempt is recorded
 once: after the first write or speech-to-text run the request never goes to
 Python. The body is Python's, byte for byte. Python does not redact these
-routes, so the native front does not either. A drill item that holds a
-nested map goes to Python, which keeps its key order. Cases: `drill-*` in
+routes, so the native front does not either. A nested map in a drill item
+keeps the key order of its file (#2905). Cases: `drill-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
+
+**Hand-made inputs of cards and drill (#2905):** these answer natively: a
+`target_level` with accents, a linked `data/tutor` folder, a `TZ` that names
+`/etc/localtime` (the card's day comes from that file, the clock stays in
+UTC, as in Python), an editor's lock link in `tutor/decks`, and, in the web
+views, a daily card limit written as text and a number as a card id. A saved
+time zone in another case than its file answers natively where the disk
+ignores case (a Mac); on Linux Python fails on it, and the command goes there.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in

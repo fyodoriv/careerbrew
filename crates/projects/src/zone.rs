@@ -6,13 +6,31 @@ use std::path::Path;
 /// datetime.astimezone() used by card statistics.
 pub fn system_zone() -> chrono_tz::Tz {
     let system = std::env::var("TZ").unwrap_or_default();
-    resolve_system_zone(&system, || {
-        // A test may choose the localtime link only with a pinned clock.
-        let path = careerbrew_vault::clock::text()
-            .and_then(|_| std::env::var_os("CAREERBREW_TEST_LOCALTIME"))
-            .unwrap_or_else(|| "/etc/localtime".into());
-        localtime_name(Path::new(&path))
-    })
+    resolve_system_zone(&system, localtime_file)
+}
+
+/// The zone of Python's `astimezone()`: as `system_zone`, but a `TZ` that
+/// names the machine's zone file reads that file. `ZoneInfo` takes no path,
+/// so `system_zone`, like Python's `system_tz()`, uses UTC for it.
+pub fn astimezone_zone() -> chrono_tz::Tz {
+    let system = std::env::var("TZ").unwrap_or_default();
+    if system.trim_start_matches(':') == "/etc/localtime" {
+        machine_zone()
+    } else {
+        system_zone()
+    }
+}
+
+fn machine_zone() -> chrono_tz::Tz {
+    resolve_system_zone("", localtime_file)
+}
+
+fn localtime_file() -> String {
+    // A test may choose the localtime link only with a pinned clock.
+    let path = careerbrew_vault::clock::text()
+        .and_then(|_| std::env::var_os("CAREERBREW_TEST_LOCALTIME"))
+        .unwrap_or_else(|| "/etc/localtime".into());
+    localtime_name(Path::new(&path))
 }
 
 fn localtime_name(path: &Path) -> String {
