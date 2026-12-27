@@ -3051,7 +3051,7 @@ fn a_turn_keeps_source_order_and_plans_after_git_cache_errors() {
         match fault {
             "read" => {
                 home.write(&cache, r#"{"value":[]}"#);
-                fs::set_permissions(home.data().join(&cache), fs::Permissions::from_mode(0))
+                fs::set_permissions(home.data().join(&cache), fs::Permissions::from_mode(0o000))
                     .unwrap();
             }
             "command" => home.write(&cache, r#"{"value":[]}"#),
