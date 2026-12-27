@@ -1,4 +1,1 @@
 file,status,port_rows,other_blockers,confidence
-tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
-tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
-tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exercises.submit; learner code runs need Python (ledger refuse 615),medium

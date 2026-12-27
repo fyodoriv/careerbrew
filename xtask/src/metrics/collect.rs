@@ -150,31 +150,6 @@ fn stories(metrics: &mut Value, machine: &str, hosted: Option<&str>) -> io::Resu
 }
 
 fn checks(metrics: &mut Value, kind: &str) -> io::Result<()> {
-    let unit = run(
-        "uv",
-        &[
-            "run",
-            "--quiet",
-            "python",
-            "-m",
-            "pytest",
-            "--collect-only",
-            "-q",
-            "-p",
-            "no:xdist",
-            "tests/unit",
-        ],
-    )?;
-    let count = Regex::new(r"(\d+) tests? collected")
-        .unwrap()
-        .captures(&unit)
-        .and_then(|c| c[1].parse::<u64>().ok());
-    metrics["unit_tests"] = metric(
-        json!(count),
-        "unit tests",
-        kind,
-        "uv run pytest --collect-only -q tests/unit",
-    );
     let cases = run("evals/run.sh", &[])?;
     if let Some(c) = Regex::new(r"(\d+) CLI cases run, \d+ LLM-judged cases listed, (\d+) failure")
         .unwrap()
@@ -406,13 +381,7 @@ pub(super) fn collect() -> io::Result<bool> {
     events(&mut metrics, &machine, hosted)?;
     // A hosted report never carries a gap: a missing input fails the run.
     if hosted.is_some() {
-        for name in [
-            "unit_tests",
-            "eval_cases",
-            "judge_labels",
-            "leak_findings",
-            "e2e_seconds",
-        ] {
+        for name in ["eval_cases", "judge_labels", "leak_findings", "e2e_seconds"] {
             if metrics[name]["value"].is_null() {
                 return Err(io::Error::other(format!("no input for {name}")));
             }

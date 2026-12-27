@@ -22,4 +22,4 @@ careerbrew has one core event store, the work feed (`src/careerbrew/work/feed.py
 - Message text now sits on disk (encrypted, for a bounded time). The key is the backup key, as in [0007-encryption-at-rest](0007-encryption-at-rest.md).
 - A rule change can be applied to the last `feed_keep_days` days only.
 - Slack reads use search (`search:read`, the scope the Slack connector already has), so careerbrew sees DMs, mentions, and your own messages, not every channel.
-- Tests: `tests/unit/test_issue_72.py`, `tests/e2e/us-61-work-feed.sh`.
+- Tests: `crates/cbcli/tests/map_72.rs`, `tests/e2e/us-61-work-feed.sh`.

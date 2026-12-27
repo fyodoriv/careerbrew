@@ -57,11 +57,11 @@ Test names below refer to `crates/cbcli/tests`.
 | `test_issue_147.py` | Inbox research and group decisions. `map_issue_147::https_research_keeps_both_ticket_links` and `the_web_app_needs_yes_for_a_group` cover HTTPS and numbered titles. | Remove. Both inputs now have direct checks. |
 | `test_issue_239.py` | The PM draft reads calendar results. `rows_issue_239::a_calendar_turn_names_only_the_one_off_meeting_led_on_the_project` checks the saved local calendar turn. | Remove. The original case used a local ICS file. |
 | `watch_gate_child.py` | No caller remains. `watch_loop::a_scripted_day_starts_python_at_most_once_a_turn` exercises the native watcher. | Remove the unused Python resource probe. |
-| `test_issue_72.py` | Feed marks and PM text. `map_72::a_marked_page_leaves_the_day_log` covers pages. | Keep for Outlook and Slack marks together in a watcher turn (#2844). |
-| `test_watch_mail_plan.py` | `day_rows::the_plan_and_prep_gate_notices_are_private_and_run_once` checks notices. `story_outcomes` checks repeated inbox IDs. | Keep for configured mail, retries and corporate filtering (#2844). |
-| `test_exercise_complexity.py` | Learner submissions. `exercise_growth_rows::a_cubic_solution_fails_the_quadratic_check` checks growth. | Keep pending the owner's decision about timing. |
-| `conftest.py` | Pytest isolates homes for the remaining tests. Native tests create their own homes. | Keep until those tests leave. |
-| `__init__.py` | Pytest imports the unit package. Rust needs no package marker. | Keep with the fixtures. |
+| `test_issue_72.py` | `map_72` covers feed marks, evidence and PM privacy. | Retired. |
+| `test_watch_mail_plan.py` | The watcher component covers mail retry and throttle. Native CLI cases cover plan notices, inbox IDs and corporate mail. | Retired. |
+| `test_exercise_complexity.py` | `exercise_growth_rows` and the exercises crate cover grading. | Retired. The learner interpreter remains available. |
+| `conftest.py` | Native tests create their own homes. | Retired with the Python unit suite. |
+| `__init__.py` | The unit folder had an empty Python package marker. | Retired with the Python unit suite. |
 
 ### Earlier review
 
@@ -11125,7 +11125,6 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
 
 - **rust-27a, shared test harness** (241 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
-  - `tests/` (1): `__init__.py`
   - `tests/fixtures/claims/candidates/` (1): `records.json`
   - `tests/fixtures/claims/` (1): `manifest.json`
   - `tests/fixtures/claims/truth/` (1): `records.json`
@@ -11133,7 +11132,6 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (5): `__init__.py`, `conftest.py`, `test_exercise_complexity.py`, `test_issue_72.py`, `test_watch_mail_plan.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`

@@ -1,4 +1,4 @@
-//! `tests/unit/test_issue_72.py` in native form (#2088 Part A): one local
+//! Native work-feed cases (#2088): one local
 //! event store for work tools. The expected values are the ones the Python
 //! tests assert. Synthetic fixtures only.
 mod common;
@@ -467,4 +467,63 @@ fn a_private_calendar_entry_is_personal_and_busy() {
     let events = careerbrew_sources::calendar::parse_ics(ics, day, zone, &[]).unwrap();
     assert_eq!(events.len(), 1);
     assert!(events[0].personal && events[0].busy);
+}
+
+#[test]
+fn the_log_and_pm_draft_keep_work_and_hide_private_and_marked_results() {
+    let h = home(false, &[]);
+    ok(&h, &["work", "feed", "pull"]);
+    fs::write(h.data.join("work/connectors.yaml"), r#"{"connectors":[]}"#).unwrap();
+    let saved = [
+        ("outlook:EVC", "meeting", "Sprint planning", false),
+        ("outlook:EVA", "meeting", "Design review", true),
+        ("outlook:EVB", "meeting", "Dentist", false),
+        ("slack:1792596000.000500", "slack", "Team thanks", false),
+        ("slack:1.000002", "slack", "More thanks", false),
+    ]
+    .into_iter()
+    .map(|(id, kind, title, led)| {
+        serde_json::json!({
+            "id": id, "kind": kind, "title": title, "led": led,
+            "at": "2026-10-21T11:00:00", "source": "evidence", "origin": "user",
+            "personal": id == "outlook:EVB"
+        })
+        .to_string()
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
+    fs::create_dir_all(h.data.join("day")).unwrap();
+    fs::write(h.data.join("day/2026-10-21.jsonl"), format!("{saved}\n")).unwrap();
+
+    let draft = || {
+        let out = ok(&h, &["__web-daylog"]);
+        serde_json::from_str::<Value>(&out.stdout).unwrap()
+    };
+    let before = draft();
+    let pm = before["pm"]["body"].as_str().unwrap().to_lowercase();
+    assert!(pm.contains("led design review"), "{pm}");
+    assert!(pm.contains("1 meeting"), "{pm}");
+    assert!(pm.contains("2 shout-outs in slack"), "{pm}");
+    assert!(!pm.contains("dentist"), "{pm}");
+    assert_eq!(
+        before["log"]["done"]["Meetings"],
+        serde_json::json!(["Sprint planning", "Design review"])
+    );
+
+    ok(&h, &["work", "feed", "mark", PERSONAL, "personal"]);
+    ok(&h, &["work", "feed", "mark", "outlook:EVC", "personal"]);
+    let after = draft();
+    let pm = after["pm"]["body"].as_str().unwrap().to_lowercase();
+    assert!(pm.contains("led design review"), "{pm}");
+    assert!(pm.contains("1 shout-out in slack"), "{pm}");
+    assert!(!pm.contains("1 meeting") && !pm.contains("dentist"), "{pm}");
+    assert_eq!(
+        after["log"]["done"]["Meetings"],
+        serde_json::json!(["Design review"])
+    );
+    assert!(!after["markdown"]
+        .as_str()
+        .unwrap()
+        .contains("Sprint planning"));
+    assert!(!after["markdown"].as_str().unwrap().contains("Dentist"));
 }

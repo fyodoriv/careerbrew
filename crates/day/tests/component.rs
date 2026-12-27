@@ -474,6 +474,10 @@ mod watch {
             read_json(root, CURSORS, Value::Null)?["mail"]["last_good"],
             "2026-11-20T09:15:00"
         );
+        fake.now += chrono::Duration::days(40);
+        assert_eq!(run_cycle(root, day, &mut fake)?["added"], 0);
+        assert_eq!(fake.days, [3, 3, 14]);
+        assert_eq!(fake.finishes.last(), Some(&(false, 0)));
         let mut saved = state(root)?;
         assert_eq!(saved["cpu_history"].as_array().unwrap().len(), 50);
         assert_eq!(saved["pid"], 123);

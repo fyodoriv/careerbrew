@@ -512,8 +512,8 @@ fn setup_repairs_legacy_launchers_after_a_move() {
     stub(&root.join("bin/uv"), r#"printf 'uv %s\n' "$*" >> calls"#);
     let bin = root.join(".venv/bin");
     fs::create_dir_all(&bin).unwrap();
-    let pytest = bin.join("pytest");
-    fs::write(&pytest, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
+    let launcher = bin.join("careerbrew");
+    fs::write(&launcher, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
     let (out, calls) = run_script(root, "scripts/setup.sh", &[], 0);
     assert!(
         out.contains("venv scripts point at an old folder: reinstalling"),
@@ -521,7 +521,7 @@ fn setup_repairs_legacy_launchers_after_a_move() {
     );
     assert_eq!(calls, "uv sync\nuv sync --reinstall\n");
 
-    fs::write(pytest, format!("#!{}\n", bin.join("python").display())).unwrap();
+    fs::write(launcher, format!("#!{}\n", bin.join("python").display())).unwrap();
     let (_, calls) = run_script(root, "scripts/setup.sh", &[], 0);
     assert_eq!(calls, "uv sync\n");
 }
