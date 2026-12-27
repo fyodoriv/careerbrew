@@ -157,16 +157,20 @@ fn python_int(text: &str) -> Option<i64> {
 
 /// `int(feed_keep_days)`, 30 days by default. None where `int()` raises.
 pub fn keep_days(settings: &Value) -> Option<i64> {
-    Some(match settings.get("feed_keep_days") {
-        None => 30,
-        Some(Value::Bool(flag)) => i64::from(*flag),
-        Some(Value::String(text)) => python_int(text)?,
-        Some(Value::Number(number)) => match number.as_i64() {
+    settings.get("feed_keep_days").map_or(Some(30), day_count)
+}
+
+/// Python int() for the saved feed settings.
+pub(crate) fn day_count(value: &Value) -> Option<i64> {
+    Some(match value {
+        Value::Bool(flag) => i64::from(*flag),
+        Value::String(text) => python_int(text)?,
+        Value::Number(number) => match number.as_i64() {
             Some(days) => days,
             // `int()` drops the fraction.
             None => number.as_f64().filter(|n| !n.is_nan())?.trunc() as i64,
         },
-        Some(_) => return None,
+        _ => return None,
     })
 }
 

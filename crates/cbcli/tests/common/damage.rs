@@ -893,6 +893,24 @@ fn differs(
         .env("CAREERBREW_NATIVE_BIN", common::BIN);
     let output = cmd.output().unwrap();
     let message = String::from_utf8_lossy(&output.stderr);
+    // These startup failures must never pass through the general handover exemption.
+    if home.fixture == "start" && path == home.data.join("day/calendars.yaml") {
+        let expected = match label {
+            "a list" => Some((1, "expected a mapping for calendars")),
+            "calendars: zero" => Some((1, "calendars must be a list")),
+            "calendars[0]: huge number" | "calendars[0]: list in place of a map" => {
+                Some((2, "each entry in calendars must be a mapping"))
+            }
+            "raw not UTF-8" => Some((1, "invalid text in the calendars record")),
+            _ => None,
+        };
+        if let Some((line, wrong)) = expected {
+            assert_eq!(output.status.code(), Some(1), "{label}");
+            assert!(output.stdout.is_empty(), "{label}");
+            assert_eq!(message,format!("error: day/calendars.yaml, line {line}: {wrong} (fix: restore the file from a backup). Nothing was changed.\n"),"{label}");
+            assert!(before == tree(home), "{label}");
+        }
+    }
     let named = output.status.code() == Some(1)
         && output.stdout.is_empty()
         && message.lines().count() == 1
@@ -1180,14 +1198,17 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     Run { all, tried, found }
 }
 
-/// Compare all copies of one file without taking a share of the nightly matrix.
+/// Compare the recorded copies of one file across all nightly shards.
 pub fn differences_for_file(home: &Home, case: &Case, file: &str) -> Vec<Difference> {
     let _reopen = Reopen(home);
     let argv = args(home, case);
     let path = home.data.join(file);
     let (text, seal) = source(home, &path);
-    damages(file, text.as_deref(), seal)
+    // The recorder samples startup inputs by their path relative to the live home.
+    let relative = path.strip_prefix(live(home)).unwrap().display().to_string();
+    damages(&relative, text.as_deref(), seal)
         .into_iter()
+        .filter(|(label, _)| !thinned(case.name, &relative, label))
         .filter_map(|(label, copy)| {
             let (outcome, python, rust) = differs(home, &words(&argv), &path, &copy, seal, &label)?;
             Some(Difference {

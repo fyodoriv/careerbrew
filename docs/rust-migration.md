@@ -15963,7 +15963,12 @@ A refresh checks the due sources. A failed source records its error class and `o
 Mail keeps the previous successful check time so the next attempt can cover the missed interval.
 Other sources continue. If calendar settings fail, the watcher records the failed check and skips the log, plan and suggestions for that turn.
 The watcher checks calendar settings during collection instead of rejecting them in the work focus checks.
-Startup stops at the log step after refresh. Both paths preserve the existing plan and log so meeting time never appears free by mistake.
+Startup checks the calendar before it opens a run or polls a source. A damaged calendar stops startup with the file, line and repair. The cursors, plan and log stay unchanged.
+A linked calendar uses the same team roster and personal rules as a local calendar.
+The watcher checks only the fields each feed reads. Slack ignores the API address and formats query entries as text. Feed windows use Python's integer conversion for day counts, including quoted numbers, fractions and booleans.
+A bad token reference, invalid window or other reader error leaves the next connector free to run, even one of the same kind.
+The watcher compares source timestamps with fractional seconds against the polling interval.
+When a model fails to replan and the log is current, the quiet watcher keeps the saved goal. Only startup needs a goal preview for its page.
 
 Each line names the condition on CE, an example and its writer.
 The numbers identify related work, including drafts that CE does not yet contain.
