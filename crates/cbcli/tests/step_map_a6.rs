@@ -1,5 +1,5 @@
 //! Recorded scenarios for project imports,
-//! `test_issue_263.py`, `test_issue_268.py` and `test_notion_import.py`.
+//! `test_issue_263.py`, sent promises (#268) and `test_notion_import.py`.
 //! Project records hold a random
 //! `incarnation_id`, so a chain compares its output, events, file names and
 //! the project records without that field.

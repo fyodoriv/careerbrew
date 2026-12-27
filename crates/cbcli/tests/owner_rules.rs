@@ -323,6 +323,11 @@ fn a_dropped_promise_stays_closed_when_the_message_returns() {
     let scan = || promises::scan(&root, &rows, originals.as_object().unwrap()).unwrap();
     assert_eq!(scan(), json!({"events":1,"new":1}));
     let name = promises::name_for(id);
+    let invalid = promises::step(&root, &name, "send", "x").unwrap_err();
+    assert_eq!(
+        invalid.message,
+        "a promise step is one of research, draft, status"
+    );
     assert_eq!(
         promises::open_list(&root, true, false).unwrap()[0]["name"],
         name
