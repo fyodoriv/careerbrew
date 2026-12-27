@@ -1209,6 +1209,17 @@ fn linkedin_with_agent_access_prints_the_scrubbed_draft() {
     check(&h, &["work", "linkedin", "--show"], true, "agent access");
 }
 
+fn business_checkout(h: &common::Home) -> std::path::PathBuf {
+    let checkout = h._dir.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
+    for marker in ["Cargo.toml", "config/native-routes.txt"] {
+        std::fs::copy(built.join(marker), checkout.join(marker)).unwrap();
+    }
+    checkout
+}
+
 /// Use an IPv4-mapped loopback address outside the local route allowlist.
 /// Even a broken guard can only reach the test listener.
 fn assert_remote_business_refused(args: &[&str]) {
@@ -1225,15 +1236,7 @@ fn assert_remote_business_refused(args: &[&str]) {
             ),
         ],
     );
-    let checkout = h._dir.path().join("checkout");
-    std::fs::create_dir_all(checkout.join("config")).unwrap();
-    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
-    std::fs::copy(
-        built.join("pyproject.toml"),
-        checkout.join("pyproject.toml"),
-    )
-    .unwrap();
+    let checkout = business_checkout(&h);
     native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
     with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
@@ -1285,15 +1288,7 @@ fn a_granted_remote_business_route_is_served() {
             ),
         ],
     );
-    let checkout = h._dir.path().join("checkout");
-    std::fs::create_dir_all(checkout.join("config")).unwrap();
-    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
-    std::fs::copy(
-        built.join("pyproject.toml"),
-        checkout.join("pyproject.toml"),
-    )
-    .unwrap();
+    let checkout = business_checkout(&h);
     // A reserved name: no run reaches a server, so both sides fall back.
     std::fs::write(
         checkout.join("config/models.yaml"),

@@ -2601,7 +2601,7 @@ fn a_watcher_turn_makes_the_daily_send() {
     }
 }
 
-/// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
+/// Each native default is a setting the watcher turn knows. A new one
 /// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
 /// with the reason it hands over. Else one saved value keeps every later turn
 /// on Python (#1835).
@@ -2613,12 +2613,20 @@ fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
         let rest = text.split_once(from).expect(from).1;
         rest.split_once(to).expect(to).0.to_owned()
     };
-    let config = read("src/careerbrew/config.py");
-    let defaults = section(&config, "\nDEFAULTS", "\n}");
-    let keys: Vec<&str> = defaults
-        .lines()
-        .filter_map(|line| line.strip_prefix("    \"")?.split_once("\":"))
-        .map(|(name, _)| name)
+    let defaults = careerbrew_purevec::run(
+        "settings",
+        &serde_json::json!({"vectors": [{"id": "defaults", "op": "effective", "input": {}}]}),
+    )
+    .unwrap();
+    let keys: Vec<&str> = defaults["results"][0]["output"]["ok"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let key = &row["v"][0];
+            assert_eq!(key[0]["v"], "key");
+            key[1]["v"].as_str().unwrap()
+        })
         .collect();
     assert!(keys.len() > 60, "{keys:?}");
     let steps = read("crates/cbcli/src/steps/rust29f_refresh.rs");
@@ -2635,7 +2643,11 @@ fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
         + &section(&loader, "match key.as_str() {", "k if UNREAD.contains");
     let unknown: Vec<&&str> = keys
         .iter()
-        .filter(|key| !known.contains(&format!("\"{key}\"")))
+        .filter(|key| {
+            let generated = key.starts_with("time_baseline_")
+                && loader.contains(r#"k.starts_with("time_baseline_")"#);
+            !generated && !known.contains(&format!("\"{key}\""))
+        })
         .collect();
     assert!(unknown.is_empty(), "{unknown:?}");
 }

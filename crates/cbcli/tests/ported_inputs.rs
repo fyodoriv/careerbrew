@@ -1100,7 +1100,7 @@ fn stable(body: &str, root: &std::path::Path) -> serde_json::Value {
         properties.remove("duration_ms");
         // The release and the machine differ between the recording and a
         // later run, so the right value becomes one word. Any other stays.
-        let project = std::fs::read_to_string(root.join("pyproject.toml")).unwrap();
+        let project = std::fs::read_to_string(root.join("crates/vault/Cargo.toml")).unwrap();
         let version = project
             .lines()
             .find_map(|line| line.strip_prefix("version = "))
