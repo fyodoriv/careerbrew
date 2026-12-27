@@ -9,7 +9,7 @@ use port_home::Home;
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// `test_issue_261.py`: the recheck drops a closed ask, keeps a link for the
+/// Work-day questions: the recheck drops a closed ask, keeps a link for the
 /// agent and keeps an ask with no recheck, each with its age.
 #[test]
 fn a_recheck_keeps_links_and_bare_asks_and_shows_each_age() {
@@ -61,13 +61,30 @@ fn a_recheck_keeps_links_and_bare_asks_and_shows_each_age() {
     assert_eq!(sorted("age"), ["3 h", "30 min", "30 min"], "{out}");
     assert_eq!(port_home::column(&got["dropped"], "age"), ["3 h"], "{out}");
     assert_eq!(got["dropped"][0]["why"], "recheck: closed (exit 1)");
+    let asks = got["ask"].as_array().unwrap();
+    assert!(asks.iter().all(|q| q.get("text").is_none()));
+    let link = asks.iter().find(|q| q["state"] == "agent").unwrap();
+    assert_eq!(got["agent"], json!([link["id"]]));
+    let day: Value = serde_json::from_str(&home.read("day/work-2026-10-28.json")).unwrap();
+    let records = day["questions"].as_array().unwrap();
+    assert_eq!(records.len(), 4);
+    let closed: Vec<_> = records
+        .iter()
+        .filter(|q| !q["closed"].as_str().unwrap().is_empty())
+        .collect();
+    assert_eq!(closed.len(), 1);
+    assert_eq!(closed[0]["id"], got["dropped"][0]["id"]);
+    assert!(closed[0]["closedAt"]
+        .as_str()
+        .unwrap()
+        .starts_with("2026-10-28T09:00"));
     assert!(
         !out.contains("example.com") && !out.contains("build green"),
         "{out}"
     );
 }
 
-/// `test_issue_261.py`: a second library add is the same record with the new
+/// Work-day questions: a second library add is the same record with the new
 /// options and the first age.
 #[test]
 fn a_second_add_updates_the_open_question_and_keeps_its_age() {
@@ -313,7 +330,7 @@ fn only_a_declared_workflow_of_the_repository_is_public() {
     }
 }
 
-/// `test_issue_271.py`: a proof file of the wrong shape writes no notes.
+/// A proof file of the wrong shape writes no notes (#271).
 #[test]
 fn a_bad_proof_file_writes_no_notes() {
     let rows = r#"[{"title": "Order export", "owner": "me"}]"#;
@@ -332,39 +349,27 @@ fn a_bad_proof_file_writes_no_notes() {
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
-    let proof = "A --talk, --extra or --proof input is refused";
-    let no_rows = "The --rows input cannot be used";
-    for (flag, bad, said, unsaid) in [
-        ("--proof", r#"["a list"]"#, proof, no_rows),
-        (
-            "--proof",
-            r#"{"Nope": {"verdict": "pass", "proofs": []}}"#,
-            proof,
-            no_rows,
-        ),
-        ("--proof", r#"{"Order export": "pass"}"#, proof, no_rows),
-        (
-            "--proof",
-            r#"{"Order export": {"verdict": "maybe", "proofs": []}}"#,
-            proof,
-            no_rows,
-        ),
-        (
-            "--proof",
-            r#"{"Order export": {"verdict": "pass", "proofs": "a link"}}"#,
-            proof,
-            no_rows,
-        ),
-        ("--rows", r#"{"rows": 5}"#, no_rows, proof),
-    ] {
-        std::fs::write(&file, bad).unwrap();
-        let saved = home.read("work/standup.json");
-        let (code, out, err) = home.run(now, &["work", "standup", flag, path]);
-        assert_eq!(code, 64, "{bad}: {out}{err}");
-        assert!(err.contains(said) && !err.contains(unsaid), "{bad}: {err}");
-        assert!(!notes.exists(), "{bad}");
-        assert_eq!(home.read("work/standup.json"), saved, "{bad}");
-    }
+    let saved = home.read("work/standup.json");
+    std::fs::write(&file, "").unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--rows", path]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("no rows"), "{out}{err}");
+    assert_eq!(home.read("work/standup.json"), saved);
+    std::fs::write(&file, r#"{"rows": 5}"#).unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--rows", path]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(err.contains("The --rows input cannot be used"), "{err}");
+    assert!(!err.contains("A standup note needs repair"), "{err}");
+    assert!(!notes.exists());
+    assert_eq!(home.read("work/standup.json"), saved);
+
+    // A bad proof also leaves the encrypted rows intact.
+    std::fs::write(&file, r#"{"Order export":{"verdict":"maybe","proofs":[]}}"#).unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--proof", path]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("verdict is pass or fail"), "{out}");
+    assert!(!notes.exists());
+    assert_eq!(home.read("work/standup.json"), saved);
     // The same command takes a good proof file.
     std::fs::write(
         &file,
@@ -375,7 +380,7 @@ fn a_bad_proof_file_writes_no_notes() {
     assert!(notes.exists());
 }
 
-/// `test_issue_261.py`: an unclosed quote in `--recheck` saves no question.
+/// Work-day questions: an unclosed quote in `--recheck` saves no question.
 #[test]
 fn an_unclosed_recheck_quote_is_refused_with_the_fix() {
     let home = Home::new(&[]);

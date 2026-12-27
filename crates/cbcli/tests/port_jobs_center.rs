@@ -1142,16 +1142,40 @@ fn stale_strategy_and_closed_postings() {
         age(&home, name, 1_699_999_940);
     }
     age(&home, "jobs/strategy.json", 1_700_000_000);
+    let modified = || {
+        home.data
+            .join("jobs/strategy.json")
+            .metadata()
+            .unwrap()
+            .modified()
+            .unwrap()
+    };
+    let before = modified();
+    let initial = jobs(&home);
+    assert!(initial["suggested"]
+        .as_object()
+        .unwrap()
+        .values()
+        .all(|rows| !column(rows, "posting_id").contains(&"4")));
     report(&home, 4, "Northwind Example", "4.9/5");
     age(
         &home,
         "career-ops/reports/004-northwind-example.md",
         1_700_000_600,
     );
+    // Only the new report is newer. No liveness file or directory change can trigger this refresh.
+    age(&home, "career-ops/reports", 1_699_999_940);
+    let refreshed = jobs(&home);
+    assert_eq!(refreshed["suggested"]["dream"][0]["posting_id"], "4");
+    assert_eq!(modified(), before);
+    home.ok(NOW, &["jobs", "strategy"]);
+    age(&home, "jobs/strategy.json", 1_700_000_700);
+    let before = modified();
     home.write(
         "career-ops/data/liveness-checks.tsv",
-        "url\tchecked_at\tresult\nhttps://jobs.example.com/1\t2026-11-01\tactive\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\tactive\nhttps://jobs.example.com/2\t2026-12-01\tactive\nhttps://jobs.example.com/3\tnot-a-date\texpired\nhttps://jobs.example.com/3\t2026-12-05\tuncertain\nhttps://jobs.example.com/3?id=9\t2026-12-03\texpired\nhttps://jobs.example.com/1\t2026-12-09\tuncertain\nlocal:jds/e\t2026-12-01\texpired\nhttps://jobs.example.com/f\n",
+        "url\tchecked_at\tresult\nhttps://jobs.example.com/1\t2026-11-01\tactive\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3?gh_src=1\t2026-12-03T09:00:00\tactive\nhttps://jobs.example.com/2\t2026-12-01\tactive\nhttps://jobs.example.com/3\tnot-a-date\texpired\nhttps://jobs.example.com/3\t2026-12-05\tuncertain\nhttps://jobs.example.com/3?id=9\t2026-12-03\texpired\nhttps://jobs.example.com/1\t2026-12-09\tuncertain\nlocal:jds/e\t2026-12-01\texpired\nhttps://jobs.example.com/f\n",
     );
+    age(&home, "career-ops/data/liveness-checks.tsv", 1_700_000_800);
     let saved = files(&home);
     let plan = jobs(&home);
     assert_eq!(
@@ -1187,6 +1211,7 @@ fn stale_strategy_and_closed_postings() {
         .collect();
     assert_eq!(marks, [false, false, true, true]);
     assert_eq!(files(&home), saved, "a read writes nothing");
+    assert_eq!(modified(), before);
     home.write("jobs/chosen.json", "{}");
     let ranked = center(&home, NOW)["companies"].clone();
     assert!(column(&ranked, "company").contains(&"Northwind Example"));

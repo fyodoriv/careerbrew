@@ -1,8 +1,6 @@
 """Run pages: long runs end with one HTML page (Done, Blockers, Next) and a content-free summary for agents."""
 
 import json
-import os
-import shutil
 import subprocess
 import urllib.error
 import urllib.request
@@ -303,107 +301,6 @@ def test_switching_to_corporate_removes_run_pages(home):
 
 # ---------- scripts/checkup.sh ----------
 
-STUBS = {
-    "open-prs.sh": "printf 'OPEN  #101 feat: run pages (branch feat/x, updated 2026-10-22)\\n      next: review, then merge when the gate is green\\n'\necho '-> finish open PRs before new work: gh pr checkout <number>'\nexit 1",
-    "doctor.sh": "echo 'ok    git installed'\necho 'FAIL  gitleaks missing -> fix: brew install gitleaks'\nexit 1",
-    "check.sh": "echo 'check.sh: docs cached (inputs unchanged)'\necho 'check.sh: full gate passed'",
-    "hosted-gate.sh": "echo 'hosted-gate: main 0123abcd passed (run 42, push)'",
-    "metrics.sh": "echo 'step runs avg_s'\necho 'unit 3 4.0'",
-    "open-work.sh": "echo none",
-}
-
-
-def _stub_repo(tmp_path: Path, checkup_sh: str | None = None) -> Path:
-    repo = tmp_path / "repo"
-    (repo / "scripts").mkdir(parents=True)
-    (repo / "scripts" / "checkup.sh").write_text(checkup_sh or (ROOT / "scripts" / "checkup.sh").read_text())
-    shutil.copy(ROOT / "scripts" / "report-html.sh", repo / "scripts" / "report-html.sh")  # the one renderer's shell entry
-    for name, body in STUBS.items():
-        (repo / "scripts" / name).write_text("#!/usr/bin/env bash\n" + body + "\n")
-        (repo / "scripts" / name).chmod(0o755)
-    (repo / ".venv").symlink_to(ROOT / ".venv")
-    # Tasks are GitHub issues: a fake gh lists one P0 task issue (FAKE_GH_FAIL=1 makes the listing fail).
-    fake = tmp_path / "stub-bin" / "gh"
-    fake.parent.mkdir(exist_ok=True)
-    fake.write_text('#!/usr/bin/env bash\n[ "${FAKE_GH_FAIL:-0}" = 1 ] && { echo "error connecting to api.github.com" >&2; exit 1; }\ncase " $* " in *" priority/P0 "*) echo "- #7 Fix the broken export story" ;; esac\n')
-    fake.chmod(0o755)
-    (repo / ".metrics").mkdir()
-    (repo / ".metrics" / "events.jsonl").write_text('{"event":"x","ok":false,"story":"us-07"}\n' * 2)
-    return repo
-
-
-def _checkup_sh(repo: Path, tmp_path: Path, extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "WRAP_UP_SKILL": str(tmp_path / "none"), "NEW_PROJECT_SKILL": str(tmp_path / "none"), **(extra or {})}
-    env.pop("BASH_ENV", None)  # Keep the synthetic gh first when Bash starts.
-    env["PATH"] = f"{tmp_path / 'stub-bin'}{os.pathsep}{env.get('PATH', '')}"
-    return subprocess.run(["bash", str(repo / "scripts" / "checkup.sh")], capture_output=True, text=True, env=env, check=False, timeout=120)
-
-
-def test_checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line(home, tmp_path):
-    r = _checkup_sh(_stub_repo(tmp_path), tmp_path)
-    assert r.returncode == 1, r.stderr
-    lines = r.stdout.strip().splitlines()
-    assert len(lines) == 2, r.stdout
-    assert lines[0].startswith(f"page: {home}/out/reports/repo-checkup-") and lines[1].startswith("repo-checkup: blocked: ")
-    assert ".. Health" in r.stderr, "progress goes to stderr while the sections run"
-    s = report.latest("repo-checkup")
-    assert s["personal"] is False, "repo facts only: an agent may publish this page"
-    assert s["next"][0] == {"id": "pr-101", "label": "Finish PR #101 (feat: run pages): review, then merge when the gate is green", "command": "gh pr checkout 101"}
-    blockers = {b["label"]: b for b in s["blockers"]}
-    assert blockers["Health: gitleaks missing"]["command"] == "brew install gitleaks"
-    assert "Story us-07 is broken" in blockers and "1 open pull request(s) to finish first" in blockers
-    assert any(x["label"] == "P0 task: #7 Fix the broken export story" and x["command"] == "/next-task" for x in s["next"])
-    assert {d["label"] for d in s["done"]} >= {"Gate passed", "No open work", "Speed report"}
-    assert "scripts/doctor.sh" in s["commands"] and s["counts"]["exit_code"] == 1
-    page = Path(lines[0][6:]).read_text()
-    assert "hosted-gate: main 0123abcd passed" in page and "<summary>Gate (the hosted checks on main)" in page, "each section's text is folded under Details"
-    assert "check.sh: full gate passed" not in page, "the checkup runs no full gate here: the hosted checks are the gate (docs/ci.md)"
-    assert (tmp_path / "repo" / ".metrics" / "checkup.html").read_text() == page, "a copy stays at .metrics/checkup.html"
-
-
-def test_checkup_sh_lists_p0_task_issues_and_a_failed_listing_is_a_blocker(home, tmp_path):
-    """Tasks are GitHub issues (Agentfile.yaml task_backend: github-issues): a failed gh listing is never "No open P0 tasks"."""
-    r = _checkup_sh(_stub_repo(tmp_path), tmp_path, {"FAKE_GH_FAIL": "1"})
-    assert r.returncode == 1, r.stderr
-    s = report.latest("repo-checkup")
-    blockers = {b["label"]: b for b in s["blockers"]}
-    assert blockers["P0 tasks could not be listed"]["command"] == "gh issue list --label tasks.md --label priority/P0 --state open"
-    assert "No open P0 tasks" not in {d["label"] for d in s["done"]}
-    assert not any(x["label"].startswith("P0 task:") for x in s["next"])
-
-
-# The wrap-up skill's open-work.sh prints the repo path, then one `  <kind>     <text>` line per item
-# (its say() is printf '  %-9s %s\n'), and exits 1 when anything is open. checkup.sh adds its "->" line.
-SKILL_OPEN_WORK = (
-    "#!/usr/bin/env bash\n"
-    'echo "$PWD"\n'
-    "printf '  %-9s %s\\n' dirty '2 uncommitted or untracked file(s) on main'\n"
-    "printf '  %-9s %s\\n' branch 'feat/x: 3 commit(s) not on main'\n"
-    "printf '  %-9s %s\\n' pr '#12 ready, checks red, mergeable feat/x: synthetic title'\n"
-    "exit 1\n"
-)
-
-
-def test_open_work_from_the_wrap_up_skill_is_a_blocker_with_next_steps(home, tmp_path):
-    """Bug: the skill's indented `  <kind>  <text>` lines were not items, so open work showed as "No open work"."""
-    skill = tmp_path / "wrap-up"
-    (skill / "scripts").mkdir(parents=True)
-    (skill / "scripts" / "open-work.sh").write_text(SKILL_OPEN_WORK)
-    repo = _stub_repo(tmp_path)
-    env = {**os.environ, "WRAP_UP_SKILL": str(skill), "NEW_PROJECT_SKILL": str(tmp_path / "none")}
-    r = subprocess.run(["bash", str(repo / "scripts" / "checkup.sh")], capture_output=True, text=True, env=env, check=False, timeout=120)
-    assert r.returncode == 1, r.stderr
-    s = report.latest("repo-checkup")
-    done = {d["id"]: d for d in s["done"]}
-    assert done["open-work-skill"]["label"] == "Listed 3 open work item(s)", "open work is never reported as none"
-    assert done["open-work-skill"]["evidence"] == "1 dirty, 1 branch, 1 pr"
-    blocker = next(b for b in s["blockers"] if b["id"] == "open-work-skill")
-    assert blocker["label"] == "3 open work item(s) to finish first" and "draft PR" in blocker["why"]
-    steps = {x["label"]: x["command"] for x in s["next"]}
-    assert steps["Continue: branch feat/x: 3 commit(s) not on main"] == "git switch feat/x"
-    assert steps["Continue: pr #12 ready, checks red, mergeable feat/x: synthetic title"] == "gh pr checkout 12"
-    assert steps["Continue: dirty 2 uncommitted or untracked file(s) on main"] == "git status"
-
 
 def test_open_work_skill_that_fails_without_items_is_a_blocker(tmp_path):
     logs = tmp_path / "logs"
@@ -503,37 +400,6 @@ def test_a_never_pushed_branch_offers_a_retire_command_and_a_retired_one_does_no
     assert not [x for x in r.next if "fix/old" in x.label], r.next
 
 
-def test_checkup_sh_prints_the_sections_as_text_when_pages_are_off(home, tmp_path):
-    main(["config", "set", "run_pages", "false"])
-    r = _checkup_sh(_stub_repo(tmp_path), tmp_path)
-    assert r.returncode == 1 and "== Health" in r.stdout and "FAIL  gitleaks missing" in r.stdout
-    assert r.stdout.rstrip().endswith("checkup: needs work (see above)") and "page:" not in r.stdout
-    assert report.latest() is None
-
-
-def test_checkup_sh_shows_the_telemetry_answer_waiting_events_and_last_send(home, tmp_path):
-    """Task telemetry-tiles step 3: the checkup shows whether this machine sends, how many events wait, and the last send day."""
-    main(["config", "set", "run_pages", "false"])
-    r = _checkup_sh(_stub_repo(tmp_path), tmp_path)
-    tail = r.stdout.split("== Telemetry on this machine", 1)[-1]
-    assert "== Telemetry on this machine" in r.stdout and "telemetry:" in tail and "pending:" in tail and "last send:" in tail
-
-
-def test_the_checkup_telemetry_line_reaches_the_page_and_never_holds_the_install_id(home, tmp_path):
-    """The checkup page is not personal, so an agent may publish it: the install id (the PostHog distinct id) stays out,
-    and a checkup on a machine that never used telemetry makes no install id."""
-    r = _checkup_sh(_stub_repo(tmp_path), tmp_path)
-    assert r.returncode in (0, 1), r.stderr
-    from careerbrew import telemetry
-
-    assert not telemetry._state().get("install_id"), "a checkup must not make an install id"
-
-    page = (home / "out" / "reports" / "latest.html").read_text()
-    item = next(i for i in report.latest()["done"] + report.latest()["blockers"] if i["id"] == "telemetry")
-    assert "pending:" in (item.get("evidence") or item.get("why") or ""), item
-    assert telemetry.install_id() not in page and "install id" not in page
-
-
 # ---------- the web app and `open --report` ----------
 
 
@@ -612,10 +478,3 @@ def test_command_in_finds_the_fix():
     assert runs.command_in("Run `careerbrew work collect` and add notes") == "careerbrew work collect"
     assert runs.command_in("could not list open PRs: tls -> fix: gh auth status (outside the agent sandbox)") == "gh auth status"
     assert runs.command_in("Split tasks over 4 hours") == ""
-
-
-def test_the_shell_stub_harness_matches_the_real_scripts():
-    """The stubs stand in for real scripts: if one is renamed, this test names it."""
-    for name in STUBS:
-        assert (ROOT / "scripts" / name).exists(), name
-    assert shutil.which("bash")

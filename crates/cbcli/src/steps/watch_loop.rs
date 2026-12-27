@@ -332,7 +332,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
-    if holds_work(root, &today) || crate::steps::rust28b2_collect::any_source(root, &store)? {
+    if work_home(ctx, &store)? {
         return work_turn(ctx, &vault, &examples);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
@@ -558,7 +558,8 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("day/notifications.json") {
+    if there("day/notifications.json") && !crate::steps::rust13::watch::broken_notices(store, root)
+    {
         let saved = store
             .read_json(&root.join("day/notifications.json"), Canon::Null, false)
             .ok()?;
@@ -611,17 +612,22 @@ fn work_turn(
     };
     // An unreadable term list hands over before any write.
     ctx.say_terms()?;
+    // Every refusal of the plan and the next step comes before the first
+    // write, and before `plan_work` starts `git`.
+    let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    if get_pair(&read_state(&store, root)?, "last_plan_day") != Some(&key(&day)) {
+        crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
+        refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
+    }
+    crate::steps::rust28c::next_step(ctx, &extra, false)?;
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
-    // Every refusal of the plan and the next step comes before the first
-    // write.
-    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
-    if !planned {
-        crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
-        refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
+    // The checks above are for `day`: a new day hands over.
+    if today != day {
+        return None;
     }
-    crate::steps::rust28c::next_step(ctx, &extra, false)?;
+    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     let stats = match cycle.run(ctx, &store, &extra) {
         Ok(stats) => stats,
         Err(step) => {
@@ -757,9 +763,9 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
     if !matches!(saved, Canon::Map(_)) {
         return false;
     }
-    // A corporate machine has other study blocks.
+    // The study blocks read the role; a role this cannot read is Python's.
     if rel == "machine.yaml" {
-        return crate::steps::rust28c::personal_machine(rel);
+        return careerbrew_setup::machine::role().is_ok();
     }
     rel != "work/team.yaml"
         || crate::steps::rust14::get(&saved, "team").is_none_or(|team| {
@@ -818,6 +824,7 @@ fn prepare_cycle(
     refresh::plan(ctx, &store, vault, false, true)
 }
 
+/// A home with work, or with a source that the turn collects evidence from.
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
@@ -987,6 +994,12 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
             }
             None => return python_turn(store, &ctx.root, interval, lock),
         }
+    }
+    if let Some(error) = std::env::var_os("HOME").and_then(|home| {
+        careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
+    }) {
+        log(&error);
+        return Some(0);
     }
     native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval, lock))
 }

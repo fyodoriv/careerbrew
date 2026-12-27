@@ -809,13 +809,34 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     machine.install();
     let bin = machine.checkout.join(".venv/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    script(&bin.join("python"), "echo synthetic-cpu");
+    script(
+        &bin.join("python"),
+        "touch \"$HOME/interpreter-ran\"; exit 91",
+    );
+    script(
+        &machine.fake.join("file"),
+        "echo 'Mach-O 64-bit executable synthetic-cpu'",
+    );
+    script(
+        &machine.fake.join("uv"),
+        "touch \"$HOME/interpreter-ran\"; exit 91",
+    );
     let done = machine
         .command("bash")
         .arg("scripts/doctor.sh")
         .output()
         .unwrap();
     let said = text(&done);
+    assert!(!machine.home.join("interpreter-ran").exists());
     assert!(said.contains("venv is synthetic-cpu on "), "{said}");
-    assert!(said.contains("rm -rf .venv && uv venv"), "{said}");
+    assert!(said.contains("scripts/native-program.sh"), "{said}");
+    std::fs::remove_file(machine.checkout.join("target/release/careerbrew-native")).unwrap();
+    let missing = machine
+        .command("bash")
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(text(&missing).contains("native program missing"));
+    assert!(!machine.home.join("interpreter-ran").exists());
 }

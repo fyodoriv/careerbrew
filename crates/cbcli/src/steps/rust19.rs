@@ -1387,51 +1387,21 @@ fn ask_item(step: &str, text: &str, default: &str) -> Option<String> {
     (std::io::stdin().read_line(&mut reply).ok()? > 0).then_some(reply)
 }
 
-/// `prep check`. A terminal run without answers asks each item.
-fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
-    use std::io::IsTerminal;
-    let raw = args.text("company")?;
-    if raw.chars().any(char::is_control) {
-        return blame("company name holds a control character");
-    }
-    let company = raw.trim();
-    let json = args.flag("json");
-    // Python reads the answers file before it looks at the company.
-    if let Some(path) = args.text("answers").filter(|path| !path.is_empty()) {
-        let shown = pathlib_text(path);
-        if std::fs::metadata(&shown).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-            let message = format!(
-                "[Errno 2] No such file or directory: {}",
-                careerbrew_career::py::repr(&shown)
-            );
-            let out = super::rust14::cli_error(ctx, "prep.check", "filenotfounderror", &message);
-            return Some(redacted(out, json, terms));
-        }
-    }
-    if company.is_empty() {
-        let out = value_error(ctx, "prep.check", NO_COMPANY);
-        return Some(redacted(out, json, terms));
-    }
-    plugin_tutor_knowledge()?;
-    let level = args.int("level")?;
-    let top = args.int("top")?;
-    let mut answers = load_answers(args)?;
-    // `sys.stdin` is None when descriptor 0 is closed: that stays Python.
-    if !Path::new("/dev/fd/0").exists() {
-        return None;
-    }
-    let ask = std::io::stdin().is_terminal() && !json && answers.is_empty();
-    let (name, known, steps) = loop_for(io, company, level)?;
-    let folded = casefold(&name);
-    let stale_path = io.sub(&["prep", "stale.json"])?;
-    let marks = pairs(io.read_json(&stale_path)?)?;
-    if !unique(&marks) {
-        return None;
-    }
-    let mark = marks
-        .iter()
-        .find(|(key, _)| matches!(key, Canon::Str(k) if *k == folded))
-        .map(|(_, value)| value);
+/// Read the complete checklist in a fixture process before the CLI hides completed items.
+#[doc(hidden)]
+pub fn prep_checklist_probe(company: &str) -> Option<Vec<(String, String, bool)>> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let io = Io { ctx: &vault };
+    let (name, _, steps) = loop_for(&io, company, 3)?;
+    Some(
+        checklist(&io, &name, &steps, None)?
+            .into_iter()
+            .map(|item| (item.id, item.text, item.done))
+            .collect(),
+    )
+}
+
+fn checklist(io: &Io, name: &str, steps: &[Pairs], mark: Option<&Canon>) -> Option<Vec<PrepItem>> {
     let mut items: Vec<PrepItem> = GLOBAL_ASK
         .iter()
         .map(|(id, text, weight, action)| PrepItem {
@@ -1458,8 +1428,8 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     }
     let mut stories: Option<(usize, usize)> = None;
     let mut blank: Option<bool> = None;
-    let now = py_now_utc(ctx)?;
-    for st in &steps {
+    let now = careerbrew_career::clock::py_now_utc(&io.ctx.root)?;
+    for st in steps {
         let Some(Canon::Str(sid)) = get(st, "id") else {
             return None;
         };
@@ -1472,7 +1442,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
                 0.0
             } else {
                 careerbrew_tutor::engine::readiness(
-                    &ctx.root,
+                    &io.ctx.root,
                     knowledge().parent()?,
                     &careerbrew_career::career_ops::plugin_tutor_knowledge()?,
                     &[],
@@ -1566,7 +1536,55 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
             grouped.push(item);
         }
     }
-    let mut items = grouped;
+    Some(grouped)
+}
+
+/// `prep check`. A terminal run without answers asks each item.
+fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
+    use std::io::IsTerminal;
+    let raw = args.text("company")?;
+    if raw.chars().any(char::is_control) {
+        return blame("company name holds a control character");
+    }
+    let company = raw.trim();
+    let json = args.flag("json");
+    // Python reads the answers file before it looks at the company.
+    if let Some(path) = args.text("answers").filter(|path| !path.is_empty()) {
+        let shown = pathlib_text(path);
+        if std::fs::metadata(&shown).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            let message = format!(
+                "[Errno 2] No such file or directory: {}",
+                careerbrew_career::py::repr(&shown)
+            );
+            let out = super::rust14::cli_error(ctx, "prep.check", "filenotfounderror", &message);
+            return Some(redacted(out, json, terms));
+        }
+    }
+    if company.is_empty() {
+        let out = value_error(ctx, "prep.check", NO_COMPANY);
+        return Some(redacted(out, json, terms));
+    }
+    plugin_tutor_knowledge()?;
+    let level = args.int("level")?;
+    let top = args.int("top")?;
+    let mut answers = load_answers(args)?;
+    // `sys.stdin` is None when descriptor 0 is closed: that stays Python.
+    if !Path::new("/dev/fd/0").exists() {
+        return None;
+    }
+    let ask = std::io::stdin().is_terminal() && !json && answers.is_empty();
+    let (name, known, steps) = loop_for(io, company, level)?;
+    let folded = casefold(&name);
+    let stale_path = io.sub(&["prep", "stale.json"])?;
+    let marks = pairs(io.read_json(&stale_path)?)?;
+    if !unique(&marks) {
+        return None;
+    }
+    let mark = marks
+        .iter()
+        .find(|(key, _)| matches!(key, Canon::Str(k) if *k == folded))
+        .map(|(_, value)| value);
+    let mut items = checklist(io, &name, &steps, mark)?;
     let asked = |id: &str| items.iter().any(|it| !it.auto && it.id == id);
     let mut unknown: Vec<&str> = answers
         .iter()
