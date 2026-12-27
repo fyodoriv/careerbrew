@@ -30,7 +30,7 @@ telemetry_install_begin
 command -v git >/dev/null || { echo "git is missing: install Xcode command line tools (xcode-select --install)" >&2; exit 1; }
 # Without uv, careerbrew runs as the native program alone and needs no Python (#2251).
 uv=0
-if command -v uv >/dev/null; then uv=1; fi
+if [ -f pyproject.toml ] && [ -d src/careerbrew ] && command -v uv >/dev/null; then uv=1; fi
 
 # Native CPU arch; on Apple Silicon sysctl sees through Rosetta (uname -m may say x86_64 there).
 # HW_ARCH and VENV_PYTHON override the probes (tests use them).
@@ -46,7 +46,7 @@ program_only() { [ ! -e .venv ] && [ -x "$program" ] && [ -f "$program.release" 
 cb() {
   if [ -n "${CAREERBREW_BIN:-}" ]; then "$CAREERBREW_BIN" "$@"
   elif [ "$uv" = 0 ]; then CAREERBREW_NATIVE_REPO="$PWD" "$program" "$@"
-  elif program_only; then
+  elif [ -x "$program" ]; then
     # 64: the program hands this input to Python, before it writes anything.
     local rc=0
     CAREERBREW_NATIVE_REPO="$PWD" "$program" "$@" || rc=$?
@@ -99,8 +99,8 @@ if [ "${SETUP_SKIP_DEPS:-0}" != 1 ] && [ -f scripts/build-web.sh ]; then bash sc
 for p in "${plugins[@]+"${plugins[@]}"}"; do cb plugin add "$p"; done
 cb plugin list
 cb machine show
-# Without uv the `careerbrew` command starts the program itself.
-if [ "$uv" = 0 ]; then bash scripts/install-launcher.sh --native; fi
+# A supplied command belongs to the caller. Leave their launcher alone.
+if [ -z "${CAREERBREW_BIN:-}" ]; then bash scripts/install-launcher.sh; fi
 # Last: prove the CLI imports (a wrong-arch native wheel fails here, not later).
 cb --version >/dev/null || { echo "careerbrew does not start (fix: rm -rf .venv && scripts/install.sh)" >&2; exit 1; }
 telemetry_install_ok

@@ -52,6 +52,8 @@ fn compare(linked: bool, force: bool, foreign: bool) {
                     .unwrap()
                     .join("scripts/install-launcher.sh"),
             );
+            // The staged launcher starts the Python way.
+            cmd.arg("--python");
             cmd
         };
         cmd.arg(&root);
