@@ -68,6 +68,15 @@ fn only_cargo_can_supply_identity_and_only_vault_supplies_version() {
 #[test]
 fn one_python_file_left_keeps_the_python_checks() {
     let tree = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(tree.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    git(&["init", "-q"]);
     let write = |path: &str, text: &str| {
         let path = tree.path().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -81,4 +90,11 @@ fn one_python_file_left_keeps_the_python_checks() {
         assert!(!project::python_retired(tree.path()), "{left}");
         std::fs::remove_file(tree.path().join(left)).unwrap();
     }
+    write("scripts/x.py", "");
+    assert!(project::python_retired(tree.path()));
+    git(&["add", "-f", "--", "scripts/x.py"]);
+    assert!(!project::python_retired(tree.path()));
+    // A missing working copy does not remove the file from the index.
+    fs::remove_file(tree.path().join("scripts/x.py")).unwrap();
+    assert!(!project::python_retired(tree.path()));
 }

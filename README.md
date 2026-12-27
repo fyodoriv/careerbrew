@@ -352,7 +352,7 @@ Litmus test: if it reads or writes the user's career data, it is careerbrew.
 
 ## Native migration
 
-Careerbrew keeps shipping its native binary, and route ports to it resumed on 2026-12-14. A new action starts in Python until its port lands. [Rust ports resumed](docs/rust-migration.md#ports-resumed-2026-12-14) covers ports, live-route fixes and the evidence required to retire a slice.
+Careerbrew runs natively. Implement new actions in Rust and register them in `crates/cbcli/registry/registry.json` so the CLI and web app share the same commands. The [migration guide](docs/rust-migration.md) records how the native routes were verified.
 
 ## Releases
 

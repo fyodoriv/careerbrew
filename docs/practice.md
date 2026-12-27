@@ -214,8 +214,8 @@ The native exercise reference runner covers only the classic curriculum, so `car
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.
-Practice runs your own Python: the checkout's `.venv`, else `python3` from `PATH`.
-With neither, the command says to install Python 3.
+Practice runs `python3` from your `PATH`.
+If it cannot find `python3`, the command tells you how to install Python 3.
 The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.
 The growth estimate uses the median of five CPU timings at each input size.
 A failed scaling run now names the observed failure: wall timeout, signal exit,

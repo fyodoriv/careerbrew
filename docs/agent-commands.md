@@ -44,7 +44,7 @@ Native commands that use the generated argument parser accept both
 | Run the built program from a script or hook (the leak check does) | `scripts/native.sh <args>`; it needs the pinned Rust, and the first run in a fresh checkout compiles the program, which can take minutes |
 | Update CLI commands, arguments, help or notes | Edit `crates/cbcli/registry/registry.json`, then run `cargo xtask gen-registry` to refresh routes. Use `--from <registry.json>` to import a reviewed snapshot. The importer checks every action and its command before writing either file. Add `--check` to compare without writing. |
 | Seed browser tests and measure API timing | Run `scripts/build-native.sh` first. Both `web-seed` and `api-timing` use the release CLI for watcher turns. A seed stops on any failed step. |
-| Regenerate the policy Unicode tables after a Python upgrade | `cargo xtask gen-policy-tables --python .venv/bin/python crates/policy/src/tables.rs` |
+| Regenerate the policy Unicode tables after a Python upgrade | `cargo xtask gen-policy-tables --python python3 crates/policy/src/tables.rs` |
 | Resolve registry and route conflicts | Reconcile both sets of action rows, help and notes in the registry and preserve existing route choices. Run `cargo xtask gen-registry` followed by `cargo xtask gen-registry --check`. |
 | Speed report | `scripts/metrics.sh` |
 | README Proof numbers from hosted CI ([`metrics.md`](metrics.md), "README proof") | `gh workflow run ci.yml --ref <branch> -f part=proof`, then `scripts/metrics.sh proof <run-id>` |

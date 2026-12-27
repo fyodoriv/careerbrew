@@ -60,7 +60,8 @@ fn holds_python(folder: &Path) -> bool {
 }
 
 /// True once #304 removed the Python package: the Cargo manifests name the project,
-/// there is no `pyproject.toml`, and no `.py` file is left in [`PYTHON_TREES`].
+/// there is no `pyproject.toml`, and no `.py` file is tracked anywhere or left
+/// in [`PYTHON_TREES`]. An unreadable Git index keeps the checks active.
 /// Checks that only compare with Python retire then. Any other tree (a test fixture,
 /// a half-done delete, a damaged checkout) is still checked.
 pub fn python_retired(root: &Path) -> bool {
@@ -70,6 +71,11 @@ pub fn python_retired(root: &Path) -> bool {
         && !PYTHON_TREES
             .iter()
             .any(|tree| holds_python(&root.join(tree)))
+        && std::process::Command::new("git")
+            .current_dir(root)
+            .args(["ls-files", "-z", "--", "*.py"])
+            .output()
+            .is_ok_and(|out| out.status.success() && out.stdout.is_empty())
 }
 
 /// `python_retired` for the checkout this program was built from: what a test asks.
