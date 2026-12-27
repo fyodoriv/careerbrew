@@ -59,6 +59,7 @@ embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent b
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
 embedded,scripts/e2e.sh,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true",rust-27
+embedded,scripts/no-python.sh,E2E_STORY=us-46-exercises /usr/bin/python3 -I -c '' || status=$?,rust-27
 embedded,scripts/replay-source-guard.sh,"""$python"" -I - ""$vectors"" > ""$tools/template"" <<'PY'",rust-27
 embedded,scripts/setup-oracle.sh,"env -i HOME=""$scratch/home"" PATH=/usr/bin:/bin ""$scratch/.venv/bin/python"" -I - ""$pin"" >""$scratch/answers"" <<'PY'",rust-27
 embedded,scripts/step-oracle.sh,"without_live_cli control bash -c '""$1"" || :; exit 0' _ ""$scratch/$executable"" 2>""$scratch/control.err"" || control=$?",rust-27

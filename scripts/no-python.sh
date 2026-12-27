@@ -108,7 +108,7 @@ start() {
   # Even a reviewed exercise caller cannot start arbitrary Python.
   echo e2e > "$report/step"
   status=0
-  E2E_STORY=us-46-exercises /usr/bin/python3 -I -c 'exit(0)' || status=$?
+  E2E_STORY=us-46-exercises /usr/bin/python3 -I -c '' || status=$?
   [[ $status == 127 && $(<"$report/calls") == $'e2e\tus-46-exercises.sh\t-' ]]
   : > "$report/calls"
   echo replay > "$report/step"
@@ -150,6 +150,17 @@ case $1 in
   start) start; trap - EXIT ;;
   finish) finish ;;
   gate)
+    # Keep host services outside the gate's mounts. Drop privileges before
+    # starting this script again. All gate descendants inherit the mounts,
+    # even when they clear the environment or detach from the test.
+    outer=$(readlink /proc/self/ns/mnt)
+    exec sudo -n -E /usr/bin/unshare --mount --propagation private \
+      --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
+      HOME="$HOME" PATH="$PATH" USER="$USER" LOGNAME="$USER" \
+      /bin/bash "$0" isolated "$outer"
+    ;;
+  isolated)
+    [[ $EUID != 0 && $(readlink /proc/self/ns/mnt) != "$2" ]]
     start
     check_status
     echo "no-python: kept exit 17 across four steps"

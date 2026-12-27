@@ -291,31 +291,15 @@ fn a_home_used_day_after_day_is_served() {
             files,
         });
         for args in FORMS {
-            // Planner views ignore extra settings. Check that the extra key
-            // changes neither the answer nor the files written by the command.
-            if id == "rust28l-unknown-key" && args[1] != "send" {
-                let defaults = prepare_setup(&Setup {
-                    id: "rust28l-empty-settings",
-                    cli: &[],
-                    files: &[("settings.yaml", "{}\n")],
-                });
-                let run = |h: &Home| {
-                    let before = data_tree(&h.data);
-                    let mut got = observe(h, args, &Side::Native);
-                    assert_eq!(got.code, Some(0), "{args:?} {got:?}");
-                    assert!(before
-                        .iter()
-                        .filter(|(p, _)| p.ends_with("settings.yaml"))
-                        .all(|row| data_tree(&h.data).contains(row)));
-                    got.files.retain(|f| !f.starts_with("settings.yaml "));
-                    got
-                };
-                assert_eq!(run(&home), run(&defaults));
-                continue;
-            }
             // `work focus` names only task ids, so links never change it. A
             // home with no task gets an empty plan, with or without the ladder.
-            if ["rust28l-links", "rust28l-ladder"].contains(&id) && args[0] == "work" {
+            // A setting that careerbrew does not know changes nothing for `work
+            // focus` and the grade.
+            let reads_known_settings_only =
+                id == "rust28l-unknown-key" && ["focus", "pm-grade"].contains(&args[1]);
+            if reads_known_settings_only
+                || ["rust28l-links", "rust28l-ladder"].contains(&id) && args[0] == "work"
+            {
                 assert!(assert_same(&home, args, true, id));
                 continue;
             }
