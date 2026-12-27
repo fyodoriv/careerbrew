@@ -105,7 +105,13 @@ fn iso(text: &str, comparison: bool) -> Option<(NaiveDateTime, Option<FixedOffse
     let rest = rest.as_str();
     let at = rest.find(['Z', '+', '-']).unwrap_or(rest.len());
     let (clock, zone) = rest.split_at(at);
-    let trimmed = |s: &str| if comparison { s.strip_suffix('\0').unwrap_or(s).len() } else { s.len() };
+    let trimmed = |s: &str| {
+        if comparison {
+            s.strip_suffix('\0').unwrap_or(s).len()
+        } else {
+            s.len()
+        }
+    };
     let ([hour, minute, second, micros], follows) = fields(&clock.as_bytes()[..trimmed(clock)])?;
     if follows && zone.is_empty() {
         return None;
@@ -117,7 +123,8 @@ fn iso(text: &str, comparison: bool) -> Option<(NaiveDateTime, Option<FixedOffse
         "Z" => Some(Utc.fix()),
         _ if zone.starts_with('Z') => return None,
         _ => {
-            let ([hour, minute, second, micros], follows) = fields(&zone.as_bytes()[1..trimmed(zone)])?;
+            let ([hour, minute, second, micros], follows) =
+                fields(&zone.as_bytes()[1..trimmed(zone)])?;
             let seconds = i32::try_from(hour * 3600 + minute * 60 + second).ok()?;
             // Python reads an offset of zero seconds as UTC, fraction or not.
             if follows || (!comparison && micros != 0 && seconds != 0) {
@@ -125,7 +132,9 @@ fn iso(text: &str, comparison: bool) -> Option<(NaiveDateTime, Option<FixedOffse
             }
             let sign = if zone.starts_with('-') { -1 } else { 1 };
             if seconds != 0 && micros != 0 {
-                local = local.checked_sub_signed(chrono::Duration::microseconds(i64::from(sign) * i64::from(micros)))?;
+                local = local.checked_sub_signed(chrono::Duration::microseconds(
+                    i64::from(sign) * i64::from(micros),
+                ))?;
             }
             Some(FixedOffset::east_opt(sign * seconds)?)
         }

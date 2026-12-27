@@ -241,8 +241,12 @@ pub(super) fn damage(
             let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
                 // Python can skip closed questions whose text Rust cannot
                 // represent (for example an escaped lone surrogate).
-                if offset != 0 && store.read_text(&path, None, false).ok().flatten()
-                    .is_some_and(|text| json_yaml::is_python_json(&text))
+                if offset != 0
+                    && store
+                        .read_text(&path, None, false)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|text| json_yaml::is_python_json(&text))
                 {
                     continue;
                 }
@@ -325,16 +329,17 @@ fn input_problem(
 }
 
 pub(super) fn missing_reason(store: &Store<'_>, root: &Path, today: &str, index: usize) -> String {
-    input_problem(store, root, &format!("day/plan-{today}.json"),
-        &["schedule", &index.to_string(), "reason"], index+1, "reason")
+    input_problem(
+        store,
+        root,
+        &format!("day/plan-{today}.json"),
+        &["schedule", &index.to_string(), "reason"],
+        index + 1,
+        "reason",
+    )
 }
 
-fn plan_damage(
-    store: &Store<'_>,
-    root: &Path,
-    today: &str,
-    focus: bool,
-) -> Option<String> {
+fn plan_damage(store: &Store<'_>, root: &Path, today: &str, focus: bool) -> Option<String> {
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         input_problem(store, root, rel, path, item, key)
     };
@@ -356,9 +361,16 @@ fn plan_damage(
             for (i, row) in rows.iter().enumerate() {
                 let field = if !matches!(row, Canon::Map(_)) {
                     key
-                } else if focus && matches!(get(row, "task"), None | Some(Canon::Map(_) | Canon::List(_))) {
+                } else if focus
+                    && matches!(
+                        get(row, "task"),
+                        None | Some(Canon::Map(_) | Canon::List(_))
+                    )
+                {
                     "task"
-                } else if !focus && get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_))) {
+                } else if !focus
+                    && get(row, "carry_over").is_some_and(|v| !matches!(v, Canon::Bool(_)))
+                {
                     "carry_over"
                 } else if (!focus && !when_present(row, "title", is_text))
                     || (matches!(get(row,"task"),Some(Canon::Str(id)) if id.starts_with("gate:")||id.starts_with("goal:"))

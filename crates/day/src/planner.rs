@@ -1211,11 +1211,11 @@ impl Built {
 impl Planner {
     /// Whether `now` is in a meeting, just before one, or free.
     pub fn moment(&self, day: i64, now: i64) -> Moment {
-        Self::calendar_moment(&self.inputs.calendar,day,now,self.inputs.end_min)
+        Self::calendar_moment(&self.inputs.calendar, day, now, self.inputs.end_min)
     }
 
     /// Decide if a saved schedule is read using only local calendar inputs.
-    pub fn calendar_moment(calendar: &Calendar,day:i64,now:i64,end_min:i64) -> Moment {
+    pub fn calendar_moment(calendar: &Calendar, day: i64, now: i64, end_min: i64) -> Moment {
         let upcoming = || calendar.day(day).iter().filter(|e| e.end > now);
         if upcoming().any(|e| e.start <= now) {
             return Moment::Meeting;
@@ -1415,9 +1415,11 @@ impl Planner {
     /// The smallest whole-minute window that can select this schedule row.
     /// Python reads its reason before considering an urgent replacement.
     #[allow(clippy::cast_possible_truncation)]
-    pub fn saved_window(&self, id: &str, day: i64, now:i64) -> Option<(i64,bool)> {
+    pub fn saved_window(&self, id: &str, day: i64, now: i64) -> Option<(i64, bool)> {
         if let Some(gate) = self.gates(day).iter().find(|gate| gate.id == id) {
-            return gate.fits(now,gate.minutes).then_some((gate.minutes.max(1), gate.project.is_none()));
+            return gate
+                .fits(now, gate.minutes)
+                .then_some((gate.minutes.max(1), gate.project.is_none()));
         }
         let task = self.ranked[self.ranked_of(id)?].task;
         Some(((self.need_f(task).ceil() as i64).max(1), true))

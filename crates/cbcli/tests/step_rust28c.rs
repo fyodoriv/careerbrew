@@ -723,7 +723,6 @@ fn subscribe(home: &mut Home, body: String) {
 }
 
 fn a_remote_calendar_with_extra_dates_matches_python() {
-
     strict("2026-11-30T10:00:00");
     let mut home = prepare_setup(&Setup {
         id: "calendar-remote-extra-dates",
@@ -1340,12 +1339,30 @@ fn saved_focus_and_question_shapes() {
     strict("2026-11-30T10:00:00");
     for (id, plan) in [
         ("null-plan", "null"),
-        ("unused-carry", r#"{"schedule":[{"task":"t001","reason":"planned","carry_over":0}]}"#),
-        ("unused-reason", r#"{"schedule":[{"task":"removed"},{"task":"t001","reason":"planned"},{"task":"t002"}]}"#),
-        ("study-seconds", r#"{"schedule":[{"task":"goal:cards","title":"Review","reason":"planned","end":"2026-11-30T11:00:00+00:00"}]}"#),
-        ("study-compact", r#"{"schedule":[{"task":"goal:cards","title":"Review","reason":"planned","end":"20261130T110000.125Z"}]}"#),
-        ("study-fractional-offset", r#"{"schedule":[{"task":"goal:cards","title":"Review","reason":"planned","end":"2026-11-30T11:00:00.1+01:00:00.2"}]}"#),
-        ("study-bad-end", r#"{"schedule":[{"task":"goal:cards","title":"Review","end":"never"}]}"#),
+        (
+            "unused-carry",
+            r#"{"schedule":[{"task":"t001","reason":"planned","carry_over":0}]}"#,
+        ),
+        (
+            "unused-reason",
+            r#"{"schedule":[{"task":"removed"},{"task":"t001","reason":"planned"},{"task":"t002"}]}"#,
+        ),
+        (
+            "study-seconds",
+            r#"{"schedule":[{"task":"goal:cards","title":"Review","reason":"planned","end":"2026-11-30T11:00:00+00:00"}]}"#,
+        ),
+        (
+            "study-compact",
+            r#"{"schedule":[{"task":"goal:cards","title":"Review","reason":"planned","end":"20261130T110000.125Z"}]}"#,
+        ),
+        (
+            "study-fractional-offset",
+            r#"{"schedule":[{"task":"goal:cards","title":"Review","reason":"planned","end":"2026-11-30T11:00:00.1+01:00:00.2"}]}"#,
+        ),
+        (
+            "study-bad-end",
+            r#"{"schedule":[{"task":"goal:cards","title":"Review","end":"never"}]}"#,
+        ),
     ] {
         let home = prepare_setup(&Setup {
             id, cli: &[], files: Box::leak(Box::new([
@@ -1356,46 +1373,87 @@ fn saved_focus_and_question_shapes() {
                 ("day/plan-2026-11-30.json", plan),
             ])),
         });
-        assert!(assert_same(&home, &["work","focus"], true, id));
+        assert!(assert_same(&home, &["work", "focus"], true, id));
     }
     let home = prepare_setup(&Setup {
-        id:"closed-question-surrogate", cli:&[], files:&[
-            (".plaintext",""),
-            ("day/work-2026-11-29.json", r#"{"questions":[{"id":"q","closed":true,"text":"\ud800"}]}"#),
+        id: "closed-question-surrogate",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-29.json",
+                r#"{"questions":[{"id":"q","closed":true,"text":"\ud800"}]}"#,
+            ),
         ],
     });
-    for args in [&["day","pm-grade"], &["day","send"]] {
-        assert!(assert_same(&home,args,true,"closed question with a lone surrogate"));
+    for args in [&["day", "pm-grade"], &["day", "send"]] {
+        assert!(assert_same(
+            &home,
+            args,
+            true,
+            "closed question with a lone surrogate"
+        ));
     }
 }
 
 fn broken_plan_stops_before_subscription() {
     strict("2026-11-30T18:00:00");
-    let listener = std::net::TcpListener::bind(("127.0.0.1",0)).unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let mut home = prepare_setup(&Setup {
-        id: "late-plan-validation", cli:&[], files:&[
-            (".plaintext",""),
-            ("settings.yaml","timezone: Etc/UTC\nrun_pages: false\nwork_end: '17:00'\n"),
-            ("day/calendars.yaml","calendars: [{kind: ics, url: 'env:SYNTHETIC_ICS'}]\n"),
-            ("work/tasks.yaml","tasks: [{id: t002, title: Second, estimate_h: 0.5}]\n"),
+        id: "late-plan-validation",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '17:00'\n",
+            ),
+            (
+                "day/calendars.yaml",
+                "calendars: [{kind: ics, url: 'env:SYNTHETIC_ICS'}]\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t002, title: Second, estimate_h: 0.5}]\n",
+            ),
         ],
     });
-    with_env(&mut home,"SYNTHETIC_ICS",&format!("http://{}/calendar.ics",listener.local_addr().unwrap()));
+    with_env(
+        &mut home,
+        "SYNTHETIC_ICS",
+        &format!("http://{}/calendar.ics", listener.local_addr().unwrap()),
+    );
     let rel = "day/plan-2026-11-30.json";
-    let args = &["work","focus"];
-    for (key,plan) in [
-        ("task",r#"{"schedule":[{"title":"Second","reason":"planned"}]}"#),
-        ("reason",r#"{"schedule":[{"task":"t002","title":"Second"}]}"#),
+    let args = &["work", "focus"];
+    for (key, plan) in [
+        (
+            "task",
+            r#"{"schedule":[{"title":"Second","reason":"planned"}]}"#,
+        ),
+        (
+            "reason",
+            r#"{"schedule":[{"task":"t002","title":"Second"}]}"#,
+        ),
     ] {
         restore(&home);
-        std::fs::write(home.data.join(rel),plan).unwrap();
+        std::fs::write(home.data.join(rel), plan).unwrap();
         assert_damage(&home,args,&format!("error: {rel}, item 1, key {key}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
-        assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
-    std::fs::write(home.data.join(rel),r#"{"schedule":[{"task":"t002","title":"Second","reason":"planned"}]}"#).unwrap();
-    subscribe(&mut home,"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n".to_owned());
-    assert_eq!(observe_current(&home,args,&Side::Native).code,Some(0));
+    std::fs::write(
+        home.data.join(rel),
+        r#"{"schedule":[{"task":"t002","title":"Second","reason":"planned"}]}"#,
+    )
+    .unwrap();
+    subscribe(
+        &mut home,
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n".to_owned(),
+    );
+    assert_eq!(observe_current(&home, args, &Side::Native).code, Some(0));
 }
 
 /// A synthetic task list: a tagged task, untagged ones the ladder reads by
@@ -1562,12 +1620,14 @@ fn late_focus_uses_the_plan_before_an_evening_meeting() {
         ],
     });
     let body = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\nDTSTART:20261130T190000Z\nDTEND:20261130T200000Z\nSUMMARY:Synthetic sync\nEND:VEVENT\nEND:VCALENDAR\n".replace('\n',"\r\n");
-    subscribe(&mut home,body.clone());
-    let args = &["work","focus"];
-    let reply = oracle::answer("calendar/evening-study",serde_json::json!([oracle::start(&home,args),body]),|| {
-        oracle::result(&common::compare_live(&home,args,true,"evening study").0)
-    });
-    let result = observe(&home,args,&Side::Native);
+    subscribe(&mut home, body.clone());
+    let args = &["work", "focus"];
+    let reply = oracle::answer(
+        "calendar/evening-study",
+        serde_json::json!([oracle::start(&home, args), body]),
+        || oracle::result(&common::compare_live(&home, args, true, "evening study").0),
+    );
+    let result = observe(&home, args, &Side::Native);
     assert_eq!(oracle::result(&result), reply);
     assert_eq!(result.code, Some(0), "{result:?}");
     assert!(result.stdout.starts_with("Right now: t002\n"), "{result:?}");

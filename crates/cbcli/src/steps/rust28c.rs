@@ -212,15 +212,22 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let today = day_plan.day.to_string();
     // Only a local calendar can rule out a free window before a request.
     // Otherwise prepare every saved block that a subscription could select.
-    let saved_focus = name == "work.focus" && ctx.root.join(format!("day/plan-{today}.json")).exists();
+    let saved_focus =
+        name == "work.focus" && ctx.root.join(format!("day/plan-{today}.json")).exists();
     if saved_focus {
         day_plan.calendar_snapshot = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan);
     }
     let (page, story) = match name {
-        "work.focus" if after_work_hours(ctx) == Some(true) && (!saved_focus ||
-            day_plan.calendar_snapshot.as_ref().is_some_and(|calendar| !matches!(
-                plan::Planner::calendar_moment(calendar,day_plan.day.0,day_plan.now,0),
-                plan::Moment::Free(minutes) if minutes>0))) => {
+        "work.focus"
+            if after_work_hours(ctx) == Some(true)
+                && (!saved_focus
+                    || day_plan.calendar_snapshot.as_ref().is_some_and(|calendar| {
+                        !matches!(
+                            plan::Planner::calendar_moment(calendar, day_plan.day.0, day_plan.now, 0),
+                            plan::Moment::Free(minutes) if minutes > 0
+                        )
+                    })) =>
+        {
             (inputs::Page::FocusAfterHours, "US-88")
         }
         "work.focus" => (inputs::Page::Focus, "US-88"),
@@ -437,7 +444,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )?;
     if name == "work.focus" {
         if let Some(index) = missing_plan_reason(&home, &planner, &day_plan, pending_calendar) {
-            return Some(damaged_stop(inputs::missing_reason(&store,&ctx.root,&today,index)));
+            return Some(damaged_stop(inputs::missing_reason(
+                &store, &ctx.root, &today, index,
+            )));
         }
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
@@ -449,7 +458,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             &terms,
         )?;
         if pending_calendar {
-            planner.inputs.calendar = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan)?;
+            planner.inputs.calendar =
+                careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan)?;
         }
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
@@ -1748,7 +1758,7 @@ fn home(
         },
         questions,
         study_ends: Vec::new(),
-            schedule_rows: Vec::new(),
+        schedule_rows: Vec::new(),
         block_titles: Vec::new(),
     };
     if !kept || uses == SavedPlan::Unread {
@@ -1759,31 +1769,48 @@ fn home(
 
 /// A local calendar tells us which row wins. Before a remote read, a later
 /// row can only win in a window too short for every earlier row.
-fn missing_plan_reason(home: &Home, planner: &plan::Planner, today: &DayPlan, pending: bool) -> Option<usize> {
-    let Plan::Kept(ids, reasons) = &home.plan else { return None; };
+fn missing_plan_reason(
+    home: &Home,
+    planner: &plan::Planner,
+    today: &DayPlan,
+    pending: bool,
+) -> Option<usize> {
+    let Plan::Kept(ids, reasons) = &home.plan else {
+        return None;
+    };
     if reasons.iter().all(Option::is_some) {
         return None;
     }
     let day = today.day.0;
     let mut window = if pending {
-        ((day+1)*plan::DAY_US-today.now).div_euclid(60_000_000)
+        ((day + 1) * plan::DAY_US - today.now).div_euclid(60_000_000)
     } else {
-        match planner.moment(day,today.now) {
+        match planner.moment(day, today.now) {
             plan::Moment::Free(minutes) => minutes,
             _ => return None,
         }
     };
-    for (index,id) in ids.iter().enumerate() {
-        if home.study_ends.iter().any(|(task,end)| task == id && *end <= today.now) {
+    for (index, id) in ids.iter().enumerate() {
+        if home
+            .study_ends
+            .iter()
+            .any(|(task, end)| task == id && *end <= today.now)
+        {
             continue;
         }
-        let Some((need, uses_reason)) = planner.saved_window(id,day,today.now) else {continue};
-        if need > window { continue; }
+        let Some((need, uses_reason)) = planner.saved_window(id, day, today.now) else {
+            continue;
+        };
+        if need > window {
+            continue;
+        }
         if uses_reason && reasons[index].is_none() {
             return Some(home.schedule_rows[index]);
         }
-        if !pending {break;}
-        window = need-1;
+        if !pending {
+            break;
+        }
+        window = need - 1;
     }
     None
 }
@@ -1829,7 +1856,7 @@ fn read_saved_plan(
             Canon::Str(rows) if rows.is_empty() => &[],
             _ => return None,
         };
-        for (index,item) in items.iter().enumerate() {
+        for (index, item) in items.iter().enumerate() {
             let Canon::Map(fields) = item else {
                 return None;
             };
@@ -1855,7 +1882,7 @@ fn read_saved_plan(
             if task.starts_with("goal:") {
                 // Python treats an absent or unparseable end as a closed block.
                 let end = get("end").and_then(|v| study_end(root, &super::rust19levels::py_str(v)));
-                study_ends.push((task.clone(),end.unwrap_or(i64::MIN)));
+                study_ends.push((task.clone(), end.unwrap_or(i64::MIN)));
             }
             if task.starts_with("goal:") || task.starts_with("gate:") {
                 if let Some(title) = get("title") {

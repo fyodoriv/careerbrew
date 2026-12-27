@@ -643,8 +643,11 @@ fn study_blocks(
 pub fn study_end(root: &Path, end: &str) -> Option<i64> {
     let (time, offset) = careerbrew_vault::clock::comparison_time(end)?;
     let local = match offset {
-        Some(zone) => zone.from_local_datetime(&time).single()?
-            .with_timezone(&careerbrew_tutor::local_zone(root)).naive_local(),
+        Some(zone) => zone
+            .from_local_datetime(&time)
+            .single()?
+            .with_timezone(&careerbrew_tutor::local_zone(root))
+            .naive_local(),
         None => time,
     };
     Some(local.and_utc().timestamp_micros())
