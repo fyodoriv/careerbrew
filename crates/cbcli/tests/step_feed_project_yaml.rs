@@ -34,6 +34,7 @@ fn imports_recognize_existing_promises() {
         ("alias", "saved: &saved {PROMISE: {kind: promise}}\nprojects: *saved\n"),
         ("tagged map", "projects: !!map {PROMISE: !!map {tasks: !!seq []}}\n"),
         ("tagged scalars", "projects:\n  PROMISE: {stale_after_days: !!int '7', title: !!str true, flag: !!bool false, weight: !!float '2.5', note: !!null ''}\n"),
+        ("empty tagged string", "projects: {PROMISE: {title: !!str \"\"}}\n"),
         ("null key", "other: {null: true}\nprojects: {PROMISE: {}}\n"),
         ("quoted tab", "projects: {PROMISE: {title: \"tab\tkept\"}}\n"),
     ] {
