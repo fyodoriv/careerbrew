@@ -26,20 +26,6 @@ pub(super) fn damage(
     today: &str,
     page: Option<Page>,
 ) -> Option<String> {
-    page_damage(store, root, today, page, false)
-}
-
-pub(super) fn watch_damage(store: &Store<'_>, root: &Path, today: &str) -> Option<String> {
-    page_damage(store, root, today, Some(Page::Focus), true)
-}
-
-fn page_damage(
-    store: &Store<'_>,
-    root: &Path,
-    today: &str,
-    page: Option<Page>,
-    watching: bool,
-) -> Option<String> {
     use careerbrew_vault::damaged::{line_of, message};
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         let format = rel.rsplit('.').next().unwrap_or("");
@@ -78,9 +64,16 @@ fn page_damage(
         if !path.exists() {
             continue;
         }
-        let Ok(file @ Canon::Map(_)) = store.read_yaml(&path, Canon::Null, false) else {
+        let Ok(file) = store.read_yaml(&path, Canon::Null, false) else {
             return Some(problem(rel, &[key], 1, key));
         };
+        // Python reads an empty file as a file with no entries.
+        if falsy(&file) {
+            continue;
+        }
+        if !matches!(file, Canon::Map(_)) {
+            return Some(problem(rel, &[key], 1, key));
+        }
         if key == "long_term" {
             if !when_present(
                 &file,
@@ -175,8 +168,8 @@ fn page_damage(
                     "title" => is_text(value),
                     "tags" => matches!(value,Canon::List(tags) if tags.iter().all(is_text)),
                     _ => {
-                        // A plugin can omit the time or write it as empty text.
-                        matches!(value,Canon::Str(text) if (watching && text.is_empty()) || careerbrew_vault::clock::aware_at(text).is_some())
+                        // A plugin may write an empty time. All readers treat it as absent.
+                        matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
                     }
                 };
                 if !ok {

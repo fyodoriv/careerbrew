@@ -1419,7 +1419,7 @@ pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
     damaged_loop(store, root).or_else(|| {
         let day = wall_day(local_now(root)?);
-        inputs::watch_damage(store, root, &day).map(damaged_stop)
+        inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
     })
 }
 
