@@ -504,7 +504,7 @@ pub(super) fn run(
     let result = match action {
         "pass" => prepared.pass(ctx, pin, true),
         "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
-        "run" => watch::run_with(
+        "run" => watch::run_from(
             root,
             resume_count(),
             |count| {

@@ -717,16 +717,25 @@ pub fn run<'a>(
 ) -> Result<usize> {
     run_with(
         root,
-        None,
         |_| run_pass_inner(root, &mut inputs, clock, &mut run_cycle, false, false),
         sleep,
         max_passes,
     )
 }
 
+/// Start a new loop using fresh inputs at each dispatch.
+pub fn run_with(
+    root: &Path,
+    pass: impl FnMut(usize) -> Result<Value>,
+    sleep: impl FnMut(u64) -> Result<()>,
+    max_passes: Option<usize>,
+) -> Result<usize> {
+    run_from(root, None, pass, sleep, max_passes)
+}
+
 /// Re-arm a pass using fresh inputs at each dispatch. A resumed loop keeps
 /// both its completed pass count and any saved shutdown marker.
-pub fn run_with(
+pub fn run_from(
     root: &Path,
     resumed: Option<usize>,
     mut pass: impl FnMut(usize) -> Result<Value>,
