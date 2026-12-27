@@ -754,7 +754,11 @@ fn user_listeners(port: u16, candidates: &[i64]) -> Option<Vec<i64>> {
     // SAFETY: getuid has no preconditions.
     let user = unsafe { libc::getuid() }.to_string();
     // Avoid scanning every file of every process of this user under tracing.
-    let pids = pid_list(candidates);
+    let pids = candidates
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     lsof_pids(
         &["-a", "-u", &user, "-p", &pids, &format!("-iTCP:{port}")],
         PROCESS_LOOKUP,
@@ -1104,22 +1108,15 @@ fn stop_pids(pids: &[i64], port: u16) -> Option<()> {
     None
 }
 
-fn pid_list(pids: &[i64]) -> String {
-    pids.iter()
-        .map(i64::to_string)
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
 /// An absent answer is not evidence that a signalled process stopped.
 /// Real lsof also exits 1 for no matches. In that case prove independently
 /// that the server socket is free. Never escalate on an inconclusive poll.
 fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     let end = Instant::now() + wait;
-    let targets = pid_list(pids);
+    // Filter by pid here. Adding -p makes lsof scan files even for a TCP poll.
     let socket = format!("-iTCP:{port}");
     loop {
-        let listening = lsof_pids(&["-a", "-p", &targets, &socket], STOP_POLL)
+        let listening = lsof_pids(&[&socket], STOP_POLL)
             .is_some_and(|held| pids.iter().any(|pid| held.contains(pid)));
         if !listening {
             return server::bind(port).is_ok().then_some(true);

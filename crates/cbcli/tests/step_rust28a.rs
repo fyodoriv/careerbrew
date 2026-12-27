@@ -2752,7 +2752,6 @@ fn interrupted_lookup(stage: &str, fault: &str, refuses: bool) -> usize {
 PATH=/usr/bin:/bin:/usr/sbin
 case " $* " in
   *' -u '*) kind=owner ;;
-  *' -p '*) kind=poll ;;
   *' -i4TCP@'*) kind=address ;;
   *) kind=all ;;
 esac
@@ -2760,8 +2759,12 @@ if test "$kind" = address; then
   if test ! -f "$HOME/owner"; then exec lsof "$@"; fi
   if test "$(cat "$HOME/owner")" = 1; then kind=trial; fi
 fi
-if test "$kind" = poll && test "$(cat "$HOME/address")" = 3; then
-  kind=final
+# Exclude clear_port probes after open announces the stop.
+if test "$kind" = all && test -f "$HOME/address" && ! grep -q 'stopped the web server' "$HOME/diagnostic"; then
+  case "$(cat "$HOME/address")" in
+    2) kind=poll ;;
+    3) kind=final ;;
+  esac
 fi
 n=0
 if test -f "$HOME/$kind"; then read -r n < "$HOME/$kind"; fi
@@ -2788,37 +2791,42 @@ exec lsof "$@"
     );
     let path = format!("{}:/usr/bin:/bin:/usr/sbin", h.home.display());
     with_env(&mut h, "PATH", &path);
-    let result = run(&h, &browser, &["open"], true);
+    let diagnostic = h.home.join("diagnostic");
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &h);
+    let result = cmd
+        .arg("open")
+        .env("BROWSER", &browser.0)
+        .stderr(std::fs::File::create(&diagnostic).unwrap())
+        .output()
+        .unwrap();
+    let stderr = std::fs::read_to_string(diagnostic).unwrap();
+    let stdout = String::from_utf8(result.stdout).unwrap();
     assert!(
         h.home.join("interrupted").exists(),
-        "{stage} was not reached: {:?}, {}{}",
-        lines(&h.home.join("probes")),
-        result.stdout,
-        result.stderr
+        "{stage} was not reached: {:?}, {stdout}{stderr}",
+        lines(&h.home.join("probes"))
     );
     if refuses {
-        assert_ne!(result.code, Some(0), "{stage}");
+        assert_ne!(result.status.code(), Some(0), "{stage}");
         assert!(old.0.try_wait().unwrap().is_none(), "{stage}");
         assert_eq!(
             std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
             saved
         );
-        assert!(!result.stderr.contains("stopped the web server"));
+        assert!(!stderr.contains("stopped the web server"));
     } else {
         assert_eq!(
-            result.code,
+            result.status.code(),
             Some(0),
-            "{stage}: {:?}, {}{}",
-            lines(&h.home.join("probes")),
-            result.stdout,
-            result.stderr
+            "{stage}: {:?}, {stdout}{stderr}",
+            lines(&h.home.join("probes"))
         );
         assert!(old.0.try_wait().unwrap().is_some(), "{stage}");
         assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
         assert!(
-            result.stderr.contains("stopped the web server"),
-            "{stage}: {}",
-            result.stderr
+            stderr.contains("stopped the web server"),
+            "{stage}: {stderr}"
         );
         assert!(
             !lines(&h.data.join("logs/events.jsonl"))
