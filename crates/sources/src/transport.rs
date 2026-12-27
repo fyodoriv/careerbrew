@@ -1715,10 +1715,27 @@ enum NoAnswer {
 
 /// Run a tool and give it `limit`: (success, stdout).
 fn run(
-    mut command: Command,
+    command: Command,
     input: Option<&str>,
     limit: Duration,
 ) -> std::result::Result<(bool, String), NoAnswer> {
+    let (status, stdout, _) = run_with_status(command, input, limit, false)?;
+    Ok((status.success(), stdout))
+}
+
+/// Some tools use a nonzero exit for a normal empty answer. Return the
+/// status only when no diagnostic was written. Never retain diagnostic text.
+pub fn quiet_tool(command: Command, limit: Duration) -> Option<(std::process::ExitStatus, String)> {
+    let (status, stdout, quiet) = run_with_status(command, None, limit, true).ok()?;
+    quiet.then_some((status, stdout))
+}
+
+fn run_with_status(
+    mut command: Command,
+    input: Option<&str>,
+    limit: Duration,
+    check_stderr: bool,
+) -> std::result::Result<(std::process::ExitStatus, String, bool), NoAnswer> {
     command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -1726,8 +1743,21 @@ fn run(
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(if check_stderr {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
     let mut child = command.spawn().map_err(|_| NoAnswer::Start)?;
+    // Drain both pipes concurrently. A descendant can keep either one open.
+    let diagnostic = child.stderr.take().map(|mut stderr| {
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let quiet = matches!(std::io::copy(&mut stderr, &mut std::io::sink()), Ok(0));
+            let _ = send.send(quiet);
+        });
+        receive
+    });
     if let Some(text) = input {
         child
             .stdin
@@ -1740,8 +1770,8 @@ fn run(
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut text = Vec::new();
-        let _ = stdout.read_to_end(&mut text);
-        let _ = send.send(text);
+        let result = stdout.read_to_end(&mut text).map(|_| text);
+        let _ = send.send(result);
     });
     let end = Instant::now() + limit;
     let status = loop {
@@ -1755,13 +1785,17 @@ fn run(
             }
         }
     };
+    let remaining = || end.saturating_duration_since(Instant::now());
     let text = receive
-        .recv_timeout(end.saturating_duration_since(Instant::now()))
+        .recv_timeout(remaining())
+        .map_err(|_| NoAnswer::Unfinished)?
         .map_err(|_| NoAnswer::Unfinished)?;
-    Ok((
-        status.success(),
-        String::from_utf8_lossy(&text).into_owned(),
-    ))
+    let quiet = diagnostic
+        .map(|rx| rx.recv_timeout(remaining()))
+        .transpose()
+        .map_err(|_| NoAnswer::Unfinished)?
+        .unwrap_or(true);
+    Ok((status, String::from_utf8_lossy(&text).into_owned(), quiet))
 }
 
 /// A local tool's stdout, whatever its exit status. The limit also covers a

@@ -183,6 +183,67 @@ fn start_uses_the_selected_ladder_in_the_data_folder() {
 }
 
 #[test]
+fn start_reads_calendar_fields_by_value() {
+    strict(NOW);
+    let file = "day/calendars.yaml";
+    let start = &["start", "--no-refresh", "--no-watch", "--no-web"];
+    for value in ["null", "{}", "[]", "0", "false", "''"] {
+        let h = used("empty-calendar-path", &[PLAIN, TASKS]);
+        late(
+            &h,
+            (file, &format!("calendars:\n- kind: ics\n  path: {value}\n")),
+        );
+        let result = run(&h, start, &Side::Native, false);
+        assert_eq!(result.code, Some(0), "{value}: {result:?}");
+        assert!(
+            result
+                .events
+                .iter()
+                .any(|event| event.contains("calendar.error")
+                    && event.contains("ics")
+                    && event.contains("keyerror")),
+            "{value}: {result:?}"
+        );
+        assert!(h.data.join("day/log-2026-11-30.md").is_file());
+    }
+
+    let mut h = used("calendar-url-fallback", &[PLAIN, TASKS]);
+    let source = h.home.join("linked.ics");
+    std::fs::write(&source, "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:link\nSUMMARY:Linked meeting\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    with_env(
+        &mut h,
+        "SYNTHETIC_ICS",
+        &format!("file://{}", source.display()),
+    );
+    late(
+        &h,
+        (
+            file,
+            "calendars:\n- {kind: ics, path: {}, url: 'env:SYNTHETIC_ICS'}\n",
+        ),
+    );
+    let result = run(&h, START, &Side::Native, false);
+    assert_eq!(result.code, Some(0), "{result:?}");
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.contains("Linked meeting"));
+
+    for value in ["7", "true", "[private]", "{name: private}", "1.5"] {
+        let h = used("invalid-calendar-path", &[PLAIN, TASKS]);
+        late(
+            &h,
+            (file, &format!("calendars:\n- kind: ics\n  path: {value}\n")),
+        );
+        assert_damage(&h, START, "error: day/calendars.yaml, line 3: key path must be text (fix: write the path to an ICS file as text). Nothing was changed.");
+        std::fs::copy(&source, h.home.join("sample.ics")).unwrap();
+        late(
+            &h,
+            (file, "calendars:\n- kind: ics\n  path: ~/sample.ics\n"),
+        );
+        assert_eq!(run(&h, START, &Side::Native, false).code, Some(0));
+    }
+}
+
+#[test]
 fn invalid_calendar_stops_start_before_due_sources_write() {
     strict(NOW);
     let h = used("bad-calendar-list", &[PLAIN, TASKS]);
@@ -444,7 +505,7 @@ fn startup_collects_an_ended_meeting_with_a_saved_team() {
         &h,
         (
             "day/calendars.yaml",
-            "calendars:\n- kind: ics\n  path: ~/sample.ics\n",
+            "calendars:\n- {kind: null}\n- {kind: 2}\n- {kind: true}\n- {kind: ''}\n- {kind: [other]}\n- {kind: {}}\n- kind: ics\n  path: ~/sample.ics\n",
         ),
     );
     let result = run(&h, START, &Side::Native, false);
