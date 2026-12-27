@@ -481,8 +481,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** a user (or an agent improving careerbrew), **I want** code updates to take effect while the watcher runs, **so that** improvements land with no lost state and almost no interruption.
 - **Acceptance criteria**:
-  - Given a running watcher, when its code changes, then between cycles it compiles the new code, re-executes in place (same pid), and keeps its state, pause, lock, and results.
-  - Given a broken update, when the check fails, then the watcher keeps running the previous code and reports the failure.
+  - Given a running watcher, when an update replaces the executable, then between cycles it checks the new executable for watcher support, re-executes in place (same pid), and keeps its state, pause, lock, and results.
+  - Given an update that fails the check, the previous watcher keeps collecting results and reports the failure in `careerbrew day watch status`.
   - Given `careerbrew day watch reload`, when the watcher reaches a safe point, then it loads the current code.
 - **Metric**: `watcher_cpu_ms` in `careerbrew review` (reloads must not raise the cost per cycle). **Target**: < 500.
 - **Skill**: `skills/careerbrew-day-watch`

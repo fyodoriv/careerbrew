@@ -529,6 +529,9 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // A goal can use both exercise records. home() has already
+            // checked them in python_reads before it asks about extra files.
+            || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
             // The PM draft reads the learned edits and their resets.
             || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
             || (web
