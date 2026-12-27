@@ -14936,6 +14936,7 @@ The native work day reads live feed records, PM edits and growth metrics beside 
 A missing growth helper leaves the rest of the plan available.
 PM reports and day end keep the explicit offset of the pinned clock.
 An explicit day end saves the pin's date and time even when the configured zone is still on the previous day.
+The PM edit keeps its own modification time in the configured zone.
 Question validation reports a bad step, empty question or invalid choice before checking the recheck command.
 An unclosed question command and a job-hunt goal on a work machine return their ledger repairs directly.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.

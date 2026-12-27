@@ -2108,8 +2108,16 @@ fn explicit_day_end_keeps_the_pinned_day_across_midnight() {
         files: &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/GMT+4\nrun_pages: false\n"),
+            ("day/pm-2026-10-21.md", "Today:\n- Reviewed the change.\n"),
         ],
     });
+    // The PM update uses the saved edit's mtime in the configured zone.
+    let edited = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_792_542_600);
+    std::fs::File::open(home.data.join("day/pm-2026-10-21.md"))
+        .unwrap()
+        .set_modified(edited)
+        .unwrap();
+    keep(&home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-21T01:00+00:00");
     let (got, _) = compare_live(
         &home,
@@ -2121,6 +2129,7 @@ fn explicit_day_end_keeps_the_pinned_day_across_midnight() {
     let saved = std::fs::read(home.data.join("day/work-2026-10-21.json")).unwrap();
     let record: serde_json::Value = serde_json::from_slice(&saved).unwrap();
     assert_eq!(record["end"]["at"], "2026-10-21T01:00+00:00");
+    assert_eq!(record["end"]["pm"]["updated_at"], "2026-10-20T20:30-04:00");
     assert!(!home.data.join("day/work-2026-10-20.json").exists());
 }
 
