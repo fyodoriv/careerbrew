@@ -319,7 +319,7 @@ fn planner_settings(
     let team = layers.is_some();
     for (key, (value, _)) in layers.into_iter().flatten() {
         if key == "work_wrap_minutes"
-            || (web
+            || ((web || day_end)
                 && (UNREAD.contains(&key.as_str())
                     || matches!(key.as_str(), "feed_ask_overdue_hours" | "standup_me")
                     || (key == "pm_report_title" && !grading)))
@@ -746,7 +746,8 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    let outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists() {
+    let mut outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists()
+    {
         careerbrew_feed::sources::inventory(root)
             .ok()?
             .iter()
@@ -776,6 +777,8 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
             .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
             .collect::<Vec<_>>()
     };
+    // Match connectors.graph_sources without changing the evidence sources.
+    outlook.retain(|row| careerbrew_projects::views::truthy(field(row, "token")));
     if (!plan.remote_calendars && !outlook.is_empty())
         || (plan.refresh_outlook
             && outlook.iter().any(|row| {
@@ -800,6 +803,7 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.calendar_fetch,
         plan.calendar_checks_only,
         &plan.calendar_links,
+        plan.calendar_read,
     )
 }
 
@@ -1020,6 +1024,7 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    pub calendar_read: meetings::CalendarRead,
     /// This caller can return an error after a token refresh changes connector state.
     pub refresh_outlook: bool,
     /// Task rows staged under the Inbox decision lock for a dry rebuild.
@@ -1055,6 +1060,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            calendar_read: meetings::CalendarRead::Plan,
             refresh_outlook: false,
             task_rows: None,
             feed_rows: None,

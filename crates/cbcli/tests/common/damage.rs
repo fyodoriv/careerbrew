@@ -791,20 +791,83 @@ fn company_pivots(
     digest(home, &stdout)
 }
 
-fn receipt_refusal(home: &Home, path: &Path, got: &Observed) -> bool {
-    const FILE: &str = "work/feed/direct-cycle.json";
-    if got.code != Some(2)
-        || path != home.data.join(FILE)
-        || !home.fixture.starts_with("work.live.status")
-    {
-        return false;
+// Only the mutations that changed from the recorded answer to a refusal.
+// Good controls and new fields or damage labels still require exact replay.
+fn receipt_reason(fixture: &str, label: &str) -> Option<&'static str> {
+    let receipt = match fixture {
+        "work.live.status" => false,
+        "work.live.status receipt" => true,
+        _ => return None,
+    };
+    let (field, change) = label.split_once(": ")?;
+    let number = matches!(change, "huge number" | "number" | "zero");
+    let number_or_bool = number || change == "false";
+    let container = matches!(change, "empty map" | "empty list");
+    let acquired_at = if receipt {
+        "acquired.chat"
+    } else {
+        "acquired.sample"
+    };
+    let wrong_type = match field {
+        _ if field == "checked_at" || field == acquired_at => {
+            if matches!(change, "date in quotes" | "second 60" | "small z" | "text") {
+                return Some("a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset");
+            }
+            number_or_bool || container
+        }
+        "identity" | "status" | "required[0]" | "stored[0]" => {
+            number_or_bool || container || change == "null"
+        }
+        "required" | "stored" | "failed_sources" if !receipt || field != "failed_sources" => {
+            number_or_bool
+                || matches!(
+                    change,
+                    "empty map" | "map in place of a list" | "null" | "text"
+                )
+        }
+        "errors" if !receipt => number || container || matches!(change, "null" | "text"),
+        "acquired" => {
+            number_or_bool || matches!(change, "empty list" | "list in place of a map" | "text")
+        }
+        _ => false,
+    };
+    wrong_type.then_some("a field of the wrong type")
+}
+
+#[test]
+fn valid_receipt_edits_still_require_the_recorded_answer() {
+    for fixture in ["work.live.status", "work.live.status receipt"] {
+        for label in [
+            "control",
+            "checked_at: null",
+            "acquired: null",
+            "stored: empty list",
+            "identity: text",
+            "errors: false",
+            "required[0]: text",
+            "status: text",
+        ] {
+            assert_eq!(receipt_reason(fixture, label), None, "{fixture}: {label}");
+        }
     }
-    let reasons = [
-        "a field of the wrong type",
-        "a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset",
-        "a time before 2000 or after 2099",
-    ];
-    reasons.iter().any(|reason| got.stdout == format!("error: {FILE} holds {reason} (fix: move it away and run careerbrew work feed cycle)\n"))
+    assert_eq!(
+        receipt_reason("work.live.status", "acquired.chat: text"),
+        None
+    );
+    assert_eq!(
+        receipt_reason("work.live.status receipt", "acquired.sample: text"),
+        None
+    );
+}
+
+fn receipt_refusal(home: &Home, path: &Path, label: &str, got: &Observed) -> bool {
+    const FILE: &str = "work/feed/direct-cycle.json";
+    let Some(reason) = receipt_reason(&home.fixture, label) else {
+        return false;
+    };
+    got.code == Some(2)
+        && path == home.data.join(FILE)
+        && got.stdout == format!("error: {FILE} holds {reason} (fix: move it away and run careerbrew work feed cycle)\n")
         && matches!(got.events.as_slice(), [event] if event.starts_with(r#"command": "work.live";error": "liveerror";event": "cli.error";"#))
 }
 
@@ -814,6 +877,7 @@ fn differs(
     path: &Path,
     damage: &Damage,
     seal: bool,
+    label: &str,
 ) -> Option<(String, String, String)> {
     let want = recorded(&input(home, argv, path, damage, seal));
     reset(home);
@@ -857,7 +921,7 @@ fn differs(
         && (work_day
             || common::named_refusal(&rust)
             || (named && quiet)
-            || receipt_refusal(home, path, &rust))
+            || receipt_refusal(home, path, label, &rust))
     {
         return None;
     }
@@ -984,7 +1048,14 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     let argv = args(&first, case);
     let data = first.data.strip_prefix(live(&first)).unwrap().to_owned();
     // A difference of the good home would repeat on every copy.
-    let control = differs(&first, &words(&argv), &first.data, &Damage::Nothing, false);
+    let control = differs(
+        &first,
+        &words(&argv),
+        &first.data,
+        &Damage::Nothing,
+        false,
+        "control",
+    );
     if let Some((outcome, python, rust)) = control {
         let found = Difference {
             command: case.name,
@@ -1082,7 +1153,7 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
                         }
                         other => other,
                     };
-                    let once = || differs(&home, &argv, &path, damage, *seal);
+                    let once = || differs(&home, &argv, &path, damage, *seal, label);
                     // A second look drops a difference of the real clock.
                     if let Some((outcome, python, rust)) = once().and_then(|_| once()) {
                         found.lock().unwrap().push(Difference {
@@ -1118,7 +1189,7 @@ pub fn differences_for_file(home: &Home, case: &Case, file: &str) -> Vec<Differe
     damages(file, text.as_deref(), seal)
         .into_iter()
         .filter_map(|(label, copy)| {
-            let (outcome, python, rust) = differs(home, &words(&argv), &path, &copy, seal)?;
+            let (outcome, python, rust) = differs(home, &words(&argv), &path, &copy, seal, &label)?;
             Some(Difference {
                 command: case.name,
                 file: file.to_owned(),
@@ -1150,7 +1221,7 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
         .into_iter()
         .find(|(label, _)| label == damage)
         .unwrap_or_else(|| panic!("{file}: no damage named {damage}"));
-    let real = differs(home, &argv, &path, &copy, seal);
+    let real = differs(home, &argv, &path, &copy, seal, damage);
     let (exit, stdout): (Option<i32>, String) = serde_json::from_value(
         recorded(&format!("fault:{}", input(home, &argv, &path, &copy, seal))).clone(),
     )

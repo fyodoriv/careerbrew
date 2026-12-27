@@ -126,15 +126,9 @@ fn start_uses_personal_then_team_then_plugin_hours() {
     strict(NOW);
     for (id, selected, teams) in [
         ("chosen-no-plugin", SELECTED, None),
-        ("chosen-missing", "selected_team: absent\n", Some(HOURS)),
         ("chosen-hours", SELECTED, Some(HOURS)),
         ("chosen-workflow", SELECTED, Some("example:\n  work_days: [0, 2, 4]\n  standup_minutes: 10\n  notify_min_priority: 2\n")),
         ("chosen-null", "selected_team: null\n", Some(HOURS)),
-        (
-            "chosen-target",
-            SELECTED,
-            Some("example:\n  target_level: staff\n"),
-        ),
         (
             "chosen-personal",
             "selected_team: example\nwork_start: '12:00'\n",
@@ -144,6 +138,52 @@ fn start_uses_personal_then_team_then_plugin_hours() {
         let h = chosen_team(id, selected, teams);
         let got = start_reason(&h);
         assert!(got.status.success(), "{id}: {got:?}");
+        restore(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
+#[test]
+fn the_team_target_changes_the_leadership_gap_on_the_plan() {
+    strict(NOW);
+    for (id, selected, gap) in [
+        ("chosen-missing", "selected_team: absent\n", false),
+        ("chosen-target", SELECTED, true),
+    ] {
+        let h = chosen_team(id, selected, Some("example:\n  target_level: staff\n"));
+        // The same notes meet the senior bar but fall short of staff.
+        std::fs::write(h.data.join("work/evidence.jsonl"), concat!(
+            r#"{"id":"e1","kind":"note","title":"First session","tags":["leadership"],"at":"2026-11-20T09:00:00+00:00"}"#, "\n",
+            r#"{"id":"e2","kind":"note","title":"Second session","tags":["leadership"],"at":"2026-11-23T09:00:00+00:00"}"#, "\n",
+        )).unwrap();
+        std::fs::write(
+            h.data.join(USED_TASKS.0),
+            USED_TASKS
+                .1
+                .replace("id: t2", "id: t2\n  competencies: [leadership]"),
+        )
+        .unwrap();
+        keep(&h);
+        let got = start_reason(&h);
+        assert!(got.status.success(), "{id}: {got:?}");
+        let plan: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(h.data.join("day/plan-2026-11-30.json")).unwrap(),
+        )
+        .unwrap();
+        let task = plan["schedule"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|slot| slot["task"] == "t2")
+            .unwrap();
+        assert_eq!(
+            task["reason"]
+                .as_str()
+                .unwrap()
+                .contains("closes promotion gap leadership"),
+            gap,
+            "{id}: {task}"
+        );
         restore(&h);
         same(&h, ARGS, false, id);
     }

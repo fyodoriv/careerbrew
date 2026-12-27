@@ -712,10 +712,11 @@ fn send_rates_the_saved_level_without_project_priority() {
     }
 }
 
-fn subscribe(home: &mut Home, body: String) {
+fn subscribe(home: &mut Home, body: String) -> std::sync::mpsc::Receiver<String> {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = listener.local_addr().unwrap();
+    let (requests, received) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().map_while(Result::ok) {
             stream
@@ -723,6 +724,10 @@ fn subscribe(home: &mut Home, body: String) {
                 .unwrap();
             let mut reader = BufReader::new(&mut stream);
             let mut line = String::new();
+            if reader.read_line(&mut line).is_err() {
+                continue;
+            }
+            let _ = requests.send(std::mem::take(&mut line));
             while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
                 line.clear();
             }
@@ -740,6 +745,7 @@ fn subscribe(home: &mut Home, body: String) {
         "SYNTHETIC_ICS",
         &format!("http://{address}/calendar.ics"),
     );
+    received
 }
 
 fn a_remote_calendar_with_extra_dates_matches_python() {
@@ -1394,6 +1400,18 @@ fn saved_focus_and_question_shapes() {
             ])),
         });
         assert!(assert_same(&home, &["work", "focus"], true, id));
+        if id == "study-fractional-offset" {
+            // The recorded deadline expired 100 ms ago. This one has 100 ms left.
+            restore(&home);
+            let open = plan.replace("11:00:00.1+01:00:00.2", "11:00:00.3+01:00:00.2");
+            std::fs::write(home.data.join("day/plan-2026-11-30.json"), open).unwrap();
+            let focus = observe_current(&home, &["work", "focus"], &Side::Native);
+            assert_eq!(focus.code, Some(0), "{focus:?}");
+            assert!(
+                focus.stdout.starts_with("Right now: goal:cards\n"),
+                "{focus:?}"
+            );
+        }
     }
     let home = prepare_setup(&Setup {
         id: "closed-question-surrogate",
@@ -1469,11 +1487,18 @@ fn broken_plan_stops_before_subscription() {
         r#"{"schedule":[{"task":"t002","title":"Second","reason":"planned"}]}"#,
     )
     .unwrap();
-    subscribe(
+    let requests = subscribe(
         &mut home,
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n".to_owned(),
     );
     assert_eq!(observe_current(&home, args, &Side::Native).code, Some(0));
+    let request = requests
+        .try_recv()
+        .expect("valid plan must fetch the subscription");
+    assert!(
+        request.starts_with("GET /calendar.ics HTTP/"),
+        "{request:?}"
+    );
 }
 
 /// A synthetic task list: a tagged task, untagged ones the ladder reads by

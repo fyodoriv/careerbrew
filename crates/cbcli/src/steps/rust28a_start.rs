@@ -553,7 +553,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let calendar_error = crate::steps::rust28c::watch_source(&store, &root, "calendar")?.failure();
+    let calendar = crate::steps::rust28c::watch_source(&store, &root, "calendar")?;
+    if matches!(calendar, crate::steps::rust28c::WatchSource::Linked) {
+        return None;
+    }
+    let calendar_error = calendar.failure();
     let saved = if calendar_error.is_none() {
         super::super::rust28c::prepare_save(ctx, false, &extra)
     } else {
@@ -609,7 +613,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             // The meetings that ended are results, and this start's log
             // leaves results out.
-            if careerbrew_day::meetings::any_configured(&store, &root)? {
+            if calendar_error.is_none() && careerbrew_day::meetings::any_configured(&store, &root)?
+            {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
