@@ -1254,11 +1254,22 @@ pub fn known_row(saved: &Value, name: &str) -> Option<bool> {
     )
 }
 
-fn action_text(value: &Value, limit: usize) -> String {
+fn action_text(value: &Value, limit: usize) -> Option<String> {
     if value.is_null() {
-        return String::new();
+        return Some(String::new());
     }
-    clean(&crate::py_str(Some(value)), limit)
+    // A container's JSON spelling is not its Python spelling.
+    let text = crate::stored::py_text(&careerbrew_setup::value::to_canon(value))?;
+    Some(clean(&text, limit))
+}
+
+/// Python checks the raw row for truth before folding whitespace.
+pub fn action_row(action: &Value) -> Option<Option<String>> {
+    if truthy(action.get("row")) {
+        Some(Some(action_text(&action["row"], 200)?))
+    } else {
+        Some(None)
+    }
 }
 
 pub fn parse_notes(
@@ -1306,23 +1317,20 @@ pub fn parse_notes(
     if let Some(data) = inputs.get("extra") {
         let mut extras = vec![];
         for x in data.get("extra").unwrap_or(data).as_array()? {
-            let title = action_text(&x["title"], 200);
-            let kind = action_text(&x["kind"], 30).to_lowercase();
+            let title = action_text(&x["title"], 200)?;
+            let kind = action_text(&x["kind"], 30)?.to_lowercase();
             let stamp = w.stamp(x["at"].as_str()?)?;
-            let row = if truthy(x.get("row")) {
-                action_text(&x["row"], 200)
-            } else {
-                String::new()
-            };
-            let url = action_text(&x["url"], 500);
+            let row = action_row(x)?;
+            let url = action_text(&x["url"], 500)?;
             if title.is_empty()
                 || kind.is_empty()
                 || !w.contains(&stamp)
                 || extras.len() == 200
-                || (truthy(x.get("row")) && !titles.contains(&row))
+                || row.as_ref().is_some_and(|name| !titles.contains(name))
             {
                 return None;
             }
+            let row = row.unwrap_or_default();
             let url = if http(&url) { url } else { String::new() };
             extras.push(
                 json!({"title":title,"kind":kind,"at":when::iso(&stamp.at),"row":row,"url":url}),

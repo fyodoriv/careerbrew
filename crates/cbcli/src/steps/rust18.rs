@@ -1515,10 +1515,9 @@ fn note_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
         }
         "extra" => {
             let actions = value.get("extra").unwrap_or(&value).as_array()?;
-            actions.iter().find(|a| {
-                careerbrew_career::truthy(a.get("row"))
-                    && standup::known_row(&saved, &careerbrew_career::py_str(a.get("row")))
-                        == Some(false)
+            actions.iter().find_map(|action| {
+                let row = standup::action_row(action)??;
+                (!standup::known_row(&saved, &row)?).then_some(())
             })?;
             "the action's row is not a row you report on"
         }

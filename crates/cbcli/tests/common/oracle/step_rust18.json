@@ -1603,6 +1603,36 @@
       "served": true,
       "start": "801fdc038921845c68c805155df4f6500ec544e6619abfe72f14d7534014f0be"
     },
+    "standup_normalizes_actions_and_checks_the_row_before_its_bullets#0": {
+      "args": [
+        "work",
+        "standup",
+        "--extra",
+        "<root>/live/data/extra.json"
+      ],
+      "label": "number title and padded standup row",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.notes\";extra\": 1;gated\": false;proofs\": 0;status\": \"ok\";talk\": 0;v\": \"0.1.0\";",
+          "actions\": 1;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 1;passed\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "extra.json 76 793b599f0fba18d4",
+          "known.json 21 8f56a8b12b839e31",
+          "out/standup.html 2526 7e74d39b8ca233d2",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "unknown.json 22 a886ccb85dc3a014",
+          "work/standup-notes.json 277 ef6d0a03e501078c",
+          "work/standup.json 107 04bf2b39ca272e57"
+        ],
+        "stdout": "agent notes: 0 talking points, 1 extra action (kept until the next standup)\nstandup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 1 shown (0 yours, 1 matched by your work), 0 with no update hidden, updated 08:40\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "5037da644c3a706652df07bfb54318b3d858c9707835771a4bf26b75226a86a8"
+    },
     "standup_rows_that_python_refuses_save_nothing#0": {
       "args": [
         "work",
