@@ -76,7 +76,7 @@ fn a_company_change_marks_prep_stale_on_start() {
             cli: &[ARGS],
             files,
         });
-        // Leave a valid but stale copy of each record in the home's format.
+        // The refresh rebuilds a missing plan but keeps a populated one.
         let keys = |create| {
             careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
         };
@@ -87,16 +87,16 @@ fn a_company_change_marks_prep_stale_on_start() {
         let mut inbox = read(inbox_path);
         let goal = inbox["items"][0]["id"].as_str().unwrap().to_owned();
         inbox["items"][0]["id"] = "retired-goal".into();
-        let mut plan = read(plan_path);
-        let connected = plan["calendar_connected"].as_bool().unwrap();
-        plan["calendar_connected"] = (!connected).into();
-        for (rel, text) in [
-            (inbox_path, inbox.to_string()),
-            ("day/log-2026-11-30.md", "# Previous work log\n".into()),
-            (plan_path, plan.to_string()),
-        ] {
-            store.write_text(&h.data.join(rel), &text).unwrap();
-        }
+        std::fs::remove_file(h.data.join(plan_path)).unwrap();
+        store
+            .write_text(&h.data.join(inbox_path), &inbox.to_string())
+            .unwrap();
+        store
+            .write_text(
+                &h.data.join("day/log-2026-11-30.md"),
+                "# Previous work log\n",
+            )
+            .unwrap();
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
@@ -118,7 +118,6 @@ fn a_company_change_marks_prep_stale_on_start() {
         assert!(log.starts_with("# Work log 2026-11-30\n"));
         assert!(log.contains("\n## Done today\n"));
         let plan = read(plan_path);
-        assert_eq!(plan["calendar_connected"], connected);
         assert_eq!(plan["day"], "2026-11-30");
         assert!(plan["schedule"].is_array() && plan["unplaced"].is_array());
         let marks = prep_marks(&h);
