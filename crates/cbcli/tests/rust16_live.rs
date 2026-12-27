@@ -87,7 +87,7 @@ printf '%s\n' '{"started":true,"phase":"wrap-up"}'"#,
 set -eu
 /bin/date +%s >> "$CAREERBREW_HOME/cycle-start"
 /bin/sleep 2
-mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
+/bin/mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
 "#;
     let cycle = home._dir.path().join("move-wrap");
     std::fs::write(&cycle, script.replace("PLACEHOLDER", &day.to_string())).unwrap();
@@ -193,7 +193,7 @@ printf '%s\n' '{"started":false,"phase":"work"}'"#,
     restore(&home);
     let step = r#"work_steps:
   - step: /move-zone
-    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
+    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && /bin/mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
     watch: [file:~/synthetic-watch-input]
 "#;
     std::fs::write(
@@ -485,7 +485,15 @@ fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
             ("work/tasks.yaml", GROW_TASKS),
         ],
     });
-    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    // The native executable lives outside the pinned checkout. Give it a
+    // fixture-relative path that signs the same way during record and replay.
+    let program = home._dir.path().join("native-for-growth");
+    std::os::unix::fs::symlink(BIN, &program).unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_BIN",
+        program.to_str().unwrap(),
+    );
     for repeat in [false, true] {
         for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
             let measure = |side| {

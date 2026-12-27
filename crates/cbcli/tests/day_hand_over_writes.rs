@@ -60,7 +60,9 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
     let h = damaged("day/calendars.yaml", text);
     // `day log` exits 1 there, as Python does.
     let rel = "day/calendars.yaml";
-    assert_stopped_on_a_file(&h, &["day", "log"], 1, rel, "calendar owner");
+    let args = &["day", "log"];
+    let reference = oracle::reference_current(&h, args, serde_json::json!(oracle::start(&h, args)));
+    assert_stopped_like(&h, args, 1, rel, "calendar owner", reference);
     // Python's `day end` saves the sessions before it fails; native writes no
     // data file. Its refusal logs its own event.
     restore(&h);

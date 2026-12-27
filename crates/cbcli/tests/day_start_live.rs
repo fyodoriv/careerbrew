@@ -116,7 +116,14 @@ fn plain_home(
     let mut h = start_home(id, files, mode, "0", false);
     // Preflight only asks if this tool exists. The tracer would reject
     // executing the stand-in.
-    fake_tools(&mut h, &[("python3", "exit 97")]);
+    fake_tools(
+        &mut h,
+        &[
+            ("sh", "exec /bin/sh \"$@\""),
+            ("sed", "printf 'GNU sed\\n'"),
+            ("python3", "exit 97"),
+        ],
+    );
     h.aliases.push((
         h._dir.path().join("fake-bin").display().to_string(),
         "<tools>",
