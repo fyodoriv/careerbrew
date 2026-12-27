@@ -1664,7 +1664,10 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !printable(id) {
         return None;
     }
-    let text = read_feed_input(args.text("file")?)?;
+    let text = match read_feed_input(args.text("file")?)? {
+        Ok(text) => text,
+        Err(message) => return cli_error(ctx, "work.feed", "filenotfounderror", &message),
+    };
     match python_json(&text) {
         PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
         PyJson::Unknown => return None,
@@ -2150,13 +2153,20 @@ fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }
 
-fn read_feed_input(name: &str) -> Option<String> {
+pub(super) fn read_feed_input(name: &str) -> Option<Result<String, String>> {
     if name == "-" {
-        return super::stdin_text();
+        return super::stdin_text().map(Ok);
     }
     let path = feed_file(name)?;
-    path.is_file().then_some(())?;
-    std::fs::read_to_string(path).ok()
+    let path = super::pathlib_str(path.to_str()?);
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.is_file() => std::fs::read_to_string(path).ok().map(Ok),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Err(format!(
+            "[Errno 2] No such file or directory: {}",
+            careerbrew_policy::approvals::py_repr(&path)
+        ))),
+        _ => None,
+    }
 }
 
 /// Whether the values of one feed rule have the types Python's `_check_rule`

@@ -59,9 +59,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Read before any write: `say` prints through `privacy.redact`.
     let terms = ctx.say_terms()?;
     let out = match name {
-        "work.task-set" => task_set(args, ctx)?,
-        "work.done" => done(args, ctx)?,
-        "work.impact" => impact::run(args, ctx)?,
+        "work.task-set" => task_set(args, ctx, false)?,
+        "work.done" => done(args, ctx, false)?,
+        "work.impact" => impact::run(args, ctx, false)?,
         "work.feed.pull" => no_sources::feed_pull(ctx).or_else(|| populated::pull(ctx))?,
         "work.review-ask" => {
             if let Some(outcome) = super::rust14::configured_review(args, ctx, &terms) {
@@ -176,11 +176,13 @@ fn load(ctx: &Ctx) -> Option<Tasks> {
     let vault = work::vault()?;
     let store = vault.store();
     let path = ctx.root.join("work").join("tasks.yaml");
+    record_state::usable(&ctx.root, &path).then_some(())?;
     let raw = work::read_text(&store, &path)?;
     drop(store);
-    let tasks = match raw {
-        None => Vec::new(),
-        Some(raw) => {
+    let tasks = match super::saved_yaml(raw.as_deref().unwrap_or_default())? {
+        "" => Vec::new(),
+        raw => {
+            let raw = raw.replace("\r\n", "\n");
             let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
             if crate::pyyaml::safe_dump(&value)? != raw
                 && !careerbrew_vault::json_yaml::plain_document(&raw, &value)
@@ -280,11 +282,23 @@ fn task_lock(ctx: &Ctx) -> Result<std::fs::File, Outcome> {
     careerbrew_projects::priorities::lock_tasks(&ctx.root).map_err(|_| task_lock_refusal())
 }
 
+/// Recompute after waiting for another writer. Once locked, never hand over.
+fn locked_edit(ctx: &Ctx, edit: impl FnOnce() -> Option<Outcome>) -> Option<Outcome> {
+    let _lock = match task_lock(ctx) {
+        Ok(lock) => lock,
+        Err(stop) => return Some(stop),
+    };
+    Some(edit().unwrap_or_else(task_records_refusal))
+}
+
 // Valid legacy formats still use their parity route. Only unreadable or
 // syntactically damaged records get a terminal refusal here.
 pub(super) fn damaged_task_records(ctx: &Ctx) -> Option<Outcome> {
     let vault = work::vault()?;
     let path = ctx.root.join("work/tasks.yaml");
+    if !record_state::usable(&ctx.root, &path) {
+        return Some(task_records_refusal());
+    }
     let damaged = match vault.store().read_text(&path, None, false) {
         // A second byte-order mark is not damage: Python reads such a file.
         Ok(Some(text)) => {
@@ -299,7 +313,7 @@ pub(super) fn damaged_task_records(ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- work task-set ----------
 
-fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn task_set(args: &Parsed, ctx: &Ctx, locked: bool) -> Option<Outcome> {
     let id = args.text("task")?;
     if !plain_id(id) {
         return None;
@@ -326,14 +340,14 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             );
         }
     }
-    let _lock = match task_lock(ctx) {
-        Ok(lock) => lock,
-        Err(refusal) => return Some(refusal),
-    };
+    let commit = || locked_edit(ctx, || task_set(args, ctx, true));
     let Some(mut tasks) = load(ctx) else {
         return damaged_task_records(ctx);
     };
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
+        if !locked {
+            return commit();
+        }
         return unknown_task(ctx, "work.task-set", id);
     };
     let t = &mut tasks.tasks[at];
@@ -346,6 +360,7 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(text) = estimate {
         match hours(text)? {
             Ok(h) => set(t, "estimate_h", Canon::Float(h)),
+            Err(_) if !locked => return commit(),
             Err(message) => return cli_error(ctx, "work.task-set", "valueerror", &message),
         }
     }
@@ -356,6 +371,9 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         shown(get(t, "estimate_h")?)?
     );
     let text = dump(&tasks.tasks)?;
+    if !locked {
+        return commit();
+    }
     if write(&tasks, &text).is_none() {
         return Some(task_records_refusal());
     }
@@ -384,7 +402,7 @@ fn estimate(t: &Pairs) -> Option<f64> {
     })
 }
 
-fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn done(args: &Parsed, ctx: &Ctx, locked: bool) -> Option<Outcome> {
     use careerbrew_vault::atomic::StoreError;
 
     let id = args.text("id")?;
@@ -398,18 +416,21 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(h) => h,
         Err(message) => return cli_error(ctx, "work.done", "valueerror", &message),
     };
-    let _lock = match task_lock(ctx) {
-        Ok(lock) => lock,
-        Err(refusal) => return Some(refusal),
-    };
+    let commit = || locked_edit(ctx, || done(args, ctx, true));
     let Some(mut tasks) = load(ctx) else {
         return damaged_task_records(ctx);
     };
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
+        if !locked {
+            return commit();
+        }
         return unknown_task(ctx, "work.done", id);
     };
     let t = &mut tasks.tasks[at];
     if matches!(get(t, "status"), Some(Canon::Str(s)) if s == "done") {
+        if !locked {
+            return commit();
+        }
         return cli_error(
             ctx,
             "work.done",
@@ -454,6 +475,9 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !record_state::usable(&ctx.root, &metrics) || !record_state::usable(&ctx.root, &metrics_lock)
     {
         return refused();
+    }
+    if !locked {
+        return commit();
     }
     let Ok(_metrics_lock) = careerbrew_vault::lock::acquire_exact(&metrics_lock) else {
         return refused();
@@ -605,7 +629,7 @@ mod impact {
         }
     }
 
-    pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    pub(super) fn run(args: &Parsed, ctx: &Ctx, locked: bool) -> Option<Outcome> {
         let id = args.text("task")?;
         let expected = args.text("expect")?;
         let who = args.text("who")?;
@@ -633,9 +657,14 @@ mod impact {
                 "nothing to record: pass --expect, --who, --metric, --result, or --evidence",
             );
         }
-        let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-        let mut tasks = load(ctx)?;
+        let commit = || super::locked_edit(ctx, || run(args, ctx, true));
+        let Some(mut tasks) = load(ctx) else {
+            return super::damaged_task_records(ctx);
+        };
         let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
+            if !locked {
+                return commit();
+            }
             return fail(&format!("unknown task {id} (see `careerbrew work plan`)"));
         };
         let settings = work::read_map_yaml(&tasks.vault.store(), &ctx.root.join("settings.yaml"))?;
@@ -723,6 +752,9 @@ mod impact {
         let store = tasks.vault.store();
         if note.is_some() && store.encryption_enabled() {
             store.read_text(&evidence::path().ok()?, None, false).ok()?;
+        }
+        if !locked {
+            return commit();
         }
         write(&tasks, &text)?;
         if let Some((title, tags)) = note {

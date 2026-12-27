@@ -383,6 +383,11 @@ policy decisions and keep the brackets and port in the request.
 
 ### Adding a recorded suite
 
+The saved file suite (`step_saved_files`, #2903) compares task edits, priority display,
+machine settings, profile updates, init paths and live feed inputs with Python.
+Task and machine edits rewrite YAML. Profile edits keep the original mark, spacing and comments.
+An ambiguous task file must leave no lock before handover.
+
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
 from `common/oracle.rs`. Pin the clock with `strict`. For a fallback case
 call `assert_same` with `must_serve = false` and allow either outcome.

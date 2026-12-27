@@ -48,6 +48,23 @@ fn empty_tasks() {
 }
 
 #[test]
+fn ambiguous_tasks_leave_no_lock() {
+    let home = saved(&[
+        (".plaintext", ""),
+        ("work/tasks.yaml", "\u{feff}\u{feff}tasks: []\n"),
+    ]);
+    for args in [
+        &["work", "task-set", "t001", "--impact", "2"][..],
+        &["work", "done", "t001", "1"],
+        &["work", "impact", "t001", "--who", "ops"],
+    ] {
+        let out = oracle::native_stop(&home, args, "ambiguous marks");
+        assert_eq!(out.code, Some(64), "{out:?}");
+        assert!(!home.data.join("work/.tasks.yaml.lock").exists());
+    }
+}
+
+#[test]
 fn saved_priorities() {
     let home = saved(&[
         (".plaintext", ""),
@@ -93,6 +110,14 @@ fn missing_files() {
     for args in [
         ["work", "live", "start", "--sources", "missing.yaml"],
         ["work", "feed", "research", "sample", "missing.json"],
+        [
+            "work",
+            "live",
+            "start",
+            "--sources",
+            "//missing/./a\u{a0}b/",
+        ],
+        ["work", "feed", "research", "sample", "./missing//a'b/"],
     ] {
         assert_same(&home, &args, true, "missing input");
     }
@@ -118,12 +143,13 @@ fn plugin_only() {
 
 #[test]
 fn init_paths() {
-    for kind in ["trailing", "double", "relative"] {
+    for kind in ["trailing", "double", "leading", "relative"] {
         let mut home = saved(&[]);
         let root = home.data.display().to_string();
         let path = match kind {
             "trailing" => format!("{root}/"),
             "double" => root.replace("/data", "//data"),
+            "leading" => format!("/{root}"),
             _ => {
                 let up = "../".repeat(repo().ancestors().count() - 1);
                 let relative = format!("{up}{}", root.trim_start_matches('/'));

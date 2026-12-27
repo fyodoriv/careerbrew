@@ -1138,10 +1138,11 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
         return None;
     }
     let replacement = if let Some(name) = input {
-        let text = if name == "-" {
-            super::stdin_text()?
-        } else {
-            std::fs::read_to_string(input_file(name)?).ok()?
+        let text = match super::rust13::read_feed_input(name)? {
+            Ok(text) => text,
+            Err(message) => {
+                return Some(cli_error(ctx, "work.live", "filenotfounderror", &message));
+            }
         };
         let config = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
         if !terms.is_empty() && !one_line_texts(&config) {
@@ -1918,16 +1919,13 @@ fn domain_status(args: &Parsed, root: &Path) -> Option<Outcome> {
 
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // A plugin-only setup has no local source file to validate.
-    if no_live_sources(root)
-        && !careerbrew_live::live::plugin_files("sources")
+    // Both acquisition paths read the same receipts, cursors and health.
+    if !absent(root, "work/feed/direct-cycle.json")
+        || !no_live_sources(root)
+        || !careerbrew_live::live::plugin_files("sources")
             .ok()?
             .is_empty()
-    {
-        return None;
-    }
-    // Both acquisition paths read the same receipts, cursors and health.
-    if !absent(root, "work/feed/direct-cycle.json") || !no_live_sources(root) || unread_tools(root)?
+        || unread_tools(root)?
     {
         return direct_status(args, ctx);
     }
