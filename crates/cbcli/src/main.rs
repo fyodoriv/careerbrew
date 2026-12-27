@@ -40,7 +40,7 @@ fn main() {
         caps: events::Caps::from_env(get),
     };
     let line = Invocation::parse(args, &env);
-    if let Some((name, rest)) = line.internal() {
+    if let Some((name, rest)) = line.hidden() {
         internal(name, rest, &env);
     }
     let command = line.command();

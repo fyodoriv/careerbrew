@@ -87,7 +87,7 @@ pub struct Invocation {
     path: Vec<String>,
     rest: Vec<String>,
     reply: Option<Outcome>,
-    internal: bool,
+    hidden: bool,
     query: bool,
     route: Option<&'static str>,
     domain: bool,
@@ -100,7 +100,7 @@ impl Invocation {
     pub fn parse(raw: Vec<String>, env: &Env) -> Self {
         let mut line = Self::default();
         line.reply = line.read(raw, env);
-        if !line.internal && line.reply.is_none() {
+        if !line.hidden && line.reply.is_none() {
             let name = line.path.join(".");
             let domain = routed::command_of(&line.path)
                 .filter(|_| line.rest.is_empty() || line.group() == Some("backup"));
@@ -126,8 +126,8 @@ impl Invocation {
         !self.query && self.group() != Some("backup")
     }
 
-    pub fn internal(&self) -> Option<(&str, &[String])> {
-        self.internal.then_some((self.group()?, &self.rest))
+    pub fn hidden(&self) -> Option<(&str, &[String])> {
+        self.hidden.then_some((self.group()?, &self.rest))
     }
 
     fn read(&mut self, mut raw: Vec<String>, env: &Env) -> Option<Outcome> {
@@ -137,7 +137,7 @@ impl Invocation {
                 || word == "linkedin-mcp"
                 || (word == "present" && raw.len() == 2)
         }) {
-            self.internal = true;
+            self.hidden = true;
             self.path.push(raw.remove(0));
             self.rest = raw;
             return None;
