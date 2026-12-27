@@ -34,38 +34,42 @@ fn settings() -> Vec<String> {
     cases
 }
 
-pub(super) fn check(mut commands: Cases) {
+fn empty_home() -> common::Home {
     let h = home::snapshot(false);
     fs::remove_dir_all(&h.data).unwrap();
     fs::create_dir_all(&h.data).unwrap();
     common::keep(&h);
-    let probe = |name: &str, words: &[String], file: &str, text: &str| {
-        writers::restore(&h);
-        let path = h.data.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, format!("{text}\n")).unwrap();
-        // Force relative-atime mounts to report the next read. Include rewrites and removals.
-        fs::File::options()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_times(fs::FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))
-            .unwrap();
-        let result = home::run(&h, Command::new(common::BIN).args(words), name, "odd");
-        if name == "serve" && !matches!(result, "exit-64" | "python-exec") {
-            assert_eq!(result, "ok", "serve did not answer for {file} {text}");
-        }
-        let read =
-            fs::metadata(path).and_then(|m| m.accessed()).ok() != Some(SystemTime::UNIX_EPOCH);
-        if matches!(name, "open" | "notify.open" | "serve") && file == "settings.yaml" {
-            assert_eq!(
-                fs::read_to_string(h.data.join(file)).unwrap(),
-                format!("{text}\n"),
-                "{name} changed the case"
-            );
-        }
-        (matches!(result, "exit-64" | "python-exec"), read)
-    };
+    h
+}
+
+fn probe(h: &common::Home, name: &str, words: &[String], file: &str, text: &str) -> (bool, bool) {
+    writers::restore(h);
+    let path = h.data.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, format!("{text}\n")).unwrap();
+    // Force relative-atime mounts to report the next read. Include rewrites and removals.
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))
+        .unwrap();
+    let result = home::run(h, Command::new(common::BIN).args(words), name, "odd");
+    if name == "serve" && !matches!(result, "exit-64" | "python-exec") {
+        assert_eq!(result, "ok", "serve did not answer for {file} {text}");
+    }
+    let read = fs::metadata(path).and_then(|m| m.accessed()).ok() != Some(SystemTime::UNIX_EPOCH);
+    if matches!(name, "open" | "notify.open" | "serve") && file == "settings.yaml" {
+        assert_eq!(
+            fs::read_to_string(h.data.join(file)).unwrap(),
+            format!("{text}\n"),
+            "{name} changed the case"
+        );
+    }
+    (matches!(result, "exit-64" | "python-exec"), read)
+}
+
+pub(super) fn check(mut commands: Cases) {
     for (name, args) in [
         ("start", "start --no-web --no-watch"),
         ("day.watch.once", "day watch once"),
@@ -84,22 +88,21 @@ pub(super) fn check(mut commands: Cases) {
         );
     }
     let cases = settings();
-    let mut failures = Vec::new();
+    let homes: Vec<_> = (0..4).map(|_| empty_home()).collect();
+    let forms: Vec<_> = commands.iter().collect();
+    let unknown = super::parallel(&homes, &forms, |h, &(name, words)| {
+        probe(h, name, words, "settings.yaml", "synthetic_unknown: 1")
+    });
     let mut readers = Vec::new();
     let mut skipped = Vec::new();
-    for (name, words) in &commands {
-        let mut missed = Vec::new();
-        let (failed, read) = probe(name, words, "settings.yaml", "synthetic_unknown: 1");
+    let mut failures = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    let total = unknown.len();
+    for (&(name, _), (failed, read)) in forms.iter().zip(unknown) {
         if failed {
-            missed.push("synthetic_unknown".to_owned());
+            failures.entry(name).or_default().push("synthetic_unknown");
         }
         if read || name == "serve" {
             readers.push(name.as_str());
-            for text in &cases {
-                if probe(name, words, "settings.yaml", text).0 {
-                    missed.push(text.clone());
-                }
-            }
         } else {
             println!(
                 "SKIPPED {name} variations={} reason=settings.yaml was never read",
@@ -107,25 +110,45 @@ pub(super) fn check(mut commands: Cases) {
             );
             skipped.push(name);
         }
-        for file in ["tasks", "sources", "connectors", "team"] {
-            let path = format!("work/{file}.yaml");
-            if probe(name, words, &path, "synthetic_unknown: 1").0 {
-                missed.push(path);
-            }
-        }
-        if !missed.is_empty() {
-            println!("MISSED {name} {}", missed.join("|"));
-            failures.push((name, missed.len()));
+    }
+    // Interleave commands so even slow readers share their variations across workers.
+    let mut probes = Vec::new();
+    for text in &cases {
+        for &name in &readers {
+            probes.push((name, "settings.yaml", text.as_str(), text.as_str()));
         }
     }
-    writers::stop_writers(&h.data);
+    for file in [
+        "work/tasks.yaml",
+        "work/sources.yaml",
+        "work/connectors.yaml",
+        "work/team.yaml",
+    ] {
+        for &(name, _) in &forms {
+            probes.push((name.as_str(), file, "synthetic_unknown: 1", file));
+        }
+    }
+    let missed = super::parallel(&homes, &probes, |h, &(name, file, text, _)| {
+        probe(h, name, &commands[name], file, text).0
+    });
+    let total = total + missed.len();
+    assert_eq!(total, 5 * commands.len() + cases.len() * readers.len());
+    println!("CENSUS probes={total}");
+    for ((name, _, _, label), failed) in probes.into_iter().zip(missed) {
+        if failed {
+            failures.entry(name).or_default().push(label);
+        }
+    }
+    for (name, labels) in &failures {
+        println!("MISSED {name} {}", labels.join("|"));
+    }
     println!(
         "CENSUS commands={} readers={} skipped={} variations={} missed={}",
         commands.len(),
         readers.len(),
         skipped.len(),
         cases.len(),
-        failures.iter().map(|(_, n)| n).sum::<usize>()
+        failures.values().map(Vec::len).sum::<usize>()
     );
     assert_eq!(skipped.len(), 31, "skipped forms {skipped:?}");
     for name in [
@@ -140,5 +163,9 @@ pub(super) fn check(mut commands: Cases) {
     ] {
         assert!(readers.contains(&name), "{name} did not read settings");
     }
+    let failures: Vec<_> = failures
+        .into_iter()
+        .map(|(name, labels)| (name, labels.len()))
+        .collect();
     assert!(failures.is_empty(), "{failures:?}");
 }

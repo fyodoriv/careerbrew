@@ -243,32 +243,74 @@ fn turn_off(h: &common::Home) {
 }
 
 /// The rows of one home, without the header.
+/// Each worker owns its home, including the Python trap and the snapshot.
+/// Claim a case and its output slot together, then release the queue before I/O.
+/// A panic propagates through the scope. An unfilled slot also fails the census.
+fn parallel<T: Sync, R: Send>(
+    homes: &[common::Home],
+    cases: &[T],
+    run: impl Fn(&common::Home, &T) -> R + Sync,
+) -> Vec<R> {
+    let mut results: Vec<_> = cases.iter().map(|_| None).collect();
+    let queue = std::sync::Mutex::new(cases.iter().zip(&mut results));
+    std::thread::scope(|scope| {
+        for h in homes {
+            let (queue, run) = (&queue, &run);
+            scope.spawn(move || {
+                loop {
+                    let next = queue.lock().unwrap().next();
+                    let Some((case, slot)) = next else { break };
+                    *slot = Some(run(h, case));
+                }
+                writers::stop_writers(&h.data);
+            });
+        }
+    });
+    results.into_iter().map(Option::unwrap).collect()
+}
+
 fn measure(cases: &Cases, kind: &str) -> String {
     let mut table = String::new();
-    let mut h = home::snapshot(kind == "plugin");
-    match kind {
-        "used" => used::fill(&h),
-        "seeded" => {
-            seeded::fill(&mut h);
-            // The seed itself ran a cycle before connecting Slack. Check
-            // the completed home too, independently of the loop below.
-            writers::restore(&h);
-            let mut once = Command::new(common::BIN);
-            once.args(["day", "watch", "once"]);
-            assert_eq!(
-                home::run(&h, &mut once, "day.watch", kind),
-                "ok",
-                "seeded watch once"
-            );
-        }
-        _ => {}
+    // The seed and used records embed absolute paths. Build each snapshot
+    // at its own location. The watcher checks still run once per kind.
+    let workers = if matches!(kind, "plugin" | "seeded" | "used") {
+        2
+    } else {
+        1
+    };
+    let homes: Vec<_> = (0..workers)
+        .map(|_| {
+            let mut h = home::snapshot(kind == "plugin");
+            match kind {
+                "used" => used::fill(&h),
+                "seeded" => seeded::fill(&mut h),
+                _ => {}
+            }
+            h
+        })
+        .collect();
+    let h = &homes[0];
+    if kind == "seeded" {
+        // The seed itself ran a cycle before connecting Slack. Check
+        // the completed home too, independently of the loop below.
+        writers::restore(h);
+        let mut once = Command::new(common::BIN);
+        once.args(["day", "watch", "once"]);
+        assert_eq!(
+            home::run(h, &mut once, "day.watch", kind),
+            "ok",
+            "seeded watch once"
+        );
     }
     let mut cli = 0;
     let mut usage = Vec::new();
     let mut errors = Vec::new();
-    for (name, words) in cases {
-        writers::restore(&h);
-        let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
+    let commands: Vec<_> = cases.iter().collect();
+    let reasons = parallel(&homes, &commands, |home, &(name, words)| {
+        writers::restore(home);
+        home::run(home, Command::new(common::BIN).args(words), name, kind)
+    });
+    for ((name, words), reason) in commands.into_iter().zip(reasons) {
         // A refusal would count as native too: these must start (#1952).
         if matches!(name.as_str(), "open" | "notify.open" | "serve")
             || (kind == "seeded" && name == "start")
@@ -303,8 +345,8 @@ fn measure(cases: &Cases, kind: &str) -> String {
     }
     // The day.watch row asks for status. Starting the separate
     // loop is the operation in us-23-day-watch.sh.
-    writers::restore(&h);
-    let reason = watcher(&h, kind);
+    writers::restore(h);
+    let reason = watcher(h, kind);
     if kind == "seeded" {
         assert_eq!(
             reason, "ok",
@@ -313,13 +355,13 @@ fn measure(cases: &Cases, kind: &str) -> String {
     }
     let reason = if kind == "plugin" && reason == "ok" {
         // The row stays native only if a saved goal needs no Python too.
-        writers::restore(&h);
+        writers::restore(h);
         fs::write(
             h.data.join("goals.yaml"),
             "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
         )
         .unwrap();
-        watcher(&h, kind)
+        watcher(h, kind)
     } else {
         reason
     };

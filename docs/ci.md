@@ -629,6 +629,12 @@ a broken row fails before the census (#2204).
 
 **Parallel census timing (#2894)**
 
+Four workers first check which commands read settings, then run the variations and extra work-file keys.
+Each worker restores its own snapshot before each command and stops any writers for that home.
+The plugin, seeded and used censuses each run commands on two independent homes.
+Results keep the registry order. The watcher runs after the workers finish.
+The settings probe count includes one unknown setting and four work files per command, plus every variation for each reader.
+
 - **Hypothesis**: Independent temporary homes let CLI probes overlap and cut the second job from 29m38s to at most 20 minutes.
 - **Measurement**: Compare `gh run view 52144998028 --json jobs` with the first complete native-cli run on this branch. Use job start and end times and the nextest times for each census.
 - **Success**: At most 1200 seconds for native-cli-2 with 0 case changes and 0 new failures.
