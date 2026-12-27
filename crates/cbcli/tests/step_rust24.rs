@@ -3781,7 +3781,8 @@ fn signals_reset_on_the_real_clock_matches_python() {
         &decided,
         ", \"origin\": \"plugin:alpha\"",
     );
-    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    let inbox = format!(r#"{{"items":[{item}]}}"#);
+    plant(&home, "day/inbox.json", &inbox);
     for (args, relative, field) in [
         (
             ["signals", "reset", "cut", "Alpha"],
@@ -3805,6 +3806,11 @@ fn signals_reset_on_the_real_clock_matches_python() {
             let stamp = chrono::DateTime::parse_from_rfc3339(field.as_str().unwrap()).unwrap();
             assert_eq!(stamp.offset().local_minus_utc(), 0);
             assert!((before..=after).contains(&stamp.timestamp()));
+            // A reset only reads these two files.
+            for (name, planted) in [("day/inbox.json", &inbox), ("day/pm-edits.jsonl", &edits)] {
+                let kept = std::fs::read(home.data.join(name)).unwrap();
+                assert_eq!(kept, planted.as_bytes(), "{args:?} changed {name}");
+            }
             *field = "invocation time".into();
             let prefix = format!("{relative} ");
             // The planted files hold the real clock.
@@ -4497,9 +4503,10 @@ fn telemetry_status_counts_pending_events_like_python() {
             PLAIN,
             ("settings.yaml", YES),
             ("telemetry.json", state(YES_TIME)),
-            ("logs/events.jsonl", LOG),
         ]),
     });
+    // The setup removes the event log, so plant it afterwards.
+    plant(&h, "logs/events.jsonl", LOG);
     // The dry run prints this machine and this version.
     let version = careerbrew_reports::version();
     h.aliases.push((
