@@ -55,6 +55,7 @@ fn start_home(
     fake_start_tools(&mut h, mode, uv_code, agentbrew);
     let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     update_checkout::linked_checkout(&mut h, &built.canonicalize().unwrap(), true);
+    h.aliases.push((repo().display().to_string(), "<repo>"));
     h
 }
 
@@ -109,6 +110,13 @@ fn plain_home(
     mode: &str,
 ) -> Home {
     let mut h = start_home(id, files, mode, "0", false);
+    // Preflight only asks if this tool exists. The tracer would reject
+    // executing the stand-in.
+    fake_tools(&mut h, &[("python3", "exit 97")]);
+    h.aliases.push((
+        h._dir.path().join("fake-bin").display().to_string(),
+        "<tools>",
+    ));
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -186,6 +194,28 @@ fn a_sealed_update_only_start_matches_python() {
         &["day", "start", "--update-only", "--json"][..],
         &["day", "start", "--update-only"],
     ] {
-        assert_same(&h, args, true, "rust28b-update-sealed");
+        let measure = |side| {
+            let mut got = observe(&h, args, &side);
+            assert_eq!(got.code, Some(0), "{got:?}");
+            let rel = "work/update-success.json";
+            let path = h.data.join(rel);
+            let raw = std::fs::read(&path).unwrap();
+            assert!(raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA"));
+            let keys =
+                |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+            let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+            let saved = store.read_text(&path, None, false).unwrap().unwrap();
+            let normalized = common::portable(saved, &h.aliases);
+            let item = got
+                .files
+                .iter_mut()
+                .find(|file| file.starts_with(rel))
+                .unwrap();
+            *item = common::file_line(rel, normalized.as_bytes());
+            oracle::result(&got)
+        };
+        let input = serde_json::json!(oracle::start(&h, args));
+        let expected = oracle::reference_dispatch(input, measure);
+        assert_eq!(measure(Side::Native), expected);
     }
 }

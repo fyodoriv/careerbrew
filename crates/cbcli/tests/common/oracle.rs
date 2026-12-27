@@ -387,6 +387,16 @@ pub fn reference_current(home: &Home, args: &[&str], input: Value) -> Observed {
 pub fn reference(input: Value, probe: impl FnOnce(Side) -> Value) -> Value {
     answer(&next_case(), input, || probe(Side::Python))
 }
+
+/// The pinned console must agree before its direct reference is saved.
+#[allow(dead_code)]
+pub fn reference_dispatch(input: Value, probe: impl Fn(Side) -> Value) -> Value {
+    reference(input, |side| {
+        let expected = probe(side);
+        assert_eq!(probe(Side::Console), expected);
+        expected
+    })
+}
 pub fn setup_command(home: &Home, args: &[&str]) -> Command {
     if recording() {
         let mut cmd = common::python(home, args);
