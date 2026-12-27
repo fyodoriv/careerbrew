@@ -1675,6 +1675,10 @@ fn one_read_per_calendar_and_credential_even_when_rebuilding() {
     for graph in [false, true] {
         for args in [ARGS, &["__day-watch", "--interval=1", "--turns=1"][..]] {
             let mut h = subscription_home("shared-calendar", "calendar", STALE_SOURCE);
+            // A bounded watcher still obeys the saved switch. Init leaves it off.
+            if args[0] == "__day-watch" {
+                std::fs::write(h.data.join("day/watch.json"), r#"{"state":"on"}"#).unwrap();
+            }
             let (url, requests) = subscription_server(false);
             with_env(&mut h, "CB_LINK", &url);
             with_env(&mut h, "CB_GRAPH", "canary-graph-bearer");
@@ -1711,10 +1715,10 @@ esac"#,
             let graph_reads = count_reads(&reply);
             let out = observe_current(&h, args, &Side::Native);
             assert_eq!(out.code, Some(0), "{args:?}");
-            assert_eq!(requests.try_iter().count(), usize::from(!graph));
+            assert_eq!(requests.try_iter().count(), usize::from(!graph), "{args:?}");
             #[cfg(target_os = "linux")]
             if graph {
-                assert_eq!(graph_reads(), 1);
+                assert_eq!(graph_reads(), 1, "{args:?}");
             }
             let reads = std::fs::read_to_string(h.home.join("reads")).unwrap();
             assert_eq!(reads.trim(), if graph { "graph" } else { "ics" });
