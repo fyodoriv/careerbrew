@@ -1477,3 +1477,55 @@ fn a_damaged_settings_file_hands_over_each_learn_command() {
         }
     }
 }
+
+/// #2904, audit row 20: PyYAML skips one byte order mark.
+#[test]
+fn learn_concepts_with_a_byte_order_mark_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "concepts-bom",
+        cli: &[START_ALPHA],
+        files: &[(".plaintext", "")],
+    });
+    let bom = concepts_file(&home, "in/bom.yaml", &format!("\u{feff}{CONCEPTS}"));
+    for (label, last) in [
+        ("learn.concepts bom check", "--check"),
+        ("learn.concepts bom", "--consume"),
+    ] {
+        assert_same(
+            &home,
+            &["learn", "concepts", "alpha", &bom, last],
+            true,
+            label,
+        );
+    }
+}
+
+/// #2904, audit row 21: Python reads `str(Path(..))`, which drops `./`. A
+/// relative path is read in the folder of the checkout.
+#[test]
+fn learn_note_set_with_a_dot_path_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "note-dot",
+        cli: &[START_ALPHA],
+        files: &[(".plaintext", "")],
+    });
+    extend(&home, &[("in/note.md", "Synthetic note.\n")], &[]);
+    let dot = format!("{}/in/./note.md", home.home.to_str().unwrap());
+    for (label, source, rest) in [
+        ("learn.note dot", dot.as_str(), &["--consume"][..]),
+        ("learn.note relative", "./LICENSE", &[][..]),
+        ("learn.note missing", "./no-such.md", &[][..]),
+    ] {
+        let mut args = vec!["learn", "note", "alpha", "01-core.md", "--set", source];
+        args.extend_from_slice(rest);
+        assert_same(&home, &args, true, label);
+    }
+    assert_same(
+        &home,
+        &["learn", "concepts", "alpha", "./no-such.yaml"],
+        true,
+        "learn.concepts missing dot path",
+    );
+}
