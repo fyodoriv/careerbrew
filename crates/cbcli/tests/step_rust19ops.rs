@@ -264,6 +264,10 @@ fn ops_status_matches_python_in_an_initialized_home() {
             cli: &[],
             files,
         });
+        if id == "ops-zone-name" {
+            assert_refused_unwritten(&home, &["ops", "status"], id);
+            continue;
+        }
         restore(&home);
         assert_damage(&home,&["ops","status"],"error: settings.yaml, line 1: timezone must be an IANA time zone such as Europe/Berlin (fix: careerbrew config set timezone Europe/Berlin). Nothing was changed.");
     }
@@ -301,14 +305,7 @@ fn ops_status_reads_the_zone_as_python_does() {
             files,
         });
         with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
-        let args = ["ops", "status"];
-        if served {
-            assert_same(&home, &args, true, id);
-        } else {
-            oracle::native_stop(&home, &args, id);
-            restore(&home);
-            assert_damage(&home,&args,"error: settings.yaml, line 1: timezone must be an IANA time zone such as Europe/Berlin (fix: careerbrew config set timezone Europe/Berlin). Nothing was changed.");
-        }
+        assert_eq!(assert_same(&home, &["ops", "status"], served, id), served);
     }
 }
 

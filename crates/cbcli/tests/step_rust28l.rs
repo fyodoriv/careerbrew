@@ -325,7 +325,19 @@ fn a_home_used_day_after_day_is_served() {
                         Some(if args.last() == Some(&"email") { 0 } else { 2 })
                     );
                     restore(&home);
-                    std::fs::write(home.data.join("settings.yaml"), "{}\n").unwrap();
+                    // A missing ladder omits the grade from the saved log. Compare
+                    // against another missing ladder, not the installed default.
+                    let control = if id == "rust28l-ladder" {
+                        assert!(!got
+                            .events
+                            .iter()
+                            .any(|event| event.contains("work.ladder_grade")));
+                        assert!(got.files.iter().any(|file| file.starts_with("day/log-")));
+                        "ladder: other\n"
+                    } else {
+                        "{}\n"
+                    };
+                    std::fs::write(home.data.join("settings.yaml"), control).unwrap();
                     let mut default = observe_current(&home, args, &Side::Native);
                     for result in [&mut got, &mut default] {
                         result.files.retain(|f| !f.starts_with("settings.yaml "));

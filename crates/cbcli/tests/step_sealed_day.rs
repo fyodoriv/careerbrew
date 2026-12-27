@@ -388,7 +388,7 @@ fn commands() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
     CASES.iter().copied().chain([run])
 }
 
-/// The `REFUSED` rows a command serves, because what the row changes does not
+/// The recorded rows a command serves, because what the row changes does not
 /// change its answer: there it must match Python. Every other pair hands over,
 /// so a pair that starts or stops being served fails the test.
 fn never_reads(args: &[&str], row: usize) -> bool {
@@ -415,6 +415,37 @@ fn never_reads(args: &[&str], row: usize) -> bool {
         "next" | "plan" => matches!(row, 2..=4 | 8),
         _ => false,
     }
+}
+
+// Previously handed over and therefore absent from the recorded cases.
+fn serves_setting(args: &[&str], row: usize) -> bool {
+    matches!(row, 3..=5) || row == 6 && args[1] == "question"
+}
+
+fn check_setting(h: &Home, args: &[&str], row: usize) {
+    let read = || {
+        let mut got = common::observe(h, args, &Side::Native);
+        got.files.retain(|line| !line.starts_with("settings.yaml "));
+        (oracle::result(&got), sealed_texts(h))
+    };
+    let got = read();
+    assert_ne!(got.0["code"], 64);
+    if row == 3 && args[1] == "pm-grade" {
+        assert_eq!(got.0["code"], 2);
+        assert_eq!(
+            got.0["stdout"],
+            "error: unknown ladder other; have ['generic-swe'] (breaks US-88)\n"
+        );
+        assert!(h.data.join("day/log-2026-11-20.md").exists());
+        return;
+    }
+    let control = match (row, args[1]) {
+        (3, "send") => "ladder: absent\n",
+        (6, _) => "timezone: Europe/Paris\n",
+        _ => "{}\n",
+    };
+    apply(h, &Change::Write(SETTINGS, control));
+    assert_eq!(got, read(), "row {row}: {args:?}");
 }
 
 /// On the day of a clock change these read dates or one instant, not the
@@ -468,7 +499,13 @@ fn assert_served_list() {
                 common::assert_damage(&h, args, &format!("error: {file}, item 1, key {key}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
                 assert_eq!(fs::read(&h.key).ok(), before);
             } else {
-                note_pair(&mut h, args, never_reads(args, n), &label, &mut wrong);
+                note_pair(
+                    &mut h,
+                    args,
+                    never_reads(args, n) || serves_setting(args, n),
+                    &label,
+                    &mut wrong,
+                );
             }
         }
     }
@@ -536,6 +573,9 @@ fn unsupported_homes_are_left_alone() {
                         assert_sealed_texts(&h, args, &format!("row-{n}-{c}"));
                     }
                 }
+            } else if serves_setting(args, n) {
+                common::native_checkout(&mut h);
+                check_setting(&h, args, n);
             } else if damaged_pm_input(args, changes).is_none() {
                 assert_untouched(&h, args, &format!("row {n}"));
             }

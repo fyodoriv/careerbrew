@@ -16301,11 +16301,14 @@ A source-only update reads checkouts and step declarations. It still refreshes a
 Both day run formats use the same plan. JSON keeps the declared timeout even when no step is running.
 Disabling the watcher at start still permits the requested refresh. A single watcher turn skips the sleep interval.
 A numeric flag such as `run_pages: 1` enables the flag. An empty timezone selects local time.
+Operations status retains its named refusal for an unknown zone name.
 An unquoted hour can become an integer in YAML. Run `careerbrew config set work_start "08:00"` to save a time as text.
 For a boolean in a whole-number setting, the error shows the parser's range and a command that saves its default.
 The typed view lasts for one call and applies only to the same file contents.
 Config edits read the original YAML under lock, including keys unrelated to the repair.
-The inbox skips a missing promotion target. An explicit assessment reports the ladder error and checkup reports the failed coverage step.
+The inbox skips a missing promotion target. An explicit assessment reports the ladder error.
+Checkup lists the failed coverage step in the saved report and leaves the previous coverage unchanged.
+A send preview still saves the day log without a ladder grade.
 
 - **Hypothesis**: Shared typed reads remove unnamed handovers without changing the pinned answers.
 - **Measurement**: Compare the hosted `python_need` census and the `step_settings_census` replay with run 52087579147.

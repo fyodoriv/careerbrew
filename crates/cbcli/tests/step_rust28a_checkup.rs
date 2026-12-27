@@ -250,10 +250,18 @@ fn checkup_hands_over_what_it_cannot_match() {
     );
     let got = common::observe(&h, &["checkup", "--offline"], &common::Side::Native);
     assert_eq!(got.code, Some(1));
+    assert!(got.stdout.contains("checkup: blocked"), "{}", got.stdout);
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("out/reports/latest.json")).unwrap())
+            .unwrap();
     assert!(
-        got.stdout.contains("unknown ladder no-such"),
-        "{}",
-        got.stdout
+        report["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["label"] == "promo coverage"
+                && row.to_string().contains("unknown ladder no-such")),
+        "{report}"
     );
     assert!(!h.data.join("checkup.json").exists());
 }

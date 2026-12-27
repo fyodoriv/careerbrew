@@ -336,6 +336,8 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             {
                 text(v, None)
             }
+            // Ops names an unknown zone in the refusal ledger. Preserve that route for text.
+            ("timezone", _, Canon::Str(_)) if name == "ops.status" => Some(value.clone()),
             ("timezone" | "standup_tz", _, v) if used => Some(zone(v).ok_or_else(|| invalid("an IANA time zone such as Europe/Berlin", "Europe/Berlin"))?),
             ("ladder", _, v) if matches!(name, "ladder.levels" | "machine.ready") => text(v, None),
             ("ladder", _, Canon::Map(_) | Canon::List(_)) if used => return Err(invalid("a ladder name", "generic-swe")),
