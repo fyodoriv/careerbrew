@@ -12933,7 +12933,11 @@ With no key and no terminal, the binary reads one line from stdin.
 A line cannot be read twice, so every check that hands over to Python comes before the read.
 The binary then decides the line as Python's `Fernet(key.encode())` does, and writes the same key.
 It never prints the key.
-A terminal with no key still goes to Python, which shows a hidden prompt.
+At a terminal with no key, the binary shows Python's hidden prompt, `pairing key (hidden): ` (#2901).
+It keeps the spaces of a typed key, as `getpass` does.
+Ctrl-C at the prompt turns the echo on again and ends with code 130.
+Ctrl-D on an empty line ends with code 1 and records `eoferror`, as Python does; the native command prints one error line, not a traceback.
+One difference remains: with a terminal on stdin and no `/dev/tty`, Python reads stdin with its echo off, and the native command stops with `could not read the hidden input`.
 
 Stdin text that is not UTF-8 gets Python's answer for the locale.
 In the C and POSIX locales and in UTF-8 mode, the key is not valid.
@@ -12941,6 +12945,17 @@ In another UTF-8 locale, the line is the codec error, with class `unicodedecodee
 The binary refuses before the read when `PYTHONIOENCODING` is set or the locale has another codeset.
 It also refuses before the read when this user cannot write the key file or its folder, or does not own an older key file.
 The key file has mode 600 before it holds the key.
+
+#### Normal path and name inputs (#2901)
+
+These inputs are native now.
+This replaces the older hand-over notes for them.
+
+- `work project explain`, `prd`, `memory` and `reference` take a file path outside ASCII.
+- `work project explain`, `prd`, `drill progress` and `metrics time-saved` take a data folder path outside ASCII, with a slash at the end or with doubled slashes.
+- `pair init` takes a `HOME` that ends in a slash.
+- `work project add` and `show` refuse an invalid name outside ASCII with Python's error.
+- `work project source <name>` with no kind or reference prints Python's error.
 
 #### Day review points
 

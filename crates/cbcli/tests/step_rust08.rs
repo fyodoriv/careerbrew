@@ -10,7 +10,10 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::{assert_same, prepare_setup};
+#[path = "common/terminal.rs"]
+mod terminal;
+use oracle::{assert_same, prepare_setup, result};
+use terminal::observe_typed;
 
 use common::*;
 use std::os::unix::fs::PermissionsExt;
@@ -100,6 +103,132 @@ fn pair_join_replaces_an_existing_key() {
         true,
         "pair.join"
     ));
+}
+
+/// #2901 row 21: with no key argument at a terminal, `join` asks for the key
+/// without showing it, as `getpass` does.
+#[test]
+fn pair_join_reads_a_hidden_key_at_a_terminal() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "pair-join-terminal",
+        cli: &[],
+        files: &[],
+    });
+    for (typed, label) in [(KEY, "a key"), ("not-a-pairing-key", "not a key")] {
+        let python = observe_typed(&home, &["pair", "join"], &Side::Python, typed);
+        let native = observe_typed(&home, &["pair", "join"], &Side::Native, typed);
+        assert_eq!(result(&native), result(&python), "{label}");
+        assert!(!native.stdout.contains(typed), "{label}: shown");
+    }
+    observe_typed(&home, &["pair", "join"], &Side::Native, KEY);
+    assert_eq!(std::fs::read_to_string(pair_key(&home)).unwrap(), KEY);
+}
+
+/// Ctrl-C and Ctrl-D at the hidden prompt give the echo back and save no key.
+/// Ctrl-D ends as Python's `EOFError` does: the same exit code and events.
+#[test]
+fn ctrl_c_and_ctrl_d_at_the_key_prompt_give_the_echo_back() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "pair-join-keys",
+        cli: &[],
+        files: &[],
+    });
+    for (typed, code) in [(b"\x03", 130), (b"\x04", 1)] {
+        restore(&home);
+        assert_eq!(key_at_prompt(&home, typed), (Some(code), true), "{typed:?}");
+        assert!(!pair_key(&home).exists(), "{typed:?}");
+    }
+    // Python's traceback holds paths: keep its exit code, events and files.
+    let key = oracle::next_case();
+    let start = oracle::start(&home, &["pair", "join"]);
+    let python = oracle::answer(&key, start, || {
+        let seen = common::observe_typed(&home, &["pair", "join"], &Side::Python, Some("\u{4}"));
+        serde_json::json!([seen.code, seen.events, seen.files])
+    });
+    let ended = observe_typed(&home, &["pair", "join"], &Side::Native, "\u{4}");
+    assert_eq!(
+        serde_json::json!([ended.code, ended.events, ended.files]),
+        python
+    );
+}
+
+/// Types `keys` at the hidden prompt of `pair join`. Returns the exit code and
+/// whether the echo is on once the command has ended.
+fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
+    use std::io::{Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+
+    // The test keeps the slave open, so it can read the attributes at the end.
+    let (mut master, slave) = terminal_pair();
+    let echo = || {
+        // SAFETY: tcgetattr initializes the termios of the open terminal.
+        let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
+        assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
+        attrs.c_lflag & libc::ECHO != 0
+    };
+    let mut command = std::process::Command::new(BIN);
+    base(&mut command, home);
+    command
+        .args(["pair", "join"])
+        .stdin(slave.try_clone().unwrap())
+        .stdout(slave.try_clone().unwrap())
+        .stderr(slave.try_clone().unwrap());
+    // SAFETY: only async-signal-safe calls, to give the child its terminal.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().unwrap();
+    drop(command);
+    let mut seen = Vec::new();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !seen.ends_with(b"(hidden): ") || echo() {
+        assert!(std::time::Instant::now() < deadline, "no hidden prompt");
+        let mut ready = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one initialized descriptor entry for an open file.
+        if unsafe { libc::poll(&mut ready, 1, 10) } > 0 {
+            let mut chunk = [0_u8; 512];
+            let read = master.read(&mut chunk).unwrap();
+            seen.extend_from_slice(&chunk[..read]);
+        }
+    }
+    master.write_all(keys).unwrap();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(std::time::Instant::now() < deadline, "the prompt stayed");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    (status.code(), echo())
+}
+
+/// #2901 row 25: a `HOME` that ends in `/` names the same key file.
+#[test]
+fn pair_init_takes_a_home_that_ends_in_a_slash() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "pair-home-slash",
+        cli: &[],
+        files: &[],
+    });
+    let spelled = format!("{}/", home.home.display());
+    with_env(&mut home, "HOME", &spelled);
+    assert!(assert_same(&home, &["pair", "init"], true, "pair.init"));
+    let native = observe(&home, &["pair", "init"], &Side::Native);
+    assert_eq!(native.code, Some(0));
+    assert_eq!(std::fs::read_to_string(pair_key(&home)).unwrap().len(), 44);
 }
 
 /// Both commands print through `say`: with terms to redact, the native
