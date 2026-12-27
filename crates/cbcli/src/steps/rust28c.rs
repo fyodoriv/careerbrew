@@ -1439,8 +1439,9 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
 pub(super) use inputs::{promo_time_error, watch_promo_fails};
 
 /// A source failure belongs to its cursor. None still hands a supported
-/// remote account or subscription to Python before the cycle writes.
+/// remote subscription to Python before the cycle writes.
 pub(super) enum WatchSource {
+    Mail,
     Empty,
     Local,
     Failed(&'static str),
@@ -1488,10 +1489,13 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
         return Some(Failed("AttributeError"));
     }
-    (source == "calendar" && rows.iter().all(|row| {
+    if source == "mail" {
+        return Some(WatchSource::Mail);
+    }
+    rows.iter().all(|row| {
         matches!(super::rust14::get(row, "kind"), Some(Canon::Str(kind)) if kind == "ics")
             && matches!(super::rust14::get(row, "path"), Some(Canon::Str(path)) if !path.is_empty())
-    }))
+    })
     .then_some(Local)
 }
 
