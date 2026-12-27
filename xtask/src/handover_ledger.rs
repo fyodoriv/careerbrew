@@ -111,16 +111,44 @@ fn open(rows: &[Row]) -> usize {
         .count()
 }
 
+// The sentence is part of the primary key. Step 12 replaces these six
+// obsolete installation instructions. Only the exact successor counts.
+const REPAIR_KEYS: &[(&str, &str, &str)] = &[
+    ("checkup",
+      "The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.",
+      "The Python in .venv is built for another CPU, so move the old .venv out of the checkout and run `careerbrew checkup` again."),
+    ("open;notify.open;serve",
+      "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.",
+      "No web server can start here, so run `scripts/build-native.sh`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again."),
+    ("start",
+      "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.",
+      "This `careerbrew` program was built from another checkout, so run `scripts/build-native.sh` and `scripts/install-launcher.sh` in this checkout and run `careerbrew start` again."),
+    ("POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/teach/feedback",
+      "The coaching step cannot run code with this install or exercise folder setting, so run uv sync in the careerbrew folder and start the web app again.",
+      "The coaching step cannot run code here, so check the exercise folder and install python3 on PATH (on macOS run `brew install python`) before restarting the web app."),
+    ("exercises.check;exercises.submit;exercises.sync",
+      "Running solutions needs the checkout Python environment, so run uv sync in the careerbrew folder and run the command again.",
+      "Running solutions needs python3 on PATH, so install Python (on macOS run `brew install python`) and try again."),
+    ("teach.next;teach.complete;teach.feedback;teach.improvements",
+      "An exercise step needs the Python in the checkout, so run uv sync and try again.",
+      "An exercise step needs python3 on PATH, so install Python (on macOS run `brew install python`) and try again."),
+];
+
 fn compare(rows: &[Row], base: &[Row]) -> Result<usize, String> {
-    let decisions: BTreeMap<_, _> = rows.iter().map(|row| (row.key(), row.decision)).collect();
+    let mut decisions: BTreeMap<_, _> = rows.iter().map(|row| (row.key(), row.decision)).collect();
     for row in base {
-        let Some(decision) = decisions.get(&row.key()) else {
+        let Some(decision) = decisions.remove(&row.key()).or_else(|| {
+            let &(command, _, updated) = REPAIR_KEYS
+                .iter()
+                .find(|&&(command, old, _)| row.key() == (command, old))?;
+            decisions.remove(&(command, updated))
+        }) else {
             return Err(format!(
                 "missing baseline row '{}' / '{}'; keep it and record the closing PR as done",
                 row.command, row.input
             ));
         };
-        if row.decision == Decision::Done && *decision == Decision::Port {
+        if row.decision == Decision::Done && decision == Decision::Port {
             return Err(format!(
                 "reopened port row '{}' / '{}'",
                 row.command, row.input
@@ -364,6 +392,24 @@ mod tests {
             read(text.as_bytes()).err().as_deref(),
             Some("the file must end with a line end")
         );
+    }
+
+    #[test]
+    fn an_install_repair_may_only_move_to_its_exact_successor_once() {
+        for &(command, old, new) in REPAIR_KEYS {
+            let row = |input: &str| Row {
+                command: command.to_owned(),
+                input: input.to_owned(),
+                source: "setup.rs".into(),
+                class: Class::State,
+                decision: Decision::Refuse,
+                issue: String::new(),
+            };
+            assert_eq!(compare(&[row(new)], &[row(old)]), Ok(0));
+            assert!(compare(&[row("Other repair.")], &[row(old)]).is_err());
+            assert!(compare(&[row(new)], &[row(old), row(new)]).is_err());
+            assert!(compare(&[], &[row(old)]).is_err());
+        }
     }
 
     #[test]

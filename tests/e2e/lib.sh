@@ -74,6 +74,14 @@ handed_over() { # handed_over <why> <command words>
 # Use a separate entry for direct attempts. No such entry is a ledger row.
 if [ -n "${E2E_HANDOVERS:-}" ]; then
   for tool in python python3 uv uvx; do
+    # The hosted guard verifies the story, isolated arguments and exact exercise harness.
+    # Keep the local blocker unless that guard is mounted over the interpreter.
+    if [[ "$tool" == python3 && -n "${RUNNER_TEMP:-}" &&
+          /usr/bin/python3 -ef "$RUNNER_TEMP/no-python/stand-in" &&
+          "$(cat "$RUNNER_TEMP/no-python/step")" == e2e ]]; then
+      ln -s /usr/bin/python3 "$SCRATCH/bin/python3"
+      continue
+    fi
     cat > "$SCRATCH/bin/$tool" <<'BLOCK'
 #!/bin/sh
 printf '%s\tdirect start\n' "${0##*/}" >> "$E2E_HANDOVERS"

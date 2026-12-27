@@ -4,6 +4,10 @@
 
 The removal covers the application package, its type marker and the root Python manifests.
 Keep the exercise interpreter and grader separate. Recording still uses the pinned archive.
+The story runner sends python3 to the hosted guard only when the guard is mounted.
+It checks the story, arguments and exercise harness before allowing a grade.
+The ledger uses command and sentence as the row key. Step 12 migrates six exact keys to repairs that work without Python package files.
+The check still rejects a missing replacement, a second use of the same replacement or any other renamed row.
 The hosted checks, native, native-cli, xtask and e2e parts must all pass without the package.
 Stop on one broken command or unapproved interpreter call.
 
