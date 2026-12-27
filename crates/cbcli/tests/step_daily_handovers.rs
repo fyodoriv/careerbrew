@@ -293,15 +293,8 @@ fn notify_check_that_cannot_save_stops_without_python() {
         "notify-bad-key",
         &[PLAIN, ("settings.yaml", "notify_events: true\n")],
     );
-    let key = sealed
-        .env
-        .iter()
-        .rev()
-        .find(|(name, _)| name == "CAREERBREW_KEY_FILE")
-        .map(|(_, value)| value.clone())
-        .unwrap();
     std::fs::remove_file(sealed.data.join(".plaintext")).unwrap();
-    std::fs::write(key, "not a key\n").unwrap();
+    std::fs::write(&sealed.key, "not a key\n").unwrap();
     common::keep(&sealed);
     let stopped = common::observe(&sealed, &["notify", "check"], &common::Side::Native);
     assert_eq!(stopped.code, Some(2), "{}", stopped.stdout);
