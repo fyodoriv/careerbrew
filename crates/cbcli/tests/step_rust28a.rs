@@ -2391,39 +2391,56 @@ fn open_replaces_an_old_server_with_the_named_front() {
     }
 }
 
-/// A server started from a link, as Python starts it, is replaced when
-/// `CAREERBREW_WEB_BIN` names that link.
+/// A server started as Python starts it is replaced: from a link that
+/// `CAREERBREW_WEB_BIN` names, and from `bin/my-front` when it names
+/// `./bin/my-front`.
 #[test]
 fn open_replaces_an_old_server_started_from_a_link() {
-    let port = free_port();
-    let mut h = start_home("rows2088-linked", port);
-    let front = h.home.join("my-front");
-    executable(&front, FRONT);
-    let link = h.home.join("linked-front");
-    std::os::unix::fs::symlink(&front, &link).unwrap();
-    let browser = fake_browser(&h.home);
-    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
-    with_env(&mut h, "CAREERBREW_WEB_BIN", link.to_str().unwrap());
-    let shown = front.canonicalize().unwrap().display().to_string();
-    let _front = Front(h.data.clone(), shown.clone());
-    // The first start leaves the token the next one pings with.
-    let (code, said, errors) = opened(&h, &browser);
-    assert_eq!(code, Some(0), "{said}{errors}");
-    stop_tracked(&h.data, port);
-    let mut old = Child(
-        Command::new(&link)
-            .args(["serve", "--port", &port.to_string()])
-            .spawn()
-            .unwrap(),
-    );
-    until_listening(port);
-    let state = format!("{{\"pid\": {}, \"port\": {port}}}", old.0.id());
-    std::fs::write(h.data.join("day/web.json"), state).unwrap();
-    let (code, said, errors) = opened(&h, &browser);
-    assert_eq!(code, Some(0), "{said}{errors}");
-    assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
-    let command = command_line(&tracked_pid(&h.data));
-    assert!(command.contains(&shown), "{command}");
+    for (id, named, started) in [
+        ("rows2088-linked", "linked-front", "linked-front"),
+        ("rows2088-written", "./bin/my-front", "bin/my-front"),
+    ] {
+        let port = free_port();
+        let mut h = start_home(id, port);
+        std::fs::create_dir_all(h.home.join("bin")).unwrap();
+        let front = h.home.join("bin/my-front");
+        executable(&front, FRONT);
+        std::os::unix::fs::symlink(&front, h.home.join("linked-front")).unwrap();
+        let browser = fake_browser(&h.home);
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+        with_env(&mut h, "CAREERBREW_WEB_BIN", named);
+        let shown = front.canonicalize().unwrap().display().to_string();
+        let _front = Front(h.data.clone(), shown.clone());
+        let open = |h: &Home| {
+            let mut cmd = Command::new(BIN);
+            cmd.arg("open");
+            base(&mut cmd, h);
+            cmd.current_dir(&h.home).env("BROWSER", &browser.0);
+            let out = cmd.output().unwrap();
+            let text = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert_eq!(out.status.code(), Some(0), "{named}: {text}");
+        };
+        // The first start leaves the token the next one pings with.
+        open(&h);
+        stop_tracked(&h.data, port);
+        let mut old = Child(
+            Command::new(started)
+                .current_dir(&h.home)
+                .args(["serve", "--port", &port.to_string()])
+                .spawn()
+                .unwrap(),
+        );
+        until_listening(port);
+        let state = format!("{{\"pid\": {}, \"port\": {port}}}", old.0.id());
+        std::fs::write(h.data.join("day/web.json"), state).unwrap();
+        open(&h);
+        assert!(
+            old.0.try_wait().unwrap().is_some(),
+            "{named}: the old server runs"
+        );
+        let command = command_line(&tracked_pid(&h.data));
+        assert!(command.contains(&shown), "{named}: {command}");
+    }
 }
 
 /// Each switch that cannot work says why and leaves the old server answering.

@@ -991,15 +991,21 @@ fn command_of(pid: i64) -> String {
 
 /// True when the process runs `serve` of the front `CAREERBREW_WEB_BIN`
 /// names, under any file name: Python replaces that server too. Python starts
-/// the path as written and this program the resolved one, so both count.
+/// `str(Path(value))`, which drops `.` parts, and this program the resolved
+/// path, so the written, the Python and the resolved spelling all count.
 fn runs_named_front(pid: i64) -> bool {
     let Some(named) = std::env::var_os("CAREERBREW_WEB_BIN").filter(|bin| !bin.is_empty()) else {
         return false;
     };
     let named = PathBuf::from(named);
+    let python: PathBuf = named
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
     let resolved = named.canonicalize().ok();
     let command = format!(" {} ", command_of(pid).trim());
-    std::iter::once(named)
+    [named, python]
+        .into_iter()
         .chain(resolved)
         .any(|front| command.contains(&format!(" {} serve ", front.display())))
 }
