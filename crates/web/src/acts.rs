@@ -395,13 +395,26 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     }
     // The lesson reads these files: a shape it cannot read is Python's.
     careerbrew_day::pm_learn::rules(&ctx.root, None).ok()?;
-    let path = sub(&ctx.root, &format!("day/pm-{day}.md"))?;
+    let relative = format!("day/pm-{day}.md");
     let edited = !careerbrew_day::strip(&note).is_empty();
     if edited {
-        ctx.store().write_text(&path, &note).ok()?;
-    } else if path.exists() {
-        careerbrew_vault::write_mark::mark();
-        std::fs::remove_file(&path).ok()?;
+        use careerbrew_vault::atomic::StoreError;
+        match ctx.store().write_text(&ctx.root.join(&relative), &note) {
+            Ok(()) => {}
+            Err(StoreError::Vault | StoreError::Utf8) if ctx.key_file.exists() => {
+                return Some(Err((
+                    500,
+                    "Could not encrypt the PM draft. Check the vault key and try again.".into(),
+                )));
+            }
+            Err(_) => return None,
+        }
+    } else {
+        let path = sub(&ctx.root, &relative)?;
+        if path.exists() {
+            careerbrew_vault::write_mark::mark();
+            std::fs::remove_file(&path).ok()?;
+        }
     }
     // The lesson is extra: a failure here never fails the save (issue #185).
     if careerbrew_day::pm_learn::record(&ctx.root, &day, &note, "web").is_err() {
@@ -427,19 +440,6 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
 const TASKS: &str = "work/tasks.yaml";
 const MAX_HOURS: f64 = 200.0;
 const MAX_RATIO: f64 = 10.0;
-
-/// A `YYYY-MM-DD` text `date.fromisoformat` reads as the same date.
-fn iso_date(value: &str) -> bool {
-    let b = value.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-        && &value[..4] != "0000"
-        && chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok()
-}
 
 /// `priorities.load()` for a task file PyYAML wrote: each task a map with
 /// an `id` and no legacy `link`. Any other shape returns None, and so does
@@ -559,14 +559,8 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
     };
     let due = match body.get("due") {
         None | Some(Value::Null) => Canon::Null,
-        Some(Value::String(s))
-            if s.is_empty()
-                || iso_date(s)
-                || careerbrew_day::planner::has_valid_compact_date_prefix(s) =>
-        {
-            text(s)
-        }
-        Some(Value::String(s)) if crate::day_views::iso_day(s).is_none() => {
+        Some(Value::String(s)) if s.is_empty() || crate::day_views::iso_day(s).is_some() => text(s),
+        Some(Value::String(s)) => {
             return Some(bad_request(&format!(
                 "due must be a date like 2026-10-21, not {}",
                 careerbrew_career::py::repr(s)
@@ -892,11 +886,7 @@ mod tests {
     }
 
     #[test]
-    fn dates_and_routes() {
-        assert!(iso_date("2026-11-25"));
-        assert!(!iso_date("2026-02-30"));
-        assert!(!iso_date("20261125"));
-        assert!(!iso_date("0000-01-01"));
+    fn routes_log_their_action_and_keep_their_cache() {
         assert!(web_act("tasks.done") && web_act("config") && !web_act("timing"));
         assert!(keeps_cache("/api/timing") && !keeps_cache("/api/tasks"));
     }

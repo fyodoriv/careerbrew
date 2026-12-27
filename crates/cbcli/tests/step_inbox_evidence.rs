@@ -87,3 +87,65 @@ fn an_id_that_ends_with_a_line_break_still_gives_a_signal() {
         ),
     );
 }
+
+#[test]
+fn github_delivery_matches_a_substring_or_a_map_key() {
+    for (id, tags) in [
+        ("github-text-tags", r#""other-delivery-event""#),
+        ("github-map-tags", r#"{"delivery": false}"#),
+    ] {
+        let evidence = format!(
+            r#"{{"id":"github:7","kind":"github","url":"https://example.invalid/sample/demo/pull/7","title":"Synthetic","at":"2026-11-19T09:00:00+00:00","tags":{tags}}}"#
+        );
+        same(id, Box::leak(evidence.into_boxed_str()));
+    }
+}
+
+#[test]
+fn ladder_and_evidence_tags_change_the_saved_promotion_goal() {
+    strict(NOW);
+    for (id, wanted, actual) in [
+        (
+            "ladder-map-keys",
+            "{delivery: false}",
+            r#"{"delivery":false}"#,
+        ),
+        ("ladder-text-letters", "xz", r#""xy""#),
+    ] {
+        // With no match, Delivery outranks Mentoring. One match closes it.
+        let ladder = format!(
+            "id: sample\nlevels: [senior]\ncompetencies:
+- id: delivery
+  name: Delivery
+  weight: 2
+  signals:
+    tags: {wanted}
+  expect: {{senior: 1}}
+- id: mentoring
+  name: Mentoring
+  weight: 1
+  signals: {{tags: [coaching]}}
+  expect: {{senior: 1}}
+"
+        );
+        let evidence = format!(
+            r#"{{"id":"github:7","kind":"github","title":"Synthetic","at":"2026-11-19T09:00:00+00:00","tags":{actual}}}"#
+        );
+        let files = vec![
+            PLAIN,
+            ("settings.yaml", "ladder: sample\ntarget_level: senior\n"),
+            ("ladders/sample.yaml", Box::leak(ladder.into_boxed_str())),
+            ("work/evidence.jsonl", Box::leak(evidence.into_boxed_str())),
+        ];
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        native_checkout(&mut home);
+        assert_same(&home, &["day", "inbox"], true, id);
+        let inbox = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+        assert!(inbox.contains("Close the Mentoring gap"), "{id}: {inbox}");
+        assert!(!inbox.contains("Close the Delivery gap"), "{id}: {inbox}");
+    }
+}

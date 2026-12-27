@@ -1,4 +1,4 @@
-//! More cases of `tests/unit/test_job_search.py` (#2088), on the native
+//! More cases of job search (#2088), on the native
 //! binary. No Python runs. Synthetic data only.
 mod port_home;
 use port_home::Home;

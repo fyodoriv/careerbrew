@@ -240,9 +240,17 @@
         ],
         "stdout": "error: plugin zyxquo extends other, which is not installed (fix: `careerbrew plugin add <other repo>` first)\n"
       },
-      "served": false,
+      "served": true,
       "start": "20e97b2a560554707c2d4f95e247e584de9d13a6649d8ee163efb95f858da98a"
+    },
+    "step_syntax_and_command_deployment_refusals#0": {
+      "answer": [
+        "error: work_steps: Expecting ',' delimiter: line 1 column 15 (char 14)\n",
+        "error: common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh\n",
+        "error: legacy command archive verification failed; existing archive preserved\n"
+      ],
+      "start": "f65febb37ca26fc487fc672ec599234967244c3583dc6a10a0dd23d6bb14a39e"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

@@ -1077,6 +1077,17 @@ fn through_proxy(url: &str, headers: &[(&str, String)], limit: std::time::Durati
 /// True when only Python can send this connector's requests with these proxy
 /// settings. `collect` asks before the first request.
 pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
+    address_of(kind, cfg).is_some_and(|address| {
+        careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address)
+    })
+}
+
+/// True for a connector address outside ASCII, which `split_url` refuses.
+pub(super) fn odd_address(kind: &str, cfg: &Canon) -> bool {
+    address_of(kind, cfg).is_some_and(|address| !address.is_ascii())
+}
+
+fn address_of<'a>(kind: &str, cfg: &'a Canon) -> Option<&'a str> {
     let (key, default) = match kind {
         "github" => ("api", "https://api.github.com"),
         "jira" => ("base_url", ""),
@@ -1085,13 +1096,12 @@ pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
         "zoom" => ("", "https://api.zoom.us/"),
         "pagerduty" => ("api", PAGERDUTY_API),
         "outlook" => ("api", GRAPH_API),
-        _ => return false,
+        _ => return None,
     };
-    let address = match get(cfg, key) {
+    Some(match get(cfg, key) {
         Some(Canon::Str(address)) => address,
         _ => default,
-    };
-    careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address)
+    })
 }
 
 /// urllib's `getproxies()` on macOS reads the system proxy settings
@@ -1221,11 +1231,16 @@ fn this_machine(netloc: &str) -> bool {
     })
 }
 
-/// True for a connector a watcher turn runs: the person's own `github` one,
+/// True for a connector a watcher turn runs: the person's own GitHub or Slack,
 /// with settings read here as Python reads them, so no setting stops the turn
 /// after its first write.
 pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
     let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
+    // Slack uses a fixed endpoint. Only the token reference and optional
+    // search query come from its settings. Resolve the token during collection.
+    if matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "slack") {
+        return origin == "user" && text("token") && opt_str(cfg, "query").is_ok();
+    }
     let api = match get(cfg, "api") {
         None => true,
         Some(Canon::Str(api)) => split_url(api).is_some_and(|parts| {

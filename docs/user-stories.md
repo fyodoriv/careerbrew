@@ -802,6 +802,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a goal with the topic `ai engineering`, when the teacher picks the next step, then the AI engineering patterns come first and each lesson shows its guide links; without the topic the order stays as above and no AI exercise is offered (`crates/cbcli/tests/ai_track.rs`, `web/src/teach.test.tsx`).
   - Given a goal with the topic `ai engineering`, when I solve an exercise, then one new flashcard follows it (due reviews go first) from an area whose lesson I confirmed, the area I just practiced first; it comes back when it is due. A failed exercise, a full daily card limit or cards I rated low bring no new card (`crates/cbcli/tests/teach_flow.rs`).
   - Given a submission, when it runs, then I see tests passed, whether it meets the expected complexity, readability findings, and a score; time is stored.
+  - Given that Python exercises are the practice language, when I run one, then it uses my own `python3` and careerbrew itself starts no Python. Without `python3` I read one sentence that names the fix (#2633).
   - Given a correct solution on a busy machine, when the complexity check runs, then it still passes: each run is timed in CPU time (time spent waiting for a CPU does not count as growth, and does not cut the run off as too slow), growth is fitted over 3 sizes from the median CPU time of 5 runs at each size, and only a wrong class (for example quadratic for linear, or cubic for quadratic) fails.
   - Given problems I solved elsewhere, when I sync a public LeetCode profile or list slugs, then those exercises are skipped.
   - Given code I type in the exercise editor, when it saves, then it goes to the encrypted `teach/drafts.json` so a reload or restart keeps it; a failed save shows "Not saved" with the fix by the editor until a later save succeeds (issue #857; tests: `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts`).
@@ -1212,12 +1213,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a user who starts long runs from a terminal or an agent, **I want** each one to end with one HTML page (Done with evidence, Blockers with the fix, Next with the exact command) and my agent to ask me which next action to take, **so that** I read one scannable page instead of a wall of text and never lose a next step.
 - **Acceptance criteria**:
   - Given `scripts/checkup.sh`, `careerbrew` with no command, `review`, `work collect`, `day plan`, `checkup`, `machine ready`, `machine new-user`, or `plugin new`, when it finishes, then it writes a self-contained page (inline CSS, light and dark, no network, no script) under `private/out/reports/<run>-<date>-<time>.html`, copies it to `latest.html`, and prints only the page path and one summary line (its key counts first) instead of its step text; `scripts/checkup.sh` folds each section's text into the page (test: `test_each_long_run_prints_only_its_page_path_and_one_summary_line`).
-  - Given the repo checkup and open work found by the wrap-up skill, when the page is written, then each item is a Next step with its command and the open work is a blocker, never "No open work" (test: `test_open_work_from_the_wrap_up_skill_is_a_blocker_with_next_steps`).
+  - Given the repo checkup and open work found by the wrap-up skill, when the page is written, then each item is a Next step with its command and the open work is a blocker, never "No open work" (test: `map_2531_run_pages.rs::checkup_sh_runs_the_wrap_up_skills_script_and_lists_its_items`).
   - Given a run page, when I run `careerbrew report latest`, then its Done, Blockers, and Next items print as text, without the page-only detail.
   - Given an agent, when it runs `careerbrew report latest --json`, then it gets counts, ids, statuses, and next-action commands only: a task title or a question's text stays on the page (test: `test_summary_is_content_free_and_detail_stays_on_the_page`).
   - Given the web app, when I open Reports (or run `careerbrew open --report latest`), then the newest page shows in a sandboxed frame behind the app's token, with every kept page listed.
   - Given `careerbrew config set run_pages false`, when a long run finishes, then it prints its step text, as before.
-- **Metric**: lines `scripts/checkup.sh` prints with pages on, on the stub repo (`test_checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line`). **Target**: 2 (was 34), with 9 of 9 long runs writing a page and printing only two lines.
+- **Metric**: lines `scripts/checkup.sh` prints with pages on, on the stub repo (`map_2531_run_pages.rs::checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line`). **Target**: 2 (was 34), with 9 of 9 long runs writing a page and printing only two lines.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Reports
 
@@ -2251,7 +2252,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | one named report per run, printed report path, latest report copy, LinkedIn draft, plugin rows and evidence, valid days kept, invalid day withheld, planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
-| common public tech words kept, the unusual word named on a held row, an approved word keeps its row, an approved sensitive term still held | `tests/unit/test_proof_pack.py` | `report.write` |
+| common public tech words kept, the unusual word named on a held row, an approved word keeps its row, an approved sensitive term still held | `crates/cbcli/tests/step_map_b.rs` | `report.write` |
 
 ## US-119: See every personal project at once, with what needs me first
 

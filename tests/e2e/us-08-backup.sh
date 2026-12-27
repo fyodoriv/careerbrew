@@ -415,10 +415,12 @@ for how in INT TERM KILL; do
   [ ! -e "$SCRATCH/interrupted-restore" ] || fail "interrupted restore was published"
 done
 
-# A signal that reaches only the Python launcher still cleans the stage in that run.
+# A signal that reaches only the launcher's process still cleans the stage in that run.
+CAREERBREW_LAUNCHER_FORCE=1 CAREERBREW_BIN_DIR="$SCRATCH/signal-launcher" \
+  bash "$ROOT/scripts/install-launcher.sh" --native "$ROOT" >/dev/null || fail "the launcher did not install"
 for how in INT TERM; do
   rm -f "$SCRATCH/child-stage"
-  PATH="$SCRATCH/interrupt:$PATH" HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" backup restore "$peer" "$SCRATCH/launcher-restore" >"$SCRATCH/out" 2>"$SCRATCH/err" &
+  PATH="$SCRATCH/interrupt:$PATH" HOME="$CAREERBREW_CLIENT_HOME" "$SCRATCH/signal-launcher/careerbrew" backup restore "$peer" "$SCRATCH/launcher-restore" >"$SCRATCH/out" 2>"$SCRATCH/err" &
   parent_pid=$!
   for attempt in {1..300}; do
     [ -s "$SCRATCH/child-stage" ] && break

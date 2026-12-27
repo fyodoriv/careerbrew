@@ -212,11 +212,48 @@ fn a_plugin_verify_runs_only_after_allow_exec() {
     }
 }
 
+#[test]
+fn agents_get_the_unverified_id_without_the_claim() {
+    let h = home("unverified-claim", &[PLAIN, ZONE_ONLY]);
+    strict_here("2026-10-21T17:00:00+00:00");
+    let run = |args: &[&str]| {
+        let result = observe_current(&h, args, &Side::Native);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        result.stdout
+    };
+    let claim = "Synthetic claim about the deploy";
+    run(&[
+        "day",
+        "handoff",
+        "add",
+        "unverified",
+        claim,
+        "--link",
+        "https://example.com/x",
+    ]);
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("day/handoff-2026-10-21.json")).unwrap())
+            .unwrap();
+    let id = saved["items"][0]["id"].as_str().unwrap();
+    assert!(!id.is_empty());
+    strict_here("2026-10-22T09:00:00+00:00");
+    let raw = run(&["day", "handoff", "show", "--json"]);
+    let data: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(data["verify_live_before_acting"], true);
+    let item = &data["items"][0];
+    assert_eq!(item["id"], id);
+    assert_eq!(item["section"], "unverified");
+    assert!(item.get("text").is_none());
+    for shown in [raw, run(&["day", "handoff", "show"])] {
+        assert!(!shown.contains("Synthetic claim"), "{shown}");
+    }
+}
+
 fn handoff_add(h: &Home, section: &str, text: &str) {
     step(h, &["day", "handoff", "add", section, text]);
 }
 
-/// test_issue_210.py: items are kept per day, a repeat is kept once, and the
+/// handoff: items are kept per day, a repeat is kept once, and the
 /// next morning reads the latest earlier day; a pipe shows ids only.
 #[test]
 fn the_next_morning_reads_the_handoff() {

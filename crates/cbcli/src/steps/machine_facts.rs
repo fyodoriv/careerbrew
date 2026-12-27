@@ -475,9 +475,6 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     // can appear in the repo by chance.
     let terms = careerbrew_setup::redaction::plugin_terms(&plugins, 1)?;
     let report = careerbrew_setup::leak_check::scan_repo(&repo_root()?, false, &terms);
-    let mut scan_files: Vec<String> = report.findings.iter().map(|(p, _)| p.clone()).collect();
-    scan_files.sort();
-    scan_files.dedup();
     Some(json!({
         "role": careerbrew_setup::machine::role().ok()?,
         "profile_exists": profile_exists,
@@ -496,7 +493,8 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
         "shared": shared,
         "terms_count": terms.len(),
         "scan_ok": report.findings.is_empty(),
+        "scan_incomplete": report.findings.iter().any(|(_, kind)| kind == "scan-incomplete"),
         "files_scanned": report.files_scanned,
-        "scan_files": scan_files,
+        "scan_files": report.readiness_files(),
     }))
 }

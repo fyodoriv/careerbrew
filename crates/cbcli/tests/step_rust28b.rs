@@ -11,6 +11,8 @@ mod common;
 mod oracle;
 #[path = "common/terminal.rs"]
 mod terminal;
+#[path = "common/update_checkout.rs"]
+mod update_checkout;
 
 use common::*;
 use oracle::{assert_same, compare_live};
@@ -92,6 +94,25 @@ fn start_home(
 ) -> Home {
     let mut h = home(id, files);
     fake_start_tools(&mut h, mode, uv_code, agentbrew);
+    h
+}
+
+/// The checkout the program under test was built from.
+fn built() -> std::path::PathBuf {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    here.join("../..").canonicalize().unwrap()
+}
+
+/// [`start_home`] in a checkout that has a Python project (#2630).
+fn update_home(
+    id: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    mode: &str,
+    uv_code: &str,
+    agentbrew: bool,
+) -> Home {
+    let mut h = start_home(id, files, mode, uv_code, agentbrew);
+    update_checkout::linked_checkout(&mut h, &built(), true);
     h
 }
 
@@ -183,7 +204,7 @@ fn day_start_update_only_runs_natively() {
             "0",
         ),
     ] {
-        let h = start_home(id, files, mode, uv, false);
+        let h = update_home(id, files, mode, uv, false);
         for args in forms {
             assert_same(&h, args, true, id);
         }
@@ -200,7 +221,7 @@ fn day_start_update_only_runs_natively() {
         ("rust28b-update-no-agentbrew", false),
         ("rust28b-update-agentbrew", true),
     ] {
-        let mut h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
+        let mut h = update_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
         with_claude_folder(&mut h);
         for args in forms {
             assert_same(&h, args, true, id);
@@ -257,7 +278,7 @@ fn spawn_update(h: &Home) -> std::process::Child {
 #[test]
 fn two_updates_do_not_run_at_once() {
     strict(NOW);
-    let mut h = start_home("rust28b-two-updates", &[ZONE, PLAIN], "current", "0", false);
+    let mut h = update_home("rust28b-two-updates", &[ZONE, PLAIN], "current", "0", false);
     fake_tools(
         &mut h,
         &[(
@@ -376,7 +397,7 @@ fn day_start_update_only_waits_for_the_plugin_lock() {
 #[test]
 fn day_start_update_only_reports_failed_repair_output() {
     strict(NOW);
-    let mut h = start_home(
+    let mut h = update_home(
         "rust28b-repair-output",
         &[ZONE, PLAIN],
         "current",
@@ -405,7 +426,7 @@ fn day_start_update_only_reports_failed_repair_output() {
 #[test]
 fn day_start_update_only_isolates_agentbrew_environment() {
     strict(NOW);
-    let mut h = start_home(
+    let mut h = update_home(
         "rust28b-agentbrew-env",
         &[ZONE, PLAIN],
         "current",
@@ -485,7 +506,7 @@ fn day_start_refuses_force_without_update_only() {
 fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
     strict(NOW);
     let args = ["day", "start", "--update-only"];
-    let empty_lock = start_home(
+    let empty_lock = update_home(
         "rust28b-empty-plugin-lock",
         &[ZONE, PLAIN, ("plugins.lock.json", r#"{"plugins": {}}"#)],
         "current",
@@ -579,7 +600,7 @@ fn day_start_update_only_reads_configured_steps_and_checkouts() {
             ][..],
         ),
     ] {
-        let h = start_home(id, files, "current", "0", false);
+        let h = update_home(id, files, "current", "0", false);
         assert_same(&h, &args, true, id);
     }
 }
@@ -612,7 +633,11 @@ fn machine_new_user_refuses_a_plugin() {
     strict(NOW);
     let h = home("rust28b-new-user-install", &[ZONE, PLAIN]);
     let args = ["machine", "new-user", "--plugin", "/nonexistent-synthetic"];
-    assert_refused(&h, &args, "machine.new-user plugin");
+    // `step_rust28b_newuser.rs` checks the whole text of a failed clone.
+    let seen = observe(&h, &args, &Side::Native);
+    assert_eq!(seen.code, Some(2), "{seen:?}");
+    assert!(seen.stdout.starts_with("error: "), "{seen:?}");
+    assert!(!h.data.join("plugins.lock.json").exists());
     let h = home(
         "rust28b-new-user-lock",
         &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")],
@@ -1057,7 +1082,7 @@ fn connector_repair_error_is_served_with_a_plugin() {
 fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
     strict(NOW);
     for (id, code) in [("rust28b-own-file", 0), ("rust28b-failed-build", 1)] {
-        let h = start_home(id, &[ZONE, PLAIN], "current", "0", false);
+        let h = update_home(id, &[ZONE, PLAIN], "current", "0", false);
         let build = format!(
             "#!/bin/sh\nPATH=/usr/bin:/bin\n[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
         );
@@ -1116,7 +1141,7 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
 #[test]
 fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     strict(NOW);
-    let mut h = start_home("repair-order", &[ZONE, PLAIN], "current", "0", true);
+    let mut h = update_home("repair-order", &[ZONE, PLAIN], "current", "0", true);
     with_claude_folder(&mut h);
     fake_tools(
         &mut h,
@@ -1171,7 +1196,7 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
 #[test]
 fn update_only_displays_the_failed_dependency_in_both_formats() {
     strict(NOW);
-    let mut h = start_home("repair-detail", &[ZONE, PLAIN], "current", "0", false);
+    let mut h = update_home("repair-detail", &[ZONE, PLAIN], "current", "0", false);
     fake_tools(
         &mut h,
         &[(
@@ -1613,7 +1638,7 @@ fn day_start_fix_refuses_a_toml_agent_config_like_python() {
 #[test]
 fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
     strict(NOW);
-    let mut home = start_home("day-start-refresh-local", &[PLAIN], "current", "0", false);
+    let mut home = update_home("day-start-refresh-local", &[PLAIN], "current", "0", false);
     let root = home._dir.path().join("snap/data");
     let source = home._dir.path().join("source");
     let installed = root.join("plugins/sample");
@@ -1692,4 +1717,33 @@ exit 0
             "name: sample\nversion: '2'\n"
         );
     }
+}
+
+/// The end state of #304: a checkout with no Python project runs no `uv sync`.
+#[test]
+fn update_only_skips_the_dependencies_without_a_python_project() {
+    strict(NOW);
+    let mut h = start_home("repair-no-python", &[ZONE, PLAIN], "current", "0", false);
+    update_checkout::linked_checkout(&mut h, &built(), false);
+    fake_tools(&mut h, &[("uv", "echo \"$1\" >> \"$HOME/seen\"")]);
+    h.path = h._dir.path().join("fake-bin").display().to_string();
+    let out = observe(
+        &h,
+        &["day", "start", "--update-only", "--json"],
+        &Side::Native,
+    );
+    assert_eq!(out.code, Some(0), "{out:?}");
+    let body: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let checks: Vec<_> = body["repairs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["check"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        checks,
+        ["native program", "web pages", "launcher", "plugins"]
+    );
+    let seen = std::fs::read_to_string(h.home.join("seen")).unwrap_or_default();
+    assert!(!seen.lines().any(|line| line == "sync"), "{seen}");
 }
