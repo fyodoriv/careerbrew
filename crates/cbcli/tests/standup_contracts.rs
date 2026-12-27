@@ -162,6 +162,26 @@ fn the_latest_three_evidence_items_become_separate_bullets() {
 }
 
 #[test]
+fn missing_proof_identifies_only_the_row_with_work() {
+    let got = monday(
+        "America/Toronto",
+        json!([{"title":"Order export","owner":"me","keys":["PROJ-21"]},
+               {"title":"Billing ledger","owner":"me"}, {"title":"Search ranking"}]),
+        json!({"proof":{}}),
+        &[done("a", "Ship PROJ-21", "2026-10-16T12:00:00-04:00")],
+        &[],
+    );
+    assert!(got.rows.is_empty());
+    assert_eq!(got.hidden, 2);
+    assert_eq!(got.failed.len(), 1);
+    let failed = &got.failed[0];
+    assert_eq!(failed.row, 1);
+    assert_eq!(failed.title, "Order export");
+    assert_eq!(failed.errors, ["no proof for this row"]);
+    assert_eq!(failed.reason.as_deref(), Some(""));
+}
+
+#[test]
 fn speaking_notes_cannot_publish_a_row_that_failed_proof() {
     let got = report(
         json!({"talk":{"Order export":POINTS},

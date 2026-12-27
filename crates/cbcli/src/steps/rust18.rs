@@ -1210,6 +1210,9 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             match standup_report(args, ctx, terms, input) {
                 Some((stdout, code, _)) => (stdout, code),
                 None if !careerbrew_vault::write_mark::started() => {
+                    if let Some(message) = proof_refusal(ctx, input) {
+                        return Some(standup_refusal(ctx, terms, "standuperror", &message));
+                    }
                     return standup_handover(args, ctx, terms, &read, rewind);
                 }
                 None => return None,
@@ -1439,6 +1442,20 @@ fn save_rows(ctx: &Ctx, saved: &Value) -> Option<bool> {
 
 /// Python's `FIX` hint for a refused `--rows` input.
 const ROWS_FIX: &str = r#"fix: pass a JSON list of rows, each with a title, for example [{"title": "Order export", "status": "In review", "owner": "me", "keys": ["PROJ-12"]}]"#;
+
+fn proof_refusal(ctx: &Ctx, inputs: &[(&str, &[u8])]) -> Option<String> {
+    // With --rows Python saves the rows first. Only diagnose a standalone proof here.
+    let [("proof", bytes)] = inputs else {
+        return None;
+    };
+    let data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
+    if !super::rust16::plain_canon(&data) {
+        return None;
+    }
+    let saved =
+        careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null).ok()?;
+    standup::proof_error(&saved, &careerbrew_setup::value::from_canon(&data))
+}
 
 /// Python's error class and message for a `--rows` input that both refuse,
 /// when native can say it exactly. None leaves the input to the usual path.
@@ -1737,7 +1754,7 @@ fn standup_report(
     }
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)
-            .or_else(|| crate::handover::blame("A --talk, --extra or --proof input is refused"))?
+            .or_else(|| crate::handover::blame("A standup note needs repair"))?
     } else if current["window"] == window {
         current.clone()
     } else {
@@ -2147,6 +2164,14 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 String::new()
             }
         } else {
+            let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+            if let Some(stop) = super::rust28c::damaged_day(
+                &vault.store(),
+                &ctx.root,
+                super::rust28c::DayCommand::Log,
+            ) {
+                return Some(stop);
+            }
             let (line, saved) = super::rust28c::rebuild_log(ctx, requested, show, terms)?;
             if !saved {
                 return Some(Outcome {

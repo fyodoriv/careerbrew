@@ -480,6 +480,15 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     if code == UNSUPPORTED {
         return None;
     }
+    if code == 1 && done.stdout.is_empty() {
+        let error = String::from_utf8_lossy(&done.stderr);
+        if error.starts_with("error: ")
+            && error.lines().count() == 1
+            && error.ends_with("). Nothing was changed.\n")
+        {
+            return refused(error.trim_end().to_owned());
+        }
+    }
     let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
     output.push_str(&String::from_utf8_lossy(&done.stderr));
     let output = display_output(output);

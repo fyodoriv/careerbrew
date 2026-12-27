@@ -34,6 +34,40 @@ fn json_file(root: &Path, file: &str) -> Value {
     serde_json::from_slice(&fs::read(root.join(file)).unwrap()).unwrap()
 }
 
+// Use the same isolated environment as the CLI without changing the recorded output.
+fn check_items(h: &Home, company: &str) {
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    common::base(&mut child, h);
+    let out = child
+        .args(["--exact", "inspect_items", "--nocapture"])
+        .env("CHECKLIST_COMPANY", company)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success() && String::from_utf8_lossy(&out.stdout).contains("checked all items"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn inspect_items() {
+    let Ok(company) = std::env::var("CHECKLIST_COMPANY") else {
+        return;
+    };
+    let items = careerbrew_cli::steps::rust19::prep_checklist_probe(&company).unwrap();
+    let ids: std::collections::HashSet<_> = items.iter().map(|i| &i.0).collect();
+    assert!(!items.is_empty());
+    assert_eq!(ids.len(), items.len());
+    if company == "Amazon" {
+        let (_, text, done) = items.iter().find(|i| i.0 == "behavioral:stories").unwrap();
+        assert!(
+            *done && text.contains("now 6 stories, 4 competencies"),
+            "{text}"
+        );
+    }
+    println!("checked all items");
+}
+
 #[test]
 fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
     common::strict_here(NOW);
@@ -80,6 +114,7 @@ fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
         || run(Side::Python),
     );
     assert_eq!(run(Side::Native), expected);
+    check_items(&h, "OT");
 }
 
 fn unconfirmed_answers(prep: &Value) -> String {
@@ -137,6 +172,7 @@ fn six_complete_stories_close_the_gate_and_raise_the_saved_score() {
         || both(Side::Python),
     );
     assert_eq!(both(Side::Native), expected);
+    check_items(&h, "Amazon");
 }
 
 #[test]

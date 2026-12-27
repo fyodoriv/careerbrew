@@ -145,7 +145,22 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
     if matches!(side, Side::Python) {
         cmd.env("CAREERBREW_NATIVE", "off");
     }
-    let output = cmd.output().unwrap();
+    // A turn that hands over in the loop is never counted, so the loop
+    // would not end by itself.
+    cmd.stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let mut child = cmd.spawn().unwrap();
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() > ends {
+            child.kill().unwrap();
+            break child.wait().unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
         .unwrap_or_default()
         .lines()
@@ -153,7 +168,7 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
         .map(|row| mask_event(&normalize(row)))
         .collect();
     Observed {
-        code: output.status.code(),
+        code: status.code(),
         stdout: String::new(),
         files: turn_files(h),
         events,
@@ -275,6 +290,15 @@ fn same_turn(h: &Home, label: &str) {
     assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
 }
 
+/// `day/watch.json` as compact JSON, sealed or not.
+fn state_text(h: &Home) -> String {
+    let mut text = String::new();
+    edit_state(h, |state| {
+        text = serde_json::to_string(state).unwrap();
+    });
+    text
+}
+
 /// Edit `day/watch.json`, sealed or not.
 fn edit_state(h: &Home, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
     let path = h.data.join("day/watch.json");
@@ -377,6 +401,135 @@ fn a_work_turn_with_an_evidence_id_kept_twice_is_like_python() {
 
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
+
+/// A home with a source and no task, goal or project takes the work turn too.
+#[test]
+fn a_turn_with_a_source_and_no_work_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let path = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-nowork-git");
+}
+
+/// A turn that a calendar hands over starts no `git`. The first turn, with
+/// no such calendar, shows that the stand-in sees the calls.
+#[test]
+fn a_handed_over_turn_starts_no_git() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-nowork-handed",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let sources = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(sources.parent().unwrap()).unwrap();
+    std::fs::write(sources, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    let log = h.home.join("git-calls");
+    let body = format!("echo \"$@\" >> '{}'\nexit 1", log.display());
+    // In Python's place: it notes the handover and stops the watcher, which
+    // counts no turn that neither side ran.
+    let marker = h.home.join("handed");
+    let stop = format!("echo handed > '{}'\nkill -TERM $PPID", marker.display());
+    fake_tools(&mut h, &[("git", &body), ("stand-in", &stop)]);
+    let stand_in = h._dir.path().join("fake-bin/stand-in");
+    with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_PYTHON",
+        &stand_in.to_string_lossy(),
+    );
+    let served = one_turn(&h, &Side::Native);
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(!calls.is_empty(), "{:?}", served.events);
+    // Only Python reads this calendar kind. The cursor is new, so the cycle
+    // does not read it: the check of the day's plan does. The first turn's
+    // writes go first: its Git calls, its plan and its evidence cursor.
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(
+        h.data.join("day/calendars.yaml"),
+        "calendars:\n- kind: sample\n",
+    )
+    .unwrap();
+    fresh_calendar_cursor(&h);
+    let handed = one_turn(&h, &Side::Native);
+    assert!(marker.is_file(), "{:?}", handed.events);
+    assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "");
+}
+
+/// The calendar source ran just now, in the saved state and its copy.
+fn fresh_calendar_cursor(h: &Home) {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let path = h.data.join("day/cursors.json");
+    let text = store.read_text(&path, None, false).unwrap().unwrap();
+    let mut cursors: serde_json::Value = serde_json::from_str(&text).unwrap();
+    cursors["calendar"]["at"] = chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
+        .into();
+    store.write_text(&path, &cursors.to_string()).unwrap();
+    keep(h);
+}
+
+/// A corporate machine plans no job-hunt study, in a turn too.
+#[test]
+fn a_work_turn_on_a_corporate_machine_is_like_python() {
+    strict(NOW);
+    for (id, goals) in [
+        (
+            "rust29f-work-corporate",
+            "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-learn",
+            "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-search",
+            "queue:\n- {id: g1, kind: job-search, title: Synthetic search, minutes_per_day: 90}\n",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        for (rel, text) in [
+            ("machine.yaml", "role: corporate\n"),
+            ("work/tasks.yaml", TASKS),
+            ("goals.yaml", goals),
+        ] {
+            let path = h.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        keep(&h);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
 
 /// The evidence step collects a local repository. The next turn reads the
 /// cache; a turn without the cache collects again and finds nothing new.
@@ -509,6 +662,18 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
     age_cursors(&h);
     same_turn(&h, "rust29f-work-calendar-again");
+    // Replay the same ended meetings beside a team file. A roster must
+    // neither lose the meeting nor start a fallback process.
+    restore(&h);
+    let results = h.data.join("day/2026-11-30.jsonl");
+    std::fs::remove_file(&results).unwrap();
+    std::fs::write(h.data.join("work/team.yaml"), "team: [{name: Sample}]\n").unwrap();
+    keep(&h);
+    let turn = observe(&h, &["day", "watch", "once"], &Side::Native);
+    assert_eq!(turn.code, Some(0), "{turn:?}");
+    assert!(std::fs::read_to_string(results)
+        .unwrap()
+        .contains("Weekly review"));
 }
 
 /// Calendar files and `me` values Python reads or names in a note: a folder,
@@ -624,6 +789,35 @@ fn a_work_turn_with_daily_settings_is_like_python() {
 }
 
 const GH_SOURCE: &str = "sources:\n- kind: gh\n  author: synthetic\n";
+
+/// The permission comes from the lock, never from a user's source row.
+#[test]
+fn a_granted_command_runs_once_in_a_home_without_tasks() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-source-command",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    plant(&h,&[
+        ("plugins.lock.json",r#"{"plugins":{"demo":{"name":"demo","origin":"plugin:demo","exec_allowed":true,"tree_sha256":"0"}}}"#),
+        ("plugins/demo/careerbrew-plugin.yaml","name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n"),
+        ("plugins/demo/evidence.yaml","sources:\n- kind: command\n  run: /bin/sh collect.sh\n"),
+        ("plugins/demo/collect.sh","echo called >> calls\necho '{\"id\":\"sample\",\"title\":\"Review\",\"at\":\"2026-11-30T08:00:00Z\"}'\n"),
+    ]);
+    keep(&h);
+    for args in [ARGS, &["day", "watch", "once"]] {
+        let got = run(&h, args, &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{args:?}");
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("plugins/demo/calls")).unwrap(),
+            "called\n"
+        );
+        assert!(std::fs::read_to_string(h.data.join("work/evidence.jsonl"))
+            .unwrap()
+            .contains("Review"));
+    }
+}
 
 /// A `gh search prs` that prints one pull request.
 fn pr(draft: bool, state: &str) -> String {
@@ -1143,11 +1337,9 @@ fn a_turn_beside_team_file_hours_like_python() {
     same_turn(&h, "rust29f-team-file");
 }
 
-/// With the grant Python reads a due source when it rebuilds, so that turn is
-/// handed over before anything is written. So is a team file that sets more
-/// than work hours.
+/// A granted source runs natively. Other team settings still hand over.
 #[test]
-fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
+fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1163,12 +1355,7 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
     plant_read_grant(&due, "null");
     // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
-    assert_refused_unwritten(&due, args, "a due source with the grant");
-    // Stale by the clock alone: it was checked a month ago.
-    let old = home();
-    plant_read_grant(&old, "'2026-11-01T09:00:00+00:00'");
-    keep(&old);
-    assert_refused_unwritten(&old, args, "a stale source with the grant");
+    assert_eq!(run(&due, args, &Side::Native, false).code, Some(0));
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
     plant(
@@ -1272,6 +1459,147 @@ fn weekly_numbers_over_untimed_evidence_like_python() {
     );
 }
 
+/// Python reads an empty time as no time, alone and beside a time.
+#[test]
+fn a_work_turn_reads_empty_evidence_times_like_python() {
+    strict(NOW);
+    for (id, evidence, skips) in [
+        ("rust29f-empty-times", EMPTY_TIMES.to_owned(), true),
+        (
+            "rust29f-empty-and-timed",
+            format!("{EMPTY_TIMES}{TIMED}"),
+            false,
+        ),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let out = weekly_due(
+            &mut h,
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            &[("work/evidence.jsonl", &evidence)],
+        );
+        same_turn(&h, id);
+        let turn = one_turn(&h, &Side::Native);
+        let skipped = turn
+            .events
+            .iter()
+            .any(|e| e.contains("metrics.weekly.skip"));
+        assert_eq!(skipped, skips, "{id}: {:?}", turn.events);
+        assert!(out.join("weekly-2026-W49.json").is_file(), "{id}");
+    }
+}
+
+const EMPTY_TIMES: &str = r#"{"at": "", "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "Resolved a sample incident"}
+{"at": "", "id": "e2", "kind": "review", "origin": "user", "source": "github", "title": "Reviewed a sample change"}
+"#;
+const TIMED: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e3", "kind": "review", "origin": "user", "source": "github", "title": "Shipped a sample fix"}
+"#;
+
+/// Python fails the inbox and the log on a null time, so the turn is Python's.
+#[test]
+fn a_work_turn_over_a_null_evidence_time_hands_over_unwritten() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-null-time",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    weekly_due(
+        &mut h,
+        "{\"machine_id\": \"0123456789abcdef\"}",
+        &[("work/evidence.jsonl", NULL_TIME)],
+    );
+    assert_refused_unwritten(&h, &["day", "watch", "once"], "a null time");
+}
+
+const NULL_TIME: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "A sample entry"}
+"#;
+
+/// The preflight reads the weekly numbers without starting career-ops'
+/// `calibrate.mjs`: one start in a turn that writes, none before a hand-over.
+#[test]
+fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
+    strict(NOW);
+    let args = &["day", "watch", "once"];
+    for (id, machine, printed, starts) in [
+        (
+            "rust29f-calibrate-once",
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            "{}",
+            1,
+        ),
+        // Broken JSON is no calibration data, and the report is written.
+        (
+            "rust29f-calibrate-broken",
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            "{broken",
+            1,
+        ),
+        // Bands that are no list hold no rated band.
+        (
+            "rust29f-calibrate-object-bands",
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            "{\"verdict\":{\"kind\":\"flat\"},\"bands\":{\"low\":1}}",
+            1,
+        ),
+        // The machine id is read after the review: Python's to answer.
+        ("rust29f-calibrate-refused", "[1]", "{}", 0),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        fake_tools(
+            &mut h,
+            &[(
+                "node",
+                &format!("echo start >> \"$HOME/node-starts\"; echo '{printed}'"),
+            )],
+        );
+        let code = h.home.join("career-ops-code");
+        std::fs::create_dir_all(&code).unwrap();
+        std::fs::write(code.join("calibrate.mjs"), "").unwrap();
+        with_env(&mut h, "CAREERBREW_CAREER_OPS_DIR", code.to_str().unwrap());
+        std::fs::create_dir_all(h.data.join("career-ops")).unwrap();
+        let out = weekly_due(&mut h, machine, &[]);
+        if starts == 1 {
+            let done = observe(&h, args, &Side::Native);
+            assert_eq!(done.code, Some(0), "{id}: {done:?}");
+            assert!(out.join("weekly-2026-W49.json").is_file(), "{id}: {done:?}");
+        } else {
+            assert_refused_unwritten(&h, args, id);
+        }
+        let seen = std::fs::read_to_string(h.home.join("node-starts")).unwrap_or_default();
+        assert_eq!(seen.lines().count(), starts, "{id}");
+    }
+}
+
+/// A work turn that owes the week's numbers; the folder they go to.
+fn weekly_due(h: &mut Home, machine: &str, kept: &[(&str, &str)]) -> std::path::PathBuf {
+    let out = h.home.join("weekly");
+    with_env(h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(
+        h,
+        &[("work/tasks.yaml", TASKS), ("metrics-share.json", machine)],
+    );
+    // Before `age_cursors`, which saves the home that each turn restores.
+    plant(h, kept);
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(h);
+    out
+}
+
 /// A marked event whose evidence row is kept in the form Python writes, and
 /// an event the agent reviewed.
 const MARKED: &[(&str, &str)] = &[
@@ -1307,6 +1635,49 @@ fn a_work_turn_reads_kept_records_like_python() {
         });
         age_cursors(&h);
         same_turn(&h, id);
+    }
+}
+
+/// Saved notices that are no JSON fail the notify step, and the inbox step of
+/// a turn that rebuilds. The other steps run.
+#[test]
+fn a_work_turn_with_broken_notices_is_like_python() {
+    strict(NOW);
+    for (id, rebuild) in [
+        ("rust29f-notices-broken", false),
+        ("rust29f-notices-broken-rebuild", true),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", TASKS),
+                ("day/notifications.json", "{\"items\": ["),
+            ],
+        );
+        let settings = h.data.join("settings.yaml");
+        let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+        std::fs::write(&settings, kept + "notify_events: true\n").unwrap();
+        if rebuild {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if rebuild {
+                state.remove("last_inbox");
+            }
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+        if rebuild {
+            // The stored inbox is counted, so the count is saved again.
+            let state = state_text(&h);
+            assert!(state.contains(r#""last_inbox":"1:0""#), "{state}");
+        }
     }
 }
 

@@ -408,7 +408,7 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     assert!(goals.contains("kind: promotion"), "{goals}");
 }
 
-/// `test_day_sessions_page.py`: a run page with no blocker and no table still
+/// A run page with no blocker and no table still
 /// has its three sections.
 #[test]
 fn the_web_day_log_reads_the_saved_pm_edits() {

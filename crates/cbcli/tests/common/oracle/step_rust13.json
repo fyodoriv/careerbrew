@@ -1175,6 +1175,34 @@
       "served": true,
       "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
+    "day_inbox_asks_a_jira_connector_before_a_plugin_source#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox connector before plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1019 6524eaf96f14bae2",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 73 b225126b08357d44",
+          "fixtures/other.example.invalid/rest_api_3_search_jql.json 69 f61daf2feb242c06",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 67 906928b6348165d5",
+          "plugins/demo/sources.yaml 92 3ec8859375047f10",
+          "work/connectors.yaml 122 e9b8d540624eefd0"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "4761c2cf5855add47f17e78d0da40bcdb179049f934e5986b55a470135425fed"
+    },
     "day_inbox_expires_done_asks_as_the_setting_says#0": {
       "args": [
         "day",
@@ -1665,6 +1693,30 @@
       },
       "served": true,
       "start": "0ad63e27bbc41e30e78899e06b7fde5ac9a91fc9faaf40ce43be48c294f4d733"
+    },
+    "day_inbox_links_a_proposed_repo_from_a_gh_connector#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox gh connector link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1068 415a185d0672330a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 52 f977a679e6965980",
+          "work/projects.yaml 118 676bd3c4336f7281"
+        ],
+        "stdout": "proposal source-6a674327      source  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "1639ad255e34aeffb577220493840d07ac6e39e2018994186ce0556271855271"
     },
     "day_inbox_matches_python#0": {
       "args": [
@@ -7837,6 +7889,37 @@
       },
       "start": "582075e455209ecc012022bcdc49b178bd15885771922484cf0ad6af32d11f1b"
     },
+    "terminal/day_inbox_asks_a_jira_connector_before_a_plugin_source#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "day.inbox connector before plugin"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1019 6524eaf96f14bae2",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "fixtures/jira.example.invalid/rest_api_3_search_jql.json 73 b225126b08357d44",
+            "fixtures/other.example.invalid/rest_api_3_search_jql.json 69 f61daf2feb242c06",
+            "plugins.lock.json 80 10f5a63fee24bf97",
+            "plugins/demo/careerbrew-plugin.yaml 67 906928b6348165d5",
+            "plugins/demo/sources.yaml 92 3ec8859375047f10",
+            "work/connectors.yaml 122 e9b8d540624eefd0"
+          ],
+          "stdout": "proposal new-task-eba38ee3    Add a task for ABC-7, assigned to you: Synthetic ticket  (accept or dismiss)\n         why: ABC-7 is assigned to you in Jira and still open, but no task in Week tracks it\n         from: careerbrew: Jira, a ticket assigned to you\n         link: ABC-7 https://jira.example.invalid/browse/ABC-7\n         accept: Adds this task to Week (priority 3, value 3, 1 hour, source: proposal), so the planner can schedule it.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. No task is added.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "8041544e1f62ef87d4ced4fc0bcab6a06ad5e85d194f62c65a8dc74bf01f08da"
+    },
     "terminal/day_inbox_in_normal_use_matches_python#2": {
       "answer": {
         "inputs": [
@@ -7892,6 +7975,33 @@
         }
       },
       "start": "36d71382ec04cfaaf300284adf4c9d02077e4cd777226b7018ffd9d94e292982"
+    },
+    "terminal/day_inbox_links_a_proposed_repo_from_a_gh_connector#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "day.inbox gh connector link"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1068 415a185d0672330a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 52 f977a679e6965980",
+            "work/projects.yaml 118 676bd3c4336f7281"
+          ],
+          "stdout": "proposal source-6a674327      Add repo sample/demo to project synth  (accept or dismiss)\n         why: a refresh of project synth found sample/demo linked to one of its sources\n         from: careerbrew: research on project synth\n         link: sample/demo https://git.example.invalid/sample/demo\n         accept: Adds sample/demo to the sources of project synth; its work then counts for that project.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The project stays as it is.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "4b2c98941bbbe77c1c811746e8af81187bd9ef4af1e7845c2f19902602d21da4"
     },
     "terminal/day_inbox_reads_jira_and_github_connectors#1": {
       "answer": {
@@ -9713,7 +9823,7 @@
         ],
         "stdout": "error: hours must be a number from 0.05 to 200, not 500.0\n"
       },
-      "served": false,
+      "served": true,
       "start": "907c100a6e1cc8fbd9d7e60b6cedb4cbb891eda61e2ff50d05325c896e3e7f19"
     },
     "work_task_refuses_what_it_cannot_repeat#3": {

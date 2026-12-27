@@ -749,8 +749,12 @@ fn the_setup_trap_keeps_the_exit_code_and_uses_only_the_checkout_command() {
     let bare = Home::new(&[]);
     let got = trap(&bare, "/usr/bin:/bin");
     assert_eq!(got.status.code(), Some(7));
-    assert!(got.stderr.is_empty());
-    assert_eq!(fs::read_dir(bare.base.join("trap")).unwrap().count(), 1);
+    assert!(got.stdout.is_empty() && got.stderr.is_empty(), "{got:?}");
+    let files: Vec<_> = fs::read_dir(bare.base.join("trap"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["s.sh"]);
 
     let own = Home::new(&[]);
     let called = own.base.join("called");

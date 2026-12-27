@@ -34,8 +34,6 @@ const MENTIONS: &[(&str, &str)] = &[
     ("scripts/input-key.sh", "TASKS.md"),
     ("scripts/metrics.sh", "RECURRING.md"),
     ("scripts/checkup.sh", "RECURRING.md"),
-    // Comments and a message that name a task.
-    ("src/careerbrew/judge.py", "TASKS.md"),
     // Reads the TASKS.md of a bet's own repo, never this repo's.
     ("src/careerbrew/indie.py", "TASKS.md"),
     // Writes a TASKS.md into its own scratch repos.
@@ -460,7 +458,7 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     // us-37 still runs this file.
     assert_eq!(scope("tests/unit/test_server.py", &steps, &run), both);
     assert_eq!(
-        scope("tests/unit/test_learn.py", &steps, &run),
+        scope("tests/unit/test_synthetic_unit_only.py", &steps, &run),
         BTreeSet::from(["unit".to_owned()])
     );
     let (walk, at_repo) = (re(WALK), re(AT_ROOT));

@@ -4,6 +4,8 @@ mod port_home;
 use careerbrew_day::inbox::{agent_task_item, offer};
 use careerbrew_vault::canon::Canon;
 use port_home::Home;
+#[cfg(target_os = "linux")]
+use port_home::{assert_reads, watch_reads};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -136,8 +138,11 @@ fn a_task_offer_keeps_its_identity_and_does_not_reopen_a_decision() {
     assert_eq!(field("created_at"), Canon::Str(NOW.into()));
     assert_eq!(field("id"), Canon::Str(id.clone()));
     let wire = careerbrew_day::inbox::inbox_json(&revised).unwrap();
-    assert!(wire.contains("Synthetic revised title") && wire.contains("New reason"));
-    assert!(!wire.contains("Synthetic first title"));
+    let saved: Value = serde_json::from_str(&wire).unwrap();
+    let data = &saved["items"][0]["data"];
+    assert_eq!(data["title"], "Synthetic revised title");
+    assert_eq!(data["why"], "New reason");
+    assert_eq!(data["task"], "t160");
     for decision in ["accepted", "dismissed"] {
         let mut decided = row.clone();
         decided
@@ -252,37 +257,6 @@ fn a_fragment_reference_only_matches_the_saved_fragment() {
     assert_eq!(code, 2, "{out}{err}");
     assert!(out.contains("has no source"), "{out}");
     assert_eq!(home.read("work/projects.yaml"), saved);
-}
-
-// One open and close pair is one recorded connector response read. Watching
-// both events keeps two successive opens from being coalesced by the kernel.
-#[cfg(target_os = "linux")]
-fn watch_reads(path: &std::path::Path) -> fs::File {
-    use std::os::{fd::FromRawFd, unix::ffi::OsStrExt};
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-    // SAFETY: the returned descriptor is new and the path is NUL-terminated.
-    unsafe {
-        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
-        assert!(fd >= 0, "{}", std::io::Error::last_os_error());
-        let handle = fs::File::from_raw_fd(fd);
-        let result =
-            libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE_NOWRITE);
-        assert!(result >= 0, "{}", std::io::Error::last_os_error());
-        handle
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn assert_reads(mut watch: fs::File, expected: usize) {
-    use std::io::{ErrorKind, Read};
-    // A watch on a single file emits events without trailing file names.
-    let event = std::mem::size_of::<libc::inotify_event>();
-    let mut bytes = [0; 1024];
-    match watch.read(&mut bytes) {
-        Ok(n) => assert_eq!(n, expected * 2 * event),
-        Err(error) if error.kind() == ErrorKind::WouldBlock => assert_eq!(expected, 0),
-        Err(error) => panic!("{error}"),
-    }
 }
 
 #[test]
@@ -505,7 +479,7 @@ fn syncing_notes_matches_only_the_exact_item_number() {
     }
 }
 
-/// `test_issue_371.py`: a made-up home with these tasks and no business grant.
+/// A made-up home with these tasks and no business grant.
 fn inbox_home(tasks: &[Value]) -> Home {
     let settings = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
     let tasks = json!({ "tasks": tasks }).to_string();
@@ -543,9 +517,9 @@ fn the_owner_adds_an_open_task_with_no_inbox_row() {
     let args = ["work", "task", "SYN-TITLE", "--source", "user"];
     let (code, out, err) = home.run_with(NOW, &env, &args);
     assert_eq!((code, out.trim()), (0, "added t001"), "{err}");
-    let tasks = home.read("work/tasks.yaml");
-    assert!(tasks.contains("status: open"), "{tasks}");
-    assert!(tasks.contains("source: user"), "{tasks}");
+    let tasks: Value = careerbrew_setup::value::yaml_read(&home.read("work/tasks.yaml")).unwrap();
+    assert_eq!(tasks["tasks"][0]["status"], "open");
+    assert_eq!(tasks["tasks"][0]["source"], "user");
     assert!(!home.data.join("day/inbox.json").exists());
 }
 
@@ -564,21 +538,41 @@ fn a_decision_moves_the_task_and_is_not_asked_again() {
             "agent",
             "--why",
             "SYN-WHY",
+            "--due",
+            "2026-11-03",
         ];
-        home.ok(NOW, &add);
-        let id = id_in(&home.ok(NOW, &["day", "inbox"]), "agent-task-");
+        let receipt = home.ok(NOW, &add);
+        assert!(!receipt.contains("SYN-TITLE") && !receipt.contains("SYN-WHY"));
+        let tasks = || -> Value {
+            careerbrew_setup::value::yaml_read(&home.read("work/tasks.yaml")).unwrap()
+        };
+        let before = tasks();
+        let task = &before["tasks"][0];
+        assert_eq!(task["id"], "t001");
+        assert_eq!(task["status"], "proposed");
+        assert_eq!(task["due"], "2026-11-03");
+        assert_eq!(task["added_at"], NOW);
+        let pending: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+        let proposal = pending["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["kind"] == "agent-task")
+            .unwrap();
+        let id = proposal["id"].as_str().unwrap().to_owned();
+        assert!(receipt.contains(&format!("careerbrew day accept {id}")));
+        assert_eq!(proposal["data"]["task"], task["id"]);
+        assert_eq!(id_in(&home.ok(NOW, &["day", "inbox"]), "agent-task-"), id);
+        assert_eq!(tasks(), before);
         home.ok(NOW, &["day", action, &id]);
         let again = home.ok(NOW, &["day", "inbox"]);
         assert!(!again.contains(&id), "{again}");
-        let tasks = home.read("work/tasks.yaml");
-        assert!(tasks.contains(&format!("status: {task_status}")), "{tasks}");
+        assert_eq!(tasks()["tasks"][0]["status"], task_status);
         let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
         let rows = inbox["items"].as_array().unwrap();
         let row = rows.iter().find(|row| row["id"] == id.as_str()).unwrap();
         assert_eq!(row["status"], status);
-        assert!(row["decided_at"]
-            .as_str()
-            .is_some_and(|at| at.starts_with("2026-10-20")));
+        assert_eq!(row["decided_at"], NOW);
     }
 }
 
@@ -597,7 +591,8 @@ fn legacy_task_ids_are_listed_and_stay_hidden() {
         .enumerate()
         .map(|(n, id)| proposal(id, n, &format!("SYN-WHY-{n}")))
         .collect();
-    let out = inbox_home(&tasks).ok(NOW, &["day", "inbox"]);
+    let home = inbox_home(&tasks);
+    let out = home.ok(NOW, &["day", "inbox"]);
     assert_eq!(out.matches("proposal agent-task-").count(), 7, "{out}");
     for hidden in [
         "SYN-TITLE",
@@ -611,7 +606,34 @@ fn legacy_task_ids_are_listed_and_stay_hidden() {
     for id in invalid.iter().filter(|id| !id.is_empty()) {
         assert!(!out.contains(id), "{out}");
     }
-    assert_eq!(out.matches("agent-task t160 ").count(), 1, "{out}");
+    let saved: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let rows = saved["items"].as_array().unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for task in &tasks {
+        let row = rows
+            .iter()
+            .find(|row| row["kind"] == "agent-task" && row["data"]["task"] == task["id"])
+            .expect("each task has a saved proposal");
+        let id = row["id"].as_str().unwrap();
+        assert!(ids.insert(id), "duplicate proposal {id}");
+        let mut lines = out
+            .lines()
+            .filter(|line| line.split_whitespace().nth(1) == Some(id));
+        let line = lines
+            .next()
+            .unwrap_or_else(|| panic!("missing proposal {id}"));
+        assert!(lines.next().is_none(), "repeated proposal {id}");
+        let shown = line
+            .split_whitespace()
+            .skip(2)
+            .take_while(|word| !word.starts_with('('))
+            .collect::<Vec<_>>();
+        if task["id"] == "t160" {
+            assert_eq!(shown, ["agent-task", "t160"], "{id}");
+        } else {
+            assert_eq!(shown, ["agent-task"], "{id}");
+        }
+    }
 }
 
 #[test]
@@ -685,8 +707,28 @@ fn groups_hold_only_alike_items_and_the_list_stops_at_one_hundred() {
     let tasks: Vec<Value> = (1..=101)
         .map(|n| proposal(&format!("t{n:03}"), n, &format!("SYN-WHY-{n}")))
         .collect();
-    let out = inbox_home(&tasks).ok(NOW, &["day", "inbox"]);
+    let home = inbox_home(&tasks);
+    let out = home.ok(NOW, &["day", "inbox"]);
     assert_eq!(out.matches("proposal agent-task-").count(), 100, "{out}");
+    let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let rows: Vec<_> = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["kind"] == "agent-task")
+        .collect();
+    assert_eq!(rows.len(), 101);
+    for row in rows {
+        let task = row["data"]["task"].as_str().unwrap();
+        let id = row["id"].as_str().unwrap();
+        let lines: Vec<_> = out.lines().filter(|line| line.contains(id)).collect();
+        if task == "t101" {
+            assert!(lines.is_empty());
+        } else {
+            assert_eq!(lines.len(), 1, "{id}");
+            assert!(lines[0].split_whitespace().any(|word| word == task), "{id}");
+        }
+    }
     assert!(out.contains(" t100 ") && !out.contains(" t101 "), "{out}");
     assert!(out.contains("more of"), "{out}");
 }
