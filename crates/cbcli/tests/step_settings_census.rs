@@ -81,7 +81,7 @@ fn work_records_keep_unknown_fields() {
     check(
         "connector-field",
         "work/connectors.yaml",
-        "connectors:\n- {kind: slack, synthetic_unknown: 1}\n",
+        "connectors:\n- {kind: slack, token: 'env:CB_SYNTHETIC', synthetic_unknown: 1}\n",
         &[&["connectors", "list"]],
     );
     check(
