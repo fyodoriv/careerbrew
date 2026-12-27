@@ -270,6 +270,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "list of known data files, and the lock file name",
     ),
     (
+        "crates/cbcli/src/steps/rust18.rs",
+        [0, 0, 0, 0, 1],
+        "asks whether the key can open the profile, and reads no term",
+    ),
+    (
         "crates/cbcli/src/steps/rust20.rs",
         [0, 0, 0, 1, 1],
         "import preconditions",
@@ -438,6 +443,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "crates/web/src/views.rs",
         [0, 0, 0, 2, 0],
         "refuses a home with plugins",
+    ),
+    (
+        "crates/web/src/watch_input.rs",
+        [0, 0, 0, 1, 0],
+        "asks whether a plugin is installed before it checks the team file",
     ),
     (
         "crates/web/src/work_views.rs",

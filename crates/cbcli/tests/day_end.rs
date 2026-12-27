@@ -484,8 +484,22 @@ fn a_refused_day_end_writes_no_data() {
         let out = native(&root, &base, busy).output().unwrap();
         // Python stops on a damaged loop store, so native refuses it by name.
         let refused = file == "day/loops.json";
-        let code = if refused { 2 } else { 64 };
+        // An unreadable edit history stops with a message before any write.
+        let damaged = file.starts_with("day/pm-edits.jsonl");
+        let code = match (refused, damaged) {
+            (true, _) => 2,
+            (_, true) => 1,
+            _ => 64,
+        };
         assert_eq!(out.status.code(), Some(code), "{name}");
+        if damaged {
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                error.starts_with("error: day/pm-edits.jsonl, line 1: ")
+                    && error.trim_end().ends_with("Nothing was changed."),
+                "{name}: {error}"
+            );
+        }
         assert_eq!(out.stdout.is_empty(), !refused, "{name}");
         let mut after = folder(&root);
         // A refusal writes its `cli.run` row, and no user data.

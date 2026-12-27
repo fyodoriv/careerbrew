@@ -1258,6 +1258,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     assert_same(&home, &["work", "focus"], true, "rust28c-offset");
+    assert_same(&home, &["day", "plan"], true, "rust28c-offset plan");
     strict("2026-11-30T00:01:00+14:00");
     let different_day = prepare_setup(&Setup {
         id: "rust28c-other-day",
