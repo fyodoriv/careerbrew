@@ -1059,7 +1059,7 @@ fn through_proxy(url: &str, headers: &[(&str, String)], limit: std::time::Durati
     let transport = careerbrew_sources::transport::Transport::from_env().within(limit);
     match transport.get_as_urllib(url, headers, allowed.as_deref()) {
         Ok(body) => Ok(Got::Body(body)),
-        Err(error) => match error.status {
+        Err(error) => match error.http_error_status() {
             Some(code) => {
                 let prefix = format!("HTTP Error {code}: ");
                 let why = error

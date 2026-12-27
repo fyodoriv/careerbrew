@@ -68,11 +68,10 @@ fn day_plan_and_next_stop_on_a_numeric_calendar_owner() {
     strict(NOW);
     let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";
     let h = damaged("day/calendars.yaml", text);
-    let rel = "day/calendars.yaml";
-    assert_stopped_on_a_file(&h, &["day", "plan"], 2, rel, "calendar owner");
-    // `day next` may hand over for the meeting it looks for first.
-    restore(&h);
-    assert_refused_unwritten(&h, &["day", "next"], "calendar owner");
+    for args in [&["day", "plan"], &["day", "next"]] {
+        restore(&h);
+        assert_damage(&h,args,"error: day/calendars.yaml, item 1, key me: key me needs addresses (fix: write me as a list of email addresses). Nothing was changed.");
+    }
 }
 
 /// Native refuses by name and writes no data file. Python may save some of the

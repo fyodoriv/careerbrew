@@ -133,7 +133,6 @@ fn calendar_text(text: String) -> Option<Read> {
         Shape::Refused => Some(Err("ValueError")),
         // A contact card has no event: Python reads an empty calendar.
         Shape::One if card(&text) => Some(Ok("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".into())),
-        Shape::One if calendar::refused_block(&text) => Some(Err("ValueError")),
         Shape::One => plain_ics(&text).then_some(Ok(text)),
         Shape::Python => None,
     }
@@ -351,15 +350,13 @@ pub fn link_was_read() -> bool {
 fn readable(
     texts: &[&str],
     days: &std::ops::Range<i64>,
-    parses: impl Fn(&str, chrono::NaiveDate) -> bool,
+    parses: impl Fn(&mut calendar::ZoneBlocks, &str, chrono::NaiveDate) -> bool,
 ) -> Option<()> {
     for day in days.clone() {
         let date = date_of(day)?;
-        if !calendar::zone_blocks_hold(texts, date) {
-            return None;
-        }
+        let mut zones = calendar::ZoneBlocks::default();
         for text in texts {
-            if !parses(text, date) {
+            if !parses(&mut zones, text, date) {
                 return None;
             }
         }
@@ -473,17 +470,9 @@ fn plain_ics(text: &str) -> bool {
     calendar::upper_names(&unfold(text)).starts_with("BEGIN:VCALENDAR")
 }
 
-/// Python's `str(m).strip().lower()` for one `me` item. None for a float or a
-/// nested value.
+/// Python's `str(m).strip().lower()` for one entry of an iterable owner field.
 fn me_item(item: &Canon) -> Option<String> {
-    let text = match item {
-        Canon::Str(address) => address.clone(),
-        Canon::Int(n) => n.to_string(),
-        Canon::Bool(true) => "True".into(),
-        Canon::Bool(false) => "False".into(),
-        Canon::Null => "None".into(),
-        _ => return None,
-    };
+    let text = crate::impact::said(item)?;
     // Python's `strip` also takes the separators U+001C to U+001F.
     let space = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
     Some(text.trim_matches(space).to_lowercase())
@@ -526,7 +515,8 @@ pub fn local_events(
         return Some((Vec::new(), Vec::new()));
     }
     let zone = calendar::zone(zone).ok()?;
-    let mut feeds = Vec::new();
+    let mut events = Vec::new();
+    let mut zones = calendar::ZoneBlocks::default();
     let mut notes = Vec::new();
     for row in rows {
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
@@ -538,17 +528,12 @@ pub fn local_events(
             Err(class) => Err(class),
         };
         match read {
-            Ok(text) => feeds.push((text, me)),
+            Ok(text) => match zones.parse(&text, day, zone, &me).ok()? {
+                Some(loaded) => events.extend(loaded),
+                None => notes.push("ics: ValueError".into()),
+            },
             Err(class) => notes.push(format!("ics: {class}")),
         }
-    }
-    let texts: Vec<&str> = feeds.iter().map(|(text, _)| text.as_str()).collect();
-    if !calendar::zone_blocks_hold(&texts, day) {
-        return None;
-    }
-    let mut events = Vec::new();
-    for (text, me) in &feeds {
-        events.extend(calendar::parse_ics(text, day, zone, me).ok()?);
     }
     events.sort_by_key(|event| event.start);
     Some((events, notes))
@@ -665,7 +650,9 @@ pub fn load(
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    let parses = |text: &str, date| calendar::parse_ics(text, date, zone, &[]).is_ok();
+    let parses = |zones: &mut calendar::ZoneBlocks, text: &str, date| {
+        zones.parse(text, date, zone, &[]).is_ok()
+    };
     readable(&read_texts(&sources), &days, parses)?;
     let mut linked = false;
     for (index, source) in sources.iter_mut().enumerate() {
@@ -728,13 +715,25 @@ pub fn load(
             }
         }
     }
+    let first_day = days.start;
     for day in days {
         let date = date_of(day)?;
+        let mut zones = calendar::ZoneBlocks::default();
         let mut meetings = Vec::new();
         let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
-                CalendarFeed::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                CalendarFeed::Ics(text) => match zones.parse(text, date, zone, &[]).ok()? {
+                    Some(events) => events,
+                    None => {
+                        let note = "ics: ValueError".to_owned();
+                        if day == first_day {
+                            out.errors.push(note.clone());
+                        }
+                        errors.push(note);
+                        continue;
+                    }
+                },
                 CalendarFeed::Note(note) => {
                     errors.push(note.clone());
                     continue;
@@ -833,7 +832,11 @@ mod tests {
         assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
         assert!(me_addresses(None).unwrap().is_empty());
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
-        assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
+        assert_eq!(
+            me_addresses(Some(&Canon::List(vec![list]))).unwrap(),
+            ["[7, true, none]"]
+        );
+        assert!(me_addresses(Some(&Canon::Int("7".parse().unwrap()))).is_none());
     }
 
     #[test]
