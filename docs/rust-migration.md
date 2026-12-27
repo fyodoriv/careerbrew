@@ -16333,6 +16333,24 @@ Save `work_checkouts` as a list with `careerbrew config set work_checkouts caree
 A single YAML string would treat each character as a checkout path, so the day runner stops before looking up repositories.
 A watcher can rebuild an empty inbox when the connector file has only extra keys.
 
+## Daily inputs that started Python (#2902)
+
+These normal inputs now answer natively.
+
+- `work collect` in a new home with no key.
+- `work team feed` before the first feed event.
+- A linked `work` or `day` folder in `GET /api/daylog` and `machine split-plugin-evidence`.
+- A ladder level with an accent or an apostrophe, a profile `name` that is not text, and an accented `target_level` in `machine ready`.
+- `ops coverage --checkout` with a missing folder.
+- `machine show --json`, which prints the usage error.
+- An accented `--recheck` command in `day question add`.
+- An empty `sources` map in the Slack lookup of the PM send.
+
+`day start` stops on a copy of a handoff file, such as `handoff-2026-11-19 2.json`, and names it.
+Python stops there with a traceback.
+The plan and the handoff list skip such a copy.
+The `step_daily_inputs` suite compares these inputs with recorded Python answers.
+
 ## Command group usage (#2876)
 
 An unknown command, missing required subcommand or unknown group option prints the parser diagnostic on stderr and exits 2.
