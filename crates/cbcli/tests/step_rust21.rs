@@ -1509,3 +1509,106 @@ fn teach_next_and_improvements_read_every_home() {
         "teach.improvements own deck",
     );
 }
+
+const HAND_EDITED: &str = "long_term:
+- id: day
+  text: Reach staff engineer
+  by: 2027-06-01
+- id: moment
+  text: Give a talk
+  by: 2027-06-01 10:30:00
+- id: zoned
+  text: Write a book
+  by: 2027-06-01T10:30:00Z
+- id: year
+  text: Run a team
+  by: 2028
+- id: half
+  text: Teach a course
+  by: 2028.5
+- id: zero
+  text: Keep learning
+  by: 0
+queue:
+- id: near
+  kind: learn
+  title: Learn graphs
+  date: '2026-11-25'
+  minutes_per_day: '30'
+- id: study
+  kind: grow
+  title: Grow the craft
+  minutes_per_day: '25'
+";
+
+/// #2900 rows 9 and 10: YAML dates, numbers and quoted minutes, typed by hand.
+#[test]
+fn goals_read_hand_edited_values_as_python() {
+    strict(NOW);
+    let shown: [(&str, &'static [(&str, &str)]); 2] = [
+        ("show-hand", &[PLAIN, ("goals.yaml", HAND_EDITED)]),
+        (
+            "show-hand-work",
+            &[PLAIN, CORPORATE, ("goals.yaml", HAND_EDITED)],
+        ),
+    ];
+    for (id, files) in shown {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["goals", "show"], true, id);
+    }
+    let mut home = prepare_setup(&Setup {
+        id: "set-hand",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", HAND_EDITED)],
+    });
+    common::mark_test_owner(&home.data);
+    common::keep(&home);
+    home.oracle_inputs
+        .push(home._dir.path().join("snap/.data.careerbrew-test-owner"));
+    common::with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let (got, served) = oracle::compare_live(
+        &home,
+        &[
+            "goals",
+            "set",
+            "Ship the thing",
+            "--kind",
+            "custom",
+            "--minutes",
+            "40",
+        ],
+        true,
+        "goals.set hand-edited file",
+    );
+    assert!(served);
+    assert_eq!(got.code, Some(0));
+}
+
+/// #2900 row 11: a time zone name in the wrong case. `ZoneInfo` finds it
+/// only on a disk that ignores case, so the recorded answer is Linux's.
+#[test]
+fn goals_show_answers_a_lower_case_zone_as_python() {
+    strict(NOW);
+    if std::path::Path::new("/usr/share/zoneinfo/europe/berlin").is_file() {
+        return;
+    }
+    let home = prepare_setup(&Setup {
+        id: "show-lower-zone",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "timezone: europe/berlin\n"),
+            ("goals.yaml", QUEUE),
+        ],
+    });
+    assert_same(
+        &home,
+        &["goals", "show"],
+        true,
+        "goals.show lower-case zone",
+    );
+}

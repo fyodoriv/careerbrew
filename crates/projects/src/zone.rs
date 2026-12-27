@@ -60,13 +60,27 @@ fn zone_fallback() -> chrono_tz::Tz {
     chrono_tz::UTC
 }
 
+/// A setting in the wrong case, where the disk ignores case: `ZoneInfo`
+/// opens the zone file there, so this resolves it too.
+fn zone_on_disk(name: &str) -> Option<chrono_tz::Tz> {
+    let found = Path::new("/usr/share/zoneinfo").join(name).is_file();
+    chrono_tz::TZ_VARIANTS
+        .iter()
+        .copied()
+        .find(|zone| found && zone.name().eq_ignore_ascii_case(name))
+}
+
 pub fn local_zone(root: &Path) -> chrono_tz::Tz {
     let settings = crate::read_yaml(root, "settings.yaml", json!({})).unwrap_or_else(|_| json!({}));
     let configured = crate::text(crate::field(&settings, "timezone"));
     if configured.is_empty() {
         system_zone()
     } else {
-        configured.parse().unwrap_or_else(|_| zone_fallback())
+        configured
+            .parse()
+            .ok()
+            .or_else(|| zone_on_disk(&configured))
+            .unwrap_or_else(zone_fallback)
     }
 }
 

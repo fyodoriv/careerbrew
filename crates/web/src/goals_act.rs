@@ -85,7 +85,13 @@ fn plain_goal(goal: &Value) -> bool {
         "title" => plain_text(value),
         "date" => plain_date(value),
         "topics" => value.is_null() || value.as_array().is_some_and(|a| a.iter().all(plain_text)),
-        "minutes_per_day" => value.as_i64().is_some(),
+        // A quoted whole number, typed by hand: `int()` reads it.
+        "minutes_per_day" => {
+            value.as_i64().is_some()
+                || value.as_str().is_some_and(|text| {
+                    (1..=4).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
+                })
+        }
         _ => true,
     })
 }
@@ -144,6 +150,39 @@ fn jsonable(value: &Canon) -> bool {
     }
 }
 
+/// The file without a YAML day or time as a long-term goal's `by`: the
+/// owner can type one, and a queue edit writes it back as it is.
+fn without_long_term_dates(data: &Canon) -> Canon {
+    let mut data = data.clone();
+    if let Canon::Map(pairs) = &mut data {
+        for (key, rows) in pairs {
+            let (Canon::Str(key), Canon::List(rows)) = (key, rows) else {
+                continue;
+            };
+            if key != "long_term" {
+                continue;
+            }
+            for row in rows {
+                let Canon::Map(fields) = row else { continue };
+                for (name, value) in fields {
+                    if matches!(name, Canon::Str(name) if name == "by")
+                        && matches!(value, Canon::Date(_) | Canon::DateTime(_))
+                    {
+                        *value = Canon::Null;
+                    }
+                }
+            }
+        }
+    }
+    data
+}
+
+/// Only `goals set` takes such a file. The Goals page and the other edits
+/// leave it to Python, as before.
+fn long_term_jsonable(data: Saved) -> Option<Saved> {
+    jsonable(&data.long_term).then_some(data)
+}
+
 /// `goals.load()` of the saved file.
 struct Saved {
     long_term: Canon,
@@ -159,7 +198,7 @@ fn load(ctx: &Context, path: &Path, today: NaiveDate) -> Option<Saved> {
     } else {
         Canon::Map(Vec::new())
     };
-    if !matches!(data, Canon::Map(_)) || !jsonable(&data) {
+    if !matches!(data, Canon::Map(_)) || !jsonable(&without_long_term_dates(&data)) {
         return None;
     }
     let queue = match get(&data, "queue") {
@@ -246,7 +285,7 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = sub(&ctx.root, "goals.yaml")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = load(ctx, &path, now.date_naive())?;
+    let data = load(ctx, &path, now.date_naive()).and_then(long_term_jsonable)?;
     if body.len() == 2 {
         let queue = body.get("queue")?.as_array()?;
         let long_term = long_term_rows(body.get("long_term")?.as_array()?)?;
@@ -396,7 +435,7 @@ pub fn remove_owner_goal(
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = ctx.root.join("goals.yaml");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = load(ctx, &path, now.date_naive())?;
+    let data = load(ctx, &path, now.date_naive()).and_then(long_term_jsonable)?;
     let words =
         |s: &str| careerbrew_tutor::casefold(&s.split_whitespace().collect::<Vec<_>>().join(" "));
     let titles = data
@@ -457,12 +496,13 @@ pub fn append_owner_goal(
     let path = ctx.root.join("goals.yaml");
     // Validate the list before taking the lock, then use only the
     // locked snapshot. Another writer may replace any of the three lists.
-    if !matches!(load(ctx, &path, today)?.long_term, Canon::List(_)) {
+    let seen = load(ctx, &path, today).and_then(long_term_jsonable)?;
+    if !matches!(seen.long_term, Canon::List(_)) {
         return None;
     }
     before_lock();
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = load(ctx, &path, today)?;
+    let data = load(ctx, &path, today).and_then(long_term_jsonable)?;
     let Canon::List(saved) = &data.long_term else {
         return None;
     };
@@ -756,7 +796,7 @@ pub fn prepare_inbox_goal(
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = ctx.root.join("goals.yaml");
     let lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let initial = load(ctx, &path, now.date_naive())?;
+    let initial = load(ctx, &path, now.date_naive()).and_then(long_term_jsonable)?;
     let mut queue = initial
         .queue
         .iter()

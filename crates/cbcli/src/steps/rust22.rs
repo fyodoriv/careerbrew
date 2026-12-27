@@ -4,15 +4,15 @@
 //!
 //! `exercises list` reads the exercise catalog (plain YAML in the repo, or
 //! `CAREERBREW_EXERCISES`), the owner's attempts and the synced solved list.
-//! It refuses on unreadable redaction terms, a corporate machine
-//! role, a catalog entry Python could list or format differently (a hidden
+//! It refuses on unreadable redaction terms, a catalog entry Python could list or format differently (a hidden
 //! or non-file `*.yaml`, an order that is not a whole number, a text field
 //! that is not text), and an attempt row Python would crash on.
 //!
 //! `exercises check` and `exercises submit` run the reference or the
 //! learner's code with the checkout's Python. `exercises sync` marks the
 //! given exercises, or what a public LeetCode profile solved. Each refuses
-//! before its first write.
+//! before its first write. On a corporate machine `sync` and `submit` print
+//! the role refusal, and `list` answers as anywhere.
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
@@ -56,9 +56,15 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if vault.root != ctx.root {
         return None;
     }
-    personal(&vault)?;
+    // `exercises list` reads no machine role; `sync` and `submit` guard the
+    // `jobs` group before they read anything else.
+    if name == "exercises.list" {
+        return list(&vault, &terms);
+    }
+    if corporate(&vault)? {
+        return ctx.python_error(name, "roleerror", WORK_MACHINE);
+    }
     let out = match name {
-        "exercises.list" => return list(&vault, &terms),
         "exercises.sync" => sync(args, &vault),
         "exercises.submit" => return submit(args, ctx, &vault, &terms),
         _ => None,
@@ -94,9 +100,18 @@ fn plain_map(value: &Canon) -> bool {
         .all(|(k, _)| matches!(k, Canon::Str(k) if seen.insert(k.clone())))
 }
 
-/// `machine.guard`: a corporate role (or a machine file this cannot read
-/// the way Python does) refuses, and Python prints its own answer.
+/// `machine.guard_decision` for the `jobs` group.
+const WORK_MACHINE: &str = "`jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).";
+
+/// A corporate machine role, or a machine file this cannot read the way
+/// Python does: the component entry points leave both to Python.
 fn personal(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+    (!corporate(vault)?).then_some(())
+}
+
+/// Whether the machine role is corporate; None for a machine file this
+/// cannot read the way Python does.
+fn corporate(vault: &careerbrew_vault::transfer::Context) -> Option<bool> {
     let info = vault
         .store()
         .read_yaml(&vault.root.join("machine.yaml"), Canon::Null, false)
@@ -108,8 +123,8 @@ fn personal(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
         _ => return None,
     };
     match role {
-        Some(Canon::Str(role)) if role == "corporate" => None,
-        Some(Canon::Str(_)) | None => Some(()),
+        Some(Canon::Str(role)) => Some(role == "corporate"),
+        None => Some(false),
         Some(_) => None,
     }
 }
@@ -333,18 +348,34 @@ fn id_text(row: &Canon) -> Option<String> {
 
 /// Printable ASCII with no quote or backslash: `repr` shows it in single
 /// quotes, unchanged.
-fn plain_ascii(text: &str) -> bool {
-    text.bytes()
-        .all(|b| (0x20..0x7f).contains(&b) && b != b'\'' && b != b'\\')
+/// `str(pathlib.PurePosixPath(path))`: no `.` part and no doubled or final
+/// slash. Exactly two leading slashes stay.
+fn pure_path(path: &str) -> String {
+    let root = match path.len() - path.trim_start_matches('/').len() {
+        0 => "",
+        2 => "//",
+        _ => "/",
+    };
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    match format!("{root}{}", parts.join("/")) {
+        empty if empty.is_empty() => ".".to_owned(),
+        out => out,
+    }
 }
 
-/// A path `pathlib.Path` prints exactly as typed.
-fn plain_path(path: &str) -> bool {
-    !path.is_empty()
-        && plain_ascii(path)
-        && (path == "/" || !path.ends_with('/'))
-        && !path.contains("//")
-        && path.split('/').all(|part| part != ".")
+/// Text whose `repr` is the text between single quotes: no quote, backslash
+/// or character that `repr` escapes. Outside ASCII this takes letters,
+/// digits and combining accents only.
+fn plain_repr(text: &str) -> bool {
+    text.chars().all(|c| match c {
+        '\'' | '\\' => false,
+        ' '..='~' => true,
+        '\u{300}'..='\u{36f}' => true,
+        _ => !c.is_ascii() && c.is_alphanumeric(),
+    })
 }
 
 enum Read {
@@ -356,12 +387,13 @@ enum Read {
 /// `Path(path).read_text(encoding="utf-8")`: readable text, the
 /// missing-file error, or None for any other outcome.
 fn read_file(path: &str) -> Option<(Read, String)> {
-    match std::fs::read(path) {
+    let path = pure_path(path);
+    match std::fs::read(&path) {
         // Text mode reads every line ending as a line feed.
         Ok(bytes) => String::from_utf8(bytes)
             .ok()
             .map(|text| (Read::Text, text.replace("\r\n", "\n").replace('\r', "\n"))),
-        Err(e) if e.raw_os_error() == Some(2) && plain_path(path) => Some((
+        Err(e) if e.raw_os_error() == Some(2) && plain_repr(&path) => Some((
             Read::Missing(format!("[Errno 2] No such file or directory: '{path}'")),
             String::new(),
         )),
@@ -676,7 +708,7 @@ fn submit(
         }
     }
     if !known {
-        if !plain_ascii(id) {
+        if !plain_repr(id) {
             return None;
         }
         let out = cli_error(
