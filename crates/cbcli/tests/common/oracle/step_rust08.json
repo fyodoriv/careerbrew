@@ -1,5 +1,15 @@
 {
   "cases": {
+    "ctrl_c_and_ctrl_d_at_the_key_prompt_give_the_echo_back#0": {
+      "answer": [
+        1,
+        [
+          "command\": \"pair.join\";error\": \"eoferror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        []
+      ],
+      "start": "ed154d4fb85d813f1c022cd71cb28fef79a3186fbc4902c7f01ac07f73b3856a"
+    },
     "pair/corporate": {
       "answer": {
         "code": 0,

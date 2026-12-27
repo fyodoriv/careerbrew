@@ -787,6 +787,30 @@
       "args": [
         "work",
         "project",
+        "add",
+        "Old-beta"
+      ],
+      "label": "name outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 314 5cf18a14688ef061"
+        ],
+        "stdout": "warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\nerror: a project name uses lowercase letters, digits, and dashes (max 40)\n"
+      },
+      "served": true,
+      "start": "746d25257d56bcf7a24f00402ec0f264ec166f6a1a7d2314ffbf1b25a4ca34c4"
+    },
+    "an_invalid_project_name_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "project",
         "show",
         "café"
       ],
