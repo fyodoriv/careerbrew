@@ -183,7 +183,7 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
             "add",
             "billing",
             "--memory",
-            "work/notes.md",
+            home.data.join("work/notes.md").to_str().unwrap(),
         ],
     );
     home.ok(NOW, &["work", "project", "source", "billing", "doc", alias]);
@@ -196,13 +196,9 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     };
     assert_eq!(billing_source(&home)["ref"], actual.to_str().unwrap());
     fs::remove_file(&actual).unwrap();
-    // A metadata-only lookup must not depend on readable project memory.
-    fs::write(home.data.join("work/notes.md"), [0xff, 0xfe]).unwrap();
+    inbox_plugin(&home, false);
     let before = snapshot();
-    let out = home.ok(
-        NOW,
-        &["work", "project", "check", "billing", alias, "--since"],
-    );
+    let out = guarded_since(&home, alias, &actual);
     let lines: Vec<_> = out.lines().collect();
     let [_, row, summary] = lines.as_slice() else {
         panic!("{out}")
@@ -869,4 +865,81 @@ fn an_item_is_never_read_with_the_connector_of_another_host() {
     assert!(!all.contains("Synthetic other ledger"), "{all}");
     #[cfg(target_os = "linux")]
     assert_reads(watch, 0);
+}
+
+fn guarded_since(home: &Home, alias: &str, actual: &std::path::Path) -> String {
+    use std::process::{Command, Stdio};
+    use wait_timeout::ChildExt;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let api = format!("https://{}", listener.local_addr().unwrap());
+    home.write(
+        "work/connectors.yaml",
+        &json!({"connectors":[
+            {"kind":"github","api":api,"user":"me","token":"env:CB_T"},
+            {"kind":"jira","base_url":api,"email":"me@example.com","token":"env:CB_T"},
+            {"kind":"gdocs","api":api,"token":"env:CB_T"},
+            {"kind":"slack","api":api,"token":"env:CB_T"}
+        ]})
+        .to_string(),
+    );
+    let since = || {
+        // The proxy also catches requests to fixed service URLs.
+        let mut child = home
+            .command(
+                NOW,
+                &[
+                    ("CB_T", "synthetic"),
+                    ("http_proxy", &proxy),
+                    ("https_proxy", &proxy),
+                ],
+                &["work", "project", "check", "billing", alias, "--since"],
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if child
+            .wait_timeout(std::time::Duration::from_secs(10))
+            .unwrap()
+            .is_none()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("--since blocked on a business file or connector");
+        }
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    // With no writer, opening either FIFO for reading blocks even if errors are ignored.
+    let fifo = |path: &std::path::Path| {
+        assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
+    };
+    let memory = home.data.join("work/notes.md");
+    fifo(&memory);
+    // Also detect nonblocking opens on the Linux runner.
+    #[cfg(target_os = "linux")]
+    let memory_watch = watch_reads(&memory);
+    assert!(!actual.exists());
+    let missing = since();
+    fifo(actual);
+    #[cfg(target_os = "linux")]
+    let document_watch = watch_reads(actual);
+    assert_eq!(since(), missing);
+    #[cfg(target_os = "linux")]
+    {
+        assert_reads(memory_watch, 0);
+        assert_reads(document_watch, 0);
+    }
+    fs::remove_file(actual).unwrap();
+    fs::remove_file(memory).unwrap();
+    missing
 }
