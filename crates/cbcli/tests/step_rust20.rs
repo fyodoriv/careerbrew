@@ -2254,3 +2254,115 @@ fn a_review_time_that_does_not_exist_hands_over_before_the_first_prompt() {
         assert_eq!(before, after, "{at}");
     }
 }
+
+/// Normal hand-made inputs these commands once handed to Python (#2905).
+#[test]
+fn cards_and_drill_read_hand_made_inputs_as_python() {
+    strict(NOW);
+    let accented = prepare_setup(&Setup {
+        id: "accented-level",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: s\u{e9}nior\n")],
+    });
+    assert_same(&accented, &["drill", "next"], true, "accented level");
+
+    let linked = prepare_setup(&Setup {
+        id: "linked-tutor",
+        cli: &[],
+        files: &[PLAIN, ("kept-tutor/gap-items.yaml", GAP_ITEMS.1)],
+    });
+    std::os::unix::fs::symlink("kept-tutor", linked.data.join("tutor")).unwrap();
+    common::keep(&linked);
+    let args = ["drill", "next", "--json"];
+    assert_same(&linked, &args, true, "linked tutor folder");
+
+    let mut named = prepare_setup(&Setup {
+        id: "localtime-tz",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    common::with_env(&mut named, "TZ", ":/etc/localtime");
+    assert_same(&named, &["drill", "next"], true, "drill.next TZ file");
+    assert_same(&named, &["cards", "stats"], true, "cards.stats TZ file");
+
+    let locked = prepare_setup(&Setup {
+        id: "editor-lock",
+        cli: &[],
+        files: &[PLAIN, ("tutor/decks/mine.yaml", MANY_TOPICS)],
+    });
+    let lock = locked.data.join("tutor/decks/.#mine.yaml");
+    std::os::unix::fs::symlink("writer@host.123:1700000000", lock).unwrap();
+    common::keep(&locked);
+    assert_same(&locked, &["cards", "next"], true, "cards.next lock link");
+    assert_same(&locked, &["cards", "stats"], true, "cards.stats lock link");
+
+    // A `TZ` that names the zone file takes the card's day from that file. The
+    // machine is Berlin here, and the review was after its midnight, not UTC's.
+    let mut berlin = prepare_setup(&Setup {
+        id: "berlin-midnight",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "cards_new_per_day: 1\n"),
+            ("tutor/decks/mine.yaml", MANY_TOPICS),
+            ("tutor/card-reviews.jsonl", LATE_REVIEW),
+            ("tutor/card-state.json", LATE_STATE),
+        ],
+    });
+    common::with_env(&mut berlin, "TZ", "Europe/Berlin");
+    let cases: [&[&str]; 2] = [&["cards", "next"], &["cards", "stats"]];
+    let want = cases.map(|args| {
+        assert_same(&berlin, args, true, "cards in Berlin");
+        common::observe(&berlin, args, &common::Side::Native).stdout
+    });
+    common::with_env(&mut berlin, "TZ", "UTC");
+    let utc = cases.map(|args| common::observe(&berlin, args, &common::Side::Native).stdout);
+    common::with_env(&mut berlin, "TZ", ":/etc/localtime");
+    let zone = "/usr/share/zoneinfo/Europe/Berlin";
+    common::with_env(&mut berlin, "CAREERBREW_TEST_LOCALTIME", zone);
+    for (at, args) in cases.into_iter().enumerate() {
+        let got = common::observe(&berlin, args, &common::Side::Native);
+        assert_ne!(want[at], utc[at], "{args:?} cannot see the zone");
+        assert_eq!((got.code, &got.stdout), (Some(0), &want[at]), "{args:?}");
+    }
+
+    // `ZoneInfo` finds a zone file in another case only on a disk that ignores
+    // case. On Linux it fails, so the command goes to Python; on a Mac the
+    // answer is the exact name's. The recorded answer is Linux's.
+    let exact = std::path::Path::new("/usr/share/zoneinfo/europe/berlin").is_file();
+    let saved = prepare_setup(&Setup {
+        id: "zone-case",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "timezone: europe/berlin\n"),
+            ("tutor/decks/mine.yaml", MANY_TOPICS),
+            ("tutor/card-reviews.jsonl", REVIEWS),
+            ("tutor/card-state.json", STATES),
+        ],
+    });
+    let args = ["cards", "stats"];
+    if exact {
+        let lower = common::observe(&saved, &args, &common::Side::Native);
+        std::fs::write(
+            saved.data.join("settings.yaml"),
+            "timezone: Europe/Berlin\n",
+        )
+        .unwrap();
+        common::keep(&saved);
+        let want = common::observe(&saved, &args, &common::Side::Native);
+        assert_eq!((lower.code, lower.stdout), (Some(0), want.stdout));
+    } else {
+        assert!(!assert_same(
+            &saved,
+            &args,
+            false,
+            "cards.stats lower-case zone"
+        ));
+    }
+}
+
+const LATE_REVIEW: &str = r#"{"at": "2026-11-19T23:30:00+00:00", "card": "m-1", "rating": "good", "topic": "zeta", "first": true}
+"#;
+const LATE_STATE: &str = r#"{"m-1": {"card_id": 1, "state": 2, "step": null, "stability": 9.0, "difficulty": 4.0, "due": "2026-12-20T20:00:00+00:00", "last_review": "2026-11-19T23:30:00+00:00"}}
+"#;

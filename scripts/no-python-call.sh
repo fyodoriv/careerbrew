@@ -99,7 +99,7 @@ learner() {
   case "$step:$suite" in
     rust-test:mutate_exercises|rust-test:references|rust-test:rows_exercise_diagnostics|\
     rust-test:exercise_growth_rows|rust-test:exercise_practice|rust-test:rows_2075_teach_drills|\
-    rust-test:rows_2088_web_component|rust-test:rows_teacher|rust-test:step_rust22_runtime|rust-test:teach_flow|\
+    rust-test:rows_2088_component_answers|rust-test:rows_2088_web_component|rust-test:rows_teacher|rust-test:step_rust22_runtime|rust-test:teach_flow|\
     e2e:us-45-teacher.sh|e2e:us-46-exercises.sh|e2e:us-49-mistakes.sh|e2e:us-72-every-control.sh) ;;
     *) return 1 ;;
   esac

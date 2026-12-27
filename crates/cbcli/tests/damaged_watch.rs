@@ -237,7 +237,7 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
         ),
         (
             "work/sources.yaml",
-            "sources: {}\n",
+            "sources: {demo: 1}\n",
             "sources must be a list",
         ),
         (
@@ -272,6 +272,8 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(body["error"], "error: plugins/demo/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.");
     assert_eq!(snapshot(&h.data), before);
     h.write(teams, "example:\n  future_team: [1, 2]\n");
+    // Python iterates an empty mapping as no source, so it is not damage (#2892).
+    h.write("work/sources.yaml", "sources: {}\n");
     let (status, body) = post("on");
     let stopped = post("off");
     assert_eq!(status, 200, "{body}");

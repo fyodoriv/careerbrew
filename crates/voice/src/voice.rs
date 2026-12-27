@@ -104,9 +104,9 @@ impl TutorPractice {
         )?)
     }
 
-    /// The keys of item `id` in the order its file writes them.
-    pub fn item_keys(&self, id: &str) -> Result<Vec<String>> {
-        Ok(careerbrew_tutor::engine::item_keys(
+    /// Item `id` as its file writes it.
+    pub fn item_row(&self, id: &str) -> Result<Vec<(Canon, Canon)>> {
+        Ok(careerbrew_tutor::engine::item_row(
             &self.root,
             &self.repo,
             &self.knowledge,

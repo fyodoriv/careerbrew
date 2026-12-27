@@ -1637,7 +1637,9 @@ pub(super) mod populated {
             ("work/connectors.yaml", "connectors"),
         ] {
             let map = rust18::peek_map_yaml(&root.join(file))?;
-            if let Some(rows) = map.get(key) {
+            // Python iterates an empty mapping as no rows (#2892).
+            let empty = |rows: &&Value| rows.as_object().is_some_and(|map| map.is_empty());
+            if let Some(rows) = map.get(key).filter(|rows| !empty(rows)) {
                 for row in rows.as_array()? {
                     // The evidence step owns malformed kinds in a turn.
                     match row.get("kind").and_then(Value::as_str) {
