@@ -1953,6 +1953,34 @@ fn work_commands_consume_stdin_like_python() {
 }
 
 #[test]
+fn multiline_ticket_with_nan_is_a_document_before_it_is_json_lines() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "ticket-with-nan",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "reply.json",
+                r#"{
+  "tickets": [{"key":"TASK-7","updated":"2026-11-20T08:30:00Z","summary":"Draft"}],
+  "score": NaN
+}"#,
+            ),
+        ],
+    });
+    let file = home.data.join("reply.json");
+    let args = ["work", "feed", "add", file.to_str().unwrap()];
+    let (want, served) = compare_live(&home, &args, false, "ticket with NaN");
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
+    if !served {
+        assert_refused_unwritten(&home, &args, "ticket with NaN");
+    }
+}
+
+#[test]
 fn stdin_feed_normalizes_decimal_ids_like_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
