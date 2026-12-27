@@ -89,8 +89,8 @@ pub fn named(name: &str, part: &str) -> Option<&'static str> {
         .find(|sentence| sentence.contains(part))
 }
 
-/// The standard-error lines before the machine-read line. Empty when the
-/// ledger has no sentence. A refusal site that names its row (`row`) gets
+/// The standard-error lines before the machine-read line. Use a general repair
+/// when the ledger has no sentence. A refusal site that names its row (`row`) gets
 /// that sentence alone. Else the causes are only possible ones: a command
 /// can also refuse an input that no row names.
 pub fn lines(name: &str, reason: &str, row: Option<&str>) -> String {

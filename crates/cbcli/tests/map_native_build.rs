@@ -196,8 +196,8 @@ fn a_failed_build_keeps_the_program_even_with_uv() {
 fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
     shell(
         r#"
-        build; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
-        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; [ ! -e $P ]"#,
+        build; cp "$P" "$HOME/installed"; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
+        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; cmp "$P" "$HOME/installed""#,
     );
 }
 
@@ -248,10 +248,18 @@ fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
         argv.extend(env(temp.path()).map(|(name, value)| format!("{name}={value}")));
         argv.extend(["bash".to_owned(), "scripts/build-native.sh".to_owned()]);
         let root = temp.path().join("checkout");
+        let program = root.join("target/release/careerbrew-native");
+        let previous = fs::read(&program).unwrap();
         let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root);
-        let built = root.join("target/release/careerbrew-native").exists();
-        let got = (ok, built, detail.contains("found 1.0.0"));
-        assert_eq!(got, (!old, !old, old), "{detail}");
+        let current = fs::read(&program).unwrap();
+        if old {
+            assert_eq!(current, previous, "{detail}");
+        }
+        assert_eq!(
+            (ok, detail.contains("found 1.0.0")),
+            (!old, old),
+            "{detail}"
+        );
     }
 }
 

@@ -684,7 +684,8 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
     }
     let python = root.join("python3");
     assert_eq!(
-        Command::new(&python)
+        Command::new("/bin/bash")
+            .arg(&python)
             .arg("--version")
             .output()
             .unwrap()
@@ -704,6 +705,14 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
             .env("CAREERBREW_HOME", &data)
             .env("CAREERBREW_KEY_FILE", root.join("key"))
             .env("CAREERBREW_NATIVE_PYTHON", &python)
+            .env(
+                "CAREERBREW_NOW",
+                if matches!(args, ["start", "--no-watch"] | ["checkup", "--offline"]) {
+                    "bad-clock"
+                } else {
+                    ""
+                },
+            )
             .env("CAREERBREW_NATIVE_HANDOFF", "1")
             .env("DO_NOT_TRACK", "1")
             .stdin(Stdio::piped())
@@ -731,6 +740,7 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
     }
     for (args, input, reason) in [
         (&["start", "--no-watch"][..], &[][..], "refused: "),
+        (&["checkup", "--offline"][..], &[][..], "refused: "),
         (
             &["work", "standup", "--rows", "-"][..],
             &[0xff][..],

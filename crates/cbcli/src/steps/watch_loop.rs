@@ -6,9 +6,8 @@
 //! with no planned task or goal and no result today: the cycle is `rust29f_refresh`
 //! and no next step can be new there. A home with planned tasks, goals or
 //! results runs in Rust too (`work_turn`, #1665): the cycle, the day's plan
-//! and the next step. Results files of earlier days stop neither. Any other
-//! turn is one Python process (`careerbrew.day.watch --turn`), and
-//! `logs/watcher.log` names its steps.
+//! and the next step. Results files of earlier days stop neither. Unsupported turns
+//! log a repair and retry at the next interval.
 //! The native turn refuses before its first write.
 use super::refresh::pop_up;
 use super::{
@@ -27,7 +26,7 @@ use careerbrew_workexec::watch::LOOP_LOCK;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -870,7 +869,7 @@ fn walk(dir: &Path, out: &mut Vec<String>) {
         // A linked folder is not followed: a link loop would never end.
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             walk(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "py") {
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
             out.extend(stamp_of(&path));
         }
     }
@@ -887,18 +886,12 @@ fn stamp_of(path: &Path) -> Option<String> {
     ))
 }
 
-fn code_dir() -> Option<PathBuf> {
-    match std::env::var_os("CAREERBREW_CODE_DIR") {
-        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-        _ => Some(crate::checkout()?.into()).map(|root: PathBuf| root.join("src/careerbrew")),
-    }
-}
-
-/// `watch.code_stamp`, plus this binary: a change of either reloads.
+/// Installed watchers follow the binary. A development checkout may
+/// explicitly name a Rust source folder to track as well.
 fn code_stamp(binary: &Path) -> String {
     let mut parts = Vec::new();
-    if let Some(dir) = code_dir() {
-        walk(&dir, &mut parts);
+    if let Some(dir) = std::env::var_os("CAREERBREW_CODE_DIR").filter(|dir| !dir.is_empty()) {
+        walk(Path::new(&dir), &mut parts);
     }
     parts.sort();
     parts.extend(stamp_of(binary));
@@ -946,21 +939,6 @@ fn check(mut cmd: Command) -> Option<ExitStatus> {
         Ended::Status(status) => Some(status),
         Ended::Stopped => None,
     }
-}
-
-/// `watch.precheck`: a broken update keeps the old code running.
-fn precheck() -> bool {
-    let custom = std::env::var("CAREERBREW_RELOAD_PRECHECK").unwrap_or_default();
-    let mut words = custom.split_whitespace();
-    let cmd = match words.next() {
-        Some(program) => {
-            let mut cmd = Command::new(program);
-            cmd.args(words);
-            cmd
-        }
-        None => return true,
-    };
-    check(cmd).is_some_and(|status| status.success())
 }
 
 /// Whether the binary on disk has the watcher: an older build does not, and
@@ -1130,9 +1108,7 @@ fn watch(
 /// Replace this process with the updated code when it passes the check:
 /// same pid, same state file, same results.
 fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
-    let failed = if !precheck() {
-        "the updated code failed its import check; still running the previous version"
-    } else if !knows_watcher(binary) {
+    let failed = if !knows_watcher(binary) {
         "the updated binary cannot run the watcher; still running the previous version"
     } else {
         let reloads = match read_state(store, root)

@@ -4,13 +4,9 @@
 //! (`/api/session`), the corporate job-path guard, the response headers (CSP
 //! and the rest), the error envelopes, `/api/changes`, `/api/tab-key`, unknown
 //! GET routes and the built web files. A route marked `Ported` is answered by
-//! `views` when its input has a shape the native view serves, and forwarded
-//! otherwise. Every other route is forwarded to the
-//! Python handler (`careerbrew serve` on a private port) through `ROUTES`,
-//! which names the migration step that owns each one. The Python handler keeps
-//! its response cache and warmer for the routes it
-//! answers, so cached views behave exactly as before; a native POST asks it
-//! to clear its cache too (`clear_python_cache`).
+//! `views` when its input has a shape the native view serves, and refused
+//! with a JSON repair otherwise. Tests may attach a loopback listener
+//! to verify that a handled request cannot be forwarded twice.
 
 use crate::backend::PublicFacts;
 use crate::http::{self, Request, Response};

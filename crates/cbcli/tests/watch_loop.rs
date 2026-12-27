@@ -51,18 +51,11 @@ impl Home {
             home.write(name, &fs::read_to_string(example).unwrap());
         }
         home.write("day/watch.json", "{\"state\": \"on\"}");
-        // Each start appends one line and saves a new cycle, as a turn does.
+        // A legacy interpreter override must never be invoked.
         let script = home.dir.path().join("python");
         fs::write(
             &script,
-            "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\n\
-             echo $$ > \"$HOME/child.pid\"\n\
-             [ -f \"$HOME/spawn\" ] && { sleep 30 & echo $! > \"$HOME/grandchild.pid\"; }\n\
-             while [ -f \"$HOME/hold\" ]; do sleep 0.05; done\n\
-             n=$(wc -l < \"$HOME/python.log\")\n\
-             a=$(cat \"$HOME/added\" 2>/dev/null || echo 0)\n\
-             printf '{\"state\": \"on\", \"last_cycle\": {\"at\": \"%s\", \"added\": %s}}' \"$n\" \"$a\" > \"$CAREERBREW_HOME/day/watch.json\"\n\
-             echo >> \"$HOME/done.log\"\n",
+            "#!/bin/sh\necho started >> \"$HOME/python.log\"\nexit 97\n",
         )
         .unwrap();
         fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
@@ -1389,12 +1382,11 @@ fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
     home.set_state("paused");
     let code = home.dir.path().join("code");
     fs::create_dir(&code).unwrap();
-    let file = code.join("fixture.py");
+    let file = code.join("fixture.rs");
     fs::write(&file, "value = 1\n").unwrap();
     let mut command = home.command(&["__day-watch", "--interval=1"]);
     command
         .env("CAREERBREW_CODE_DIR", code)
-        .env("CAREERBREW_RELOAD_PRECHECK", "true")
         .stdout(Stdio::null());
     let watcher = Watcher(command.spawn().unwrap());
     let pid = watcher.0.id();
@@ -1410,21 +1402,26 @@ fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
 
 #[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
-    for (precheck, passes) in [("true", true), ("false", false)] {
+    for passes in [true, false] {
         let home = Home::new();
         home.write("day/watch.json", "{\"state\": \"paused\"}");
         let code = home.dir.path().join("code");
         fs::create_dir(&code).unwrap();
-        fs::write(code.join("a.py"), "a = 1\n").unwrap();
-        let watcher = start(
-            &home,
-            &[
-                ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
-                ("CAREERBREW_RELOAD_PRECHECK", precheck),
-            ],
-        );
-        let pid = home.state()["pid"].clone();
-        fs::write(code.join("a.py"), "a = 200\n").unwrap();
+        fs::write(code.join("a.rs"), "a = 1\n").unwrap();
+        let binary = home.dir.path().join("native");
+        fs::copy(BIN, &binary).unwrap();
+        let mut cmd = home.command_at(&binary, &["__day-watch"]);
+        cmd.env("CAREERBREW_CODE_DIR", &code).stdout(Stdio::null());
+        let watcher = Watcher(cmd.spawn().unwrap());
+        let pid = u64::from(watcher.0.id());
+        until("original watcher", || home.state()["pid"] == pid);
+        if !passes {
+            let older = home.dir.path().join("older");
+            fs::write(&older, "#!/bin/sh\nhead -c 200000 /dev/zero\nexit 2\n").unwrap();
+            fs::set_permissions(&older, fs::Permissions::from_mode(0o700)).unwrap();
+            fs::rename(older, &binary).unwrap();
+        }
+        fs::write(code.join("a.rs"), "a = 200\n").unwrap();
         watcher.signal("-USR1");
         until("the reload", || {
             let state = home.state();
@@ -1507,7 +1504,6 @@ fn handover_home() -> Home {
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
     home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
-    fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
     // With the default of 300 s the second turn would not come.
@@ -1526,9 +1522,7 @@ fn a_binary_without_the_watcher_is_not_started() {
     let binary = home.dir.path().join("native");
     fs::copy(BIN, &binary).unwrap();
     let mut cmd = home.command_at(&binary, &["__day-watch"]);
-    cmd.env("CAREERBREW_CODE_DIR", &code)
-        .env("CAREERBREW_RELOAD_PRECHECK", "true")
-        .stdout(Stdio::null());
+    cmd.env("CAREERBREW_CODE_DIR", &code).stdout(Stdio::null());
     let mut watcher = Watcher(cmd.spawn().unwrap());
     let pid = u64::from(watcher.0.id());
     until("the watcher starts", || {
@@ -1562,7 +1556,7 @@ fn an_install_without_python_takes_a_binary_update() {
             ("CAREERBREW_NATIVE_PYTHON", "none"),
         ],
     );
-    fs::write(code.join("b.py"), "b = 2\n").unwrap();
+    fs::write(code.join("b.rs"), "b = 2\n").unwrap();
     watcher.signal("-USR1");
     until("the reload", || home.state()["reloads"] == 1);
 }
@@ -1842,24 +1836,17 @@ fn linked_folders_in_the_code_are_not_followed() {
 }
 
 #[test]
-fn a_check_that_prints_a_lot_does_not_hang() {
+fn a_legacy_compile_command_is_not_executed_on_reload() {
     let home = Home::new();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
-    let code = home.dir.path().join("code");
-    fs::create_dir(&code).unwrap();
-    let noisy = home.dir.path().join("noisy");
-    fs::write(&noisy, "#!/bin/sh\nhead -c 200000 /dev/zero\n").unwrap();
-    fs::set_permissions(&noisy, fs::Permissions::from_mode(0o700)).unwrap();
+    home.set_state("paused");
+    let legacy = home.dir.path().join("python");
     let watcher = start(
         &home,
-        &[
-            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
-            ("CAREERBREW_RELOAD_PRECHECK", noisy.to_str().unwrap()),
-        ],
+        &[("CAREERBREW_RELOAD_PRECHECK", legacy.to_str().unwrap())],
     );
-    fs::write(code.join("b.py"), "b = 2\n").unwrap();
-    watcher.signal("-USR1");
-    until("the reload", || home.state()["reloads"] == 1);
+    watcher.signal("-USR2");
+    until("the reload", || reloaded(&home));
+    assert!(home.python_starts().is_empty());
 }
 
 /// `day watch pause`, `resume`, `reload` and `off` from the command line
@@ -2604,7 +2591,6 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
     let log = home.dir.path().join("watcher.log");
     let mut cmd = home.command(&["__day-watch"]);
     cmd.env("CAREERBREW_CODE_DIR", &code)
-        .env("CAREERBREW_RELOAD_PRECHECK", "true")
         .stdout(fs::File::create(&log).unwrap());
     let mut watcher = Watcher(cmd.spawn().unwrap());
     let results = |id: &str| {
@@ -2628,7 +2614,7 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
         "work/evidence.jsonl",
         &(note("note:before") + &note("note:after")),
     );
-    fs::write(code.join("a.py"), "a = 1\n").unwrap();
+    fs::write(code.join("a.rs"), "a = 1\n").unwrap();
     watcher.signal("-USR1");
     until("the reload", || reloaded(&home));
     paused_pass(&watcher);
@@ -2664,7 +2650,6 @@ fn a_reload_signal_off_hours_runs_no_cycle() {
         &home,
         &[
             ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
-            ("CAREERBREW_RELOAD_PRECHECK", "true"),
             ("CAREERBREW_NOW", "2026-12-03T23:00:00"),
         ],
     );
