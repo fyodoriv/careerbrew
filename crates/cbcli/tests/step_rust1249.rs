@@ -157,7 +157,7 @@ fn assert_damaged_lock_refusal(args: &[&str]) {
             .unwrap();
         assert_eq!(out.status.code(), Some(64), "{args:?} {text}: {out:?}");
         assert!(
-            out.stdout.is_empty() && out.stderr.is_empty(),
+            out.stdout.is_empty() && out.stderr.starts_with(b"refused: "),
             "{args:?} {text}: {out:?}"
         );
         assert_eq!(files(), before, "{args:?} {text}: changed files");

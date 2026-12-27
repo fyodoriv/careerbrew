@@ -1753,10 +1753,9 @@ fn joined(writer: std::thread::JoinHandle<()>) {
     writer.join().unwrap();
 }
 
-/// A note on `/dev/stdin` that native refuses reaches Python with every byte: a
-/// file is rewound and a pipe is replayed (#2529).
+/// Files and pipes get the same repair without spawning a second reader.
 #[test]
-fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
+fn a_refused_note_on_redirected_stdin_names_the_repair() {
     use std::io::{Seek, Write};
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
@@ -1790,7 +1789,14 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .unwrap();
         bounded(child)
     };
-    // A refused file is rewound, so the launcher's Python reads it itself.
+    let refused_note = |output: &std::process::Output| {
+        assert_eq!(output.status.code(), Some(64), "{output:?}");
+        assert!(output.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("A standup note needs repair"),
+            "{output:?}"
+        );
+    };
     for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
         std::fs::write(&note, bytes).unwrap();
         for path in ["/dev/stdin", "/dev/fd/0"] {
@@ -1800,11 +1806,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             assert_eq!(file.stream_position().unwrap(), 0, "{path}");
         }
     }
-    // A pipe named by a path is read once: a refused note reaches the stand-in
-    // as `-`, and a valid one is served.
     let refused = &b"{\"not\": \"a list\"}\n"[..];
-    let mut replayed = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
-    replayed.extend_from_slice(refused);
     let piped = |bytes: &[u8]| {
         let (reader, mut writer) = std::io::pipe().unwrap();
         writer.write_all(bytes).unwrap();
@@ -1812,7 +1814,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         run(&["--extra", "/dev/stdin"], reader.into())
     };
     let output = piped(refused);
-    assert_eq!(output.stdout, replayed, "{output:?}");
+    refused_note(&output);
     // The stand-in also exits 0, so the output shows who served the note.
     let served = |output: std::process::Output| {
         assert!(output.stdout.starts_with(b"agent notes:"), "{output:?}");
@@ -1829,12 +1831,12 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         });
         let output = run(&["--extra", path], std::process::Stdio::null());
         // Checked before the join: an unread pipe would leave the writer waiting.
-        assert!(output.status.success(), "{output:?}");
+        assert!(matches!(output.status.code(), Some(0 | 64)), "{output:?}");
         joined(writer);
         output
     };
     let path = fifo.to_str().unwrap();
-    assert_eq!(named(path, b"{\"not\": \"a list\"}\n").stdout, replayed);
+    refused_note(&named(path, refused));
     served(named(path, b"[]\n"));
     served(named("~/note.fifo", b"[]\n"));
     // No writer: opening the pipe here would hang. Python stops at the rows.
@@ -1855,9 +1857,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
     let output = run(&["--extra", path], std::process::Stdio::null());
     said(&output, "[Errno 13] Permission denied");
-    // Two names for one input that native cannot serve: a refused file is
-    // rewound for Python, and a refused pipe is replayed with an empty second
-    // input. The null device gives both nothing.
+    // Two names for one input must not start a second reader.
     let both = ["--talk", "/dev/stdin", "--extra", "/dev/stdin"];
     std::fs::write(&note, refused).unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
@@ -1868,9 +1868,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     writer.write_all(refused).unwrap();
     drop(writer);
     let output = run(&both, reader.into());
-    let mut kept = b"-m\ncareerbrew\nwork\nstandup\n--talk=-\n--extra=/dev/null\n".to_vec();
-    kept.extend_from_slice(refused);
-    assert_eq!(output.stdout, kept, "{output:?}");
+    refused_note(&output);
     let output = run(&both, std::process::Stdio::null());
     said(&output, "talk is a mapping of row title");
     // Each named pipe is read to its end before the next one is opened: this

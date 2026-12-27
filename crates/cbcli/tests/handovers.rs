@@ -36,15 +36,26 @@ fn report(home: &Path, args: &[&str]) -> String {
 }
 
 #[test]
-fn a_native_call_and_a_refused_call_are_counted_without_their_arguments() {
+fn a_refusal_never_counts_as_a_python_launch() {
     let home = tempfile::tempdir().expect("home");
     let home = home.path();
     assert_eq!(run(home, &["actions"], &[]).status.code(), Some(0));
     assert_eq!(run(home, &[CANARY, "--x"], &[]).status.code(), Some(64));
-    assert_eq!(
-        lines(home),
-        ["actions\tpipe\tnative", "other\tpipe\tpython"]
-    );
+    assert_eq!(lines(home), ["actions\tpipe\tnative"]);
+    // Older installations wrote Python rows. The report still reads them.
+    let day = std::fs::read_dir(home.join(".local/state/careerbrew/handovers"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(day)
+        .unwrap()
+        .write_all(b"other\tpipe\tpython\n")
+        .unwrap();
     assert!(!home.join("data/state").exists());
     let summary =
         "Hand-overs: 50% of 2 calls stayed native in the last 7 days; 1 went to Python.\n";
