@@ -1303,7 +1303,17 @@ fn prep_counts_and_ranked_draft_saves_are_native() {
         let saved = "day/pm-2026-11-20.md";
         if status == 200 {
             assert_eq!(home.read(saved), "- wrote the synthetic guide");
-            assert_eq!(records(&home, "day/pm-edits.jsonl").len(), 1);
+            let original = "- shipped the synthetic doc";
+            let edited = "- wrote the synthetic guide";
+            assert_eq!(
+                records(&home, "day/pm-edits.jsonl"),
+                [json!({
+                    "day":"2026-11-20","draft":original,"shown":original,"body":edited,
+                    "saved":"2026-11-20T10:00:00+00:00","from":"web",
+                    "edit_rules":[{"day":"2026-11-20","change":"replace","before":original,
+                        "after":edited,"rule":"keep the owner's replacement only when the same source facts recur"}]
+                })]
+            );
         } else {
             assert!(!home.data.join(saved).exists());
             assert!(!home.data.join("day/pm-edits.jsonl").exists());
@@ -1407,6 +1417,43 @@ echo {pid}
             assert_eq!(home.read("day/web.json"), state);
             assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
         });
+    }
+}
+
+#[test]
+fn web_cache_actions_save_numbers_and_remove_an_existing_override() {
+    for (action, values, expected) in [
+        (
+            "set",
+            json!({"key":"web_cache_seconds","value":"45"}),
+            json!({"web_cache_seconds":45}),
+        ),
+        (
+            "set",
+            json!({"key":"web_cache_seconds","value":50}),
+            json!({"web_cache_seconds":50}),
+        ),
+        ("unset", json!({"key":"web_cache_seconds"}), json!({})),
+    ] {
+        let initial = if action == "unset" {
+            "web_cache_seconds: 30\n"
+        } else {
+            "{}\n"
+        };
+        let home = Home::new(&[("settings.yaml", initial)]);
+        with_server(&home, |_, port, token| {
+            let body = json!({"values":values}).to_string();
+            let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(stream,"POST /api/actions/config.{action} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+            let mut raw = String::new();
+            stream.read_to_string(&mut raw).unwrap();
+            let (headers, reply) = raw.split_once("\r\n\r\n").unwrap();
+            assert_eq!(headers.split_whitespace().nth(1), Some("200"), "{raw}");
+            let done: Value = serde_json::from_str(reply).unwrap();
+            assert_eq!(done["exit"], 0, "{done}");
+        });
+        let saved = careerbrew_setup::value::yaml_read(&home.read("settings.yaml")).unwrap();
+        assert_eq!(saved, expected, "{action}: {values}");
     }
 }
 
