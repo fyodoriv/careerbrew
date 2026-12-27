@@ -1,1 +1,2 @@
 crates/cbcli/tests/python_need/settings.rs,keep-native,rust-00,Registry census for hand-edited YAML
+crates/cbcli/tests/step_settings_census.rs,keep-native,rust-00,Recorded settings and extra work key cases

@@ -625,6 +625,14 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reason: Default::default(),
     };
     crate::handover::clear_blame();
+    if matches!(
+        name,
+        "day.plan" | "work.focus" | "day.pm-grade" | "day.send" | "day.log" | "day.next"
+    ) {
+        if let Some(stop) = rust28c::schedule_problem(&ctx, name) {
+            return Some(stop);
+        }
+    }
     let checks_calendar = matches!(name, "start" | "day.plan" | "day.next" | "work.focus")
         || (name == "day.watch" && parsed.text("action") == Some("once"));
     if checks_calendar {

@@ -1736,6 +1736,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
         "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_end" if opts.clock_end => value.as_str().is_some_and(super::rust16::wrap_clock_form),
+        "work_start" if opts.used && !opts.ending => true,
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "live_source_max_age_minutes" if opts.used => small_int(value),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
@@ -1757,7 +1758,24 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.after_start() && value.is_string(),
         "work_checkouts" => opts.after_start() && value.is_array() && strings_ok(value),
-        _ => initial_setting_ok(key, value),
+        // Work-day steps read their own settings. The initial ladder and
+        // backup destination do not determine the step list.
+        "selected_team"
+        | "work_start"
+        | "work_end"
+        | "work_days"
+        | "work_wrap_minutes"
+        | "project_priority"
+        | "feed_tool_sources"
+        | "live_source_max_age_minutes"
+        | "agent_keep_days"
+        | "agent_quiet_minutes"
+        | "work_session_cap"
+        | "pm_report_title"
+        | "pm_send_via"
+        | "pm_email"
+        | "pm_slack" => false,
+        _ => true,
     })
 }
 
@@ -2129,13 +2147,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     if opts.all_step_fields {
         keep_later_aliases(root, &mut settings)?;
     }
-    if !plan_settings_ok(&settings, opts)
-        || if opts.ending {
-            !init_zone_ok(&settings)
-        } else {
-            !init_settings_ok(&settings)
-        }
-    {
+    if !plan_settings_ok(&settings, opts) || !init_zone_ok(&settings) {
         return None;
     }
     let layers = if opts.team && !installed.is_empty() {

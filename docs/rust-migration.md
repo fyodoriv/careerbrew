@@ -16248,3 +16248,11 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
 - **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
 - **Anchor**: #1835
+
+### Hand-edited settings and work files (#2767)
+
+The hosted `python_need` test `census_settings` runs the native registry commands in isolated homes.
+It checks an extra key in each work file and in settings, then changes one setting at a time for readers.
+A failure lists the command and synthetic input. The recorded comparisons in `step_settings_census` check output, status, events and files.
+The planner ignores unrelated keys. Quote work hours such as `'08:00'` so YAML keeps the time as text, and use a list of weekday numbers for `work_days`.
+A missing ladder leaves the plan without promotion bonuses. PM grading reports the missing ladder after saving the draft.
