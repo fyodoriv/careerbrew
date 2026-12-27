@@ -1,11 +1,10 @@
 //! The start's refresh (`watch.run_cycle`, step `rust-29f`, #452) in the
 //! homes the native start serves (`rust28a_start`).
 //!
-//! In such a home every source has nothing to read, so each one that runs
-//! adds no row: `feed` emits `work.feed.pull`, `evidence` takes its lock and
-//! emits `work.collect`, `memory` takes its two locks, `calendar` and `mail`
-//! do nothing, and `changes` records its baseline snapshot. Each source
-//! touches the day's results lock and checkpoints `day/cursors.json`. A
+//! The cycle reads each due source after preflight. A subscription can
+//! add an ended meeting. A mail check can add a new interview and keeps
+//! its previous successful window when an account fails. Each source
+//! checkpoints `day/cursors.json`. A
 //! source whose cursor is younger than its gap (`MIN_GAP_S`, on the wall
 //! clock as Python measures it) is skipped, and a paused watcher skips all.
 //!
@@ -202,6 +201,7 @@ pub(super) struct Refresh {
     /// The days the cycle learns sent updates of.
     sent: Vec<String>,
     runs: Vec<&'static str>,
+    mail: Option<crate::steps::rust10::hunt::MailPlan>,
     source_errors: Vec<(&'static str, &'static str)>,
     cursors: Vec<(Canon, Canon)>,
     /// The snapshot and pivots from the read-only changes preview.
@@ -213,6 +213,8 @@ pub(super) struct Refresh {
     notice: Option<String>,
     /// The meetings that ended today, and the note of each missing calendar.
     meetings: MeetingPlan,
+    // One startup or watcher turn, including failed subscription reads.
+    snapshot: std::cell::OnceCell<Option<Calendar>>,
     rebuild: Option<Inbox>,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
@@ -588,6 +590,7 @@ pub(super) fn plan_work(
     // A linked calendar can add a row after preflight even with a saved log.
     if work.is_none()
         && (cycle.added > 0
+            || cycle.mail.is_some()
             || cycle.meetings.linked
             || absent(&ctx.root.join(format!("day/log-{}.md", cycle.day))))
     {
@@ -824,7 +827,9 @@ fn calendar(
     let mut plan = careerbrew_day::loader::DayPlan::new(
         day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros(),
     );
-    plan.days = 1;
+    if mode == CalendarRead::Check {
+        plan.days = 1;
+    }
     plan.remote_calendars = true;
     plan.refresh_outlook = true;
     plan.calendar_read = mode;
@@ -1074,6 +1079,7 @@ fn plan_as(
     // Only due sources participate. A bad source still gets its checkpoint,
     // and the rest of this cycle runs normally.
     let mut source_errors = Vec::new();
+    let mut mail = None;
     if runs.contains(&"mail") {
         let last = Canon::Map(cursors.clone());
         let time_error = match mail_last_good(&last) {
@@ -1082,8 +1088,14 @@ fn plan_as(
         };
         if let Some(class) = time_error {
             source_errors.push(("mail", class));
-        } else if let WatchSource::Failed(class) = watch_source(store, root, "mail")? {
-            source_errors.push(("mail", class));
+        } else {
+            match watch_source(store, root, "mail")? {
+                WatchSource::Failed(class) => source_errors.push(("mail", class)),
+                WatchSource::Mail => {
+                    mail = Some(crate::steps::rust10::hunt::plan_mail(root, store, true)?)
+                }
+                _ => {}
+            }
         }
     }
     let changes = if runs.contains(&"changes") {
@@ -1092,25 +1104,34 @@ fn plan_as(
     } else {
         None
     };
-    let calendar = watch_source(store, root, "calendar")?;
-    if !watched && matches!(calendar, WatchSource::Linked) {
+    let source = watch_source(store, root, "calendar")?;
+    if quiet && matches!(source, WatchSource::Linked) {
         return None;
     }
-    let calendar_error = calendar.failure();
+    let calendar_error = source.failure();
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
-        match calendar {
+        match source {
+            WatchSource::Mail => return None,
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
                 MeetingPlan::default()
             }
-            WatchSource::Empty if !watched => MeetingPlan::default(),
+            WatchSource::Empty if quiet || !watched => MeetingPlan::default(),
+            WatchSource::Local | WatchSource::Linked if quiet => return None,
             WatchSource::Local | WatchSource::Linked | WatchSource::Empty => {
                 meetings(ctx, store, day)?
             }
         }
     } else {
-        MeetingPlan::default()
+        MeetingPlan {
+            // Even a fresh cursor may have a linked Outlook source outside calendars.yaml.
+            linked: matches!(source, WatchSource::Linked)
+                || (!quiet
+                    && calendar_error.is_none()
+                    && calendar(ctx, store, day, CalendarRead::Check)?.linked),
+            ..Default::default()
+        }
     };
     let mut notice = None;
     let mut added = 0;
@@ -1156,7 +1177,7 @@ fn plan_as(
     let log = root.join(format!("day/log-{day}.md"));
     let (rebuild, goal) = if !quiet {
         (None, None)
-    } else if absent(&log) || added > 0 {
+    } else if absent(&log) || added > 0 || mail.is_some() {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
         // A model that fails leaves the stored goal and no rebuild, and the
@@ -1202,11 +1223,13 @@ fn plan_as(
         sent,
         runs,
         source_errors,
+        mail,
         cursors,
         changes,
         added,
         notice,
         meetings,
+        snapshot: Default::default(),
         rebuild,
         work: None,
         projects,
@@ -1334,6 +1357,22 @@ pub(super) struct CycleStats {
 }
 
 impl Refresh {
+    /// A fresh cursor skips the poll. Fetch only if a later plan needs it.
+    pub(super) fn calendar_snapshot(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+    ) -> Result<Option<&Calendar>, &'static str> {
+        if !self.meetings.linked {
+            return Ok(None);
+        }
+        self.snapshot
+            .get_or_init(|| calendar(ctx, store, self.day.parse().ok()?, CalendarRead::Facts))
+            .as_ref()
+            .map(Some)
+            .ok_or("calendar")
+    }
+
     /// The day the plan was made for.
     pub(super) fn day(&self) -> &str {
         &self.day
@@ -1401,6 +1440,7 @@ impl Refresh {
         let mut calendar_added = false;
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         let mut added = 0;
+        let mut new_mail = 0;
         for name in &self.runs {
             let state = read_state(store, root).ok_or("refresh")?;
             if get_pair(&state, "state") == Some(&key("paused")) {
@@ -1455,10 +1495,8 @@ impl Refresh {
                 "calendar" => {
                     let day = self.day.parse().map_err(|_| "calendar")?;
                     let fetched;
-                    let (rows, notes) = if self.meetings.linked {
-                        let loaded =
-                            calendar(ctx, store, day, CalendarRead::Facts).ok_or("calendar")?;
-                        let (events, errors) = loaded.into_facts();
+                    let (rows, notes) = if let Some(loaded) = self.calendar_snapshot(ctx, store)? {
+                        let (events, errors) = loaded.clone().into_facts();
                         fetched = meeting_rows(ctx, store, events, errors).ok_or("calendar")?;
                         (&fetched.0, &fetched.1)
                     } else {
@@ -1471,6 +1509,28 @@ impl Refresh {
                             .map_err(|_| "refresh")?;
                         calendar_added = saved > 0;
                         added += saved;
+                    }
+                }
+                "mail" => {
+                    if let (Some(plan), Some(started)) = (&self.mail, mail_started) {
+                        let last = Canon::Map(cursors.clone());
+                        let days = mail_last_good(&last)
+                            .and_then(|v| match v {
+                                Canon::Str(at) => careerbrew_vault::clock::parse(at).ok(),
+                                _ => None,
+                            })
+                            .map_or(1, |(at, _)| ((started - at).num_days() + 1).clamp(1, 14));
+                        let day = self.day.parse().map_err(|_| "refresh")?;
+                        match plan.poll(ctx, store, days, day) {
+                            Ok((count, partial)) => {
+                                added += count;
+                                new_mail = count;
+                                if partial {
+                                    failed = Some("RuntimeError".to_owned());
+                                }
+                            }
+                            Err(class) => failed = Some(class.to_owned()),
+                        }
                     }
                 }
                 "changes" => {
@@ -1613,7 +1673,12 @@ impl Refresh {
             } else {
                 let mut why = "OSError";
                 let saved = crate::steps::rust28c::daylog::save_for_watch_why(
-                    ctx, wall, &also, true, &mut why,
+                    ctx,
+                    wall,
+                    &also,
+                    true,
+                    &mut why,
+                    self.calendar_snapshot(ctx, store)?,
                 );
                 if saved != Some(true) {
                     step_failed(root, "log", why);
@@ -1710,6 +1775,9 @@ impl Refresh {
         let (cpu_after, rss) = usage();
         let cpu_ms = (((cpu_after - cpu_before) * 1000.0) as i64).max(0);
         let rss_mb = (rss * 10.0).round() / 10.0;
+        if new_mail > 0 {
+            pop_up(root,&format!("{new_mail} new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>")).ok_or("refresh")?;
+        }
         emit_fields(
             root,
             "day.cycle",

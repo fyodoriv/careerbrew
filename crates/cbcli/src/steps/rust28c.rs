@@ -1473,9 +1473,9 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
 
 pub(super) use inputs::{promo_time_error, watch_promo_fails};
 
-/// A source failure belongs to its cursor. None still hands a supported
-/// remote mail account to Python before the cycle writes.
+/// A source failure belongs to its cursor. Check the configuration before any request.
 pub(super) enum WatchSource {
+    Mail,
     Empty,
     Linked,
     Local,
@@ -1524,8 +1524,8 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
         return Some(Failed("AttributeError"));
     }
-    if source != "calendar" {
-        return None;
+    if source == "mail" {
+        return Some(WatchSource::Mail);
     }
     let mut calendar = Local;
     for row in rows {
@@ -2191,12 +2191,12 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
     )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PlanUse {
+#[derive(Clone, Copy)]
+enum PlanUse<'a> {
     Standalone,
     Replan,
     CheckWatch,
-    Watch,
+    Watch(Option<&'a meetings::Calendar>),
 }
 
 /// Preflight only. A watcher must not resolve secrets or fetch links here.
@@ -2208,8 +2208,13 @@ pub(super) fn task_plan_with(
     build_task_plan(ctx, date, also, PlanUse::CheckWatch)
 }
 
-pub(super) fn watch_plan(ctx: &Ctx, date: &str, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
-    build_task_plan(ctx, Some(date), also, PlanUse::Watch)
+pub(super) fn watch_plan(
+    ctx: &Ctx,
+    date: &str,
+    also: &dyn Fn(&str) -> bool,
+    snapshot: Option<&meetings::Calendar>,
+) -> Option<TaskPlan> {
+    build_task_plan(ctx, Some(date), also, PlanUse::Watch(snapshot))
 }
 
 /// Today's plan for the replan of `changes`: it takes linked outputs and
@@ -2222,7 +2227,7 @@ fn build_task_plan(
     ctx: &Ctx,
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
-    usage: PlanUse,
+    usage: PlanUse<'_>,
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
@@ -2272,9 +2277,10 @@ fn build_task_plan(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
-    if usage == PlanUse::CheckWatch {
+    if matches!(usage, PlanUse::CheckWatch) {
         clock.calendar_read = meetings::CalendarRead::Check;
-    } else if usage == PlanUse::Watch {
+    } else if let PlanUse::Watch(snapshot) = usage {
+        clock.calendar_snapshot = snapshot.cloned();
         clock.calendar_read = meetings::CalendarRead::WatchPlan;
     }
     let home = home(
@@ -2302,7 +2308,7 @@ fn build_task_plan(
                 || also(rel)
         },
         SavedPlan::Unread,
-        usage == PlanUse::Replan,
+        matches!(usage, PlanUse::Replan),
     )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -2312,7 +2318,7 @@ fn build_task_plan(
         return None;
     }
     let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
-    if usage == PlanUse::Watch {
+    if matches!(usage, PlanUse::Watch(_)) {
         calendar_errors_on(ctx, &planner.inputs.calendar, [day]);
     }
     Some(TaskPlan {
@@ -2496,7 +2502,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, meetings::CalendarRead::Plan, false)?;
+    let (outcome, nudge) = next_step(ctx, &used, meetings::CalendarRead::Plan, false, None)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2525,6 +2531,7 @@ pub(super) fn next_step(
     also: &dyn Fn(&str) -> bool,
     mode: meetings::CalendarRead,
     promo_failed: bool,
+    snapshot: Option<&meetings::Calendar>,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
@@ -2544,6 +2551,7 @@ pub(super) fn next_step(
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
     let mut today = DayPlan::new(wall_now(ctx)?);
     today.days = 1;
+    today.calendar_snapshot = snapshot.cloned();
     today.remote_calendars = true;
     today.refresh_outlook = true;
     let write = mode != meetings::CalendarRead::Check;

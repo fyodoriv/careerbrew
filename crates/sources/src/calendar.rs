@@ -1017,14 +1017,39 @@ pub fn graph_calendar(
     api: &str,
     fetch: crate::connectors::Fetch,
 ) -> Result<Vec<Event>> {
+    Ok(graph_calendar_window(day, day + Duration::days(1), tz, api, fetch)?.events)
+}
+
+/// Graph reads one window, but a malformed time only invalidates the
+/// corresponding local day. An undated error must not erase any day's rows.
+#[derive(Default)]
+pub struct GraphWindow {
+    pub events: Vec<Event>,
+    pub invalid_days: BTreeSet<NaiveDate>,
+    pub undated_error: bool,
+}
+
+/// One calendarView for the half-open planning window, in local dates.
+pub fn graph_calendar_window(
+    day: NaiveDate,
+    until: NaiveDate,
+    tz: Tz,
+    api: &str,
+    fetch: crate::connectors::Fetch,
+) -> Result<GraphWindow> {
+    let top = if (until - day).num_days() == 1 {
+        100
+    } else {
+        1000
+    };
     let start = midnight(day, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let end = midnight(day + Duration::days(1), tz)?
+    let end = midnight(until, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top=100"))?;
-    let mut out = Vec::new();
+    let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top={top}"))?;
+    let mut out = GraphWindow::default();
     for event in field(&data, "value")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
@@ -1034,9 +1059,31 @@ pub fn graph_calendar(
         let busy = !matches!(show.as_str(), "free" | "workingElsewhere")
             && field(event, "isAllDay") != Some(&Value::Bool(true));
         let id = text(field(event, "id"));
-        out.push(Event {
-            start: graph_time(object_field(event, "start"), tz)?,
-            end: graph_time(object_field(event, "end"), tz)?,
+        let start = graph_time(object_field(event, "start"), tz);
+        let end = graph_time(object_field(event, "end"), tz);
+        let (start, end) = match (start, end) {
+            (Ok(start), Ok(end)) => (start, end),
+            (start, end) => {
+                if day.succ_opt() == Some(until) {
+                    return Err(SourceError::value("bad Graph calendar time"));
+                }
+                // Graph's end is exclusive. Midnight belongs to the preceding day.
+                let affected = start.ok().map(|at| at.date_naive()).or_else(|| {
+                    end.ok()?
+                        .checked_sub_signed(Duration::nanoseconds(1))
+                        .map(|at| at.date_naive())
+                });
+                if let Some(date) = affected {
+                    out.invalid_days.insert(date);
+                } else {
+                    out.undated_error = true;
+                }
+                continue;
+            }
+        };
+        out.events.push(Event {
+            start,
+            end,
             title: text(field(event, "subject")),
             busy,
             personal: matches!(

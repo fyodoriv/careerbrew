@@ -929,7 +929,7 @@ fn linked_only() -> Home {
         &mut h,
         &[(
             "security",
-            r#"echo called > "$HOME/lookup"
+            r#"echo called >> "$HOME/lookup"
 echo "${SYNTH_URL:-file://$HOME/work.ics}""#,
         )],
     );
@@ -1037,7 +1037,11 @@ fn a_linked_calendar_alone_can_trigger_due_research() {
         keep(&h);
         let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
         assert_eq!(got.code, Some(0), "{}", got.stdout);
-        assert!(h.home.join("lookup").exists());
+        // The result triggers a rebuild. It must reuse the poll’s subscription.
+        assert_eq!(
+            std::fs::read_to_string(h.home.join("lookup")).unwrap(),
+            "called\n"
+        );
         let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
         assert!(rows.contains("Weekly review"));
 

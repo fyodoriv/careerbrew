@@ -554,11 +554,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
     let calendar = crate::steps::rust28c::watch_source(&store, &root, "calendar")?;
-    if matches!(calendar, crate::steps::rust28c::WatchSource::Linked) {
-        return None;
-    }
     let calendar_error = calendar.failure();
-    let saved = if calendar_error.is_none() {
+    // A subscription needs the work turn. Preflight checks the source here.
+    // The first read follows the startup commit in used::start.
+    let saved = if calendar_error.is_none()
+        && !matches!(calendar, crate::steps::rust28c::WatchSource::Linked)
+    {
         super::super::rust28c::prepare_save(ctx, false, &extra)
     } else {
         None
@@ -608,7 +609,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             // The watcher checks the kept work records before its turn; this
             // start does not, so a configured source would be skipped.
-            if refresh::keeps_work_records(&root) {
+            if refresh::keeps_work_records(&root)
+                || matches!(
+                    crate::steps::rust28c::watch_source(&store, &root, "mail"),
+                    Some(crate::steps::rust28c::WatchSource::Mail)
+                )
+            {
                 return None;
             }
             // The meetings that ended are results, and this start's log

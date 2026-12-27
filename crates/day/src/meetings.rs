@@ -44,8 +44,9 @@ pub enum CalendarRead {
     #[default]
     Plan,
     Check,
-    /// A watcher rebuilding its plan or log after preflight.
+    /// A committed startup or watcher building its plan or log after preflight.
     WatchPlan,
+    /// The turn snapshot includes the first day’s organizer and recurrence facts.
     Facts,
 }
 
@@ -62,7 +63,7 @@ pub struct Calendar {
 }
 
 impl Calendar {
-    /// The watcher requests one day. Preserve its errors in source order.
+    /// Only the first day supplies watcher results. Keep its errors in source order.
     pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
         (
             self.events,
@@ -852,6 +853,11 @@ pub fn load(
                     .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
                 sources.push(match located {
                     Located::Link(url) => Source::Link(url, kept, me),
+                    Located::Read(Ok(text))
+                        if committed && damage::component_problem(&text, FILE).is_some() =>
+                    {
+                        Source::Note(UNREAD.into())
+                    }
                     Located::Read(Ok(text)) => {
                         feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
                     }
@@ -920,6 +926,9 @@ pub fn load(
         let allowed = allowed_hosts.as_ref()?.as_deref();
         // From here None ends the command: see `LINK_STOP`.
         let source = match fetched(url, &network, allowed) {
+            Ok(text) if committed && damage::component_problem(&text, FILE).is_some() => {
+                Source::Note(UNREAD.into())
+            }
             Ok(text) => {
                 if !kept && fetch == Fetch::Tolerant {
                     damage::subscription(&text, index)?;
@@ -953,6 +962,7 @@ pub fn load(
         Ics(String, Vec<String>),
         Note(String),
         Graph { token: String, device: bool },
+        Window(calendar::GraphWindow),
     }
     let mut calendars = Vec::new();
     for source in sources {
@@ -973,6 +983,26 @@ pub fn load(
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 match transport::outlook_bearer(&network, &cfg, allowed) {
+                    Ok(token) if committed => {
+                        let headers = graph_headers(&token);
+                        let mut request = |url: &str| network.get_json(url, &headers, allowed);
+                        match calendar::graph_calendar_window(
+                            date_of(days.start)?,
+                            date_of(days.end)?,
+                            zone,
+                            GRAPH_API,
+                            &mut request,
+                        ) {
+                            Ok(events) => calendars.push(CalendarFeed::Window(events)),
+                            Err(error) => {
+                                let note = graph_error(error);
+                                if device && !out.errors.contains(&note) {
+                                    out.errors.push(note.clone());
+                                }
+                                calendars.push(CalendarFeed::Note(note));
+                            }
+                        }
+                    }
                     Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
                     Err(error) => {
                         let note = token_failure(&cfg, &error);
@@ -1007,11 +1037,27 @@ pub fn load(
                     errors.push(note.clone());
                     continue;
                 }
+                CalendarFeed::Window(window) => {
+                    if window.invalid_days.contains(&date) {
+                        errors.push("graph: ValueError".to_owned());
+                        continue;
+                    }
+                    if day == first_day && window.undated_error {
+                        errors.push("graph: ValueError".to_owned());
+                    }
+                    // The API returns overlaps, including events that began yesterday.
+                    let start = date.and_hms_opt(0, 0, 0)?;
+                    let end = date.succ_opt()?.and_hms_opt(0, 0, 0)?;
+                    window
+                        .events
+                        .iter()
+                        .filter(|e| e.start.naive_local() < end && e.end.naive_local() > start)
+                        .take(100)
+                        .cloned()
+                        .collect()
+                }
                 CalendarFeed::Graph { token, device } => {
-                    let headers = [
-                        ("Authorization", format!("Bearer {token}")),
-                        ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
-                    ];
+                    let headers = graph_headers(token);
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
                     match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
@@ -1031,7 +1077,7 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
-                if facts {
+                if facts && day == first_day {
                     out.events.push(event.clone());
                 }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
@@ -1056,6 +1102,13 @@ pub fn load(
 /// The date `day` days after 1970-01-01.
 fn date_of(day: i64) -> Option<chrono::NaiveDate> {
     chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?.checked_add_signed(chrono::Duration::days(day))
+}
+
+fn graph_headers(token: &str) -> [(&'static str, String); 2] {
+    [
+        ("Authorization", format!("Bearer {token}")),
+        ("Prefer", r#"outlook.timezone="UTC""#.to_owned()),
+    ]
 }
 
 fn graph_error(error: careerbrew_sources::SourceError) -> String {

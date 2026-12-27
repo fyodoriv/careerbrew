@@ -1462,3 +1462,382 @@ fn a_start_beside_links_that_python_cleans_is_like_python() {
         same(&h, args, false, id);
     }
 }
+
+/// Serve the same headers to the recorder and replay. A failed login
+/// leaves the previous successful window available for retry.
+fn mailbox(fail: bool) -> (u16, std::sync::mpsc::Receiver<String>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (send, seen) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let _ = send.send("connect".into());
+            stream.write_all(b"* OK synthetic IMAP ready\r\n").unwrap();
+            for line in lines.map_while(Result::ok) {
+                let (tag, command) = line.split_once(' ').unwrap();
+                let op = command.split(' ').next().unwrap().to_ascii_uppercase();
+                match op.as_str() {
+                    "CAPABILITY" => write!(stream, "* CAPABILITY IMAP4rev1\r\n").unwrap(),
+                    "LOGIN" if fail => {
+                        write!(stream, "{tag} NO unavailable\r\n").unwrap();
+                        continue;
+                    }
+                    "EXAMINE" => write!(stream, "* 1 EXISTS\r\n").unwrap(),
+                    "SEARCH" => {
+                        let _ = send.send(command.to_ascii_uppercase());
+                        write!(stream, "* SEARCH 1\r\n").unwrap();
+                    }
+                    "FETCH" => {
+                        let header = "Message-ID: <sample@example.invalid>\r\nFrom: demo@example.invalid\r\nSubject: Technical interview\r\nDate: Mon, 30 Nov 2026 08:00:00 +0000\r\n\r\n";
+                        write!(stream,"* 1 FETCH (BODY[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)] {{{}}}\r\n{header})\r\n",header.len()).unwrap();
+                    }
+                    "LOGOUT" => {
+                        let _ = write!(stream, "* BYE done\r\n");
+                    }
+                    _ => {}
+                }
+                if write!(stream, "{tag} OK done\r\n").is_err() || op == "LOGOUT" {
+                    break;
+                }
+            }
+        }
+    });
+    (port, seen)
+}
+
+const FRESH_SOURCE: &str = "2099-11-30T08:00:00";
+const STALE_SOURCE: &str = "2020-11-30T08:00:00";
+
+fn subscription_home(id: &'static str, source: &str, at: &str) -> Home {
+    let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS]);
+    std::fs::write(
+        h.data.join("day/cursors.json"),
+        format!(r#"{{"{source}":{{"at":"{at}","ok":true}}}}"#),
+    )
+    .unwrap();
+    h
+}
+
+#[test]
+fn start_polls_only_due_mail_and_retries_a_failed_window() {
+    strict(NOW);
+    for (id, at, fail) in [
+        ("start-mail-fresh", FRESH_SOURCE, false),
+        ("start-mail-due", STALE_SOURCE, false),
+        ("start-mail-fail", STALE_SOURCE, true),
+    ] {
+        let (port, seen) = mailbox(fail);
+        let mut h = subscription_home(id, "mail", at);
+        h.aliases.push((format!("port: {port}"), "port: <imap>"));
+        std::fs::write(h.data.join("mail.yaml"),format!("accounts:\n- {{kind: imap, name: demo, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:CB_SAMPLE', password: 'env:CB_SAMPLE'}}\n")).unwrap();
+        with_env(&mut h, "CB_SAMPLE", "synthetic");
+        keep(&h);
+        same(&h, ARGS, false, id);
+        let reads = seen.try_iter().collect::<Vec<_>>();
+        if !oracle::recording() {
+            assert_eq!(
+                reads.iter().filter(|s| *s == "connect").count(),
+                usize::from(at != FRESH_SOURCE),
+                "{id}: {reads:?}"
+            );
+        }
+        if fail {
+            let cursor: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap())
+                    .unwrap();
+            assert_eq!(cursor["mail"]["last_good"], at);
+        } else if at == STALE_SOURCE {
+            assert!(
+                reads.iter().any(|r| r.contains("SINCE 16-NOV-2026")),
+                "{reads:?}"
+            );
+            for path in ["jobs/inbox.jsonl", "day/2026-11-30.jsonl"] {
+                let rows = std::fs::read_to_string(h.data.join(path)).unwrap();
+                assert_eq!(rows.matches("Technical interview").count(), 1, "{rows}");
+            }
+        }
+    }
+}
+
+fn subscription_server(fail: bool) -> (String, std::sync::mpsc::Receiver<()>) {
+    let (send, seen) = std::sync::mpsc::channel();
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/sample.ics", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut headers = BufReader::new(stream.try_clone().unwrap())
+                .lines()
+                .map_while(Result::ok);
+            assert!(headers.next().unwrap().starts_with("GET /sample.ics "));
+            send.send(()).unwrap();
+            for header in headers {
+                if header.is_empty() {
+                    break;
+                }
+            }
+            let (status, body) = if fail {
+                ("503 Unavailable", "")
+            } else {
+                ("200 OK","BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:sample\r\nSUMMARY:Subscription meeting\r\nDTSTART:20261130T070000Z\r\nDTEND:20261130T073000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (url, seen)
+}
+
+#[test]
+fn start_refreshes_subscribed_calendars_and_survives_unavailable_feeds() {
+    strict(NOW);
+    for (id, graph, at, fail) in [
+        ("start-ics-fresh", false, FRESH_SOURCE, false),
+        ("start-ics-due", false, STALE_SOURCE, false),
+        ("start-ics-fail", false, STALE_SOURCE, true),
+        ("start-graph-fresh", true, FRESH_SOURCE, false),
+        ("start-graph-due", true, STALE_SOURCE, false),
+        ("start-graph-fail", true, STALE_SOURCE, true),
+    ] {
+        let mut h = subscription_home(id, "calendar", at);
+        let mut requests = None;
+        let source = if graph {
+            let http = h.home.join("http");
+            let host = http.join("graph.microsoft.com");
+            std::fs::create_dir_all(&host).unwrap();
+            let reply = host.join("v1.0_me_calendarView.json");
+            let response = if fail {
+                serde_json::json!({"__status":503})
+            } else {
+                serde_json::json!({"value":[{
+                    "subject":"Subscription meeting","id":"sample","type":"singleInstance","isOrganizer":false,
+                    "sensitivity":"normal","showAs":"busy",
+                    "start":{"dateTime":"2026-11-30T07:00:00Z"},
+                    "end":{"dateTime":"2026-11-30T07:30:00Z"}
+                }]})
+            };
+            std::fs::write(&reply, response.to_string()).unwrap();
+            h.oracle_inputs.push(reply);
+            with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+            with_env(&mut h, "CB_SAMPLE", "synthetic");
+            "kind: graph, token: 'env:CB_SAMPLE'"
+        } else {
+            let (url, seen) = subscription_server(fail);
+            requests = Some((url.clone(), seen));
+            with_env(&mut h, "CB_SAMPLE", &url);
+            h.aliases.push((url, "<subscription>"));
+            "kind: ics, url: 'env:CB_SAMPLE'"
+        };
+        std::fs::write(
+            h.data.join("day/calendars.yaml"),
+            format!("calendars:\n- {{{source}}}\n"),
+        )
+        .unwrap();
+        keep(&h);
+        same(&h, ARGS, false, id);
+        // Python reports 24 reads for the failing subscription. Replay runs only native.
+        if let Some((url, seen)) = requests.filter(|_| !oracle::recording()) {
+            private_logs(&h, &[&url]);
+            assert_eq!(seen.try_iter().count(), 1, "{id}");
+        }
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap_or_default();
+        assert_eq!(
+            rows.contains("Subscription meeting"),
+            at == STALE_SOURCE && !fail,
+            "{id}: {rows}"
+        );
+        if fail {
+            let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+            assert!(events.contains("calendar.error"), "{id}: {events}");
+        }
+    }
+}
+
+/// Python reads days separately. One shared Graph reply must keep today's
+/// results even when the next day's calendar cannot be parsed.
+#[test]
+fn malformed_graph_times_tomorrow_keep_todays_completed_meeting() {
+    strict(NOW);
+    for (start, end) in [
+        ("bad-start", "2026-12-01T07:30:00Z"),
+        ("2026-12-01T07:00:00Z", "bad-end"),
+        ("bad-start", "bad-end"),
+    ] {
+        let mut h = subscription_home("graph-day-error", "calendar", STALE_SOURCE);
+        with_env(&mut h, "TZ", "UTC");
+        let http = h.home.join("http");
+        let host = http.join("graph.microsoft.com");
+        std::fs::create_dir_all(&host).unwrap();
+        let reply = host.join("v1.0_me_calendarView.json");
+        let response = serde_json::json!({"value":[
+            {"subject":"Broken future meeting","start":{"dateTime":start},"end":{"dateTime":end}},
+            {"subject":"Completed today","start":{"dateTime":"2026-11-30T07:00:00Z"},"end":{"dateTime":"2026-11-30T07:30:00Z"}}
+        ]});
+        std::fs::write(&reply, response.to_string()).unwrap();
+        std::fs::write(
+            h.data.join("day/calendars.yaml"),
+            "calendars:\n- {kind: graph, token: 'env:CB_SAMPLE'}\n",
+        )
+        .unwrap();
+        with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+        with_env(&mut h, "CB_SAMPLE", "synthetic");
+        #[cfg(target_os = "linux")]
+        let reads = count_reads(&reply);
+        let result = observe_current(&h, ARGS, &Side::Native);
+        assert_eq!(result.code, Some(0));
+        #[cfg(target_os = "linux")]
+        assert_eq!(reads(), 1);
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert_eq!(rows.matches("Completed today").count(), 1);
+        assert!(!rows.contains("Broken future meeting"));
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        assert!(events.contains("calendar.error"));
+        private_logs(&h, &["Broken future meeting", "bad-start", "bad-end"]);
+    }
+}
+
+fn private_logs(h: &Home, planted: &[&str]) {
+    for (_, bytes) in data_tree(&h.data.join("logs")) {
+        for value in planted {
+            assert!(
+                !String::from_utf8_lossy(&bytes).contains(value),
+                "private source in log"
+            );
+        }
+    }
+}
+
+#[test]
+fn quoted_imap_port_collects_once() {
+    strict(NOW);
+    let (port, calls) = mailbox(false);
+    let mut h = subscription_home("quoted-port", "mail", STALE_SOURCE);
+    std::fs::write(h.data.join("mail.yaml"), format!("accounts:\n- {{kind: imap, host: 127.0.0.1, port: '{port}', starttls: false, name: demo, user: 'env:CB_USER', password: 'env:CB_PASS'}}\n")).unwrap();
+    with_env(&mut h, "CB_USER", "canary-inbox-user");
+    with_env(&mut h, "CB_PASS", "canary-inbox-pass");
+    let out = observe_current(&h, ARGS, &Side::Native);
+    assert_eq!(out.code, Some(0));
+    assert_eq!(calls.try_iter().filter(|s| s == "connect").count(), 1);
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert_eq!(rows.matches("Technical interview").count(), 1);
+    private_logs(&h, &["canary-inbox-user", "canary-inbox-pass"]);
+}
+
+// The Graph fixture transport reads its reply once per GET. Count both open
+// and close so Linux cannot coalesce consecutive opens of the same file.
+#[cfg(target_os = "linux")]
+fn count_reads(path: &std::path::Path) -> impl FnOnce() -> usize {
+    use std::io::Read;
+    use std::os::fd::FromRawFd;
+    let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: the new descriptor has one owner and name is NUL terminated.
+    let mut file = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        assert!(fd >= 0);
+        let file = std::fs::File::from_raw_fd(fd);
+        assert!(
+            libc::inotify_add_watch(fd, name.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE_NOWRITE) >= 0
+        );
+        file
+    };
+    move || {
+        let mut buf = [0; 4096];
+        let n = file.read(&mut buf).unwrap();
+        n / (2 * std::mem::size_of::<libc::inotify_event>())
+    }
+}
+
+#[test]
+fn one_read_per_calendar_and_credential_even_when_rebuilding() {
+    strict(NOW);
+    for graph in [false, true] {
+        for args in [ARGS, &["__day-watch", "--interval=1", "--turns=1"][..]] {
+            let mut h = subscription_home("shared-calendar", "calendar", STALE_SOURCE);
+            // A bounded watcher still obeys the saved switch. Init leaves it off.
+            if args[0] == "__day-watch" {
+                std::fs::write(h.data.join("day/watch.json"), r#"{"state":"on"}"#).unwrap();
+            }
+            let (url, requests) = subscription_server(false);
+            with_env(&mut h, "CB_LINK", &url);
+            with_env(&mut h, "CB_GRAPH", "canary-graph-bearer");
+            fake_tools(
+                &mut h,
+                &[(
+                    "op",
+                    r#"case "$2" in
+  op://sample/ics/link) echo ics >> "$HOME/reads"; echo "$CB_LINK";;
+  op://sample/graph/token) echo graph >> "$HOME/reads"; echo "$CB_GRAPH";;
+  *) exit 1;;
+esac"#,
+                )],
+            );
+            let source = if graph {
+                "kind: graph, token: 'op://sample/graph/token'"
+            } else {
+                "kind: ics, url: 'op://sample/ics/link'"
+            };
+            std::fs::write(
+                h.data.join("day/calendars.yaml"),
+                format!("calendars:\n- {{{source}}}\n"),
+            )
+            .unwrap();
+            let http = h.home.join("http");
+            let host = http.join("graph.microsoft.com");
+            std::fs::create_dir_all(&host).unwrap();
+            let reply = host.join("v1.0_me_calendarView.json");
+            std::fs::write(&reply, r#"{"value":[]}"#).unwrap();
+            if graph {
+                with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+            }
+            #[cfg(target_os = "linux")]
+            let graph_reads = count_reads(&reply);
+            let out = observe_current(&h, args, &Side::Native);
+            assert_eq!(out.code, Some(0), "{args:?}");
+            assert_eq!(requests.try_iter().count(), usize::from(!graph), "{args:?}");
+            #[cfg(target_os = "linux")]
+            if graph {
+                assert_eq!(graph_reads(), 1, "{args:?}");
+            }
+            let reads = std::fs::read_to_string(h.home.join("reads")).unwrap();
+            assert_eq!(reads.trim(), if graph { "graph" } else { "ics" });
+            let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+            assert!(events.contains("day.cycle"));
+            assert!(!events.contains("calendar.error"));
+            private_logs(&h, &[&url, "canary-graph-bearer"]);
+        }
+    }
+}
+#[test]
+fn a_later_refusal_precedes_mail_and_subscription_reads() {
+    strict(NOW);
+    let id = "subscription-refusal";
+    let (url, requests) = subscription_server(false);
+    let (port, calls) = mailbox(false);
+    let mut h = subscription_home(id, "calendar", STALE_SOURCE);
+    with_env(&mut h, "CB_LINK", &url);
+    fake_tools(
+        &mut h,
+        &[("op", r#"echo read >> "$HOME/reads"; echo "$CB_LINK""#)],
+    );
+    std::fs::write(
+        h.data.join("day/calendars.yaml"),
+        "calendars:\n- {kind: ics, url: 'op://sample/ics/link'}\n",
+    )
+    .unwrap();
+    std::fs::write(h.data.join("mail.yaml"),format!("accounts:\n- {{kind: imap, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:CB_LINK', password: 'env:CB_LINK'}}\n")).unwrap();
+    std::fs::write(
+        h.data.join("work/sources.yaml"),
+        "sources:\n- {kind: gh, author: []}\n",
+    )
+    .unwrap();
+    keep(&h);
+    assert_refused_unwritten(&h, ARGS, id);
+    assert_eq!(requests.try_iter().count(), 0);
+    assert_eq!(calls.try_iter().count(), 0);
+    assert!(!h.home.join("reads").exists());
+}
