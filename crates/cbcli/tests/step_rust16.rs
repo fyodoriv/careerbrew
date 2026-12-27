@@ -1387,6 +1387,7 @@ fn assert_due_wrap(
         // A setup holds static text; these rows last as long as the test.
         files: Box::leak(Box::new([
             (".plaintext", ""),
+            ("day/work-history.json", r#"{"days":{}}"#),
             ("settings.yaml", settings),
             (
                 "day/work-2026-11-20.json",
@@ -1475,7 +1476,7 @@ fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
     assert_due_wrap(
         "due-ended-wrap",
         &[],
-        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
+        "timezone: Etc/UTC\nfeed_tool_sources: ['mcp__chat__*=chat']\nlive_source_max_age_minutes: 10080\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
         "off",
         2,
     );

@@ -49,6 +49,26 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     }
 }
 
+#[test]
+fn pm_reports_keep_the_pinned_clock_across_zone_boundaries() {
+    strict("2026-10-21T01:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "pm-pinned-offset",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/GMT+4\nrun_pages: false\n"),
+        ],
+    });
+    for args in [
+        &["day", "pm-grade", "--record"][..],
+        &["day", "send"],
+        &["day", "send", "--via", "email"],
+    ] {
+        assert_same(&home, args, true, "PM pin across midnight");
+    }
+}
+
 /// A home in daily use (#1995): the focus page, the grade and the update are
 /// native beside the records of other features.
 fn the_used_home_is_served() {

@@ -26,7 +26,7 @@ use super::{
 };
 use crate::args::Parsed;
 use crate::steps::rust15::{
-    local_path, plan_locks, plan_locks_ready, plan_with, plugin_steps, step_source, Opts,
+    local_path, plan_locks, plan_locks_ready, plan_result, plugin_steps, step_source, Opts,
 };
 use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel_in, CheckoutLookup};
 use crate::steps::Ctx;
@@ -744,11 +744,12 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     if let Some(stop) = goals_stop(root)? {
         return Some(stop);
     }
-    let plan = plan_with(
+    let growth = careerbrew_projects::growth::grow_goal(root).ok()?.is_some();
+    let plan = match plan_result(
         ctx,
         Opts {
             started: true,
-            growth: careerbrew_projects::growth::grow_goal(root).ok()?.is_some(),
+            growth,
             extra_rows: true,
             team: true,
             used: true,
@@ -759,7 +760,17 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             empty_days: true,
             ..Opts::default()
         },
-    )?;
+    )? {
+        Ok(plan) => plan,
+        Err(error) if error.class == "StepError" => {
+            return crate::steps::said(
+                crate::steps::rust16::fail(&error.message, "US-94"),
+                &ctx.say_terms()?,
+                crate::steps::Said::One,
+            )
+        }
+        Err(_) => return None,
+    };
     let repo = crate::steps::unowned::repo_root()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
@@ -1439,9 +1450,23 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     };
     // Computed on every run, so a goal change steers the next one (US-133).
     let repo = crate::steps::unowned::repo_root()?;
-    let report = crate::steps::rust30::report(ctx, &repo, !hidden)?;
+    // An explicitly configured, missing helper breaks only the growth panel.
+    let missing = growth
+        && std::env::var_os("CAREERBREW_NATIVE_BIN")
+            .is_some_and(|path| !path.is_empty() && !std::path::Path::new(&path).is_file());
+    let report = if missing {
+        None
+    } else {
+        crate::steps::rust30::report(ctx, &repo, !hidden).and_then(|value| from_canon(&value))
+    }
+    .unwrap_or_else(|| {
+        O::M(vec![(
+            "error".to_owned(),
+            O::S(crate::steps::rust30::NO_NATIVE.to_owned()),
+        )])
+    });
     if let O::M(pairs) = &mut got {
-        pairs.push(("growth".to_owned(), from_canon(&report)?));
+        pairs.push(("growth".to_owned(), report));
     }
     let mut stdout = String::new();
     dump(&got, &mut stdout);
