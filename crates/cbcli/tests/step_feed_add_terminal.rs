@@ -1,6 +1,6 @@
 //! `work feed add` on a terminal next to a project file that is no mapping or
-//! cannot be opened (#2496): native equals Python's answers, recorded on
-//! Linux.
+//! cannot be opened (#2496). A read error stops publication before ingestion.
+//! For readable files the answers are recorded on Linux.
 //!
 //! Python prints the `added` line, then may crash on the file. A traceback
 //! holds the paths of the recording machine, so an answer keeps the screen
@@ -61,14 +61,37 @@ const SYNC_OFF: (&str, &str) = ("settings.yaml", "project_memory_sync: false\n")
 const SYNC_ZERO: (&str, &str) = ("settings.yaml", "project_memory_sync: 0\n");
 const SYNC_NULL: (&str, &str) = ("settings.yaml", "project_memory_sync: null\n");
 
+/// Keep stderr separate even when the native process sees a terminal on stdout.
+fn import(h: &Home, terminal: bool) -> std::process::Output {
+    use std::io::Read;
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    cmd.args(["work", "feed", "add"]).arg(h.data.join(EVENTS.0));
+    if !terminal {
+        return cmd.output().unwrap();
+    }
+    let (mut reader, tty) = common::terminal_pair();
+    let mut result = cmd
+        .stdin(tty.try_clone().unwrap())
+        .stdout(tty)
+        .output()
+        .unwrap();
+    drop(cmd);
+    if let Err(error) = reader.read_to_end(&mut result.stdout) {
+        // Linux reports EIO when the last terminal handle closes.
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+    result
+}
+
 /// An unreadable sealed project file matters only when publishing project memory.
 #[test]
-fn sealed_projects_stop_a_terminal_import_only_with_sync_on() {
+fn sealed_projects_stop_import_only_with_business_access_and_sync_on() {
     use careerbrew_vault::{seal, synthetic::key_for_data, MAGIC};
     use std::{fs, os::unix::fs::PermissionsExt, path::Path};
     strict(NOW);
     for damage in ["missing", "wrong", "cut"] {
-        for sync in [true, false] {
+        for (terminal, sync) in [(true, true), (true, false), (false, true)] {
             let mut h = home("sealed-projects", if sync { &[] } else { &[SYNC_OFF] });
             let path = h.data.join(PROJECTS);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -99,15 +122,14 @@ fn sealed_projects_stop_a_terminal_import_only_with_sync_on() {
                 sealed_day::tree(&h.data, &mut files);
                 files
             };
-            let input = h.data.join(EVENTS.0);
-            let args = ["work", "feed", "add", input.to_str().unwrap()];
             let before = tree();
-            let mut got = common::terminal_current(&h, &args);
+            let mut got = import(&h, terminal);
             assert_eq!(fs::read(&path).unwrap(), saved);
-            if sync {
-                assert_eq!(got.code, Some(1), "{damage}: {}", got.stdout);
-                assert_eq!(got.stdout.replace('\r', ""), concat!(
-                    "error: work/projects.yaml, whole file: cannot open the sealed project record ",
+            if terminal && sync {
+                assert_eq!(got.status.code(), Some(1), "{damage}: {got:?}");
+                assert!(got.stdout.is_empty(), "{got:?}");
+                assert_eq!(String::from_utf8(got.stderr).unwrap(), concat!(
+                    "error: work/projects.yaml: cannot open the sealed project record ",
                     "(fix: restore the file and its matching key from a backup). Nothing was changed.\n"
                 ));
                 assert_eq!(tree(), before);
@@ -116,10 +138,11 @@ fn sealed_projects_stop_a_terminal_import_only_with_sync_on() {
                 if damage != "cut" {
                     fs::rename(h.home.join("saved.key"), &h.key).unwrap();
                 }
-                got = common::terminal_current(&h, &args);
+                got = import(&h, terminal);
             }
-            assert_eq!(got.code, Some(0), "{damage}: {}", got.stdout);
-            assert!(got.stdout.starts_with("added 2 event(s)"), "{}", got.stdout);
+            assert!(got.status.success(), "{damage}: {got:?}");
+            assert!(got.stderr.is_empty(), "{got:?}");
+            assert!(got.stdout.starts_with(b"added 2 event(s)"), "{got:?}");
             let events = fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
             assert_eq!(events.lines().count(), 2);
             assert!(!h.home.join("called").exists());
@@ -127,7 +150,6 @@ fn sealed_projects_stop_a_terminal_import_only_with_sync_on() {
     }
 }
 
-/// `folder`: a folder stands where the file belongs, so nothing opens it.
 fn home(id: &'static str, files: &[(&'static str, &'static str)]) -> Home {
     let mut all = vec![PLAIN, EVENTS];
     all.extend_from_slice(files);
@@ -231,13 +253,50 @@ fn a_stopped_import_still_forgets_a_personal_note() {
 }
 
 #[test]
+fn a_folder_stops_the_import_before_the_first_write_only_with_sync_on() {
+    strict(NOW);
+    let folder = ("work/projects.yaml/inside", "x\n");
+    let h = home("projects-folder", &[folder]);
+    let want = python_answer(&h, "projects-folder");
+    // Python has already written the events when it discovers the folder.
+    assert!(want["stdout"]
+        .as_str()
+        .unwrap()
+        .starts_with("added 2 event(s)"));
+    common::restore(&h);
+    let mut before = Vec::new();
+    sealed_day::tree(&h.data, &mut before);
+    let stopped = import(&h, true);
+    assert_eq!(stopped.status.code(), Some(1), "{stopped:?}");
+    assert!(stopped.stdout.is_empty());
+    assert_eq!(stopped.stderr, b"error: work/projects.yaml: cannot read the project file (fix: restore the file from a backup). Nothing was changed.\n");
+    let mut after = Vec::new();
+    sealed_day::tree(&h.data, &mut after);
+    assert_eq!(after, before);
+    std::fs::rename(h.data.join(PROJECTS), h.data.join("work/saved-folder")).unwrap();
+    std::fs::write(h.data.join(PROJECTS), "projects: {}\n").unwrap();
+    assert!(import(&h, true).status.success());
+    let off = home("folder-sync-off", &[folder, SYNC_OFF]);
+    let added = import(&off, true);
+    assert!(added.status.success(), "{added:?}");
+    assert!(added.stdout.starts_with(b"added 2 event(s)"));
+    assert!(added.stderr.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(off.data.join("work/feed/events.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn a_terminal_import_stops_where_python_stops() {
     strict(NOW);
-    let cases: [(&'static str, &[(&str, &str)]); 5] = [
+    let cases: [(&'static str, &[(&str, &str)]); 4] = [
         ("projects-list", &[(PROJECTS, "- a list\n")]),
         ("projects-text", &[(PROJECTS, "just text\n")]),
         ("projects-empty-list", &[(PROJECTS, "[]\n")]),
-        ("projects-folder", &[("work/projects.yaml/inside", "x\n")]),
         (
             "projects-list-sync-off",
             &[(PROJECTS, "- a list\n"), SYNC_OFF],
@@ -258,7 +317,7 @@ fn a_terminal_import_refuses_a_file_it_may_not_read() {
     use std::os::unix::fs::PermissionsExt;
     strict(NOW);
     let want = concat!(
-        "error: work/projects.yaml, whole file: no permission to read it ",
+        "error: work/projects.yaml: no permission to read it ",
         "(fix: run chmod u+r work/projects.yaml in the data folder). Nothing was changed.\n",
     );
     for (id, files, sync) in [

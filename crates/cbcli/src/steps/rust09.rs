@@ -1371,9 +1371,14 @@ pub(super) mod populated {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
-        let (problem, fix) = match context.store().read_yaml(&path, Canon::Null, false) {
-            // PyYAML can still read some forms the native YAML reader cannot.
-            Err(StoreError::Codec(_)) => return None,
+        let (problem, fix) = match context.store().read_text(&path, None, false) {
+            Ok(text) => {
+                // A readable file may use YAML forms only PyYAML understands (#2381).
+                if let Some(text) = text {
+                    careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+                }
+                return Some(Ok(allowed));
+            }
             Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => (
                 "no permission to read it",
                 "run chmod u+r work/projects.yaml in the data folder",
@@ -1382,8 +1387,10 @@ pub(super) mod populated {
                 "cannot open the sealed project record",
                 "restore the file and its matching key from a backup",
             ),
-            Err(_) if !path.is_dir() && allowed => return None,
-            _ => return Some(Ok(allowed)),
+            Err(_) => (
+                "cannot read the project file",
+                "restore the file from a backup",
+            ),
         };
         if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
             return Some(Ok(allowed));
@@ -1392,8 +1399,7 @@ pub(super) mod populated {
     }
 
     fn closed_projects(problem: &str, fix: &str) -> Outcome {
-        let message =
-            careerbrew_vault::damaged::message("work/projects.yaml", "whole file", problem, fix);
+        let message = careerbrew_vault::damaged::file_message("work/projects.yaml", problem, fix);
         Outcome {
             stdout: String::new(),
             stderr: format!("{message}\n"),
@@ -1411,16 +1417,11 @@ pub(super) mod populated {
             return None;
         }
         let path = ctx.root.join("work/projects.yaml");
-        let class = if path.is_dir() {
-            "isadirectoryerror"
-        } else {
-            let context = careerbrew_feed::context().ok()?;
-            let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
-            if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
-                return None;
-            }
-            "attributeerror"
-        };
+        let context = careerbrew_feed::context().ok()?;
+        let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+        if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
+            return None;
+        }
         // Python forgets the personal notes before it reads the file.
         let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);
         if removed > 0 {
@@ -1430,7 +1431,7 @@ pub(super) mod populated {
                 &[("dropped", removed.to_string()), ("status", quote("ok"))],
             );
         }
-        Some(class)
+        Some("attributeerror")
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
