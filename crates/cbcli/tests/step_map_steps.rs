@@ -5,6 +5,7 @@ mod common;
 mod day_home;
 #[path = "common/oracle.rs"]
 mod oracle;
+mod port_home;
 #[path = "common/seed.rs"]
 pub mod seed;
 #[path = "common/terminal.rs"]
@@ -234,6 +235,37 @@ fn a_plugin_verify_runs_only_after_allow_exec() {
         update(&h, "/feed-check", "done", &[]);
         assert_eq!(marker.exists(), allowed, "{id}");
     }
+}
+
+#[test]
+fn an_agent_sees_the_plugin_verify_flag_without_its_command() {
+    let home = port_home::Home::new(&[ZONE_ONLY]);
+    home.ok(NOW, &["init"]);
+    let source = home.base.join("plug");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: gate-co\nversion: 1.0.0\nwork_steps:\n- step: /feed-check\n  scope: feed\n  verify: check-internal-host\n",
+    )
+    .unwrap();
+    home.ok(
+        NOW,
+        &["plugin", "add", source.to_str().unwrap(), "--allow-exec"],
+    );
+
+    let (code, out, err) = home.run(NOW, &["day", "run", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("check-internal-host") && !err.contains("check-internal-host"));
+    let plan: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let matching: Vec<_> = plan["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|step| step["step"] == "/feed-check")
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0]["from"], "plugin:gate-co");
+    assert_eq!(matching[0]["verify"], true);
 }
 
 #[test]

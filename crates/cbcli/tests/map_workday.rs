@@ -220,13 +220,23 @@ fn update_writes_one_row_and_refuses_bad_input() {
     let document: Value = serde_json::from_str(&state).unwrap();
     let rows = document["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
-    let mut expected = careerbrew_workday::status::blank("/standup");
-    expected["status"] = json!("done");
-    expected["at"] = json!(NOW);
-    expected["ended"] = json!(NOW);
-    expected["summary"] = json!("made-up summary");
-    expected["needs_you"] = json!("pick one");
-    expected["link"] = json!("https://example.com/pr/1");
+    let expected = json!({
+        "step": "/standup",
+        "status": "done",
+        "summary": "made-up summary",
+        "needs_you": "pick one",
+        "link": "https://example.com/pr/1",
+        "at": NOW,
+        "started": "",
+        "attempt": 0,
+        "retry": false,
+        "timed_out": false,
+        "verify": "",
+        "error_class": "",
+        "next": "",
+        "ended": NOW,
+        "seconds": null
+    });
     assert_eq!(rows[0], expected);
 
     let long = "x".repeat(201);
