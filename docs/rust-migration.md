@@ -16354,3 +16354,16 @@ Startup-only cases use help in this table and start in controlled homes in `star
 Negative integers and decimals such as `day -1.5` are positional choices.
 The parser hides unknown option values for `data set` even before the last command word.
 The `day history` and `telemetry users` diagnostics also omit an invalid `--days` value.
+
+## An empty sources map (#2892)
+
+`sources: {}` in `work/sources.yaml` lists no source, and Python accepts it.
+`careerbrew start` and the web setup view now serve it natively.
+So does the Dashboard checklist, for `sources: {}` and `connectors: {}`.
+A plugin's evidence file with an empty map still stops, because Python fails there.
+
+- **Hypothesis**: an empty map is served natively with the same result as Python.
+- **Measurement**: recorded answers in `step_start_day_records` and `step_web_setup` on hosted CI.
+- **Success**: 3 of 3 places served, with 0 differences from Python.
+- **Pivot**: if 1 or more places cannot match Python, that place gets a clear stop.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

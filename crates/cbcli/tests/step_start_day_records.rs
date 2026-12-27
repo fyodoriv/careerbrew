@@ -578,6 +578,16 @@ fn compare(h: &Home, args: &[&str], label: &str) {
     assert_eq!(oracle::result(&direct), want["python"], "{label}: {args:?}");
 }
 
+/// `sources: {}` lists no source, and Python starts on it (#2892).
+#[test]
+fn an_empty_sources_map_starts_as_python_does() {
+    strict(NOW);
+    let h = used("start-empty-sources-map", &[PLAIN, TASKS]);
+    late(&h, ("work/sources.yaml", "sources: {}\n"));
+    compare(&h, START, "day-records-sources-map-start");
+    compare(&h, ONCE, "day-records-sources-map-once");
+}
+
 #[test]
 fn daily_work_records_need_no_python() {
     strict(NOW);
