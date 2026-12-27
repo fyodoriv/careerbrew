@@ -1,6 +1,6 @@
 {
   "cases": {
-    "notify_with_an_odd_path#0": {
+    "notify_off_with_an_odd_path#0": {
       "args": [
         "notify",
         "status"
@@ -19,7 +19,7 @@
       "served": true,
       "start": "512749626ed706cffb930b62666f6a1b4f2ede4532538e71e160321f4d378a33"
     },
-    "notify_with_an_odd_path#1": {
+    "notify_off_with_an_odd_path#1": {
       "args": [
         "notify",
         "check"
@@ -39,7 +39,7 @@
       "served": true,
       "start": "ba8ac26270fb5d153154eab921b1c906cf98e61318610b5980dc3ddd89680a36"
     },
-    "notify_with_an_odd_path#2": {
+    "notify_off_with_an_odd_path#2": {
       "args": [
         "notify",
         "status"
@@ -58,7 +58,7 @@
       "served": true,
       "start": "b884591d31957393393dd13b1722055d6b7602e72e6fdd3f3c40053f2bac0fb7"
     },
-    "notify_with_an_odd_path#3": {
+    "notify_off_with_an_odd_path#3": {
       "args": [
         "notify",
         "check"
@@ -199,6 +199,63 @@
       "served": true,
       "start": "934c6675019452ea9e6668e48e24495ed5c517c6c281acfeec60c25ff173a196"
     },
+    "work_task_after_a_very_large_number#0": {
+      "args": [
+        "work",
+        "task",
+        "Next",
+        "--why",
+        "synthetic",
+        "--source",
+        "agent"
+      ],
+      "label": "large task number",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 461 5b89c2938d9d0635",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 274 0a1b07c7e96ecea4"
+        ],
+        "stdout": "proposed t18446744073709551616 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-5222058b; owner: careerbrew day accept agent-task-5222058b)\n"
+      },
+      "served": true,
+      "start": "ee493af04726fc620e7ff7056690d65b9fd53f1174c115127d881c86867650bf"
+    },
+    "work_task_is_kept_beside_a_damaged_inbox#0": {
+      "args": [
+        "work",
+        "task",
+        "Keep me",
+        "--why",
+        "synthetic"
+      ],
+      "label": "damaged inbox",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "command\": \"work.task\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 9 ca72ce8b52471683",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 213 0064799a3193a763"
+        ],
+        "stdout": "error: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+      },
+      "served": false,
+      "start": "d5988cf59be811a6999d511a5b1651c927c98c1837a3686516ac8b77f013dc50"
+    },
     "work_task_with_text_outside_ascii#0": {
       "args": [
         "work",
@@ -237,7 +294,7 @@
         "--why",
         "Zoë asked"
       ],
-      "label": "owner Café résumé",
+      "label": "agent by default: Café résumé",
       "python": {
         "code": 0,
         "events": [
@@ -295,7 +352,7 @@
         "--why",
         "launch — today"
       ],
-      "label": "owner Ship it 🚀",
+      "label": "agent by default: Ship it 🚀",
       "python": {
         "code": 0,
         "events": [
@@ -353,7 +410,7 @@
         "--why",
         "a hard space "
       ],
-      "label": "owner Two\nlines\there",
+      "label": "agent by default: Two\nlines\there",
       "python": {
         "code": 0,
         "events": [
@@ -411,7 +468,7 @@
         "--why",
         " split　"
       ],
-      "label": "owner 日本語",
+      "label": "agent by default: 日本語",
       "python": {
         "code": 0,
         "events": [
@@ -430,6 +487,55 @@
       },
       "served": true,
       "start": "18aea74aa7eb25f3778a821068d8361f10934f7207fe0b27642eb84c95cdf6b2"
+    },
+    "work_team_list_hides_a_term_across_a_line_break#0": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 88 97f4c1092254ad82",
+          "plugins/demo-feed/careerbrew-plugin.yaml 69 a204ced6f06fa8c0",
+          "sensitive-terms.txt 15 ace43a3515c8737c",
+          "work/team.yaml 60 52bc6ef65dc86f0f"
+        ],
+        "stdout": "1 teammate(s)\n- [REDACTED]: login [REDACTED]\n"
+      },
+      "served": true,
+      "start": "504182aa756dfa6a95c7525b44e1d8c60a1ff9c0466a9b20344cd49e18e7c724"
+    },
+    "work_team_list_hides_a_term_across_a_line_break#1": {
+      "args": [
+        "work",
+        "team",
+        "list",
+        "--json"
+      ],
+      "label": "list --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 88 97f4c1092254ad82",
+          "plugins/demo-feed/careerbrew-plugin.yaml 69 a204ced6f06fa8c0",
+          "sensitive-terms.txt 15 ace43a3515c8737c",
+          "work/team.yaml 60 52bc6ef65dc86f0f"
+        ],
+        "stdout": "[\n  {\n    \"name\": \"Project\\nCanary\",\n    \"chat\": \"\",\n    \"email\": \"\",\n    \"login\": \"Project\\nCanary\"\n  }\n]\n"
+      },
+      "served": true,
+      "start": "7c0d081dc3bcc93f06682f5b3417dcc0814f0458648df4a23402bab13d7928bf"
     },
     "work_team_list_shows_accented_names#0": {
       "args": [
