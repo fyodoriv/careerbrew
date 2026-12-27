@@ -79,6 +79,16 @@ pub fn local_problem(store: &Store, root: &Path, home: &Path) -> Option<String> 
         if !matches!(field(row,"kind"),Some(Canon::Str(kind)) if kind=="ics") {
             continue;
         }
+        if careerbrew_projects::views::truthy(field(row, "path")) && path(row).is_none() {
+            let record = crate::saved_inputs::Record::read(store, root, FILE)?;
+            return Some(record.problem(
+                "calendars",
+                i,
+                "path",
+                "key path must be text",
+                "write the path to an ICS file as text",
+            ));
+        }
         let me = field(row, "me");
         if me_addresses(me).is_none() {
             let record = crate::saved_inputs::Record::read(store, root, FILE)?;
