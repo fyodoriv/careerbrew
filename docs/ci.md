@@ -472,6 +472,17 @@ server tests by exact name. The xtask part excludes those names only.
 Python program still ships, goes with step 12.
 Use `-f part=checks -f rehearse=true` to measure that remaining dependency.
 
+The launcher no longer falls back to Python (#2767). These tests use private
+stand-ins and check the native path even when an old checkout still has a Python manifest.
+
+| Suite | What changed |
+|---|---|
+| owner_proof | The native handler checks the pinned token itself. A malformed request starts no Python child. |
+| refresh_cache_proofs | The launcher is the mandatory repair used to test failure and retry. The program no longer runs uv sync. |
+| web_build | Web pages come first in the fixture. Native plugin refresh replaces the uv command. |
+| day_start_live | The sealed result still matches the recording. The dependency step is gone and native plugin refresh emits its own event. |
+| step_rust29f_changes | The watcher refuses the unsupported calendar before starting Git or Python. |
+
 The runner still installs dependencies and builds as usual.
 Each replay command and the gate after setup use private Linux mount namespaces. The guard covers
 children with a cleared environment and excludes unrelated host services.

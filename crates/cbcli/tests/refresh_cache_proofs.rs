@@ -64,12 +64,13 @@ impl Fixture {
         }
         fs::write(root.join("records/.plaintext"), "").unwrap();
         fs::write(root.join("records/settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        tool(&root, "uv", "echo uv >>\"$FIXTURE/calls\"; exit 97");
         tool(
             &root,
-            "uv",
-            "echo \"uv $*\" >>\"$FIXTURE/calls\"\n[ ! -f \"$FIXTURE/fail\" ]",
+            "bash",
+            r#"echo "bash $*" >>"$FIXTURE/calls"
+[ "$1" != scripts/install-launcher.sh ] || [ ! -f "$FIXTURE/fail" ]"#,
         );
-        tool(&root, "bash", "echo \"bash $*\" >>\"$FIXTURE/calls\"");
         tool(
             &root,
             "git",
@@ -192,7 +193,7 @@ impl Fixture {
     }
 }
 
-/// The calls without the web pages script: the list the Python test pins.
+/// Plugin refresh runs in the native binary. Check it in the repair report.
 fn work(calls: &[String]) -> Vec<&str> {
     calls
         .iter()
@@ -201,12 +202,20 @@ fn work(calls: &[String]) -> Vec<&str> {
         .collect()
 }
 
-const FULL: [&str; 4] = [
-    "fetch",
-    "uv sync",
-    "bash scripts/install-launcher.sh",
-    "uv run careerbrew plugin refresh",
-];
+fn assert_full(f: &Fixture, report: &Value) {
+    assert_eq!(
+        work(&f.calls()),
+        ["fetch", "bash scripts/install-launcher.sh"]
+    );
+    assert_eq!(
+        report["repairs"],
+        serde_json::json!([
+            {"check":"web pages","ok":true},
+            {"check":"launcher","ok":true},
+            {"check":"plugins","ok":true}
+        ])
+    );
+}
 
 fn fetches(calls: &[String]) -> usize {
     calls.iter().filter(|call| *call == "fetch").count()
@@ -215,8 +224,9 @@ fn fetches(calls: &[String]) -> usize {
 #[test]
 fn recent_success_skips_fetch_and_repairs() {
     let f = Fixture::new();
-    assert_eq!(f.report(START, false)["ok"], true);
-    assert_eq!(work(&f.calls()), FULL);
+    let report = f.report(START, false);
+    assert_eq!(report["ok"], true);
+    assert_full(&f, &report);
     assert_eq!(f.report(START, false)["ok"], true);
     assert_eq!(f.calls(), [PAGES_CHECK]);
 }
@@ -235,7 +245,7 @@ fn skips_do_not_extend_the_window() {
     let report = f.report("2026-11-20T09:30:00+00:00", false);
     assert_eq!(report["ok"], true, "{report}");
     assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
-    assert_eq!(work(&f.calls()), FULL);
+    assert_full(&f, &report);
 }
 
 #[test]
@@ -244,8 +254,13 @@ fn force_failure_invalidates_previous_success() {
     assert_eq!(f.report(START, false)["ok"], true);
     f.calls();
     fs::write(f.root.join("fail"), "").unwrap();
-    assert_eq!(f.report(START, true)["ok"], false);
-    assert_eq!(f.report(START, false)["ok"], false);
+    for force in [true, false] {
+        let report = f.report(START, force);
+        assert_eq!(report["ok"], false);
+        let last = report["repairs"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["check"], "launcher");
+        assert_eq!(last["ok"], false);
+    }
     assert_eq!(fetches(&f.calls()), 2);
 }
 

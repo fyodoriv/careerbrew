@@ -101,6 +101,16 @@ fn serve_with(home: &Home, now: Option<&str>, envs: &[(&str, &std::path::Path)])
 
 /// The status and the body of one request with the pinned token.
 fn request(server: &Server, method: &str, path: &str, body: &str) -> (String, Value) {
+    request_with_token(server, method, path, body, PINNED)
+}
+
+fn request_with_token(
+    server: &Server,
+    method: &str,
+    path: &str,
+    body: &str,
+    token: &str,
+) -> (String, Value) {
     let port = server.1;
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
@@ -109,7 +119,7 @@ fn request(server: &Server, method: &str, path: &str, body: &str) -> (String, Va
     let length = body.len();
     write!(
         stream,
-        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {PINNED}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}"
+        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}"
     )
     .unwrap();
     let mut answer = Vec::new();
@@ -250,15 +260,21 @@ fn a_configured_command_does_not_get_the_pinned_token() {
     assert!(!env.contains(PINNED), "{env}");
 }
 
-/// The server's own request handler checks forwarded requests with it.
+/// The native handler checks the pin before parsing. No child gets it.
 #[test]
 fn the_request_handler_still_gets_the_pinned_token() {
-    let home = plain();
-    let handler = recorder(&home, "handler", "exit 0");
+    let mut home = plain();
+    store_token(&home, "2026-12-01T10:00:00+00:00");
+    let trap = "echo unexpected > \"$SEEN\"; exit 97";
+    common::fake_tools(
+        &mut home,
+        &[("python", trap), ("python3", trap), ("uv", trap)],
+    );
+    let handler = home._dir.path().join("fake-bin/python");
     let seen = home.home.join("seen");
     let server = serve_with(
         &home,
-        None,
+        Some("2026-12-01T10:01:00+00:00"),
         &[("CAREERBREW_NATIVE_PYTHON", &handler), ("SEEN", &seen)],
     );
     let (status, body) = request(&server, "POST", "/api/config", "x");
@@ -269,12 +285,14 @@ fn the_request_handler_still_gets_the_pinned_token() {
     );
     assert!(!seen.exists());
 
-    // Python reads NaN and serde_json refuses it. The recorder exits without replying.
+    // Even a stored token must not bypass the pin.
+    let (status, _) =
+        request_with_token(&server, "POST", "/api/config", r#"{"value":NaN}"#, STORED);
+    assert_eq!(status, "401");
+    // NaN previously reached the fallback handler.
     let (status, _) = request(&server, "POST", "/api/config", r#"{"value":NaN}"#);
     assert_eq!(status, "502");
-    let env = std::fs::read_to_string(seen).unwrap();
-    let line = format!("CAREERBREW_SERVE_TOKEN={PINNED}");
-    assert!(env.lines().any(|l| l == line), "the handler did not get it");
+    assert!(!seen.exists(), "a malformed request started a child");
 }
 
 fn mode(path: &std::path::Path) -> u32 {
