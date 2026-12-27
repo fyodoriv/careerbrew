@@ -67,6 +67,7 @@ fn each_web_control_signals_the_live_loop_and_not_the_old_pid() {
     let _held = env();
     // `off` waits for the held watcher lock to open, so it takes ten seconds.
     for (control, signal) in [
+        ("on", "usr1"),
         ("off", "term"),
         ("pause", "usr1"),
         ("resume", "usr1"),

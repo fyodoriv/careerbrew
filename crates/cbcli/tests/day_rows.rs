@@ -1,5 +1,4 @@
-//! `day plan`, `day next` and `day watch` as `tests/unit/test_day.py` checks
-//! them (#2088), run on the native program. Synthetic data only.
+//! Native day plans, next steps and watcher turns (#2088). Synthetic data only.
 mod common;
 
 use std::process::Command;
@@ -10,10 +9,7 @@ use serde_json::{json, Value};
 const ZONE: &str = "-04:00";
 const MONDAY: &str = "2026-10-19";
 const PLAIN: (&str, &str) = (".plaintext", "");
-const SETTINGS: (&str, &str) = (
-    "settings.yaml",
-    "run_pages: false\ntimezone: Etc/GMT+4\nwork_end: '17:30'\n",
-);
+const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\ntimezone: Etc/GMT+4\n");
 
 struct Day {
     home: Home,
@@ -129,6 +125,19 @@ fn a_plan_merges_the_calendar_file_with_outlook() {
     day.calendars();
     let plan = day.plan(MONDAY);
     assert_eq!(plan["calendar_connected"], true, "{plan}");
+    let events = careerbrew_sources::calendar::parse_ics(
+        include_str!("../../../tests/fixtures/calendar/work.ics"),
+        MONDAY.parse().unwrap(),
+        careerbrew_sources::calendar::zone("Etc/GMT+4").unwrap(),
+        &[],
+    )
+    .unwrap();
+    let free: Vec<_> = events
+        .iter()
+        .filter(|e| !e.busy)
+        .map(|e| e.title.as_str())
+        .collect();
+    assert!(free.contains(&"Company holiday in another office") && free.contains(&"Optional talk"));
     assert_eq!(
         field(&plan["meetings"], "title"),
         ["Team standup", "1:1 with manager", "Design review"],
@@ -221,6 +230,15 @@ fn an_untimed_inbox_accept_leaves_the_calibration_unchanged() {
     }
     let metrics = day.home.data.join("metrics.jsonl");
     let measured = std::fs::read_to_string(&metrics).unwrap();
+    let ratios: Vec<_> = measured
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<Value>(line).unwrap()["value"]
+                .as_f64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(ratios, [1.5, 1.8, 2.0]);
     assert_eq!(day.plan(MONDAY)["calibration"], 1.8);
     let items: Vec<Value> = ["t004", "t005", "t006"]
         .iter()
@@ -237,10 +255,29 @@ fn an_untimed_inbox_accept_leaves_the_calibration_unchanged() {
     assert_eq!(day.plan(MONDAY)["calibration"], 1.8);
     let tasks = day.home.data.join("work/tasks.yaml");
     let tasks = careerbrew_setup::value::yaml_read(&std::fs::read_to_string(tasks).unwrap());
-    for task in &tasks.unwrap()["tasks"].as_array().unwrap()[3..] {
+    let tasks = tasks.unwrap();
+    let inbox: Value = serde_json::from_str(
+        &std::fs::read_to_string(day.home.data.join("day/inbox.json")).unwrap(),
+    )
+    .unwrap();
+    for id in ["t004", "t005", "t006"] {
+        let item = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == format!("untimed-{id}"))
+            .unwrap();
+        assert_eq!(item["status"], "accepted");
+        let task = tasks["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap();
         assert_eq!(task["status"], "done", "{task}");
         assert!(
-            task["done_at"].is_string() && task.get("actual_h").is_none(),
+            task["done_at"].as_str().is_some_and(|at| !at.is_empty())
+                && task.get("actual_h").is_none(),
             "{task}"
         );
     }
@@ -261,6 +298,10 @@ fn a_plan_avoids_meetings_scales_estimates_and_carries_open_tasks_over() {
     );
     let plan = day.plan(MONDAY);
     assert_eq!(plan["calibration"], 1.5, "{plan}");
+    assert_eq!(
+        field(&plan["meetings"], "title"),
+        ["Team standup", "1:1 with manager", "Design review"]
+    );
     assert!(
         plan["unplaced"]
             .as_array()
@@ -532,11 +573,21 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
     ]);
     let first = day.run(&["day", "watch", "once"]);
     assert!(first.starts_with("cycle: 1 new result(s), "), "{first}");
+    let file = day.home.data.join("day/2026-10-19.jsonl");
+    let saved = std::fs::read_to_string(&file).unwrap();
+    let rows: Vec<Value> = saved
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["kind"], "note");
+    assert_eq!(rows[0]["title"], "shipped the synthetic export");
     let status = day.run(&["day", "watch", "status"]);
     assert!(status.contains("state: off"), "{status}");
     assert!(status.contains("today: note=1"), "{status}");
     let second = day.run(&["day", "watch", "once"]);
     assert!(second.starts_with("cycle: 0 new result(s), "), "{second}");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), saved);
     let cursors = std::fs::read_to_string(day.home.data.join("day/cursors.json")).unwrap();
     let cursors: Value = serde_json::from_str(&cursors).unwrap();
     for source in ["evidence", "calendar"] {
@@ -544,15 +595,79 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
     }
 }
 
-/// A watcher turn saves no suggestion for an ask in the feed, so it sends no
-/// notification for it either.
+/// A feed ask stays on the next-step screen and out of watcher suggestions.
 #[test]
 fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
-    let day = feed("day-watch-ask", &[row("cli", "dm")]);
-    day.run(&["day", "watch", "once"]);
+    // The watcher installs signal handlers, so run each turn in its own process.
+    if let Some(expected) = std::env::var_os("EXPECTED_SUGGESTIONS") {
+        let calls = std::cell::Cell::new(0);
+        let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|_| {
+            calls.set(calls.get() + 1);
+            Some(())
+        });
+        assert_eq!(code, 0);
+        assert_eq!(calls.get().to_string(), expected.to_str().unwrap());
+        return;
+    }
+    let mut day = feed("day-watch-ask", &[row("cli", "dm")]);
+    day.home.env.retain(|(name, _)| name != "CAREERBREW_NOTIFY");
+    with_env(&mut day.home, "CAREERBREW_NOTIFY", "on");
+    day.tasks(&[]);
+    day.put(
+        "day/watch.json",
+        r#"{"state":"on","last_plan_day":"2026-10-19","last_suggestion":"task:previous"}"#,
+    );
     let said = day.run(&["day", "next"]);
     assert_eq!(said, "next: Read and respond to this ask (5 min).\n");
+    assert_eq!(
+        owner(&mut day),
+        "next: Read and respond to this ask (5 min). — Synthetic next step cli\n"
+    );
+    let turn = |expected: &str| {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        base(&mut child, &day.home);
+        use wait_timeout::ChildExt;
+        let mut watcher = child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env("EXPECTED_SUGGESTIONS", expected)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        if watcher
+            .wait_timeout(std::time::Duration::from_secs(30))
+            .unwrap()
+            .is_none()
+        {
+            let _ = watcher.kill();
+        }
+        let out = watcher.wait_with_output().unwrap();
+        let log = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{log}");
+        assert!(
+            !log.contains("step failed") && !log.contains("Python"),
+            "{log}"
+        );
+        let state: Value =
+            serde_json::from_slice(&std::fs::read(day.home.data.join("day/watch.json")).unwrap())
+                .unwrap();
+        assert!(state["last_cycle"].is_object());
+        state
+    };
+    let state = turn("0");
+    assert_eq!(state["last_suggestion"], "task:previous");
+    assert!(day
+        .run(&["day", "next"])
+        .contains("Synthetic next step cli"));
     let suggestions = day.home.data.join("day/suggestions.jsonl");
-    let saved = std::fs::read_to_string(suggestions).unwrap_or_default();
-    assert_eq!(saved, "");
+    if suggestions.try_exists().unwrap() {
+        assert!(std::fs::read(suggestions).unwrap().is_empty());
+    }
+    // A shipped change in the same home must reach the callback on Linux too.
+    day.put(&format!("day/{MONDAY}.jsonl"),
+        "{\"id\":\"pr:1\",\"at\":\"2026-10-19T17:00:00-04:00\",\"kind\":\"pr\",\"title\":\"Synthetic shipped work\"}\n");
+    assert_eq!(turn("1")["last_suggestion"], "log:");
 }

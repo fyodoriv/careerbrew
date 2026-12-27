@@ -263,8 +263,7 @@ impl ZoneBlocks {
         if self.definitions.values().all(Option::is_none) {
             return window(events.iter().collect(), from, to, tz, me).map(Some);
         }
-        // Only a series or a duration needs a simulated wall clock. A
-        // standalone event can convert each named endpoint straight to UTC.
+        // A series and its overrides expand on the master's clock.
         let mut series = BTreeMap::new();
         for event in &events {
             if prop(event, "RECURRENCE-ID").is_some() {
@@ -283,6 +282,7 @@ impl ZoneBlocks {
         let mut groups = BTreeMap::<Option<&str>, Vec<&Component>>::new();
         for event in &mut events {
             let frame = series.get(&property_text(event, "UID")).map(String::as_str);
+            self.keep_elapsed_end(event)?;
             for property in &mut event.properties {
                 self.convert_property(property, frame)?;
             }
@@ -310,6 +310,69 @@ impl ZoneBlocks {
 
     fn block(&self, id: &str) -> Option<&[Onset]> {
         self.definitions.get(block_name(id))?.as_deref()
+    }
+
+    /// Python adds the real duration of a mixed-zone event to the start
+    /// on its own clock. During a repeated hour this can give a later end
+    /// than converting the original UTC end directly to local time.
+    fn keep_elapsed_end(&self, event: &mut Component) -> Result<()> {
+        let Some(start) = event
+            .properties
+            .iter()
+            .find(|p| p.name.as_str() == "DTSTART")
+        else {
+            return Ok(());
+        };
+        let Some(zone) = start
+            .params
+            .iter()
+            .find(|p| p.key.as_str().eq_ignore_ascii_case("TZID"))
+        else {
+            return Ok(());
+        };
+        let Some(id) = zone.val.as_ref().map(|v| block_name(v.as_str())) else {
+            return Ok(());
+        };
+        let Some(index) = event
+            .properties
+            .iter()
+            .position(|p| p.name.as_str() == "DTEND")
+        else {
+            return Ok(());
+        };
+        let end = &event.properties[index];
+        let Some(parts) = self.block(id) else {
+            return Ok(());
+        };
+        let start_value = start.val.as_str();
+        let end_value = end.val.as_str();
+        if start_value.ends_with('Z')
+            || !start_value.contains('T')
+            || !end_value.contains('T')
+            || (!end_value.ends_with('Z') && tzid(end).is_none_or(|name| name == id))
+        {
+            return Ok(());
+        }
+
+        let wall = wall_time(start_value)
+            .ok_or_else(|| SourceError::value("bad calendar start"))?
+            .naive_utc();
+        let began = to_utc(parts, wall)?;
+        let mut endpoint = end.clone();
+        self.convert_property(&mut endpoint, None)?;
+        let ended = when(&endpoint, Tz::UTC)?
+            .first()
+            .ok_or_else(|| SourceError::value("bad calendar end"))?
+            .0
+            .naive_utc();
+        let local_end = wall + (ended - began);
+        let zone = zone.clone();
+        let end = &mut event.properties[index];
+        end.val = local_end.format("%Y%m%dT%H%M%S").to_string().into();
+        end.params
+            .retain(|p| !p.key.as_str().eq_ignore_ascii_case("TZID"));
+        end.params.push(zone);
+        Ok(())
     }
 
     /// A series expands in its start zone. Express other instants on that

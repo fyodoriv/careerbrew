@@ -40,7 +40,7 @@ impl Home {
     pub fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.data.join(name)).unwrap()
     }
-    fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
+    pub(super) fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
         // An empty `now` leaves the clock unset.
         let mut command = Command::new(BIN);
         command

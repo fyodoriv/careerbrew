@@ -1,5 +1,3 @@
-tests/oracles/rust25.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-25 HTTP differential gate
-tests/unit/test_rust25_component.py,keep-native,rust-00,rust-25 native web front forwarding and opt-in assertions
 tests/fixtures/web/rust25-cases.json,keep-native,rust-00,Synthetic rust-25 HTTP request cases and seed
 crates/web/Cargo.toml,keep-native,rust-00,Native web front crate manifest
 crates/web/src/lib.rs,port,rust-25,Native web front module root

@@ -11,9 +11,20 @@
 //! "work.project.add", "work.project.show", "work.project.sync",
 //! "drill.progress", "signals", "telemetry.status", "telemetry.on" and
 //! "indie.review".
+//!
+//! Python's answers are recorded (#2247): only the recorder starts Python.
+//! The web version token cannot be recorded; it is in `step_rust24_live.rs`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, require_refusal};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use terminal::assert_same_tty;
 
 /// One clock for every test in this binary (the variable is process-wide).
 const NOW: &str = "2026-11-20T09:00:00";
@@ -46,12 +57,176 @@ const PROJECTS: &[&[&str]] = &[
     ],
 ];
 
+/// The frozen console runs in another tree. A home that names the built
+/// checkout lets it hand `checklist` and `day inbox` to the native program.
+fn with_checkout(mut home: Home) -> Home {
+    native_checkout(&mut home);
+    home
+}
+
+fn checkout_home(setup: &Setup) -> Home {
+    with_checkout(prepare_setup(setup))
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
 }
 
 fn refused(home: &Home, args: &[&str], label: &str) {
-    assert!(!assert_same(home, args, false, label), "{label}: served");
+    require_refusal(home, args, label);
+}
+
+/// A recorded home. Both checkouts are `<repo>`: the recorder runs Python from
+/// the pinned tree. Setup commands give new projects random ids: fix them.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    for checkout in [repo(), built] {
+        home.aliases
+            .push((checkout.display().to_string(), "<repo>"));
+    }
+    if !setup.cli.is_empty() {
+        fix_ids(&home);
+    }
+    home
+}
+
+/// Replaces the random project ids that the setup commands wrote.
+fn fix_ids(home: &Home) {
+    let keys =
+        |create| careerbrew_vault::synthetic::key_for_data(&home.data, home.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let path = home.data.join("work/projects.yaml");
+    let Ok(raw) = std::fs::read(&path) else {
+        return;
+    };
+    let sealed = raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA");
+    let text = if sealed {
+        store.read_text(&path, None, false).unwrap().unwrap()
+    } else {
+        String::from_utf8(raw).unwrap()
+    };
+    let fixed = with_fixed_ids(&text);
+    if fixed == text {
+        return;
+    }
+    if sealed {
+        store.write_text(&path, &fixed).unwrap();
+    } else {
+        std::fs::write(&path, fixed).unwrap();
+    }
+    keep(home);
+}
+
+/// Each 32-digit id becomes a fixed one, in the order they appear.
+fn with_fixed_ids(text: &str) -> String {
+    let mut ids: Vec<String> = Vec::new();
+    let mut out = String::new();
+    let mut run = String::new();
+    for c in text.chars().chain(['\0']) {
+        if c.is_ascii_hexdigit() {
+            run.push(c);
+            continue;
+        }
+        if run.len() == 32 {
+            let number = ids.iter().position(|id| *id == run).unwrap_or_else(|| {
+                ids.push(run.clone());
+                ids.len() - 1
+            });
+            // UUID version 4 form. It holds letters, so YAML reads text.
+            let letter = char::from(b"abcdef"[number % 6]).to_string();
+            out.push_str(&format!(
+                "{}4{}8{}",
+                letter.repeat(12),
+                letter.repeat(3),
+                letter.repeat(15)
+            ));
+        } else {
+            out.push_str(&run);
+        }
+        run.clear();
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Runs `run` for Python when recording and for the binary always: the same
+/// value. `run` must not call the recorder itself.
+fn as_python(home: &Home, args: &[&str], run: impl Fn(&Side) -> Value) -> Value {
+    let key = oracle::next_case();
+    let want = oracle::answer(&key, oracle::start(home, args), || run(&Side::Python));
+    assert_eq!(run(&Side::Native), want, "{args:?}");
+    want
+}
+
+/// `as_python` whose recording also holds the console script to the value.
+fn as_python_and_console(home: &Home, args: &[&str], run: impl Fn(&Side) -> Value) -> Value {
+    as_python(home, args, |side| {
+        let got = run(side);
+        if matches!(side, Side::Python) {
+            assert_eq!(run(&Side::Console), got, "{args:?}: console");
+        }
+        got
+    })
+}
+
+/// The binary, and the `recorded` side too while the recorder runs: for
+/// checks of fixed facts, which need no saved answer.
+fn binary_and_when_recording(recorded: Side) -> Vec<Side> {
+    let mut sides = vec![Side::Native];
+    if oracle::recording() {
+        sides.push(recorded);
+    }
+    sides
+}
+
+/// Installs synthetic plugins. The recording keeps the lock that Python
+/// writes; both runs then start from that lock and copies of the sources.
+fn install_plugins(home: &Home, sources: &[PathBuf]) {
+    let roots = [
+        (repo().display().to_string(), "<repo>"),
+        (home.home.display().to_string(), "<home>"),
+    ];
+    let lock = home.data.join("plugins.lock.json");
+    let keys =
+        |create| careerbrew_vault::synthetic::key_for_data(&home.data, home.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let shown: Vec<_> = sources
+        .iter()
+        .map(|source| portable(source.display().to_string(), &roots))
+        .collect();
+    let key = oracle::next_case();
+    let inputs = json!([oracle::start(home, &["plugin", "add"]), shown]);
+    let saved = oracle::answer(&key, inputs, || {
+        for source in sources {
+            let done = python(home, &["plugin", "add", source.to_str().unwrap()])
+                .env("CAREERBREW_NATIVE", "off")
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        }
+        let text = store.read_text(&lock, None, false).unwrap().unwrap();
+        restore(home);
+        json!(portable(text, &roots))
+    });
+    let mut text = saved.as_str().unwrap().to_owned();
+    for (value, label) in &roots {
+        text = text.replace(label, value);
+    }
+    let installed: Value = serde_json::from_str(&text).unwrap();
+    let dir = home.data.join("plugins");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, entry) in installed["plugins"].as_object().unwrap() {
+        let source = entry["local_path"].as_str().unwrap();
+        copy_tree(Path::new(source), &dir.join(name));
+    }
+    store.write_text(&lock, &text).unwrap();
+    keep(home);
 }
 
 fn empty_home(id: &'static str) -> Home {
@@ -155,11 +330,11 @@ fn time_baseline_matches_python() {
 fn checklist_matches_python() {
     strict(NOW);
     same(
-        &empty_home("checklist-empty"),
+        &with_checkout(empty_home("checklist-empty")),
         &["checklist"],
         "checklist fresh",
     );
-    let set = prepare_setup(&Setup {
+    let set = checkout_home(&Setup {
         id: "checklist-pm",
         cli: &[],
         files: &[(
@@ -168,7 +343,7 @@ fn checklist_matches_python() {
         )],
     });
     same(&set, &["checklist"], "checklist pm set and hidden");
-    let goals = prepare_setup(&Setup {
+    let goals = checkout_home(&Setup {
         id: "checklist-goal",
         cli: &[],
         files: &[
@@ -179,7 +354,7 @@ fn checklist_matches_python() {
     });
     same(&goals, &["checklist"], "checklist with a goals file");
     // Every step done: the list is shown as done and the hide line goes.
-    let all = prepare_setup(&Setup {
+    let all = checkout_home(&Setup {
         id: "checklist-all",
         cli: &[],
         files: &[
@@ -203,7 +378,7 @@ fn checklist_matches_python() {
     });
     same(&all, &["checklist"], "checklist every step done");
     // Some files exist but mark nothing done; a legacy upcoming goal counts.
-    let partial = prepare_setup(&Setup {
+    let partial = checkout_home(&Setup {
         id: "checklist-partial",
         cli: &[],
         files: &[
@@ -226,7 +401,7 @@ fn checklist_matches_python() {
     // Shapes the shared view leaves to Python: a goal date YAML reads as a
     // date (Python compares it with text and raises), and a task in the old
     // one-`link` form (`priorities._migrate` rewrites it).
-    let dated = prepare_setup(&Setup {
+    let dated = checkout_home(&Setup {
         id: "checklist-yaml-date",
         cli: &[],
         files: &[
@@ -239,7 +414,7 @@ fn checklist_matches_python() {
         ],
     });
     refused(&dated, &["checklist"], "checklist goal with a YAML date");
-    let legacy = prepare_setup(&Setup {
+    let legacy = checkout_home(&Setup {
         id: "checklist-legacy-link",
         cli: &[],
         files: &[
@@ -390,18 +565,24 @@ fn project_editor_rejects_a_stale_save() {
         &format!("/bin/sh '{}'", script.display()),
     );
     let args = ["data", "edit", "work/projects.yaml"];
-    for side in [Side::Python, Side::Console] {
+    let edit = |side: &Side| match side {
+        Side::Native => native_terminal(&home, &args),
+        _ => observe_tty(&home, &args, side),
+    };
+    let mut sides = binary_and_when_recording(Side::Python);
+    sides.extend(binary_and_when_recording(Side::Console).into_iter().skip(1));
+    for side in sides {
         // Interleave a second complete replacement while the first editor is open.
         std::fs::write(
             &script,
             r#"set -eu
 printf 'projects: {beta: {}}\n' > "$CAREERBREW_HOME/work/other"
-mv "$CAREERBREW_HOME/work/other" "$CAREERBREW_HOME/work/projects.yaml"
+/bin/mv "$CAREERBREW_HOME/work/other" "$CAREERBREW_HOME/work/projects.yaml"
 printf 'projects: {gamma: {}}\n' > "$1"
 "#,
         )
         .unwrap();
-        let stale = observe_tty(&home, &args, &side);
+        let stale = edit(&side);
         assert_eq!(stale.code, Some(1), "{stale:?}");
         assert!(stale.stdout.contains("projects changed"));
         let file = home.data.join("work/projects.yaml");
@@ -416,7 +597,7 @@ printf 'projects: {gamma: {}}\n' > "$1"
         );
 
         std::fs::write(&script, "printf 'projects: {gamma: {}}\\n' > \"$1\"\n").unwrap();
-        let fresh = observe_tty(&home, &args, &side);
+        let fresh = edit(&side);
         assert_eq!(fresh.code, Some(0), "{fresh:?}");
         assert_eq!(
             std::fs::read_to_string(file).unwrap(),
@@ -434,21 +615,7 @@ fn an_empty_project_lock_alone_does_not_advance_the_web_version() {
         cli: &[],
         files: &[PLAIN, ("work/projects.yaml", "projects: {alpha: {}}\n")],
     });
-    let version = || {
-        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
-        base(&mut cmd, &home);
-        let output = cmd
-            .args([
-                "-c",
-                "from careerbrew import server; print(server.files_version(('work', 'day')))",
-            ])
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        let token = files_version(&home.data, CHANGE_DIRS);
-        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), token);
-        token
-    };
+    let version = || files_version(&home.data, CHANGE_DIRS);
     let lock = home.data.join("work/.projects.yaml.lock");
     let before = version();
     std::fs::write(&lock, "").unwrap();
@@ -485,7 +652,7 @@ fn a_read_only_project_save_reports_permission_denied() {
             "--text",
             value,
         ];
-        for side in [Side::Python, Side::Native] {
+        for side in binary_and_when_recording(Side::Python) {
             restore(&home);
             std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o555)).unwrap();
             let seen = observe_current(&home, &args, &side);
@@ -1077,6 +1244,20 @@ fn added(home: &Home, args: &[&str], side: &Side) -> (Option<i32>, String, Vec<S
     (seen.code, seen.stdout, seen.events, masked)
 }
 
+/// The binary's `added` result, which must be Python's.
+fn added_as_python(home: &Home, args: &[&str]) -> (Option<i32>, String, Vec<String>, String) {
+    let shown = |(code, stdout, events, yaml): (Option<i32>, String, Vec<String>, String)| {
+        json!([code, stdout, events, portable(yaml, &home.aliases)])
+    };
+    let key = oracle::next_case();
+    let want = oracle::answer(&key, oracle::start(home, args), || {
+        shown(added(home, args, &Side::Python))
+    });
+    let native = added(home, args, &Side::Native);
+    assert_eq!(shown(native.clone()), want, "{args:?}");
+    native
+}
+
 /// #1279: `work project add` and `work project check` write natively.
 #[test]
 fn work_project_add_and_check_write_as_python() {
@@ -1108,22 +1289,15 @@ fn work_project_add_and_check_write_as_python() {
             "none",
         ],
     ] {
-        let python = added(&home, args, &Side::Python);
-        let native = added(&home, args, &Side::Native);
+        let native = added_as_python(&home, args);
         assert_eq!(native.0, Some(0), "{args:?}");
-        assert_eq!(native, python, "{args:?}");
     }
     // A file path is kept as typed, as Python keeps it.
     let file = &["work", "project", "add", "zeta", "--memory", "notes.md"];
-    let python = added(&home, file, &Side::Python);
-    let native = added(&home, file, &Side::Native);
+    let native = added_as_python(&home, file);
     assert_eq!(native.0, Some(0), "{file:?}");
-    assert_eq!(native, python, "{file:?}");
     let prep = &["work", "project", "add", "zeta", "--kind", "prep"];
-    assert_eq!(
-        added(&home, prep, &Side::Native),
-        added(&home, prep, &Side::Python)
-    );
+    added_as_python(&home, prep);
     let sourced = prepare_setup(&Setup {
         id: "check-write",
         cli: &[
@@ -1211,7 +1385,7 @@ fn trace_failure_after_removal_still_prints_a_working_undo() {
         files: &[PLAIN, ZONE, SOURCE_FILE],
     });
     with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
-    for side in [Side::Native, Side::Console] {
+    for side in binary_and_when_recording(Side::Console) {
         restore(&home);
         let (command, _, _) = take_removal(&home, REMOVE_DOC, &side);
         let undo: Vec<_> = command[1..].iter().map(String::as_str).collect();
@@ -1313,13 +1487,10 @@ fn the_printed_undo_restores_the_checked_source_once() {
     let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
     let original = read();
     assert!(original.contains("synthetic status") && original.contains("reference: true"));
-    let run = |side| {
+    let remove = ["work", "project", "source", "demo", "--remove", WATCH_URL];
+    let run = |side: &Side| {
         restore(&home);
-        let (command, removed, yaml) = take_removal(
-            &home,
-            &["work", "project", "source", "demo", "--remove", WATCH_URL],
-            &side,
-        );
+        let (command, removed, yaml) = take_removal(&home, &remove, side);
         let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
         let project = &saved["projects"]["demo"];
         assert_eq!(project["sources"][0]["ref"], "PROJ-12");
@@ -1327,18 +1498,21 @@ fn the_printed_undo_restores_the_checked_source_once() {
         assert_eq!(project["removed_source"]["index"], 0);
         assert_eq!(project["removed_source"]["source"]["ref"], WATCH_URL);
         let args: Vec<_> = command[1..].iter().map(String::as_str).collect();
-        let restored = observe_current(&home, &args, &side);
+        let restored = observe_current(&home, &args, side);
         assert_eq!(restored.code, Some(0), "{restored:?}");
         assert_eq!(read(), original);
-        let repeated = observe_current(&home, &args, &side);
+        let repeated = observe_current(&home, &args, side);
         assert_eq!(repeated.code, Some(2));
         assert!(repeated.stdout.contains("no longer available"));
         assert_eq!(read(), original);
-        (removed, yaml, restored, repeated)
+        json!([
+            oracle::result(&removed),
+            portable(yaml, &home.aliases),
+            oracle::result(&restored),
+            oracle::result(&repeated),
+        ])
     };
-    let python = run(Side::Python);
-    assert_eq!(run(Side::Native), python);
-    assert_eq!(run(Side::Console), python);
+    as_python_and_console(&home, &remove, run);
 }
 
 #[test]
@@ -1354,11 +1528,11 @@ fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
         files: &[ZONE, PLAIN],
     });
     let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
-    let run = |side| {
+    let run = |side: &Side| {
         restore(&home);
         let refuse = |args: &[&str], msg: &str| {
             let before = read();
-            let seen = observe_current(&home, args, &side);
+            let seen = observe_current(&home, args, side);
             assert_eq!(seen.code, Some(2), "{seen:?}");
             assert!(seen.stdout.contains(msg), "{seen:?}");
             assert_eq!(read(), before);
@@ -1387,7 +1561,7 @@ fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
                     "--remove",
                     "sample/site",
                 ],
-                &side,
+                side,
             )
         };
         let (first, one, yaml_one) = remove("repo");
@@ -1403,25 +1577,31 @@ fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
         let added = observe_current(
             &home,
             &["work", "project", "source", "demo", "url", "sample/site"],
-            &side,
+            side,
         );
         assert_eq!(added.code, Some(0), "{added:?}");
         let duplicate = undo(&second, "already been added");
-        (
+        json!([
             ambiguous,
-            one,
-            yaml_one,
-            two,
-            yaml_two,
+            oracle::result(&one),
+            portable(yaml_one, &home.aliases),
+            oracle::result(&two),
+            portable(yaml_two, &home.aliases),
             stale,
             added.stdout,
             duplicate,
-            mask_uuid(&read(), &second[5]),
-        )
+            portable(mask_uuid(&read(), &second[5]), &home.aliases),
+        ])
     };
-    let python = run(Side::Python);
-    assert_eq!(run(Side::Native), python);
-    assert_eq!(run(Side::Console), python);
+    let args = [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "--remove",
+        "sample/site",
+    ];
+    as_python_and_console(&home, &args, run);
 }
 
 #[test]
@@ -1560,10 +1740,7 @@ fn plugin_watch_list_uses_readers_host_policy_and_redaction_on_a_pipe() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "watch-agent-reader",
-        cli: &[
-            &["plugin", "add", "tests/fixtures/plugin-policy-1249"],
-            &["plugin", "add", "tests/fixtures/plugin-1249-company"],
-        ],
+        cli: &[],
         files: &[
             ZONE,
             PLAIN,
@@ -1580,6 +1757,14 @@ fn plugin_watch_list_uses_readers_host_policy_and_redaction_on_a_pipe() {
             ),
         ],
     });
+    let fixtures = repo().join("tests/fixtures");
+    install_plugins(
+        &home,
+        &[
+            fixtures.join("plugin-policy-1249"),
+            fixtures.join("plugin-1249-company"),
+        ],
+    );
     let args = ["work", "project", "list", "--json"];
     let (seen, _) = compare_live(&home, &args, true, "plugin watch list");
     assert_eq!(seen.code, Some(0));
@@ -1717,8 +1902,17 @@ fn project_since_hands_over_before_splitting_a_sensitive_reference() {
     });
     let args = ["work", "project", "check", "alpha", "--since"];
     assert_refused_unwritten(&home, &args, "term spans two lines");
-    let (answer, served) = compare_live(&home, &args, false, "redact the whole reference");
-    assert!(!served);
+    let key = oracle::next_case();
+    let label = "redact the whole reference";
+    let inputs = json!([oracle::start(&home, &args), label]);
+    let answer = oracle::observed(oracle::answer(&key, inputs, || {
+        let (want, served) = common::compare_live(&home, &args, false, label);
+        assert!(!served);
+        oracle::result(&want)
+    }));
+    let native = observe(&home, &args, &Side::Native);
+    assert_eq!(native.code, Some(64), "{native:?}");
+    assert!(native.stdout.is_empty() && native.events.is_empty());
     assert_eq!(answer.code, Some(0));
     assert!(answer.stdout.contains("[REDACTED].md"));
     assert!(!answer.stdout.contains("mint"));
@@ -1986,8 +2180,8 @@ fn work_project_memory_matches_python() {
         same(&home, &["work", "project", "memory", "gamma", path], label);
     }
     // A folder gets the research log: the same answer and the same bytes.
-    let notes = tempfile::tempdir().unwrap();
-    let folder = notes.path().canonicalize().unwrap();
+    let folder = home._dir.path().join("notes");
+    std::fs::create_dir(&folder).unwrap();
     let log = folder.join("gamma-research-log.md");
     let args = &[
         "work",
@@ -1996,16 +2190,14 @@ fn work_project_memory_matches_python() {
         "gamma",
         folder.to_str().unwrap(),
     ];
-    let written = |side: Side| {
-        let seen = observe(&home, args, &side);
-        let body = std::fs::read(&log).unwrap();
+    let written = |side: &Side| {
+        let seen = observe(&home, args, side);
+        let body = std::fs::read_to_string(&log).unwrap();
         std::fs::remove_file(&log).unwrap();
-        (seen, body)
+        json!([oracle::result(&seen), portable(body, &home.aliases)])
     };
-    let python = written(Side::Python);
-    let native = written(Side::Native);
-    assert_eq!(native.0.code, Some(0));
-    assert_eq!(native, python);
+    let want = as_python(&home, args, written);
+    assert_eq!(want[0]["code"], 0);
 }
 
 #[test]
@@ -2606,13 +2798,12 @@ fn work_project_add_normalizes_timed_prep_dates() {
             "--event-on",
             date,
         ];
-        let native = added(&home, &args, &Side::Native);
+        let native = added_as_python(&home, &args);
         assert_eq!(native.0, Some(0));
         assert!(
             native.3.contains(&format!("event_on: '{saved}'"))
                 || native.3.contains(&format!("event_on: {saved}"))
         );
-        assert_eq!(native, added(&home, &args, &Side::Python));
     }
     same(
         &home,
@@ -2781,13 +2972,19 @@ fn work_project_show_on_a_terminal_with_a_plugin() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "show-tty-plugin",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        cli: &[],
         files: &[
             ZONE,
             ("work/projects.yaml", SHOWN),
             ("work/tasks.yaml", SHOWN_TASKS),
         ],
     });
+    // The compared listing holds the lock's size, so the lock's source path
+    // must have one length on the recorder and on replay.
+    let source = plugin.home.join("plugin-acme");
+    copy_tree(&repo().join("tests/fixtures/plugin-acme"), &source);
+    keep(&plugin);
+    install_plugins(&plugin, &[source]);
     assert_same_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
 }
 
@@ -2940,18 +3137,18 @@ fn work_project_sync_repairs_old_refs_as_python_does() {
         ],
     });
     let args = ["work", "project", "sync"];
-    let written = |side: Side| {
-        let seen = observe(&home, &args, &side);
-        let file = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
-        let notes = std::fs::read_to_string(home.data.join("notes.md")).unwrap();
-        (seen, file, notes)
+    let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
+    let written = |side: &Side| {
+        let seen = observe(&home, &args, side);
+        json!([
+            seen.code,
+            seen.stdout,
+            portable(read("work/projects.yaml"), &home.aliases),
+            portable(read("notes.md"), &home.aliases),
+        ])
     };
-    let (python, theirs, their_notes) = written(Side::Python);
-    let (native, ours, our_notes) = written(Side::Native);
-    assert_eq!(native.code, python.code, "{native:?} {python:?}");
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(ours, theirs);
-    assert_eq!(our_notes, their_notes);
+    as_python(&home, &args, written);
+    let (ours, our_notes) = (read("work/projects.yaml"), read("notes.md"));
     assert!(our_notes.contains("A line the owner wrote."), "{our_notes}");
     assert!(!ours.contains("#C0123ABCD"), "{ours}");
 }
@@ -3091,14 +3288,14 @@ fn project_sync_reads_a_local_memory_file_with_feed_records() {
         let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
         let projects = careerbrew_setup::value::yaml_read(&yaml).unwrap();
         let json = std::fs::read_to_string(home.data.join("work/memory-sync.json")).unwrap();
-        let state: serde_json::Value = serde_json::from_str(&json).unwrap();
-        (seen, projects, state)
+        let state: serde_json::Value =
+            serde_json::from_str(&portable(json, &home.aliases)).unwrap();
+        json!([oracle::result(&seen), projects, state])
     };
-    let want = capture(&Side::Python);
-    assert_eq!(want.0.code, Some(0), "{want:?}");
-    assert!(want.0.stdout.contains("1 changed file"), "{want:?}");
-    assert_eq!(capture(&Side::Native), want);
-    assert_eq!(capture(&Side::Console), want);
+    let want = as_python_and_console(&home, &args, capture);
+    assert_eq!(want[0]["code"], 0, "{want}");
+    let stdout = want[0]["stdout"].as_str().unwrap();
+    assert!(stdout.contains("1 changed file"), "{want}");
 }
 
 const NOTE_PROJECTS: &str = "projects:
@@ -3161,10 +3358,10 @@ fn project_sync_writes_the_notes_python_writes() {
     let args = ["work", "project", "sync"];
     for terminal in [false, true] {
         let capture = |side: &Side| {
-            let mut seen = if terminal {
-                observe_tty(&home, &args, side)
-            } else {
-                observe(&home, &args, side)
+            let mut seen = match (terminal, side) {
+                (false, _) => observe(&home, &args, side),
+                (true, Side::Native) => native_terminal(&home, &args),
+                (true, _) => observe_tty(&home, &args, side),
             };
             // Compare the stored values and keep the other file checks byte-for-byte.
             seen.files.retain(|line| {
@@ -3173,20 +3370,18 @@ fn project_sync_writes_the_notes_python_writes() {
             });
             let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
             let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
-            let state: serde_json::Value =
-                serde_json::from_str(&read("work/memory-sync.json")).unwrap();
-            let memory = (read("notes.md"), read("../agent-notes.md"));
-            (seen, projects, state, memory)
+            let state = portable(read("work/memory-sync.json"), &home.aliases);
+            let state: Value = serde_json::from_str(&state).unwrap();
+            let memory = [read("notes.md"), read("../agent-notes.md")]
+                .map(|note| portable(note, &home.aliases));
+            json!([oracle::result(&seen), projects, state, memory])
         };
-        let want = capture(&Side::Python);
-        assert_eq!(want.0.code, Some(0), "{want:?}");
         // Notes are business content: a pipe writes none, the terminal all.
         let count = if terminal {
             "5 new note(s)"
         } else {
             "0 new note(s)"
         };
-        assert!(want.0.stdout.contains(count), "{want:?}");
         // A second run starts from what the first one wrote.
         let twice = |side: &Side| {
             let live = home.home.parent().unwrap();
@@ -3198,17 +3393,23 @@ fn project_sync_writes_the_notes_python_writes() {
             let second = capture(side);
             std::fs::remove_dir_all(&snap).unwrap();
             std::fs::rename(&kept, &snap).unwrap();
-            assert!(second.0.stdout.contains("0 changed file(s)"), "{second:?}");
-            assert!(second.0.stdout.contains("0 new note(s)"), "{second:?}");
-            assert_eq!(second.0.files, first.0.files, "terminal: {terminal}");
-            assert_eq!(second.1, first.1, "terminal: {terminal}");
-            assert_eq!(second.2, first.2, "terminal: {terminal}");
-            assert_eq!(second.3, first.3, "terminal: {terminal}");
-            (first, second)
+            let again = second[0]["stdout"].as_str().unwrap();
+            assert!(again.contains("0 changed file(s)"), "{second}");
+            assert!(again.contains("0 new note(s)"), "{second}");
+            assert_eq!(
+                second[0]["files"], first[0]["files"],
+                "terminal: {terminal}"
+            );
+            for part in 1..4 {
+                assert_eq!(second[part], first[part], "terminal: {terminal}");
+            }
+            json!([first, second])
         };
-        let want = twice(&Side::Python);
-        assert_eq!(twice(&Side::Native), want, "terminal: {terminal}");
-        assert_eq!(twice(&Side::Console), want, "terminal: {terminal}");
+        let want = as_python(&home, &args, capture);
+        assert_eq!(want[0]["code"], 0, "{want}");
+        let stdout = want[0]["stdout"].as_str().unwrap();
+        assert!(stdout.contains(count), "{want}");
+        as_python_and_console(&home, &args, twice);
     }
 }
 
@@ -3548,11 +3749,29 @@ fn signals_refuses_what_it_cannot_prove() {
     same(&odd, &["signals"], "signals with a stamp without seconds");
 }
 
+/// The two planted files whose dates are today's are no part of the signature.
+fn without_real_clock(name: &str, text: String) -> String {
+    match name {
+        "day/inbox.json" | "day/pm-edits.jsonl" => "<real clock>".into(),
+        _ => text,
+    }
+}
+
 #[test]
 fn signals_reset_on_the_real_clock_matches_python() {
     strict(NOW);
     let mut home = signals_home("signals-real-clock", false, true);
     common::with_env(&mut home, "CAREERBREW_NOW", "");
+    // The PM lessons age on the real clock too: date them from today.
+    let day = |ago| {
+        (chrono::Utc::now() - chrono::Duration::days(ago))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    let edits = PM_EDITS
+        .replace("2026-11-17", &day(2))
+        .replace("2026-11-18", &day(1));
+    plant(&home, "day/pm-edits.jsonl", &edits);
     let decided = (chrono::Utc::now() - chrono::Duration::minutes(1))
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let item = signal_item(
@@ -3562,7 +3781,8 @@ fn signals_reset_on_the_real_clock_matches_python() {
         &decided,
         ", \"origin\": \"plugin:alpha\"",
     );
-    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    let inbox = format!(r#"{{"items":[{item}]}}"#);
+    plant(&home, "day/inbox.json", &inbox);
     for (args, relative, field) in [
         (
             ["signals", "reset", "cut", "Alpha"],
@@ -3575,9 +3795,9 @@ fn signals_reset_on_the_real_clock_matches_python() {
             "/resets/plugin|plugin:alpha",
         ),
     ] {
-        let measure = |side| {
+        let measure = |side: &Side| {
             let before = chrono::Utc::now().timestamp();
-            let mut result = observe(&home, &args, &side);
+            let mut result = observe(&home, &args, side);
             let after = chrono::Utc::now().timestamp();
             assert_eq!(result.code, Some(0), "{result:?}");
             let mut saved: serde_json::Value =
@@ -3586,12 +3806,25 @@ fn signals_reset_on_the_real_clock_matches_python() {
             let stamp = chrono::DateTime::parse_from_rfc3339(field.as_str().unwrap()).unwrap();
             assert_eq!(stamp.offset().local_minus_utc(), 0);
             assert!((before..=after).contains(&stamp.timestamp()));
+            // A reset only reads these two files.
+            for (name, planted) in [("day/inbox.json", &inbox), ("day/pm-edits.jsonl", &edits)] {
+                let kept = std::fs::read(home.data.join(name)).unwrap();
+                assert_eq!(kept, planted.as_bytes(), "{args:?} changed {name}");
+            }
             *field = "invocation time".into();
             let prefix = format!("{relative} ");
-            result.files.retain(|file| !file.starts_with(&prefix));
-            (result, saved)
+            // The planted files hold the real clock.
+            result.files.retain(|file| {
+                !file.starts_with(&prefix)
+                    && !file.starts_with("day/inbox.json ")
+                    && !file.starts_with("day/pm-edits.jsonl ")
+            });
+            json!([oracle::result(&result), saved])
         };
-        assert_eq!(measure(Side::Native), measure(Side::Python));
+        let key = oracle::next_case();
+        let start = oracle::start_with(&home, &args, without_real_clock);
+        let want = oracle::answer(&key, start, || measure(&Side::Python));
+        assert_eq!(measure(&Side::Native), want, "{args:?}");
     }
 }
 
@@ -3651,7 +3884,7 @@ fn observe_env(home: &Home, args: &[&str], side: &Side, extra: &[(&str, &str)]) 
         }
         Side::Console => {
             let mut cmd = python(home, args);
-            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            cmd.env("CAREERBREW_NATIVE_BIN", &home.console_bin);
             cmd
         }
         Side::Native => {
@@ -3666,7 +3899,7 @@ fn observe_env(home: &Home, args: &[&str], side: &Side, extra: &[(&str, &str)]) 
     }
     let output = cmd.output().unwrap();
     let mut files = Vec::new();
-    walk(&home.data, &home.data, &mut files);
+    walk_with(&home.data, &home.data, &mut files, &home.aliases);
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()
@@ -3675,7 +3908,7 @@ fn observe_env(home: &Home, args: &[&str], side: &Side, extra: &[(&str, &str)]) 
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
+        stdout: portable(String::from_utf8(output.stdout).unwrap(), &home.aliases),
         files,
         events,
     }
@@ -3689,32 +3922,33 @@ fn same_env(
     must_serve: bool,
     label: &str,
 ) -> bool {
-    let want = observe_env(home, args, &Side::Python, extra);
-    let direct = observe_env(home, args, &Side::Native, extra);
-    let served = direct.code != Some(64);
-    if must_serve {
-        assert!(served, "{label}: {args:?} refused natively");
-    }
-    if served {
-        assert_eq!(direct, want, "{label}: {args:?} natively");
-    } else {
-        assert!(
-            direct.stdout.is_empty() && direct.events.is_empty(),
-            "{label}: {args:?}"
-        );
-    }
-    let mut console = observe_env(home, args, &Side::Console, extra);
-    if !served {
-        if let Some(at) = console
-            .events
-            .iter()
-            .position(|row| row.contains("cli.native_unsupported"))
-        {
-            console.events.remove(at);
+    let key = oracle::next_case();
+    let inputs = json!([oracle::start(home, args), extra, label]);
+    let saved = oracle::answer(&key, inputs, || {
+        let want = observe_env(home, args, &Side::Python, extra);
+        let direct = observe_env(home, args, &Side::Native, extra);
+        let served = direct.code != Some(64);
+        if served {
+            assert_eq!(direct, want, "{label}: {args:?} natively");
         }
+        let mut console = observe_env(home, args, &Side::Console, extra);
+        if !served {
+            if let Some(at) = console
+                .events
+                .iter()
+                .position(|row| row.contains("cli.native_unsupported"))
+            {
+                console.events.remove(at);
+            }
+        }
+        assert_eq!(console, want, "{label}: {args:?} via the console script");
+        json!({"served": served, "python": oracle::result(&want)})
+    });
+    let direct = observe_env(home, args, &Side::Native, extra);
+    if must_serve {
+        assert_ne!(direct.code, Some(64), "{label}: {args:?} refused natively");
     }
-    assert_eq!(console, want, "{label}: {args:?} via the console script");
-    served
+    oracle::compare(&saved, &direct, must_serve, label)
 }
 
 const INSTALL_ID: &str = "0123456789abcdef0123456789abcdef";
@@ -3887,10 +4121,12 @@ fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
         let home = machine_telemetry_home(machine);
         let args = ["telemetry", "on"];
         assert_unreadable(&observe_env(&home, &args, &Side::Native, TRACK_NO_KEY));
-        assert_eq!(
-            observe_env(&home, &args, &Side::Python, TRACK_NO_KEY).code,
-            Some(0)
-        );
+        let key = oracle::next_case();
+        let start = oracle::start(&home, &args);
+        let code = oracle::answer(&key, start, || {
+            json!(observe_env(&home, &args, &Side::Python, TRACK_NO_KEY).code)
+        });
+        assert_eq!(code, 0, "Python reads it");
     }
 }
 
@@ -3995,27 +4231,36 @@ fn telemetry_status_reads_the_keychain_like_python() {
         for (settings, state_json, python_looks) in
             [(YES, state(YES_TIME), 2), ("{}\n", state(""), 1)]
         {
-            let log = tempfile::NamedTempFile::new().unwrap();
-            let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
             let mut h = telemetry_home(id, settings, state_json);
+            // Inside the home, so that its path is the same in each record.
+            let log = h._dir.path().join("security.log");
+            let body = format!("echo \"$*\" >> '{}'\n{answer}", log.display());
             fake_tools(&mut h, &[("security", &body)]);
             same_env(&h, &["telemetry", "status"], track, true, id);
-            // Python, then one lookup by the binary and the console script.
-            let asked = std::fs::read_to_string(log.path()).unwrap();
-            assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
+            // One lookup by the binary. The recorder also runs Python, the
+            // binary and the console script once more.
+            let asked = std::fs::read_to_string(&log).unwrap();
+            let expected = if oracle::recording() {
+                python_looks + 3
+            } else {
+                1
+            };
+            assert_eq!(asked.lines().count(), expected, "{id}: {asked}");
         }
     }
     // No `security` tool at all.
     let mut bare = telemetry_home("tel-kc-tool", "{}\n", state(""));
     bare.path = "/nonexistent".to_owned();
-    let want = observe_env(&bare, &["telemetry", "status"], &Side::Python, track);
-    let direct = observe_env(&bare, &["telemetry", "status"], &Side::Native, track);
-    assert_eq!(direct, want, "telemetry.status with no Keychain tool");
+    // telemetry.status with no Keychain tool.
+    let args = ["telemetry", "status"];
+    as_python(&bare, &args, |side| {
+        oracle::result(&observe_env(&bare, &args, side, track))
+    });
 }
 
 /// A home whose one installed plugin has the given synthetic policy.
 fn telemetry_plugin_home(id: &'static str, policy: &str) -> Home {
-    let setup = Setup {
+    let h = prepare_setup(&Setup {
         id,
         cli: &[],
         files: files(vec![
@@ -4023,39 +4268,38 @@ fn telemetry_plugin_home(id: &'static str, policy: &str) -> Home {
             ("settings.yaml", YES),
             ("telemetry.json", state(YES_TIME)),
         ]),
-    };
+    });
     let manifest = format!(
         "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  {policy}\n"
     );
-    prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
-        let plugin = h.home.join("policy-plugin");
-        std::fs::create_dir_all(&plugin).unwrap();
-        std::fs::write(plugin.join("careerbrew-plugin.yaml"), manifest).unwrap();
-        let done = python(h, &["plugin", "add", plugin.to_str().unwrap()])
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        assert!(done.status.success(), "{done:?}");
-    })
+    let plugin = h.home.join("policy-plugin");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(plugin.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    keep(&h);
+    install_plugins(&h, &[plugin]);
+    h
 }
 
-/// Runs Python, then the binary, with a fake `security` that records its
-/// calls: the same answer. Python looks up once or twice, the binary once.
+/// Runs the binary with a fake `security` that records its calls, against
+/// Python's recorded answer. Python looks up once or twice, the binary once.
 /// Returns Python's count.
 fn same_keychain_calls(mut h: Home, track: &[(&str, &str)], answer: &str, label: &str) -> usize {
-    let log = tempfile::NamedTempFile::new().unwrap();
-    let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
+    let log = h._dir.path().join("security.log");
+    let body = format!("echo \"$*\" >> '{}'\n{answer}", log.display());
     fake_tools(&mut h, &[("security", &body)]);
-    let asked = || std::fs::read_to_string(log.path()).unwrap().lines().count();
-    let want = observe_env(&h, &["telemetry", "status"], &Side::Python, track);
-    let python_asked = asked();
-    let direct = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
-    assert_eq!(direct, want, "{label}");
-    assert_eq!(
-        asked() - python_asked,
-        python_asked.min(1),
-        "{label}: lookups"
-    );
+    let asked = || std::fs::read_to_string(&log).map_or(0, |text| text.lines().count());
+    let args = ["telemetry", "status"];
+    let key = oracle::next_case();
+    let inputs = json!([oracle::start(&h, &args), track, label]);
+    let saved = oracle::answer(&key, inputs, || {
+        let want = observe_env(&h, &args, &Side::Python, track);
+        json!({"asked": asked(), "python": oracle::result(&want)})
+    });
+    let python_asked = usize::try_from(saved["asked"].as_u64().unwrap()).unwrap();
+    let before = asked();
+    let direct = observe_env(&h, &args, &Side::Native, track);
+    assert_eq!(oracle::result(&direct), saved["python"], "{label}");
+    assert_eq!(asked() - before, python_asked.min(1), "{label}: lookups");
     python_asked
 }
 
@@ -4102,9 +4346,9 @@ fn telemetry_status_writes_the_same_bytes() {
             let parsed: serde_json::Value = serde_json::from_str(&saved).unwrap();
             let fresh = parsed["install_id"].as_str().unwrap().to_owned();
             assert_eq!(fresh.len(), 32, "{id}: {saved}");
-            saved.replace(&fresh, "ID")
+            json!(saved.replace(&fresh, "ID"))
         };
-        assert_eq!(run(&Side::Native), run(&Side::Python), "{id}");
+        as_python(&h, &["telemetry", "status"], run);
     }
 }
 
@@ -4124,14 +4368,13 @@ fn telemetry_status_writes_a_random_install_id() {
         assert!(got.stdout.contains(&id), "{got:?}");
         (got.code, got.stdout.replace(&id, "ID"), got.events, id)
     };
-    let want = run(&Side::Python);
+    let shown = |got: &(Option<i32>, String, Vec<String>, String)| json!([got.0, got.1, got.2]);
+    let key = oracle::next_case();
+    let start = oracle::start(&fresh, &["telemetry", "status"]);
+    let want = oracle::answer(&key, start, || shown(&run(&Side::Python)));
     let first = run(&Side::Native);
     let second = run(&Side::Native);
-    assert_eq!(
-        (&first.0, &first.1, &first.2),
-        (&want.0, &want.1, &want.2),
-        "telemetry.status fresh install"
-    );
+    assert_eq!(shown(&first), want, "telemetry.status fresh install");
     assert_ne!(first.3, second.3, "the id is random");
 }
 
@@ -4253,16 +4496,29 @@ fn telemetry_status_counts_pending_events_like_python() {
         "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\"}\n",
         "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}",
     );
-    let h = prepare_setup(&Setup {
+    let mut h = prepare_setup(&Setup {
         id: "tel-pending",
         cli: &[],
         files: files(vec![
             PLAIN,
             ("settings.yaml", YES),
             ("telemetry.json", state(YES_TIME)),
-            ("logs/events.jsonl", LOG),
         ]),
     });
+    // The setup removes the event log, so plant it afterwards.
+    plant(&h, "logs/events.jsonl", LOG);
+    // The dry run prints this machine and this version.
+    let version = careerbrew_reports::version();
+    h.aliases.push((
+        format!("\"app_version\": \"{version}\""),
+        "\"app_version\": \"<version>\"",
+    ));
+    for os in ["\"os\": \"linux\"", "\"os\": \"darwin\""] {
+        h.aliases.push((os.into(), "\"os\": \"<os>\""));
+    }
+    for arch in ["\"arch\": \"x64\"", "\"arch\": \"arm64\""] {
+        h.aliases.push((arch.into(), "\"arch\": \"<arch>\""));
+    }
     same_env(
         &h,
         &["telemetry", "status"],
@@ -4304,7 +4560,7 @@ const SAY_TERMS: (&str, &str) = (
 #[test]
 fn lines_are_redacted_as_say_does() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "say-terms",
         cli: &[],
         files: files(vec![
@@ -4619,12 +4875,17 @@ fn indie_review_refuses_what_it_cannot_prove() {
 fn the_wave9_comparison_detects_a_planted_difference() {
     strict(NOW);
     let home = telemetry_home("tel-plant", YES, state(YES_TIME));
-    let python_side = observe_env(&home, &["telemetry", "status"], &Side::Python, NO_KEY);
-    let mut native = observe_env(&home, &["telemetry", "status"], &Side::Native, NO_KEY);
-    assert_eq!(native, python_side);
+    let args = ["telemetry", "status"];
+    let key = oracle::next_case();
+    let python_side = oracle::answer(&key, oracle::start(&home, &args), || {
+        oracle::result(&observe_env(&home, &args, &Side::Python, NO_KEY))
+    });
+    let mut native = observe_env(&home, &args, &Side::Native, NO_KEY);
+    assert_eq!(oracle::result(&native), python_side);
     native.stdout.push('x');
     assert_ne!(
-        native, python_side,
+        oracle::result(&native),
+        python_side,
         "the comparison must see a changed line"
     );
 }
@@ -4807,7 +5068,7 @@ fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
 #[test]
 fn plugin_resources_count_for_drill_progress_and_the_checklist() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "rust24-plugin-resources",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, PLAIN],
@@ -5132,59 +5393,56 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         "explain-link",
         "explain-short",
     ] {
-        let home = prepare_step(
-            &Setup {
-                id: case,
-                cli: &[&["work", "project", "add", "alpha"]],
-                files: &[ZONE, PLAIN],
-            },
-            tempfile::tempdir().unwrap(),
-            |home, setup| {
-                python_setup(home, setup);
-                let root = &home.data;
-                let doc = root.join("draft.md");
-                let out = root.join("out");
-                match case {
-                    "checked" | "ref-control" => {
-                        let (reference, checked) = if case == "checked" {
-                            ("PROJ-1", "'2026-11-01T10:00:00+00:00'")
-                        } else {
-                            ("PROJ-\\t1", "null")
-                        };
-                        fs::write(root.join("work/projects.yaml"),format!(
+        let home = prepare_setup(&Setup {
+            id: case,
+            cli: &[&["work", "project", "add", "alpha"]],
+            files: &[ZONE, PLAIN],
+        });
+        {
+            let root = &home.data;
+            let doc = root.join("draft.md");
+            let out = root.join("out");
+            match case {
+                "checked" | "ref-control" => {
+                    let (reference, checked) = if case == "checked" {
+                        ("PROJ-1", "'2026-11-01T10:00:00+00:00'")
+                    } else {
+                        ("PROJ-\\t1", "null")
+                    };
+                    fs::write(root.join("work/projects.yaml"),format!(
                             "projects:\n  alpha:\n    tasks: []\n    sources:\n    - kind: tracker\n      ref: \"{reference}\"\n      checked_at: {checked}\n"
                         )).unwrap();
-                    }
-                    "out-link" => {
-                        if out.exists() {
-                            fs::rename(&out, root.join("export")).unwrap();
-                        } else {
-                            fs::create_dir(root.join("export")).unwrap();
-                        }
-                        symlink("export", out).unwrap();
-                    }
-                    "out-directory" => fs::create_dir_all(out.join("prd-alpha.md")).unwrap(),
-                    "doc-link" | "explain-link" => {
-                        fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
-                        symlink("real.md", doc).unwrap();
-                    }
-                    _ => {
-                        let split = match case {
-                            "non-ascii" => "é",
-                            "cr" => "\r\n",
-                            "vertical-tab" => "\x0b",
-                            "form-feed" => "\x0c",
-                            "separator" => "\x1e",
-                            "escape" => "\x1b",
-                            "explain-inside" | "explain-short" => "\n",
-                            "explain-control" => "\x0c",
-                            _ => unreachable!(),
-                        };
-                        fs::write(doc, format!("## Problem{split}- TODO\n")).unwrap();
-                    }
                 }
-            },
-        );
+                "out-link" => {
+                    if out.exists() {
+                        fs::rename(&out, root.join("export")).unwrap();
+                    } else {
+                        fs::create_dir(root.join("export")).unwrap();
+                    }
+                    symlink("export", out).unwrap();
+                }
+                "out-directory" => fs::create_dir_all(out.join("prd-alpha.md")).unwrap(),
+                "doc-link" | "explain-link" => {
+                    fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
+                    symlink("real.md", doc).unwrap();
+                }
+                _ => {
+                    let split = match case {
+                        "non-ascii" => "é",
+                        "cr" => "\r\n",
+                        "vertical-tab" => "\x0b",
+                        "form-feed" => "\x0c",
+                        "separator" => "\x1e",
+                        "escape" => "\x1b",
+                        "explain-inside" | "explain-short" => "\n",
+                        "explain-control" => "\x0c",
+                        _ => unreachable!(),
+                    };
+                    fs::write(doc, format!("## Problem{split}- TODO\n")).unwrap();
+                }
+            }
+        }
+        keep(&home);
         let inside = home.data.join("draft.md");
         let command = if case.starts_with("explain") {
             "explain"
@@ -5253,25 +5511,23 @@ fn project_prd_formats_small_and_rounded_slots_like_python() {
 #[test]
 fn checking_a_sealed_document_reads_the_plaintext_only_through_the_store() {
     strict(NOW);
-    let home = prepare_step(
-        &Setup {
-            id: "sealed-requirements",
-            cli: &[],
-            files: &[ZONE],
-        },
-        tempfile::tempdir().unwrap(),
-        |home, _| {
-            let doc = skill_file("references/example-prd.md");
-            let key = careerbrew_vault::synthetic::key_for_data(
-                &home.data,
-                std::path::Path::new(&home.key),
-                true,
-            )
-            .unwrap();
-            let bytes = careerbrew_vault::seal(&key, doc.as_bytes()).unwrap();
-            std::fs::write(home.data.join("draft.md"), bytes).unwrap();
-        },
-    );
+    let home = prepare_setup(&Setup {
+        id: "sealed-requirements",
+        cli: &[],
+        files: &[ZONE],
+    });
+    {
+        let doc = skill_file("references/example-prd.md");
+        let key = careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            std::path::Path::new(&home.key),
+            true,
+        )
+        .unwrap();
+        let bytes = careerbrew_vault::seal(&key, doc.as_bytes()).unwrap();
+        std::fs::write(home.data.join("draft.md"), bytes).unwrap();
+    }
+    keep(&home);
     let file = home.data.join("draft.md");
     let command = [
         "work",
@@ -5344,7 +5600,7 @@ fn an_update_waiting_for_the_lock_uses_the_commit_time() {
 #[test]
 fn day_inbox_on_a_terminal_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-tty",
         cli: &[],
         files: &[ZONE, PLAIN, ("sensitive-terms.txt", "zeta\n")],
@@ -5358,10 +5614,10 @@ fn work_project_reads_on_a_latin_terminal_stay_with_python() {
     strict(NOW);
     let mut shown = shown_home("show-tty-latin", SHOWN);
     with_env(&mut shown, "LC_ALL", "en_US.ISO8859-1");
-    assert_refused_tty(&shown, &["work", "project", "show", "alpha"], "show");
+    native_tty_refusal(&shown, &["work", "project", "show", "alpha"], "show");
     let mut synced = projects_home("sync-tty-latin");
     with_env(&mut synced, "LC_ALL", "en_US.ISO8859-1");
-    assert_refused_tty(&synced, &["work", "project", "sync"], "sync");
+    native_tty_refusal(&synced, &["work", "project", "sync"], "sync");
 }
 
 #[test]
@@ -5420,7 +5676,7 @@ const GROUPED_TASKS: &str = "tasks:
 #[test]
 fn day_inbox_with_linked_and_grouped_tasks_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-groups",
         cli: &[],
         files: &[
@@ -5448,7 +5704,7 @@ fn day_inbox_with_linked_and_grouped_tasks_matches_python() {
 #[test]
 fn a_made_up_link_label_leaves_out_the_query() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-link-query",
         cli: &[],
         files: &[
@@ -5470,7 +5726,7 @@ fn a_made_up_link_label_leaves_out_the_query() {
 #[test]
 fn day_inbox_with_a_port_in_a_task_link_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-link-port",
         cli: &[],
         files: &[
@@ -5521,7 +5777,7 @@ const INBOX_TASKS: &str = "tasks:
 #[test]
 fn day_inbox_with_an_open_task_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-open-task",
         cli: &[],
         files: &[ZONE, PLAIN, ("work/tasks.yaml", INBOX_TASKS)],
@@ -5555,7 +5811,7 @@ fn day_inbox_after_dismissed_questions_matches_python() {
     let files = &[ZONE, PLAIN, ("work/tasks.yaml", FOUR_TASKS)];
     let fifth = "competency-16fd8d12";
     // Without a decision, the native inbox asks the fifth question too.
-    let open = prepare_setup(&Setup {
+    let open = checkout_home(&Setup {
         id: "inbox-questions-open",
         cli: &[&["day", "inbox"]],
         files,
@@ -5565,7 +5821,7 @@ fn day_inbox_after_dismissed_questions_matches_python() {
     assert!(observe(&open, &["day", "inbox"], &Side::Native)
         .stdout
         .contains(fifth));
-    let muted = prepare_setup(&Setup {
+    let muted = checkout_home(&Setup {
         id: "inbox-questions-muted",
         cli: &[
             &["day", "inbox"],
@@ -5624,17 +5880,13 @@ fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
 #[test]
 fn a_repeated_separator_keeps_project_import_inside_the_home_directory() {
     strict(NOW);
-    let home = prepare_step(
-        &Setup {
-            id: "sheet-home-path",
-            cli: &[],
-            files: &[ZONE, PLAIN],
-        },
-        tempfile::tempdir().unwrap(),
-        |home, _| {
-            std::fs::write(home.home.join("review.csv"), "name\nsynthetic-project\n").unwrap();
-        },
-    );
+    let home = prepare_setup(&Setup {
+        id: "sheet-home-path",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    std::fs::write(home.home.join("review.csv"), "name\nsynthetic-project\n").unwrap();
+    keep(&home);
     same(
         &home,
         &["work", "project", "import", "~//review.csv", "--dry-run"],
@@ -5739,30 +5991,28 @@ fn granted_project_show_keeps_a_multiline_next_task_title() {
 fn project_paths_resolve_home_aliases_and_existing_symlink_folders() {
     use std::os::unix::fs::symlink;
     strict(NOW);
-    let home = prepare_step(
-        &Setup {
-            id: "project-path-alias",
-            cli: &[],
-            files: &[PLAIN, ZONE],
-        },
-        tempfile::tempdir().unwrap(),
-        |home, _| {
-            let actual = home.home.join("actual");
-            std::fs::create_dir(&actual).unwrap();
-            symlink(&actual, home.home.join("alias")).unwrap();
-            let note = actual.join("notes.md");
-            std::fs::write(&note, "Synthetic notes\n").unwrap();
-            std::fs::create_dir_all(home.data.join("work")).unwrap();
-            std::fs::write(
-                home.data.join("work/projects.yaml"),
-                format!(
-                    "projects:\n  alpha:\n    sources:\n    - {{kind: doc, ref: '{}'}}\n",
-                    note.display()
-                ),
-            )
-            .unwrap();
-        },
-    );
+    let home = prepare_setup(&Setup {
+        id: "project-path-alias",
+        cli: &[],
+        files: &[PLAIN, ZONE],
+    });
+    {
+        let actual = home.home.join("actual");
+        std::fs::create_dir(&actual).unwrap();
+        symlink(&actual, home.home.join("alias")).unwrap();
+        let note = actual.join("notes.md");
+        std::fs::write(&note, "Synthetic notes\n").unwrap();
+        std::fs::create_dir_all(home.data.join("work")).unwrap();
+        std::fs::write(
+            home.data.join("work/projects.yaml"),
+            format!(
+                "projects:\n  alpha:\n    sources:\n    - {{kind: doc, ref: '{}'}}\n",
+                note.display()
+            ),
+        )
+        .unwrap();
+    }
+    keep(&home);
     same(
         &home,
         &["work", "project", "reference", "alpha", "~/alias/notes.md"],
@@ -5779,6 +6029,21 @@ fn project_paths_resolve_home_aliases_and_existing_symlink_folders() {
         "research log through a parent-directory component",
     );
     assert!(home.home.join("actual/alpha-research-log.md").is_file());
+}
+
+/// Sets one data file to 2026-11-20 08:00 UTC, live and in the snapshot.
+/// `cp -Rp` keeps the time, so every run sees it.
+fn date_file(home: &Home, rel: &str) {
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_161_600);
+    let live = home.home.parent().unwrap();
+    for root in [live.to_path_buf(), live.with_file_name("snap")] {
+        std::fs::File::options()
+            .write(true)
+            .open(root.join("data").join(rel))
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    }
 }
 
 #[test]
@@ -5798,6 +6063,10 @@ fn project_since_compares_local_file_times_without_stamping() {
             ),
         ],
     });
+    // The answers depend on the file times: give both files a fixed one.
+    for name in ["new.md", "old.md"] {
+        date_file(&home, name);
+    }
     let (seen, _) = compare_live(
         &home,
         &["work", "project", "check", "alpha", "--since"],
@@ -5841,9 +6110,12 @@ fn a_new_quiet_project_matches_python_except_for_the_generated_id() {
             mask_uuid(&yaml, id),
         )
     };
-    let expected = observe_quiet(&Side::Python);
-    assert_eq!(expected.0, Some(0));
-    assert_eq!(observe_quiet(&Side::Native), expected);
+    let shown = |side: &Side| {
+        let (code, stdout, files, events, yaml) = observe_quiet(side);
+        json!([code, stdout, files, events, portable(yaml, &home.aliases)])
+    };
+    let expected = as_python(&home, &args, shown);
+    assert_eq!(expected[0], 0);
 }
 
 #[test]
@@ -5876,14 +6148,6 @@ fn adding_a_source_also_normalizes_and_merges_saved_aliases() {
 #[test]
 fn project_since_compares_a_repository_read_in_a_terminal() {
     strict(NOW);
-    let provider = tempfile::tempdir().unwrap();
-    let api = provider.path().join("api.github.com");
-    std::fs::create_dir(&api).unwrap();
-    std::fs::write(
-        api.join("repos_demo_sample_pulls.json"),
-        r#"[{"number":1,"updated_at":"2026-11-20T08:00:00Z"},{"number":2,"updated_at":"2026-11-19T09:00:00Z"}]"#,
-    )
-    .unwrap();
     let mut home = prepare_setup(&Setup {
         id: "terminal-since-repo",
         cli: &[],
@@ -5894,10 +6158,22 @@ fn project_since_compares_a_repository_read_in_a_terminal() {
             ("work/connectors.yaml", "connectors: [{kind: github, token: 'env:CB_SYNTHETIC_TOKEN'}]\n"),
         ],
     });
+    let provider = home._dir.path().join("provider");
+    let api = provider.join("api.github.com");
+    std::fs::create_dir_all(&api).unwrap();
+    std::fs::write(
+        api.join("repos_demo_sample_pulls.json"),
+        r#"[{"number":1,"updated_at":"2026-11-20T08:00:00Z"},{"number":2,"updated_at":"2026-11-19T09:00:00Z"}]"#,
+    )
+    .unwrap();
+    oracle::sign_files(
+        &mut home,
+        &["provider/api.github.com/repos_demo_sample_pulls.json"],
+    );
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
-        provider.path().to_str().unwrap(),
+        provider.to_str().unwrap(),
     );
     with_env(&mut home, "CB_SYNTHETIC_TOKEN", "synthetic");
     assert_same_tty(
@@ -5929,21 +6205,26 @@ fn a_terminal_absorbs_a_note_by_the_project_named_in_its_content() {
 }
 
 /// A started replay task holds a git clone, whose index differs between two
-/// runs. So compare everything but the clone's `.git` folder, live.
+/// runs. So compare everything but the clone's `.git` folder.
 #[test]
 fn learn_replay_start_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "replay-start",
         cli: &[],
         files: &[PLAIN],
     });
-    let scratch = tempfile::tempdir().unwrap();
-    let repo = scratch.path().join("sample");
+    // The replay job has no `true` on its tool path.
+    fake_tools(&mut home, &[("true", "exit 0")]);
+    // Inside the home, so that the recorded paths are the same.
+    let repo = home._dir.path().join("sample");
     std::fs::create_dir(&repo).unwrap();
     let git = |args: &[&str]| {
         let mut cmd = std::process::Command::new("git");
         base(&mut cmd, &home);
+        // Fixed commit times give fixed commit ids.
+        cmd.env("GIT_AUTHOR_DATE", "2026-11-01T09:00:00+00:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-01T09:00:00+00:00");
         assert!(cmd
             .current_dir(&repo)
             .args(["-c", "user.name=Fixture"])
@@ -5975,11 +6256,10 @@ fn learn_replay_start_matches_python() {
     let outcome = |side: &Side| {
         let mut seen = observe(&home, &args, side);
         seen.files.retain(|line| !line.contains("/.git/"));
-        seen
+        oracle::result(&seen)
     };
-    let want = outcome(&Side::Python);
-    assert_eq!(want.code, Some(0));
-    assert_eq!(outcome(&Side::Native), want);
+    let want = as_python(&home, &args, outcome);
+    assert_eq!(want["code"], 0);
 }
 
 #[test]
@@ -5997,8 +6277,7 @@ fn learn_start_reads_the_repo_folder_as_python() {
         "learn.start missing relative folder",
     );
     // `[` in the folder's own path is not a pattern.
-    let scratch = tempfile::tempdir().unwrap();
-    let repo = scratch.path().join("app [old]");
+    let repo = home._dir.path().join("app [old]");
     std::fs::create_dir(&repo).unwrap();
     std::fs::write(repo.join("README.md"), "# Synthetic\n").unwrap();
     let args = ["learn", "start", "alpha", "--repo", repo.to_str().unwrap()];
@@ -6172,10 +6451,12 @@ fn ctrl_c_ends_a_session_as_python_does() {
         (["drill", "session"], "press Enter to grade", 130),
         (["cards", "review"], "see the answer", 0),
     ] {
-        let want = interrupted(&home, &args, &Side::Python, prompt);
-        assert_eq!(want.1, Some(code), "{args:?}: {}", want.0);
-        let got = interrupted(&home, &args, &Side::Native, prompt);
-        assert_eq!(got, want, "{args:?}");
+        let run = |side: &Side| {
+            let (out, code) = interrupted(&home, &args, side, prompt);
+            json!([portable(out, &home.aliases), code])
+        };
+        let want = as_python(&home, &args, run);
+        assert_eq!(want[1], code, "{args:?}: {want}");
     }
 }
 
@@ -6268,15 +6549,12 @@ fn web_rotate_token_reads_the_token_age_as_python_does() {
         ("rust24-token-days-huge-float", "1.0e+30"),
     ] {
         let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
-        let python = observe(&h, &args, &Side::Python);
-        let want = created(&h);
-        let native = observe(&h, &args, &Side::Native);
-        assert_eq!(
-            (native.code, &native.stdout, created(&h)),
-            (python.code, &python.stdout, want),
-            "{id}"
-        );
-        assert_eq!(native.code, Some(0), "{id}");
+        let run = |side: &Side| {
+            let got = observe(&h, &args, side);
+            json!([got.code, got.stdout, created(&h)])
+        };
+        let want = as_python(&h, &args, run);
+        assert_eq!(want[0], 0, "{id}");
     }
 }
 

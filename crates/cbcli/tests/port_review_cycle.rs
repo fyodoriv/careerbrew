@@ -26,12 +26,19 @@ fn home(command: &str) -> Home {
 
 /// One watch pass: the step results, then the open questions.
 fn pass(home: &Home) -> Vec<Value> {
+    pass_from(home, None)
+}
+
+fn pass_from(home: &Home, checkout: Option<&std::path::Path>) -> Vec<Value> {
     let path = format!("{}/bin:/usr/bin:/bin", home.base.display());
     let python = home.base.join("repo/venv/bin/stub");
-    let envs = [
+    let mut envs = vec![
         ("PATH", path.as_str()),
         ("CAREERBREW_NATIVE_PYTHON", python.to_str().unwrap()),
     ];
+    if let Some(checkout) = checkout {
+        envs.push(("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()));
+    }
     // The live feed has no source here, so the pass itself exits 1.
     let (_, out, err) = home.run_with(NOW, &envs, &["day", "loop", "pass", "--json"]);
     let out: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
@@ -56,13 +63,11 @@ fn a_setting_with_the_retired_script_runs_the_rust_program() {
         seen.display()
     );
     program(&home, "bin/cargo", &body);
-    pass(&home);
+    let checkout = home.base.join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    pass_from(&home, Some(&checkout));
     let seen = std::fs::read_to_string(seen).unwrap();
-    // No Python exists here (`pass` names a missing one), so the program runs
-    // in the checkout it was built from.
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let repo = repo.canonicalize().unwrap();
-    let mut want = vec![repo.to_str().unwrap()];
+    let mut want = vec![checkout.to_str().unwrap()];
     want.extend("run --quiet --locked --release -p careerbrew-cli".split(' '));
     want.extend("--bin review-github-inventory -- example/review-demo".split(' '));
     assert_eq!(seen.lines().collect::<Vec<_>>(), want);
