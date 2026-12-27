@@ -1036,18 +1036,18 @@ fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
 }
 
 pub(in crate::steps) fn watch_promo_fails(store: &Store<'_>, root: &Path) -> bool {
-    let ladder = std::cell::OnceCell::new();
     store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
-        .is_ok_and(|rows| {
-            rows.iter().any(|row| {
-                matches!(get(row, "at"), Some(Canon::Str(_)))
-                    && !evidence_time_reads(row, || {
-                        ladder.get_or_init(|| ladder_competencies(root))
-                    })
-                    && ladder_known(root)
-            })
-        })
+        .is_ok_and(|rows| promo_time_error(&rows, root))
+}
+
+/// A matching local time fails only when the ladder and level are valid.
+pub(in crate::steps) fn promo_time_error(rows: &[Canon], root: &Path) -> bool {
+    let ladder = std::cell::OnceCell::new();
+    rows.iter().any(|row| {
+        matches!(get(row, "at"), Some(Canon::Str(_)))
+            && !evidence_time_reads(row, || ladder.get_or_init(|| ladder_competencies(root)))
+    }) && ladder_known(root)
 }
 
 // promo.assess only subtracts a time for matching notes. An unparseable

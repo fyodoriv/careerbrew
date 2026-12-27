@@ -1436,7 +1436,7 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     damaged_loop(store, root)
 }
 
-pub(super) use inputs::watch_promo_fails;
+pub(super) use inputs::{promo_time_error, watch_promo_fails};
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.

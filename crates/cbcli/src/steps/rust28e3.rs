@@ -88,8 +88,8 @@ fn repo_root() -> Option<PathBuf> {
 
 /// The exception `review.measure` is sure to raise on the tutor stamps: a
 /// stamp with no digit does not parse (ValueError), and a stamp with no zone
-/// does not compare with the aware clock (TypeError). An evidence log with no
-/// time also raises ValueError. None refuses: any other input the review
+/// does not compare with the aware clock (TypeError). Evidence with no
+/// times raises ValueError and a local time raises TypeError. None refuses: any other input the review
 /// reads must be a served form, and only one kind may occur.
 fn review_error(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<&'static str> {
     goals(r, repo)?;
