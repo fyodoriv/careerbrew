@@ -16,11 +16,8 @@ use wait_timeout::ChildExt;
 const LIMIT: Duration = Duration::from_secs(60);
 const TICK: Duration = Duration::from_millis(25);
 
-fn python() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join(".venv/bin/python")
+fn binary(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_BIN_EXE_synthetic-fixture")).with_file_name(name)
 }
 
 struct Session {
@@ -49,7 +46,11 @@ impl Session {
         let child = cmd
             .env("CAREERBREW_HOME", home.path().join("records"))
             .env("CAREERBREW_ENCRYPT", "on")
-            .env("CAREERBREW_NATIVE", "off")
+            .env(
+                "CAREERBREW_NATIVE_REPO",
+                Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap(),
+            )
+            .env("CAREERBREW_NATIVE_BIN", binary("careerbrew-native"))
             .env("CAREERBREW_NOTIFY", "off")
             .env("CAREERBREW_NOW", now)
             .env("DO_NOT_TRACK", "1")
@@ -67,19 +68,15 @@ impl Session {
     }
 
     fn cli(home: &Home, args: &[&str]) -> Self {
-        Self::launch(
-            home,
-            home.command(python())
-                .args(["-I", "-B", "-m", "careerbrew"])
-                .args(args),
-        )
+        Self::launch(home, home.command(binary("careerbrew-native")).args(args))
     }
 
     fn until(&mut self, condition: impl Fn() -> bool) {
         while !condition() {
             assert!(
                 self.child.try_wait().unwrap().is_none(),
-                "application exited before readiness"
+                "application exited before readiness: {}",
+                fs::read_to_string(&self.err).unwrap()
             );
             assert!(
                 Instant::now() < self.deadline,
@@ -116,7 +113,7 @@ impl Session {
             !err.contains("Traceback"),
             "application raised an exception"
         );
-        assert_eq!(status.code(), Some(expected));
+        assert_eq!(status.code(), Some(expected), "{err}");
         fs::read_to_string(&self.out).unwrap()
     }
 }
@@ -144,27 +141,42 @@ fn ready() -> Home {
 }
 
 fn read_today(home: &Home, now: &str) -> (Value, String) {
-    // Use the same response handlers as the warmer, without its background thread.
-    let output = Session::launch_at(
+    // Both reads share one native response cache. Bind a fresh loopback
+    // port so parallel sessions never share a server or its clock.
+    let token = "synthetic-session";
+    let mut server = Session::launch_at(
         home,
-        home.command(python()).args([
-            "-I",
-            "-B",
-            "-c",
-            r#"from careerbrew import server
-from urllib.parse import urlsplit
-cache = server.ResponseCache()
-for path in ("/api/today", "/api/changes"):
-    print(server.respond(cache, urlsplit(path))[0].decode())"#,
-        ]),
+        home.command(binary("web-component"))
+            .env("CAREERBREW_SERVE_TOKEN", token)
+            .args(["serve", "--port", "0"]),
         now,
-    )
-    .finish("", 0);
-    let mut rows = output
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap());
-    let today = rows.next().unwrap();
-    let changes = rows.next().unwrap();
+    );
+    let path = server.out.clone();
+    let port = || {
+        fs::read_to_string(&path)
+            .unwrap()
+            .split_once("http://127.0.0.1:")?
+            .1
+            .split_once('/')?
+            .0
+            .parse::<u16>()
+            .ok()
+    };
+    server.until(|| port().is_some());
+    let port = port().unwrap();
+    let get = |path: &str| -> Value {
+        let response = ureq::get(&format!("http://127.0.0.1:{port}{path}"))
+            .timeout(LIMIT)
+            .set("X-Careerbrew-Token", token)
+            .call()
+            .unwrap();
+        assert_eq!(response.status(), 200, "{path}");
+        serde_json::from_reader(response.into_reader()).unwrap()
+    };
+    let today = get("/api/today");
+    let changes = get("/api/changes");
+    server.signal(libc::SIGTERM);
+    server.finish("", 0);
     (today, changes["version"].as_str().unwrap().to_owned())
 }
 
@@ -172,9 +184,8 @@ fn owner_action(home: &Home, now: &str, args: &[&str]) {
     std::fs::write(home.path().join(".records.careerbrew-test-owner"), "").unwrap();
     Session::launch_at(
         home,
-        home.command(python())
+        home.command(binary("careerbrew-native"))
             .env("CAREERBREW_TEST_OWNER", "1")
-            .args(["-I", "-B", "-m", "careerbrew"])
             .args(args),
         now,
     )
@@ -183,10 +194,6 @@ fn owner_action(home: &Home, now: &str, args: &[&str]) {
 
 #[test]
 fn today_study_suggestion_uses_the_live_deadline() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let home = ready();
     let first = "2026-11-02T10:00:00-04:00";
     owner_action(
@@ -219,10 +226,6 @@ fn today_study_suggestion_uses_the_live_deadline() {
 
 #[test]
 fn today_read_keeps_version() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let home = ready();
     let read = |now| {
         let (today, version) = read_today(&home, now);
@@ -299,10 +302,6 @@ fn drill(home: &Home, count: &str) -> Session {
 
 #[test]
 fn eof_during_grading_discards_the_open_item() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let home = ready();
     let out = drill(&home, "2").finish("\n", 0);
     assert!(out.contains("[y/N]") && out.contains("session done: 0 item(s)"));
@@ -311,10 +310,6 @@ fn eof_during_grading_discards_the_open_item() {
 
 #[test]
 fn ctrl_c_while_waiting_for_input() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let home = ready();
     let mut session = drill(&home, "1");
     let path = session.out.clone();
@@ -331,10 +326,6 @@ fn ctrl_c_while_waiting_for_input() {
 
 #[test]
 fn full_answer_records_one_item() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let home = ready();
     let out = drill(&home, "1").finish(&format!("\n{}", "y\n".repeat(20)), 0);
     assert!(out.contains("session done: 1 item(s)"));
@@ -346,10 +337,6 @@ fn full_answer_records_one_item() {
 
 #[test]
 fn quit_at_prompt_or_mid_grade_preserves_prior_attempt() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let home = ready();
     Session::cli(
         &home,
@@ -387,15 +374,12 @@ fn watcher(start: i32) {
         let mut nice = home.command("nice");
         nice.arg("-n")
             .arg((initial - inherited).to_string())
-            .arg(python());
+            .arg(binary("careerbrew-native"));
         nice
     } else {
-        home.command(python())
+        home.command(binary("careerbrew-native"))
     };
-    let mut session = Session::launch(
-        &home,
-        cmd.args(["-I", "-B", "-m", "careerbrew.day.watch", "--interval=60"]),
-    );
+    let mut session = Session::launch(&home, cmd.args(["__day-watch", "--interval=60"]));
     let state = || {
         with_store(&home, |store, _| {
             let text = store.read_text(&path, None, false).unwrap().unwrap();
@@ -421,17 +405,9 @@ fn watcher(start: i32) {
 
 #[test]
 fn watcher_starts_at_nice_ceiling() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     watcher(20);
 }
 #[test]
 fn watcher_lowers_scheduling_priority_if_needed() {
-    // Retired with Python (#304): it drives the Python command line.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     watcher(3);
 }
