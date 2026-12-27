@@ -468,7 +468,9 @@ pub(crate) fn pin_local_clock(root: &Path) -> Option<()> {
     match careerbrew_vault::clock::read() {
         Ok(pin) if !pin.is_empty() => {
             if stamp_form(&pin)? {
-                return careerbrew_vault::clock::aware_at(&pin).map(|_| ());
+                careerbrew_vault::clock::aware_at(&pin)?;
+                std::env::set_var("CAREERBREW_VERSION", crate::events::version());
+                return Some(());
             }
         }
         Ok(_) | Err(std::env::VarError::NotPresent) => {}
@@ -586,6 +588,10 @@ pub(crate) fn fail(message: &str, story: &str) -> Outcome {
 
 // ---------- day wrap ----------
 
+pub(super) fn wrap_clock_form(text: &str) -> bool {
+    clock_form(text) || (text.len() == 2 && digits(text.as_bytes()) && text <= "23")
+}
+
 fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> {
     // `int(config.get("work_wrap_minutes"))` and
     // `time.fromisoformat(str(config.get("work_end")))`: only the forms the
@@ -598,7 +604,7 @@ fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> 
         }
     }
     if let Some(end) = settings.get("work_end") {
-        if !clock_form(end.as_str()?) {
+        if !wrap_clock_form(end.as_str()?) {
             return None;
         }
     }
@@ -615,7 +621,7 @@ fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> 
             }
             if let Some(chosen) = control.get("at") {
                 let chosen = chosen.as_str()?;
-                if !chosen.is_empty() && !clock_form(chosen) {
+                if !chosen.is_empty() && !wrap_clock_form(chosen) {
                     return None;
                 }
             }
@@ -1203,20 +1209,24 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     let control = matches!(action, "status" | "add" | "stop");
+    let watch = matches!(action, "pass" | "run" | "catch-up");
     let mut settings = if control {
         pin_local_clock(root)?;
         Value::Null
+    } else if watch {
+        pin_local_clock(root)?;
+        zone_settings(root)?
     } else {
         pin_clock(root)?
     };
     if !control {
         add_team_hours(ctx, &mut settings)?;
     }
-    if matches!(action, "pass" | "run" | "catch-up") {
+    if watch {
         let outcome = match action {
             "pass" => watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref())
                 .or_else(|| printed(busy_pass(args, root)?, terms, args.flag("json"), Said::One)),
-            "catch-up" => current_catchup(args, root, &settings)
+            "catch-up" => current_catchup(args, root, &settings, original_pin.as_deref())
                 .and_then(|outcome| printed(outcome, terms, args.flag("json"), Said::One))
                 .or_else(|| {
                     watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref())
@@ -1269,7 +1279,12 @@ fn busy_pass(args: &Parsed, root: &Path) -> Option<Outcome> {
     Some(out(format!("{line}\n"), 0))
 }
 
-fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
+fn current_catchup(
+    args: &Parsed,
+    root: &Path,
+    settings: &Value,
+    pin: Option<&str>,
+) -> Option<Outcome> {
     use careerbrew_workexec::watch;
     let state = read_loop_store(root)?;
     if let Some(next) = get(&state, "next_at") {
@@ -1278,15 +1293,16 @@ fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outco
         }
     }
     check_wrap_clock(root, settings, false)?;
-    let at = careerbrew_workexec::now();
-    let due = watch::catchup_due(root, &careerbrew_setup::value::from_canon(&state), at).ok()?;
+    let schedule = watch_dispatch::schedule(root, pin);
+    let due =
+        watch::catchup_due(root, &careerbrew_setup::value::from_canon(&state), schedule).ok()?;
     if !due.is_empty() {
         let claim = get(&state, "catchup")?;
         if !matches!(get(claim, "status"), Some(Canon::Str(status)) if status == "done" || status == "running")
         {
             return None;
         }
-        if has_float(&state) || !watch::keep_current_claim(root, at).ok()? {
+        if has_float(&state) || !watch::keep_current_claim(root, schedule).ok()? {
             return None;
         }
     }

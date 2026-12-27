@@ -1701,8 +1701,8 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
-/// With no `--python`, `start` uses the checkout's Python, never the
-/// project's `.venv`, and with none refuses before the clone.
+/// Replay selects the override, checkout interpreter, or PATH interpreter.
+/// The test name keeps the key for the recorded project setup.
 #[test]
 fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     strict(NOW);
@@ -1722,24 +1722,44 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
         repo.to_str().unwrap(),
     ];
     let replay = home.data.join("learn/alpha/replay");
-    // A project environment with pytest, which must not be picked.
-    let venv = repo.join(".venv/bin");
-    std::fs::create_dir_all(&venv).unwrap();
-    std::os::unix::fs::symlink("/usr/bin/true", venv.join("python")).unwrap();
-    // An empty value: no checkout Python.
-    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
+    // A project venv can import the unmodified project, so skip it.
+    let project_bin = repo.join(".venv/bin");
+    std::fs::create_dir_all(&project_bin).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/true", project_bin.join("python")).unwrap();
+    let checkout = home._dir.path().join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_REPO",
+        checkout.to_str().unwrap(),
+    );
+    let path_bin = home._dir.path().join("replay-bin");
+    std::fs::create_dir(&path_bin).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/git", path_bin.join("git")).unwrap();
+    home.path = path_bin.to_str().unwrap().to_owned();
     let refused = observe(&home, &args, &Side::Native);
     assert_eq!(refused.code, Some(2), "{refused:?}");
     assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
 
-    // Never run here: `start` only saves the command.
-    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
-    let started = observe(&home, &args, &Side::Native);
-    assert_eq!(started.code, Some(0), "{started:?}");
-    let task = std::fs::read_to_string(replay.join("7.json")).unwrap();
-    let task: serde_json::Value = serde_json::from_str(&task).unwrap();
-    assert_eq!(task["cmd"][0], "/bin/sh");
+    // `start` saves the command without running the interpreter.
+    let check = |args: &[&str], python: &std::path::Path| {
+        let started = observe(&home, args, &Side::Native);
+        assert_eq!(started.code, Some(0), "{started:?}");
+        let task: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(replay.join("7.json")).unwrap()).unwrap();
+        assert_eq!(task["cmd"][0], python.to_str().unwrap());
+    };
+    let path_python = path_bin.join("python3");
+    std::os::unix::fs::symlink("/usr/bin/true", &path_python).unwrap();
+    check(&args, &path_python);
+    let venv = checkout.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    let checkout_python = venv.join("python");
+    std::os::unix::fs::symlink("/usr/bin/true", &checkout_python).unwrap();
+    check(&args, &checkout_python);
+    let explicit = [args.as_slice(), &["--python", "/bin/sh"]].concat();
+    check(&explicit, std::path::Path::new("/bin/sh"));
 }
 
 /// The PR's tests never see the owner's data folder or key path, and get no
