@@ -263,15 +263,14 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
         file.json()
     };
     let Some(data) = parsed else {
-        // The notification reader distinguishes broken JSON from deeply nested data.
+        // The notification step distinguishes broken JSON from valid JSON
+        // beyond the native reader’s limits (#2693).
         if field == "items" && file.raw.is_some() {
             return None;
         }
         return Some(file.invalid(&[field], 0, field, &format!("cannot read {field}"), RESTORE));
     };
-    if field != "items"
-        && (data == Canon::Null || (matches!(data, Canon::Map(_)) && get(&data, field).is_none()))
-    {
+    if data == Canon::Null || (matches!(data, Canon::Map(_)) && get(&data, field).is_none()) {
         return None;
     }
     let Some(Canon::List(items)) = get(&data, field) else {

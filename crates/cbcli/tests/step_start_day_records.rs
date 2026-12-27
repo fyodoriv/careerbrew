@@ -543,7 +543,7 @@ fn late(h: &Home, file: (&str, &str)) {
 }
 
 #[test]
-fn team_and_machine_inputs_are_checked_before_start() {
+fn team_damage_and_both_machine_records_are_checked_before_start() {
     strict(NOW);
     for (id, file) in [
         ("day-records-team-number", NUMBER_TEAM),

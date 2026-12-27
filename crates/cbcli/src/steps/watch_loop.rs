@@ -369,8 +369,11 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         read_as_python(ctx, &store)?;
         ctx.say_terms()?;
         let cycle = refresh::interval_cycle(ctx, &store, &vault)?;
-        let extra =
-            |rel: &str| watch_extra(root, &examples, rel) || refresh::WORK_RECORDS.contains(&rel);
+        let extra = |rel: &str| {
+            watch_extra(root, &examples, rel)
+                || refresh::WORK_RECORDS.contains(&rel)
+                || rel == "work/feed/originals.jsonl"
+        };
         return Some(match cycle.run(ctx, &store, &extra) {
             Ok(stats) => stats.added as u64,
             Err(step) => {

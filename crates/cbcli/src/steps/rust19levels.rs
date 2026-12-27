@@ -464,7 +464,7 @@ fn call(
 }
 
 fn refused(error: SourceError) -> String {
-    match (error.status, error.class) {
+    match (error.http_error_status(), error.class) {
         (Some(401), _) => "levels.fyi did not accept the sign-in token (it lasts one hour); sign in again and update the token".into(),
         (Some(429), _) => "levels.fyi rate limit reached (20 calls a minute without a sign-in); try again in a minute".into(),
         (Some(code), _) => format!("levels.fyi answered HTTP {code}"),

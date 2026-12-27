@@ -634,6 +634,7 @@ pub(super) fn interval_cycle(
     let day = chrono::DateTime::from_timestamp_micros(wall)?
         .date_naive()
         .to_string();
+    // Reject a date change before a source can start git, even with invalid hours.
     let mut cycle = plan_as(ctx, store, vault, false, true, false, &mut |date, _| {
         (date == day).then_some(())
     })?;

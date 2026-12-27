@@ -665,8 +665,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         }
         if matches!(
             name,
-            "an evidence time with no zone"
-                | "a result row with no id"
+            "a result row with no id"
                 | "a result title that is not text"
                 | "an original with no id"
                 | "a task id that is a time"

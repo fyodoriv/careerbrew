@@ -181,8 +181,8 @@ day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src
 day.watch;POST /api/watch/on,A watcher turn that has new evidence of today or a marked feed event to keep,crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it, other than a note with no title or weekly numbers over rows that all lack a time",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
-day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
-day.watch;POST /api/watch/on,"A kept work record has invalid fields, so restore the named file from a backup.",crates/cbcli/src/steps/watch_loop.rs::records_read,state,refuse,
+day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/web/src/watch_input.rs::turn,state,done,#2771
+day.watch;POST /api/watch/on,"A kept work record has invalid fields, so restore the named file from a backup.",crates/web/src/watch_input.rs::turn,state,refuse,
 start;day.watch;POST /api/watch/on,"A watcher turn or start on a broken kept work record, or with pop-ups on in a home whose notices, notifier or PATH only Python reads",crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust14.rs::watch_notify_readable,state,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,done,#2083
 day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or evidence file is empty,crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
@@ -203,6 +203,7 @@ day.watch;POST /api/watch/on,A watcher turn that rebuilds with the business read
 day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time that is null or an empty text,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#2771
 day.watch;POST /api/watch/on,"An evidence timestamp is null, so restore work/evidence.jsonl from a backup.",crates/cbcli/src/steps/watch_loop.rs::records_read,state,refuse,
 day.watch;POST /api/watch/on,A watcher turn whose work evidence holds an empty time text,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
+day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time with no zone,crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
 day.watch,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/watch_loop.rs::watch_on,state,refuse,
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#1835
@@ -1118,7 +1119,6 @@ work.feed.add,"A JSON Lines input where a line holds an at that is no text and n
 work.feed.add,"A JSON Lines input where a line holds a number as `at` that is not a date, such as 7; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
 work.feed.add,"A JSON Lines input where a line holds a time of six digits or more that is no ISO time, such as 123456; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
 work.feed.add,"A JSON Lines input where a line holds an id, at or title that is true, a list, a mapping or a decimal written in a form Python prints otherwise, such as 1.50.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
-work.feed.add,"A JSON Lines id, at or title is true, a list, a mapping or a noncanonical decimal, so write the field as a quoted string.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,refuse,
 work.feed.add,"The at field has at least six digits but is not an ISO time, so write it as 2026-10-21T14:03:00Z.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,refuse,
 work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds a YAML `<<` merge key, which only Python reads.",crates/cbcli/src/steps/rust28b2_collect.rs::collect;crates/cbcli/src/steps/rust09.rs::pull,state,done,#2088
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488

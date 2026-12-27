@@ -134,12 +134,18 @@ fn stale_sources(
         if careerbrew_day::truthy(project.get("archived_at")) {
             continue;
         }
+        // Python iterates an empty mapping or string without visiting a source.
+        let sources = match &project["sources"] {
+            Value::Object(rows) if rows.is_empty() => continue,
+            Value::String(text) if text.is_empty() => continue,
+            value => value.as_array()?,
+        };
         let limit = match project.get("stale_after_days") {
             None => 7,
             Some(Value::String(days)) => careerbrew_projects::views::int_text(days)?,
             Some(value) => value.as_i64()?,
         };
-        for source in project["sources"].as_array()? {
+        for source in sources {
             let explicit = match source.get("reference") {
                 None | Some(Value::Null) => None,
                 Some(value) => Some(value.as_bool()?),
@@ -271,6 +277,11 @@ fn cache_record(relative: &str) -> bool {
 /// Records that no part of the day log reads. They must not make the web day
 /// log hand the request over.
 fn unread_by_web_log(relative: &str) -> bool {
+    // Only the sender reads its duplicate-send marks. A day log can
+    // still read the sent update and receipt through pm_plan_file.
+    if super::send_marks_file(relative) {
+        return true;
+    }
     matches!(
         relative,
         "jobs/notion-board.json"
@@ -549,6 +560,9 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // A goal can use both exercise records. home() has already
+            // checked them in python_reads before it asks about extra files.
+            || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
             // The PM draft reads the learned edits and their resets.
             || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
             || (web

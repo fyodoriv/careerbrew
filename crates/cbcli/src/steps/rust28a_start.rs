@@ -599,6 +599,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if refresh::keeps_work_records(&root) {
                 return None;
             }
+            // The meetings that ended are results, and this start's log
+            // leaves results out.
+            if calendar_error.is_none() && careerbrew_day::meetings::any_configured(&store, &root)?
+            {
+                return None;
+            }
             let watching = ready.watch_plan.is_some();
             Some(refresh::plan(ctx, &store, &vault, watching, false)?)
         };

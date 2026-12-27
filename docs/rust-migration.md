@@ -13878,9 +13878,15 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 
 `work feed add FILE` checks all JSON lines before storing a batch, including a plugin's namespaced events.
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
-A malformed later line hands over before the first row is written.
-Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
-A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, when it is the first thing wrong in the line.
+A malformed JSON line after a valid event stops the whole import before any write.
+The error names the file and line and explains how to repair the event.
+Before splitting a raw reply into lines, native checks the whole document against Python's JSON grammar.
+If it cannot represent the reply, it hands over before writing the feed.
+The CLI reads a file or stdin. A missing path reports the same file error as Python.
+For JSON lines, native uses Python's text form for event fields and keeps the original JSON types (#2088).
+For example, an id of `true` becomes `True` and `1.50` becomes `1.5`.
+A missing required field, invalid source or invalid time stops the batch before a write.
+The repair names the line and key without quoting the saved value.
 
 #### Review cases for feed import (#1714)
 
@@ -15470,6 +15476,8 @@ A false value such as `[]` holds no projects.
 
 ### `metrics weekly` over an output link (#2592)
 
+The link-swap check compares the entire protected tree with its contents before collection, including existing task and evidence files.
+
 Rust refused every output file that was a link, and the message did not name the link.
 Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
 The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
@@ -15972,3 +15980,39 @@ Missing document privacy review for #2276
 - **Success**: Both commands finish within 10 seconds each, with 0 connections and 0 saved project changes.
 - **Pivot**: Investigate 1 timeout, 1 connection or 1 changed record before retiring the proof.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+### Train CE replay of daily commands and feed imports (#2824)
+
+- **Hypothesis**: Python converts a feed ID or title to text while keeping the original JSON value. Native imports can match this behavior and stop before writes on damaged daily records.
+- **Measurement**: Replay the affected suites with hosted native-cli. Compare saved files and error messages on the synthetic homes.
+- **Success**: 0 mismatches and 0 changed files on damage.
+- **Pivot**: 1 mismatch means check the reader and the saved representation before expanding the accepted forms.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+PM grading and sending now identify an unreadable work record, a bad session or claim field, or a question ID that cannot index the open questions. They stop before updating the draft or sending a message. Empty question IDs are skipped as in Python. A sealed record uses the item and key when the line is unavailable.
+Sessions must have both `record_id` and `project_incarnation` or neither, and each record ID must be unique.
+PM commands check questions from the preceding 14 days through today, oldest first, and name the affected day's file.
+By owner decision, `.inf` and `.nan` in task impact or urgency stop the command with a repair message before any write.
+
+For focus and PM commands, a note that matches no ladder competency needs no time comparison. An unparseable time string falls back to the assessment time. A matching note with an offset-free date still stops before any write.
+
+### Saved shapes in the CE replay (#2824)
+
+- **Hypothesis**: Checking only fields a command reads preserves Python answers for empty iterables and gives a repair message for damaged saved goals and calendar owners.
+- **Measurement**: Run focus_saved_shapes and day_hand_over_writes with native-cli on hosted Linux. Compare the synthetic data folders before and after each stop.
+- **Success**: 0 changed files on a damaged record and 0 mismatches on readable records.
+- **Pivot**: 1 mismatch means check when Python opens the record and which value it uses.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
+Focus uses the saved plan after work hours when a later meeting leaves free time. It skips the plan when no time remains.
+An active project with an empty source mapping or empty text adds no warnings, even when another project lists sources.
+Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
+Focus, PM grading and sending read links on closed tasks too. A damaged links field stops the command before a write.
+
+### PM session identities and carried questions (#2824)
+
+- **Hypothesis**: Checking session identities and the question window before grading or sending prevents a handover or a partial update.
+- **Measurement**: Replay step_rust28c on hosted Linux, compare the full repair message and data tree, then repeat after restoring the record.
+- **Success**: 0 handovers on damaged records and 0 changed files. The oldest bad question in the window is named first.
+- **Pivot**: 1 wrong file, changed byte or refusal after repair means revisit the read order and window boundaries.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.

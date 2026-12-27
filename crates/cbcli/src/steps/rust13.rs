@@ -2609,7 +2609,25 @@ fn json_start(c: char) -> bool {
 
 /// Validate all lines before ingest.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let text = read_feed_input(args.text("file")?)?;
+    let file = args.text("file")?;
+    let text = if file == "-" {
+        super::stdin_text()?
+    } else {
+        let path = feed_file(file)?;
+        match path.metadata() {
+            Ok(meta) if meta.is_file() => std::fs::read_to_string(path).ok()?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let name = careerbrew_policy::approvals::py_repr(path.to_str()?);
+                return cli_error(
+                    ctx,
+                    "work.feed",
+                    "filenotfounderror",
+                    &format!("[Errno 2] No such file or directory: {name}"),
+                );
+            }
+            _ => return None,
+        }
+    };
     let plugin = args.text("plugin").unwrap_or("");
     let source = args.text("source").unwrap_or("");
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
@@ -2635,7 +2653,7 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let first = line.trim_start_matches([' ', '\t']).chars().next()?;
         if json_start(first) {
-            return ingest_file(ctx, &text, plugin, source, args.text("file")?);
+            return ingest_file(ctx, &text, plugin, source, file);
         }
         verdict = Some(n + 1);
         break;
@@ -2651,14 +2669,52 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     cli_error(ctx, "work.feed", "feederror", &message)
 }
 
-/// True when Python prints this JSON number as it is written: a whole
-/// number, or a decimal in the form of `repr`.
-fn printed_alike(written: &str) -> bool {
-    written.len() <= 200
-        && (written.bytes().all(|b| b.is_ascii_digit() || b == b'-')
-            || written
-                .parse::<f64>()
-                .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
+/// Convert only the analysis fields. Python keeps the original JSON types
+/// and uses insertion order when it prints a mapping inside a field.
+fn feed_strings(row: &mut serde_json::Value, line: &str) -> Option<bool> {
+    use serde_json::Value;
+    const FIELDS: &[&str] = &[
+        "id",
+        "at",
+        "title",
+        "kind",
+        "actor",
+        "actor_id",
+        "source",
+        "text",
+        "url",
+        "thread",
+        "channel",
+        "from",
+        "status",
+        "importance",
+    ];
+    if !FIELDS.iter().any(|key| {
+        row.get(*key)
+            .is_some_and(|v| !v.is_string() && !v.is_null())
+    }) {
+        return Some(false);
+    }
+    let Canon::Map(pairs) = careerbrew_vault::json_yaml::json_read(line).ok()? else {
+        return None;
+    };
+    let original = row.get("original").is_none().then(|| row.clone());
+    for key in FIELDS {
+        let Some(value) = map_get(&pairs, key).ok()? else {
+            continue;
+        };
+        if !matches!(value, Canon::Str(_)) {
+            row[*key] = Value::String(if truthy(value) {
+                super::rust19levels::py_str(value)
+            } else {
+                String::new()
+            });
+        }
+    }
+    if let Some(original) = original {
+        row["original"] = original;
+    }
+    Some(true)
 }
 
 fn input_name<'a>(root: &Path, file: &'a str) -> &'a str {
@@ -2692,10 +2748,14 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             Ok(events) => events.is_some(),
             Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
         },
-        Err(_) => false,
+        // Only split a rejected document into lines. Python can read a
+        // multiline reply with values that serde_json cannot represent.
+        Err(_) => match python_json(text) {
+            PyJson::Rejects => false,
+            PyJson::Reads | PyJson::Unknown => return None,
+        },
     };
-    // JSONL imports still require rows whose fields Rust and Python
-    // interpret the same way.
+    let mut prepared = Vec::new();
     for (index, line) in text
         .lines()
         .enumerate()
@@ -2710,76 +2770,77 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             );
             say_stop(ctx, "work.feed", Stop::Repair(message), "")
         };
-        let row: Value = serde_json::from_str(line).ok()?;
-        // Python's `not str(item.get(key) or "").strip()`, and a line that is
-        // no object. `add_lines` names the line; Python reads no later line.
-        let lacks = !row.is_object()
-            || ["id", "at", "title"].iter().any(|key| {
-                (!unhashable(&row[key]) && !careerbrew_feed::truthy(row.get(key)))
-                    || row[key].as_str().is_some_and(|said| said.trim().is_empty())
-            });
+        let mut row: Value = match serde_json::from_str(line) {
+            Ok(row) => row,
+            // A parser limit or a value only Python can read is not damage.
+            Err(_)
+                if (!prepared.is_empty() || line.trim_start().starts_with('{'))
+                    && matches!(python_json(line), PyJson::Rejects) =>
+            {
+                return refuse(
+                    "invalid JSON",
+                    "write one JSON object per line with id, at and title",
+                );
+            }
+            Err(_) => return None,
+        };
+        let lacks = ["id", "at", "title"].iter().any(|key| {
+            !careerbrew_feed::truthy(row.get(key))
+                || row[key].as_str().is_some_and(|s| s.trim().is_empty())
+        });
         if lacks {
-            break;
+            // Python names the missing fields, and no private value.
+            let error = feed::clean(&row, &format!("line {}", index + 1)).err()?;
+            feed::note_failure(&ctx.root, source).ok()?;
+            return cli_error(ctx, "work.feed", "feederror", &error.message);
         }
-        // Python takes the `str` of a number. Rust holds the number as the
-        // line writes it, so only the form that Python prints is served.
-        for key in ["id", "at", "title"] {
-            match row.get(key)? {
-                Value::String(_) => {}
-                Value::Number(number) if printed_alike(&number.to_string()) => {}
-                _ if key == "at" => {
-                    return refuse(
-                        "key at is not an ISO time",
-                        "write at as 2026-10-21T14:03:00Z",
-                    )
-                }
-                _ => {
-                    return refuse(
-                        &format!("key {key} needs text"),
-                        &format!("write {key} as a quoted string"),
-                    )
-                }
-            }
-        }
-        for key in [
-            "actor",
-            "actor_id",
-            "source",
-            "kind",
-            "text",
-            "url",
-            "thread",
-            "channel",
-            "from",
-            "status",
-            "importance",
-        ] {
-            if row.get(key).is_some_and(|v| !v.is_string() && !v.is_null()) {
-                return None;
-            }
-        }
-        if row.get("tags").is_some_and(|v| !v.is_array())
-            || row
-                .get("source")
-                .and_then(Value::as_str)
-                .is_some_and(|v| !v.is_empty() && v.trim().is_empty())
+        let implicit_original = row.get("original").is_none();
+        let changed = feed_strings(&mut row, line)?;
+        if row
+            .get("source")
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty() && feed::source_name(v).is_err())
         {
-            return None;
+            return refuse("key source is invalid", "use a short lowercase name");
         }
-        if let Err(refusal) = feed::clean(&row, "event") {
-            let at = row.get("at")?;
-            if feed::utc(at).is_err_and(|time| time.message == refusal.message) {
-                if at.to_string().bytes().filter(u8::is_ascii_digit).count() < 6 {
-                    break;
-                }
+        let cleaned = match feed::clean(&row, "event") {
+            Ok(cleaned) => cleaned,
+            Err(error) if error.message.contains("actor must be") => {
+                return refuse("key actor is invalid", "write me, other or bot")
+            }
+            Err(error) if error.message.contains("tags is a list") => {
+                return refuse("key tags is invalid", "write a list of words")
+            }
+            Err(_) => {
                 return refuse(
                     "key at is not an ISO time",
                     "write at as 2026-10-21T14:03:00Z",
-                );
+                )
             }
-            return None;
+        };
+        if changed {
+            // A plugin namespaces the ID before taking the original.
+            if implicit_original && !plugin.is_empty() {
+                let id = cleaned["id"].as_str()?;
+                if !id.starts_with(&format!("{plugin}:")) {
+                    row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
+                }
+            }
+            prepared.push(std::borrow::Cow::Owned(serde_json::to_string(&row).ok()?));
+        } else {
+            prepared.push(std::borrow::Cow::Borrowed(line));
         }
     }
+    let normalized;
+    let text = if prepared
+        .iter()
+        .any(|line| matches!(line, std::borrow::Cow::Owned(_)))
+    {
+        normalized = prepared.join("\n");
+        &normalized
+    } else {
+        text
+    };
     // The storage reader accepts duplicate anchors. Validate the saved text
     // independently before it can admit an import. Leave I/O to ready_for_add.
     let projects = "work/projects.yaml";

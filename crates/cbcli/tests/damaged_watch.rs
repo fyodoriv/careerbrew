@@ -330,6 +330,10 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     } else {
         fs::remove_file(path).unwrap()
     }
+    if file == "day/notifications.json" {
+        // A restored empty object has no notices, just like a missing file.
+        h.write(file, "{}");
+    }
     assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
     if file == "plugins.lock.json" {
         assert!(h.ok(NOW, &["day", "watch", "status"]).contains("today:"));
