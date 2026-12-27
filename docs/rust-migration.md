@@ -7,6 +7,10 @@ Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh`
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 
+CLI replay reads the release from the vault crate and gets watcher defaults
+from the native settings vectors. Remote route fixtures use the native checkout
+markers. The replan fixture copies the pinned Python package only while recording.
+
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
@@ -131,6 +135,9 @@ Status also stops because it needs the plugin's redaction terms before printing.
 Restore the lock from a backup before retrying.
 Start and watcher turns check the same policy and named team settings.
 An unmatched team selection leaves the plugin defaults in effect.
+`step_rust29f_used` checks this even when another team defines work hours.
+Its native Graph checks live in the subscriptions module. Linux counts fixture
+reads there without making any recorded case platform specific.
 
 Run 52020877069
 recorded two identical sets of answers from Python revision `58dc01c8`.
