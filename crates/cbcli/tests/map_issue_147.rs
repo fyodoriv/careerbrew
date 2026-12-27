@@ -495,9 +495,12 @@ const OVER_A_YEAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID
 const AFTER_EVENT: &str = "BEGIN:VEVENT\r\nUID:after\r\nDTSTART:20261007T130000Z\r\n\
     DTEND:20261007T140000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nX-AFTER:1\r\n";
 
+/// A calendar with an `END` that closes nothing open: the file is damaged.
+const STRAY_END: &str = "BEGIN:VCALENDAR\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
 #[test]
 fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
-    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, AFTER_EVENT] {
+    for text in [LONE_EVENT, TWO_ZONES, OVER_A_YEAR, AFTER_EVENT, STRAY_END] {
         let home = researched();
         let rows = proposals(&cycle(&home, JIRA_NOW), "source");
         let id = rows[0]["id"].as_str().unwrap();
@@ -528,37 +531,31 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
     }
 }
 
-/// A calendar with an `END` that closes nothing open: the file is damaged.
-const STRAY_END: &str = "BEGIN:VCALENDAR\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-
 #[test]
-fn a_decision_with_a_damaged_feed_says_the_file_line_and_repair() {
+fn a_decision_with_a_damaged_calendar_file_says_the_file_line_and_repair() {
     let home = researched();
     let rows = proposals(&cycle(&home, JIRA_NOW), "source");
     let id = rows[0]["id"].as_str().unwrap();
-    let (url, requests) = feed(STRAY_END);
+    home.write("day/feed.ics", STRAY_END);
+    let file = home.data.join("day/feed.ics");
     home.write(
         "day/calendars.yaml",
-        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        &format!("calendars:\n- {{kind: ics, path: '{}'}}\n", file.display()),
     );
+    let before = sources(&home);
     let (code, body) = post_with(
         &home,
         JIRA_NOW,
         &format!("/api/inbox/{id}/accept"),
         &json!({}),
-        &[("SYNTHETIC_ICS", &url)],
+        &[],
     );
     assert_eq!(code, 400, "{body}");
     let said = body.to_string();
-    for part in [
-        "day/calendars.yaml, item 1",
-        "line 2",
-        "restore it from a backup",
-    ] {
+    for part in ["day/feed.ics", "line 2", "restore it from a backup"] {
         assert!(said.contains(part), "{part}: {said}");
     }
-    assert!(!said.contains(&url), "{said}");
-    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(sources(&home), before);
 }
 
 #[test]
