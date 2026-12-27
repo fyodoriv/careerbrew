@@ -71,22 +71,23 @@ start() {
   probe="$cargo_target/debug/build/rehearsal-probe/$hash/out/rehearsal_probe-$hash"
   mkdir -p "${probe%/*}"
   cp /bin/bash "$probe"
-  printf '%s\n' 'printf logs_case > "/proc/$$/comm"' \
+  printf '%s\n' '[[ ${LC_ALL:-} == C.UTF-8 ]] || exit 1' 'printf logs_case > "/proc/$$/comm"' \
     '/usr/bin/env -i /usr/bin/python3 --token privatevalue --token=joinedvalue positional file.py || :' > "$report/control"
-  "$report/runner" "$probe" "$report/control"
+  LC_ALL=C.UTF-8 "$report/runner" "$probe" "$report/control"
   if [[ ! -f "$report/suites/rehearsal_probe" ||
         $(<"$report/calls") != $'replay\trehearsal_probe\tlogs_case' ]]; then
     echo "no-python: suite marker control failed" >&2
     return 1
   fi
   : > "$report/calls"
-  "$probe" "$report/control"
+  LC_ALL=C.UTF-8 "$probe" "$report/control"
   rm -f "$probe"
   [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
   : > "$report/calls"
-  (exec -a rehearsal_probe /bin/bash "$report/control")
+  (export LC_ALL=C.UTF-8; exec -a rehearsal_probe /bin/bash "$report/control")
   [[ $(<"$report/calls") == $'replay\tunknown\t-' ]]
   echo "no-python: counted one blocked call with and without a named caller"
+  echo "no-python: preserved the test locale"
   echo "no-python: attributed a blocked child of a passing test"
   echo "no-python: wrote only step and caller names"
   : > "$report/calls"

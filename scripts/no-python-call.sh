@@ -1,9 +1,8 @@
 # rust-tooling: identifies test binaries built by the hosted CI gate.
-# Appended to the Bash stand-in with fixed report and test binary directories.
-export LC_ALL=C
+# Appended to the Bash stand-in and runner with fixed directories.
 
 binary_suite() {
-  local exe=${1% (deleted)} name dir relative hash
+  local LC_ALL=C exe=${1% (deleted)} name dir relative hash
   name=${exe##*/}
   dir=${exe%/*}
   [[ $name =~ ^([a-zA-Z0-9_]+)-([a-f0-9]{16})$ ]] || return 1
@@ -22,6 +21,8 @@ if [[ $role == runner ]]; then
   fi
   exec "$@"
 fi
+
+export LC_ALL=C
 
 story_name() {
   [[ $1 =~ ^us-[a-z0-9-]+\.sh$ ]] &&
