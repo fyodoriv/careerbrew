@@ -15972,7 +15972,10 @@ For focus and PM commands, a note that matches no ladder competency needs no tim
 - **Pivot**: 1 mismatch means check when Python opens the record and which value it uses.
 - **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
 
-Focus uses the saved plan after work hours when a later meeting leaves free time. It skips the plan when no time remains.
+Focus checks the saved schedule before a subscription request, including after work hours. A local calendar can rule out a free window and skip the plan.
+A null plan is rebuilt. Focus ignores carry_over, requires a task on each row and checks the reason of each task or study block that could be selected. A gate supplies its own reason.
+Study deadlines accept Python ISO timestamps including seconds, fractions and offsets. An invalid deadline closes the study block.
+PM commands skip an older question file if its JSON is valid but the decoder cannot represent its text, such as a closed question with an escaped lone surrogate.
 An active project with an empty source mapping or empty text adds no warnings, even when another project lists sources.
 Empty strings and mappings in iterable fields can supply no rows. An explicit null in long_term is different from an absent key. Python cannot iterate it. A numeric calendar owner stops planning before a fetch, and an iterable owner keeps the Python spelling of each entry.
 Focus, PM grading and sending read links on closed tasks too. A damaged links field stops the command before a write.
