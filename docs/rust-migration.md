@@ -10761,7 +10761,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/http/weworkremotely.com/` (1): `categories_remote-programming-jobs.rss.xml`
 - `tests/fixtures/http/www.googleapis.com/` (3): `drive_v3_files.json`, `drive_v3_files_doc-prd-1.json`, `drive_v3_files_doc-prd-1_comments.json`
 - CLI handlers it ports out of `cli.py` (1): `cmd_connect`
-- Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_issue_199.py`
+- Assertions it ports (1 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`
 - Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
 
 #### rust-09: Port projects, priorities and promises (9 files)
@@ -10962,7 +10962,7 @@ Feed key checks before saving a PM update
 - `src/careerbrew/` (2): `goals.py`, `teacher.py`
 - `src/careerbrew/tutor/` (3): `__init__.py`, `engine.py`, `mistakes.py`
 - CLI handlers it ports out of `cli.py` (10): `cmd_drill_answer`, `cmd_drill_list`, `cmd_drill_next`, `cmd_drill_session`, `cmd_goals_long_term`, `cmd_goals_set`, `cmd_goals_show`, `cmd_teach_feedback`, `cmd_teach_improvements`, `cmd_teach_next`
-- Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-05-drill.sh`, `us-18-prep.sh`, `us-45-teacher.sh`, `test_issue_266.py`
+- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-05-drill.sh`, `us-18-prep.sh`, `us-45-teacher.sh`
 
 #### rust-22: Port exercise execution and complexity checks (152 files)
 
@@ -11038,7 +11038,7 @@ Full exercise checks still run the Python reference solutions. Keep the Python g
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - Native hook qualification moved to `xtask/tests/portable_hooks/native.rs` in #2767. It covers seven setup and commit cases, eight config cases and four cleanup cases.
-  - `tests/unit/` (25): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_199.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_266.py`, `test_issue_268.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_memory_sync.py`, `test_pm_sent_reconciliation.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
+  - `tests/unit/` (23): `__init__.py`, `conftest.py`, `test_checkup.py`, `test_day.py`, `test_daylog.py`, `test_exercise_complexity.py`, `test_issue_147.py`, `test_issue_214_why.py`, `test_issue_239.py`, `test_issue_268.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_406.py`, `test_issue_432.py`, `test_issue_72.py`, `test_issue_73.py`, `test_memory_sync.py`, `test_pm_sent_reconciliation.py`, `test_server.py`, `test_telemetry.py`, `test_watch_mail_plan.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -15666,5 +15666,20 @@ Review follow-up for #2276
 - **Hypothesis**: A corporate scan ignores personal IMAP even when all three providers are configured.
 - **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_map_b2_remaining`
 - **Success**: 0 IMAP connections on a corporate scan and 0 failed focused tests.
+- **Pivot**: Revisit the fixture if 1 assertion misses its target.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+## Sign-in, live cycle and profession tests (#2276)
+
+- **Hypothesis**: Rust catches early sign-in retries, draft replacement, incorrect saved updates and private values crossing the profession reader boundary.
+- **Measurement**: `gh workflow run ci.yml -f part=native` and `gh workflow run ci.yml -f part=native-cli -f suites="step_map_device_sign_in step_map_live_listen rows_2088_profession"`. Compare each removed function with a native check.
+- **Success**: 88 functions accounted for, 0 lost writes and 0 failing focused checks.
+- **Pivot**: Keep a suite when 1 user-facing assertion lacks proof or 1 private value leaves the process.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
+
+Review follow-up for #2276
+- **Hypothesis**: The saved drafts match exactly, the public requests contain no private terms regardless of case, and a timeout reaches the caller once without a save.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_map_live_listen rows_2088_profession" and gh workflow run ci.yml -f part=native`
+- **Success**: 0 private values sent, 0 partial saves and 1 reader invocation on timeout and 0 failed focused tests.
 - **Pivot**: Revisit the fixture if 1 assertion misses its target.
 - **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
