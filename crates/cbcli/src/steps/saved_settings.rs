@@ -168,6 +168,14 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         let kind = careerbrew_purevec::setting_type(key);
         let as_text = |v| careerbrew_day::py_str_ordered(v).map(Canon::Str);
         let new = match (key.as_str(), kind, &value) {
+            // Python enables the adapter by truthiness, then splits str(command).
+            ("indie_agent_time_command", _, v) if used => {
+                if truthy(v) {
+                    as_text(v)
+                } else {
+                    Some(Canon::Str(String::new()))
+                }
+            }
             ("work_step_timeout", _, _) if name == "day.run" => Some(value.clone()),
             ("indie_roots" | "indie_repos" | "indie_session_model" | "indie_session_effort" | "notify_backend" | "target_level", _, v) if used => as_text(v),
             ("timezone", _, v) if used && !truthy(v) => Some(Canon::Str(String::new())),

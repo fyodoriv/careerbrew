@@ -16273,6 +16273,8 @@ It reports and counts command forms that never read settings.
 The planner requires text hours. The wrap clock also reads a whole ISO hour such as `17` as 17:00.
 Empty quiet hours disable the quiet period. An empty standup zone uses local time and an empty window uses the previous day.
 These defaults also apply to a saved zero.
+A zero-minute standup proof window admits no older proof.
+Indie review treats an empty adapter setting as off and converts a nonempty setting to text before splitting its arguments.
 A conversion failure that would reveal the value gives a repair before any event or data write.
 A source-only update reads checkouts and step declarations. It still refreshes a stale declaration's sources and leaves the success stamp unset.
 Both day run formats use the same plan. JSON keeps the declared timeout even when no step is running.
