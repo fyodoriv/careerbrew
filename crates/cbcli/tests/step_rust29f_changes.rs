@@ -691,13 +691,13 @@ fn a_linked_calendar_alone_can_trigger_due_research() {
     ] {
         let h = linked_only();
         plant_read_grant(&h, checked);
-        std::fs::write(
-            h.home.join("design.txt"),
-            "Decision: ship the sample plan\n",
-        )
-        .unwrap();
+        let path = h.home.join("design.txt");
+        std::fs::write(&path, "Decision: ship the sample plan\n").unwrap();
+        // Normalizing a changed reference resets its last check.
+        let document = path.canonicalize().unwrap();
         let projects = format!(
-            "projects:\n  parser:\n    sources:\n    - {{kind: doc, ref: '~/design.txt', checked_at: {checked}, status: unchanged}}\n    tasks: []\n"
+            "projects:\n  parser:\n    sources:\n    - {{kind: doc, ref: '{}', checked_at: {checked}, status: unchanged}}\n    tasks: []\n",
+            document.display()
         );
         plant(&h, &[("work/projects.yaml", &projects)]);
         keep(&h);
@@ -711,7 +711,12 @@ fn a_linked_calendar_alone_can_trigger_due_research() {
         let ledger = careerbrew_setup::value::yaml_read(&saved).unwrap();
         let source = &ledger["projects"]["parser"]["sources"][0];
         assert_eq!(source["status"], expected);
-        assert!(source["checked_at"].is_string());
+        let stamp = source["checked_at"].as_str().unwrap();
+        if checked == "null" {
+            assert!(stamp.starts_with("2026-11-30T"), "{stamp}");
+        } else {
+            assert_eq!(stamp, checked.trim_matches('\''));
+        }
     }
 }
 

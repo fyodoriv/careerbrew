@@ -51,7 +51,8 @@ subscription URL from the keychain. A due linked calendar can add meetings
 even when today's log exists. The watcher checks the possible rebuild before
 fetching the calendar. A new meeting triggers the native research refresh
 before the inbox and log are rebuilt. The regression checks that a due
-document gets a new status and a fresh document keeps its status.
+document gets a new status and a fresh document keeps its last check.
+The structure check accepts a leading byte-order mark on calendar exports.
 The watcher checks the raw team keys before loading settings. An unknown
 key hands over before the turn writes anything.
 [Run 52004568579](https://github.com/fyodoriv/careerbrew/actions/runs/52004568579)
