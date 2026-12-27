@@ -72,7 +72,9 @@ fn fixture_plugin(home: &Home, name: &str) -> PathBuf {
     folder
 }
 
-// --- test_corporate_exits.py ---
+fn yaml(home: &Home, name: &str) -> Value {
+    careerbrew_setup::value::yaml_read(&home.read(name)).unwrap()
+}
 
 #[test]
 fn corporate_exits_refuse_the_bundle_the_cloud_targets_and_a_cloud_data_folder() {
@@ -82,6 +84,10 @@ fn corporate_exits_refuse_the_bundle_the_cloud_targets_and_a_cloud_data_folder()
     home.ok(NOW, &["pair", "init"]);
     home.write(CORPORATE.0, CORPORATE.1);
 
+    home.write(
+        "work/evidence.jsonl",
+        "{\"id\":\"e1\",\"title\":\"synthetic delivery\"}\n",
+    );
     let bundle = home.base.join("bundle.cbs");
     let export = ["sync", "export", bundle.to_str().unwrap()];
     refused(&home, &[], &export, "corporate");
@@ -116,12 +122,27 @@ fn corporate_exits_refuse_the_bundle_the_cloud_targets_and_a_cloud_data_folder()
 
 #[test]
 fn a_corporate_checkup_fails_the_cloud_step_on_a_synced_backup_target() {
+    let check = |home: &Home, envs: &[(&str, &str)]| {
+        let (code, out, err) = home.run_with(NOW, envs, &["checkup", "--offline"]);
+        assert_eq!(code, 1, "{out}{err}");
+        let row = out
+            .lines()
+            .find(|line| line.contains("no cloud-synced data or backups"))
+            .unwrap_or_else(|| panic!("{out}"));
+        assert!(
+            row.starts_with("FAIL") && row.contains("(Dropbox)"),
+            "{row}"
+        );
+    };
     let settings = "timezone: Etc/UTC\nrun_pages: false\nbackup_targets: ['~/Dropbox/synthetic']\n";
-    let home = Home::new(&[("settings.yaml", settings), CORPORATE]);
-    let (_, out) = said(&home, &[], &["checkup", "--offline"]);
-    let row = out.lines().find(|line| line.contains("cloud-synced"));
-    let row = row.unwrap_or_else(|| panic!("{out}"));
-    assert!(row.starts_with("FAIL") && row.contains("Dropbox"), "{out}");
+    check(&Home::new(&[("settings.yaml", settings), CORPORATE]), &[]);
+
+    let home = Home::new(&[QUIET, CORPORATE]);
+    let target = home.base.join("Dropbox/cb");
+    check(
+        &home,
+        &[("CAREERBREW_BACKUP_DIRS", target.to_str().unwrap())],
+    );
 }
 
 #[test]
@@ -150,7 +171,8 @@ fn a_corporate_plugin_new_exports_nothing_and_pair_init_says_so() {
         &["plugin", "new", "Globex", "--dir", dir, "--no-prompt"],
     );
     let manifest = text(&folder.join("careerbrew-plugin.yaml"));
-    assert!(manifest.contains("export_to_personal: none"), "{manifest}");
+    let parsed = careerbrew_setup::value::yaml_read(&manifest).unwrap();
+    assert_eq!(parsed["policy"]["export_to_personal"], "none");
     let out = home.ok(NOW, &["pair", "init"]);
     assert!(out.contains("export level: none"), "{out}");
 }
@@ -176,10 +198,10 @@ fn settings_alone_cross_to_corporate_and_a_new_key_stops_the_old_bundle() {
     let (code, out) = said(&corporate, &shared, &import);
     assert!(code == 0 && out.contains("2 new record(s)"), "{out}");
     assert!(!corporate.data.join("jobs").exists());
-    assert!(corporate
-        .read("settings.yaml")
-        .contains("target_level: staff"));
-    assert!(!corporate.read("settings.yaml").contains("evil"));
+    let settings = yaml(&corporate, "settings.yaml");
+    assert_eq!(settings["ladder"], "generic-swe");
+    assert_eq!(settings["target_level"], "staff");
+    assert!(settings.get("backup_targets").is_none());
     assert_eq!(said(&corporate, &shared, &["pair", "init"]).0, 0);
     refused(&corporate, &shared, &import, "does not decrypt");
 }
@@ -230,7 +252,7 @@ fn a_personal_machine_refuses_a_corporate_bundle() {
 
 const CORPORATE_BUNDLE: &str = "gAAAAABrLxfrvsKvAwDx9tYUx1CYwDRMXBaGzzOdov7HvLfFTi93knKimCDhvgZ9EGFkjtz1eMInWpBVso3zXYHioxvZJoIYRQKDT4fmdkv4mnJ__9XqzFPn0CEDaqJ1hJmBLHKv-qqbtpEYx_0PK2ZjkxMOCFX6H9d6r4ojXXebLwMZIyEX-5FXXVxD40PUvNuZvxcn6pHM";
 
-// --- test_corporate_ready.py ---
+// Corporate readiness.
 
 #[test]
 fn a_refused_corporate_switch_changes_nothing_and_an_untouched_profile_loses_job_fields() {
@@ -259,7 +281,8 @@ fn a_refused_corporate_switch_changes_nothing_and_an_untouched_profile_loses_job
     for field in ["target_salary", "remote_preference", "want_to_learn"] {
         assert!(!work.contains(field), "{field}: {work}");
     }
-    assert!(work.contains("current_level") && work.contains("sensitive"));
+    let profile = yaml(&home, "profile.yaml");
+    assert!(profile.get("current_level").is_some() && profile.get("sensitive").is_some());
 }
 
 #[test]
@@ -416,7 +439,11 @@ fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
     home.write("profile.yaml", &profile);
     let (_, out) = said(&home, &[], &["machine", "ready"]);
     for row in out.lines().filter(|line| line.starts_with("FAIL")) {
-        assert!(row.contains("  -> "), "a failed check names its fix: {row}");
+        assert!(
+            row.split_once("  -> ")
+                .is_some_and(|(_, fix)| !fix.trim().is_empty()),
+            "a failed check names its fix: {row}"
+        );
     }
 
     // The terms of this fixture also appear in the tracked fixture files.
@@ -424,7 +451,10 @@ fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
     home.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
     assert!(readiness(&home, "a company plugin is installed").starts_with("ok"));
     let row = readiness(&home, "repo has no company terms");
-    assert!(row.starts_with("FAIL") && row.contains("plugin"), "{row}");
+    assert!(
+        row.starts_with("FAIL") && row.split_once("  -> ").unwrap().1.contains("plugin"),
+        "{row}"
+    );
 }
 
 #[test]
@@ -460,8 +490,7 @@ fn a_new_plugin_sets_its_ladder_and_its_comments_are_no_terms() {
         NOW,
         &["plugin", "new", "zzcorp", "--dir", &dir, "--no-prompt"],
     );
-    let settings = home.read("settings.yaml");
-    assert!(settings.contains("ladder: zzcorp-eng"), "{settings}");
+    assert_eq!(yaml(&home, "settings.yaml")["ladder"], "zzcorp-eng");
     let terms = readiness(&home, "sensitive terms list the company");
     assert!(terms.starts_with("FAIL"), "{terms}");
     let ladder = readiness(&home, "the active ladder comes from a plugin");
@@ -478,17 +507,19 @@ fn a_team_ladder_wins_and_refresh_follows_the_base_then_names_a_moved_folder() {
     let body = format!("{body}settings_defaults:\n  ladder: acme-eng\n  target_level: e4\n");
     std::fs::write(&manifest, body).unwrap();
     home.ok(NOW, &["plugin", "add", base.to_str().unwrap()]);
-    assert!(home.read("settings.yaml").contains("ladder: acme-eng"));
+    assert_eq!(yaml(&home, "settings.yaml")["ladder"], "acme-eng");
     home.ok(NOW, &["plugin", "add", team.to_str().unwrap()]);
-    let settings = home.read("settings.yaml");
-    assert!(settings.contains("ladder: acme-platform-eng"), "{settings}");
-    assert!(settings.contains("target_level: e5"), "{settings}");
+    let settings = yaml(&home, "settings.yaml");
+    assert_eq!(settings["ladder"], "acme-platform-eng");
+    assert_eq!(settings["target_level"], "e5");
 
     std::fs::write(base.join("rules.md"), "- edited after install\n").unwrap();
     let out = home.ok(NOW, &["plugin", "refresh"]);
-    let base_at = out.find("acme").unwrap_or_else(|| panic!("{out}"));
-    let team_at = out.find("acme-platform").unwrap_or_else(|| panic!("{out}"));
-    assert!(base_at < team_at, "the base plugin comes first: {out}");
+    assert!(
+        out.lines()
+            .any(|line| line == "refreshed 2 plugin(s): acme, acme-platform"),
+        "{out}"
+    );
     assert_eq!(
         home.read("plugins/acme/rules.md"),
         "- edited after install\n"
@@ -1153,11 +1184,29 @@ fn a_leftover_is_named_under_another_letter_case() {
 fn a_personal_machine_may_back_up_to_a_cloud_folder() {
     use std::os::unix::fs::PermissionsExt;
     let home = Home::new(&[("work/note.md", "made-up\n")]);
-    // A stand-in `restic` notes each call and fails: hosted runners have none.
-    let log = home.base.join("restic.log");
+    // Save the exact input list so the CLI must restore and verify it.
     let tool = home.base.join("bin/restic");
     std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
-    let script = format!("#!/bin/sh\necho \"$*\" >> '{}'\nexit 1\n", log.display());
+    let script = r#"#!/bin/sh
+set -eu
+repo=$3
+id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+case "$4" in
+  init) /bin/mkdir -p "$repo/snapshots" ;;
+  --json)
+    case "$5" in
+      backup)
+        /usr/bin/tar -cf "$repo/pending" --null -T -
+        printf '{"message_type":"summary","snapshot_id":"%s"}\n' "$id" ;;
+      snapshots) printf '[{"time":"2026-12-02T10:00:00Z","original":"%s","id":"%s"}]\n' "$id" "$id" ;;
+      *) exit 1 ;;
+    esac ;;
+  restore) /bin/mkdir -p "$8"; /usr/bin/tar -xf "$repo/pending" -C "$8" ;;
+  tag) /bin/mv "$repo/pending" "$repo/snapshots/$id" ;;
+  forget) exit 0 ;;
+  *) exit 1 ;;
+esac
+"#;
     std::fs::write(&tool, script).unwrap();
     std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
     // A detected cloud folder below HOME: only a corporate machine refuses it.
@@ -1167,10 +1216,19 @@ fn a_personal_machine_may_back_up_to_a_cloud_folder() {
         ("CAREERBREW_BACKUP_DIRS", cloud.to_str().unwrap()),
         ("PATH", path.as_str()),
     ];
-    let (_, out) = said(&home, &envs, &["backup", "create"]);
-    assert!(!out.contains("cloud-synced"), "{out}");
-    let calls = text(&log);
-    assert!(calls.contains(cloud.to_str().unwrap()), "{calls}");
+    let (code, out) = said(&home, &envs, &["backup", "create"]);
+    assert_eq!(code, 0, "{out}");
+    let snapshot = cloud.join("snapshots").join("a".repeat(64));
+    assert!(snapshot.is_file());
+    assert!(out.contains("backup written and verified"), "{out}");
+    let saved = std::process::Command::new("/usr/bin/tar")
+        .arg("-xOf")
+        .arg(snapshot)
+        .arg("work/note.md")
+        .output()
+        .unwrap();
+    assert!(saved.status.success());
+    assert_eq!(saved.stdout, b"made-up\n");
 }
 
 #[test]
