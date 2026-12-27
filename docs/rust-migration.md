@@ -14474,7 +14474,7 @@ Python writes through the document and metrics links, and replaces the plan link
 A sealed home writes over the metrics link, because an encrypted append rewrites the file and renames it into place.
 A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written, also when it is empty or `0.0`.
 Only the level that the replan prints is read, so another level can be in any form.
-An output that is the same file as another file the planner reads is refused before any request or write: exit 1, and one sentence names both files.
+If an output shares a file with a planner input, the replan exits 1 before any request or write. The repair message names the input and hides the ladder and level in the output name.
 The planner files are the tasks, projects, goals, settings, calendar, source lists and day plans.
 Python writes into its own input there.
 

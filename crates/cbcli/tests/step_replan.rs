@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe,
-    observe_current, restore, strict, with_env, Home, Setup, Side,
+    assert_refused_unwritten, assert_stopped_unwritten, observe, observe_current, restore, strict,
+    with_env, Home, Setup, Side,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -588,10 +588,11 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
     std::fs::create_dir_all(home.data.join("out")).unwrap();
     let document = home.data.join("out/promo-synthetic-ladder-two.md");
     std::fs::hard_link(&tasks, document).unwrap();
-    let seen = observe_current(&home, &["changes"], &Side::Native);
-    assert_eq!(seen.code, Some(1), "{}", seen.stdout);
-    let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
-    assert!(seen.stdout.contains(named), "{}", seen.stdout);
+    common::assert_damage(
+        &home,
+        &["changes"],
+        "error: out/promo-*.md, item 1, key output: output shares a file with work/tasks.yaml (fix: remove the output link). Nothing was changed.",
+    );
     assert_eq!(
         std::fs::read(&tasks).unwrap(),
         before,
@@ -665,10 +666,12 @@ fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
         }
         let link = snap.join("data/out/promo-synthetic-ladder-two.md");
         std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
-        assert_ended_unwritten(&home, &["changes"], 1, input);
-        let said = observe(&home, &["changes"], &Side::Native).stdout;
-        let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
-        assert!(said.contains(&named), "{input}: {said}");
+        restore(&home);
+        common::assert_damage(
+            &home,
+            &["changes"],
+            &format!("error: out/promo-*.md, item 1, key output: output shares a file with {input} (fix: remove the output link). Nothing was changed."),
+        );
         assert!(!made(&home, input), "native wrote {input}");
     }
 }

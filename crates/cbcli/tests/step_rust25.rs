@@ -4251,12 +4251,26 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
         }
         check(format!("control, tasks {tasks}"), base.clone(), None);
         for (name, odd) in ODD {
-            // With tasks, an odd saved plan row stays with Python.
-            if tasks && *name == "plan-row" {
-                continue;
-            }
             let mut files = base.clone();
             files.extend_from_slice(odd);
+            if *name == "plan-row" {
+                // A numeric title on a row with no task id is not a saved
+                // planner output, even when an empty plan would overwrite it.
+                let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+                common::with_env(&mut home, "CAREERBREW_LLM", "off");
+                common::restore(&home);
+                common::assert_damage(
+                    &home,
+                    &["changes"],
+                    "error: day/plan-2026-11-20.json, item 1, key title: invalid title (fix: restore it from a backup). Nothing was changed.",
+                );
+                std::fs::write(home.data.join(odd[0].0), r#"{"schedule":[]}"#).unwrap();
+                assert_eq!(
+                    observe_current(&home, &["changes"], &Side::Native).code,
+                    Some(0)
+                );
+                continue;
+            }
             check(format!("{name}, tasks {tasks}"), files, None);
         }
         for rel in LINKED {

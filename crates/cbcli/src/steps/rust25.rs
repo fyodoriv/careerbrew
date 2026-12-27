@@ -3523,8 +3523,16 @@ fn prepare_replan(
         )));
     }
     if let Some((output, input)) = output_on_input(&files.root, &outputs, &inputs) {
-        return Some(LadderPivot::refuse(format!(
-            "{output} and {input} lead to one file, so the replan would write into what it reads; remove the link and run `careerbrew changes` again"
+        let name = if output == document {
+            "out/promo-*.md"
+        } else {
+            output
+        };
+        return Some(LadderPivot::refuse(careerbrew_vault::damaged::message(
+            name,
+            "item 1, key output",
+            &format!("output shares a file with {input}"),
+            "remove the output link",
         )));
     }
     if let Some(message) = super::rust28c::replan_damage(&files.vault.store(), &files.root, &today)
