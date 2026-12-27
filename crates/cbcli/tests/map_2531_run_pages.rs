@@ -51,6 +51,13 @@ fn a_failed_source_and_new_evidence_offer_the_fixes_in_order() {
         "work/sources.yaml",
         "sources:\n- kind: gh\n  limit: 1\n- kind: gh\n  author: synth-user\n",
     )]);
+    let existing: String = (1..=5)
+        .map(|n| {
+            let note = serde_json::json!({"id": format!("note:{n}"), "kind": "note", "title": format!("Prior note {n}")});
+            format!("{note}\n")
+        })
+        .collect();
+    home.write("work/evidence.jsonl", &existing);
     let prs: Vec<_> = [7,8].map(|number| serde_json::json!({
         "number":number,"title":format!("Synthetic change {number}"),"url":format!("https://example.test/synth/repo/pull/{number}"),
         "createdAt":"2026-10-18T10:00:00Z","closedAt":null,"state":"open","repository":{"nameWithOwner":"synth/repo"},"isDraft":false
@@ -65,8 +72,10 @@ fn a_failed_source_and_new_evidence_offer_the_fixes_in_order() {
     let path = format!("{}:/usr/bin:/bin", home.base.display());
     let (code, out, err) = home.run_with(NOW, &[("PATH", &path)], &["work", "collect"]);
     assert_eq!(code, 1, "{out}{err}");
-    assert!(out.lines().last().unwrap().starts_with("work-collect: blocked: evidence: 2 new, 2 total, 1 source error(s); 1 done, 1 blocker(s)"),"{out}");
+    assert!(out.lines().last().unwrap().starts_with("work-collect: blocked: evidence: 2 new, 7 total, 1 source error(s); 1 done, 1 blocker(s)"),"{out}");
     let report: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert_eq!(report["counts"]["new"], 2);
+    assert_eq!(report["counts"]["total"], 7);
     assert_eq!(
         report["blockers"],
         serde_json::json!([{"id":"source-1","label":"Source gh failed","why":"gh failed (fix: run `gh auth status`): no auth","command":"gh auth status"}])
@@ -81,7 +90,7 @@ fn a_failed_source_and_new_evidence_offer_the_fixes_in_order() {
     );
     assert_eq!(
         report["done"][0]["evidence"],
-        "2 new, 2 total, 1 source error(s)"
+        "2 new, 7 total, 1 source error(s)"
     );
 }
 
@@ -428,6 +437,8 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
     let at = "2026-10-19T08:00:00+00:00".parse().unwrap();
     let written = write(&home.data, &run, at, "fixture", &str::to_owned).unwrap();
     let html = std::fs::read_to_string(&written.page).unwrap();
+    assert!(html.contains("Split the big task &lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(!html.contains("<script"));
     let id = written.page.file_stem().unwrap().to_str().unwrap();
     assert!(id.starts_with("review-"));
     assert_eq!(home.read("out/reports/latest.html"), html);
@@ -456,8 +467,10 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
     let (status, list) = home.get(NOW, "/api/reports").unwrap();
     assert_eq!(status, 200);
     assert_eq!(list["reports"], json!([summary]));
+    let list_text = list.to_string();
     for detail in ["private-blocker-2531", "private-next-2531"] {
         assert_eq!(html.matches(detail).count(), 1);
+        assert!(!list_text.contains(detail));
         assert!(!saved.contains(detail) && !text.contains(detail) && !printed.contains(detail));
     }
     for path in [format!("/api/reports/{id}"), "/api/reports/latest".into()] {
