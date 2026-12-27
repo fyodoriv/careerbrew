@@ -1071,6 +1071,63 @@ fn names_outside_ascii_match_python() {
     }
 }
 
+const QUOTED_LOG: &str = concat!(
+    "{\"agent\": \"a\", \"at\": \"2026-11-20T08:00:00+00:00\", \"project\": \"\", \"run\": \"a\", \"status\": \"running\", \"title\": \"t\", \"url\": \"\"}\n",
+    "{\"agent\": \"b\", \"at\": \"2026-11-18T10:00:00+00:00\", \"project\": \"\", \"run\": \"b\", \"status\": \"running\", \"title\": \"t\", \"url\": \"\"}\n",
+    "{\"agent\": \"c\", \"at\": \"2026-11-10T10:00:00+00:00\", \"project\": \"\", \"run\": \"c\", \"status\": \"running\", \"title\": \"t\", \"url\": \"\"}\n",
+);
+
+/// `GET /api/agents` with both agent settings written as quoted numbers. The
+/// case is here because Linux records this suite.
+#[test]
+fn quoted_agent_settings_answer_in_the_web_view() {
+    use careerbrew_web::http::Request;
+    use careerbrew_web::server::{Outcome, State};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "agents-quoted",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nagent_quiet_minutes: '30'\nagent_keep_days: ' 3 '\n",
+            ),
+            ("work/agents/events.jsonl", QUOTED_LOG),
+        ],
+    });
+    let start = oracle::start(&home, &["GET", "/api/agents"]);
+    let python = oracle::answer("agents-quoted/agents", start, || {
+        let code =
+            "from careerbrew import server; print(server._encode(server.agents_view()).decode())";
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, &home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::json!(String::from_utf8(out.stdout).unwrap().trim_end())
+    });
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let token = "synthetic-token-synthetic-token";
+    let state = State::new(ctx, 8765, Some(token.to_owned()), home.home.join("dist"));
+    let request = Request {
+        method: "GET".to_owned(),
+        target: "/api/agents".to_owned(),
+        headers: vec![
+            ("Host".to_owned(), "127.0.0.1:8765".to_owned()),
+            ("X-Careerbrew-Token".to_owned(), token.to_owned()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(response) = state.handle(&request, b"") else {
+        panic!("/api/agents was forwarded");
+    };
+    assert_eq!(response.status, 200);
+    let native = String::from_utf8(response.body).unwrap();
+    assert_eq!(native, python.as_str().unwrap());
+}
+
 // ---------- wave 4: claim list, agent show, draft show, draft replace ----------
 
 #[test]
