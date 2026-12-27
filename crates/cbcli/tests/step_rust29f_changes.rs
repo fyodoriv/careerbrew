@@ -892,6 +892,236 @@ fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
 const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n";
 const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
 
+/// Keep today's log. Only the subscription can add a result and force a rebuild.
+fn linked_only() -> Home {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-grant-due",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'keychain:example-link'}\n",
+            ),
+        ],
+    );
+    assert!(h.data.join("day/log-2026-11-30.md").is_file());
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let path = h.data.join("day/cursors.json");
+    let mut cursors: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+    for name in ["feed", "mail", "changes"] {
+        cursors[name]["at"] = now.clone().into();
+    }
+    cursors["calendar"]["at"] = "2000-01-01T00:00:00".into();
+    std::fs::write(path, cursors.to_string()).unwrap();
+    std::fs::write(h.home.join("work.ics"), MEETINGS).unwrap();
+    with_env(&mut h, "USER", "sample");
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"echo called > "$HOME/lookup"
+echo "${SYNTH_URL:-file://$HOME/work.ics}""#,
+        )],
+    );
+    h
+}
+
+#[test]
+fn proxied_subscription_hands_over_before_the_keychain_or_request() {
+    let mut h = linked_only();
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    with_env(
+        &mut h,
+        "HTTPS_PROXY",
+        &format!("http://{}", proxy.local_addr().unwrap()),
+    );
+    with_env(&mut h, "NO_PROXY", "other.example.invalid");
+    with_env(
+        &mut h,
+        "SYNTH_URL",
+        "https://calendar.example.invalid/work.ics",
+    );
+    keep(&h);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], "proxied subscription");
+    assert!(!h.home.join("lookup").exists());
+    proxy.set_nonblocking(true).unwrap();
+    assert_eq!(
+        proxy.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn local_file_subscription_forms_keep_the_meeting() {
+    for prefix in ["file:", "file://", "file://localhost", "FILE:"] {
+        let mut h = linked_only();
+        let path = h.home.join("work.ics");
+        let url = format!("{prefix}{}", path.display());
+        with_env(&mut h, "SYNTH_ICS", &url);
+        plant(
+            &h,
+            &[(
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n",
+            )],
+        );
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{prefix}: {:?}", got.events);
+        assert!(
+            !got.events
+                .iter()
+                .any(|event| event.contains("calendar.error")),
+            "{prefix}: {:?}",
+            got.events
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"), "{prefix}: {rows}");
+    }
+}
+
+#[test]
+fn an_invalid_subscription_keeps_the_other_calendars_results() {
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS'}\n- {kind: ics, path: ~/work.ics}\n";
+    for (url, class) in [
+        ("invalid-url", "valueerror"),
+        ("https://[", "valueerror"),
+        ("unknown://example.invalid/", "urlerror"),
+    ] {
+        let mut h = linked_only();
+        with_env(&mut h, "SYNTH_ICS", url);
+        plant(&h, &[("day/calendars.yaml", calendars)]);
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{:?}", got.events);
+        assert!(
+            got.events
+                .iter()
+                .any(|row| row.contains("calendar.error") && row.contains(class)),
+            "{:?}",
+            got.events
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"), "{url}: {rows}");
+    }
+}
+
+#[test]
+fn a_linked_calendar_alone_can_trigger_due_research() {
+    for (checked, expected) in [
+        ("null", "refreshed: 1 note(s)"),
+        ("'2026-11-29T09:00:00+00:00'", "unchanged"),
+    ] {
+        let h = linked_only();
+        plant_read_grant(&h, checked);
+        let path = h.home.join("design.txt");
+        std::fs::write(&path, "Decision: ship the sample plan\n").unwrap();
+        // Normalizing a changed reference resets its last check.
+        let document = path.canonicalize().unwrap();
+        let projects = format!(
+            "projects:\n  parser:\n    sources:\n    - {{kind: doc, ref: '{}', checked_at: {checked}, status: unchanged}}\n    tasks: []\n",
+            document.display()
+        );
+        plant(&h, &[("work/projects.yaml", &projects)]);
+        keep(&h);
+        let got = run(&h, &["day", "watch", "once"], &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        assert!(h.home.join("lookup").exists());
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains("Weekly review"));
+
+        let saved = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        let ledger = careerbrew_setup::value::yaml_read(&saved).unwrap();
+        let source = &ledger["projects"]["parser"]["sources"][0];
+        assert_eq!(source["status"], expected);
+        let stamp = source["checked_at"].as_str().unwrap();
+        if checked == "null" {
+            assert!(stamp.starts_with("2026-11-30T"), "{stamp}");
+        } else {
+            assert_eq!(stamp, checked.trim_matches('\''));
+        }
+    }
+}
+
+/// A linked feed must keep facts that a free/busy planner does not need.
+#[test]
+fn linked_calendars_keep_the_organizer_series_and_privacy_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "watch-linked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS', me: [me@example.invalid]}\n- {kind: graph, token: 'env:SYNTH_GRAPH'}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("day/calendars.yaml", calendars),
+        ],
+    );
+    let subscription = h.home.join("work.ics");
+    std::fs::write(&subscription, MEETINGS).unwrap();
+    with_env(
+        &mut h,
+        "SYNTH_ICS",
+        &format!("file://{}", subscription.display()),
+    );
+    h.oracle_inputs.push(subscription);
+    let http = h.home.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    let reply = graph.join("v1.0_me_calendarView.json");
+    let event = |id: &str, show: &str, hour: &str| {
+        serde_json::json!({
+            "subject": id, "id": id, "type": "exception", "isOrganizer": true,
+            "sensitivity": "private", "showAs": show,
+            "start": {"dateTime": format!("2026-11-30T{hour}:00:00Z")},
+            "end": {"dateTime": format!("2026-11-30T{hour}:30:00Z")}
+        })
+    };
+    let response = serde_json::json!({"value": [
+        event("earlier", "busy", "05"), event("free", "free", "04"), event("later", "busy", "12")
+    ]});
+    std::fs::write(&reply, response.to_string()).unwrap();
+    h.oracle_inputs.push(reply);
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+    with_env(&mut h, "SYNTH_GRAPH", "synthetic");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "linked calendar turn");
+    let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = results
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for title in ["Weekly review", "earlier"] {
+        let row = rows.iter().find(|r| r["title"] == title).unwrap();
+        assert_eq!(row["led"], true, "{row}");
+        assert_eq!(row["recurring"], true, "{row}");
+        if title == "earlier" {
+            assert_eq!(row["ref"], "outlook:earlier");
+            assert_eq!(row["personal"], true);
+        }
+    }
+    assert!(!rows
+        .iter()
+        .any(|r| r["title"] == "free" || r["title"] == "later"));
+}
+
 /// The calendar step adds one result for each ended meeting and logs a
 /// missing file; the next turn finds nothing new.
 #[test]

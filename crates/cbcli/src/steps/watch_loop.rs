@@ -20,6 +20,7 @@ use crate::registry::Registry;
 use crate::steps::unowned::{canon_int, emit_fields, review_clock_ok};
 use crate::steps::Ctx;
 use crate::{events, Env, Outcome};
+use careerbrew_day::meetings::CalendarRead;
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -477,7 +478,7 @@ fn work_turn(
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
             refresh::local_calendar(ctx, &store, day.parse().ok()?)?;
         }
-        crate::steps::rust28c::next_step(ctx, &extra, false, promo_failed)?;
+        crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed)?;
     }
     let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra, Some(&day))?;
     // One day for the whole turn, so midnight cannot split it.
@@ -520,10 +521,7 @@ fn plan_work(
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let built = crate::steps::rust28c::task_plan_with(ctx, Some(today), extra)?;
-    // Python's build logs each missing calendar.
-    let (_, notes) = refresh::local_calendar(ctx, store, today.parse().ok()?)?;
-    crate::steps::rust28c::calendar_note_events(ctx, notes.iter().map(String::as_str));
+    let built = crate::steps::rust28c::watch_plan(ctx, today, extra)?;
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {
@@ -549,7 +547,8 @@ fn suggest(
     promo_failed: bool,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true, promo_failed)?;
+    let (_, nudge) =
+        crate::steps::rust28c::next_step(ctx, extra, CalendarRead::WatchPlan, promo_failed)?;
     let Some(nudge) = nudge else {
         return Some(());
     };
