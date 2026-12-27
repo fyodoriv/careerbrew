@@ -132,15 +132,32 @@ impl Push {
 
 /// None without a `grow` goal: every score stays as it was.
 pub fn push(root: &Path, day: NaiveDate) -> Result<Option<Push>> {
+    push_with_tasks(root, day, None)
+}
+
+/// The planner already read the tasks, including legacy YAML due values.
+/// The goal uses task areas and hours, never the due value.
+pub fn push_with_tasks(
+    root: &Path,
+    day: NaiveDate,
+    rows: Option<&[Value]>,
+) -> Result<Option<Push>> {
     let Some(goal) = grow_goal(root)? else {
         return Ok(None);
     };
     let work = work_file()?;
-    let tasks = priorities::load(root)?;
+    let saved;
+    let tasks = match rows {
+        Some(rows) => rows,
+        None => {
+            saved = priorities::load(root)?;
+            &saved
+        }
+    };
     let zone = crate::zone::local_zone(root);
     let amount = bonus(
-        share_now(&tasks, &work, day, zone),
-        target(root, &work, &goal, day, &tasks, zone)?,
+        share_now(tasks, &work, day, zone),
+        target(root, &work, &goal, day, tasks, zone)?,
     );
     Ok(Some(Push {
         bonus: amount,
