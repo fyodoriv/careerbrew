@@ -429,14 +429,14 @@ pub(crate) fn load_at(
         metrics: exists("metrics.jsonl")?,
         yesterday: exists(&yesterday)?,
     };
-    let repo = if exists(GOALS)? {
-        Some(checkout()?)
-    } else {
-        None
-    };
+    // Only the planner decides whether to open goals. A first save can
+    // finish between this setup and that read, so keep the checkout ready.
+    let repo = checkout();
     day_plan.interview_loops = repo
         .as_deref()
         .map(|repo| crate::jobs_views::planning_loops(ctx, repo));
+    #[cfg(test)]
+    first_save::save_if_requested(ctx);
     let planner = loader::planner(
         root,
         repo.as_deref(),
@@ -445,7 +445,16 @@ pub(crate) fn load_at(
         files,
         cfg.inputs,
         at,
-    )?;
+    )
+    .or_else(|| {
+        let reason = if repo.is_none() && root.join(GOALS).is_file() {
+            "goals present without checkout"
+        } else {
+            "planner inputs unavailable"
+        };
+        eprintln!("careerbrew serve: focus plan failed ({reason})");
+        None
+    })?;
     if exists(PROJECTS)? && !loader::week_gates_read(root, &day_plan, &planner) {
         return None;
     }
@@ -720,5 +729,103 @@ mod asked_days_tests {
             let message = days(query).unwrap_err();
             assert!(message.contains(words), "{words}: {message}");
         }
+    }
+}
+
+#[cfg(test)]
+mod first_save {
+    use super::{Context, GOALS};
+    use crate::http::Request;
+    use crate::server::{Outcome, State};
+    use std::{cell::Cell, fs, path::PathBuf};
+
+    thread_local! {
+        static SAVE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn checkout() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap()
+    }
+
+    // Finish the first Goals edit after the view has chosen its dependencies
+    // and before the day planner opens the saved queue.
+    pub(super) fn save_if_requested(ctx: &Context) {
+        if SAVE.replace(false) {
+            assert!(!ctx.root.join(GOALS).exists());
+            let body = serde_json::json!({"queue":[]});
+            crate::goals_act::post(ctx, checkout(), body.as_object().unwrap())
+                .expect("Goals edit was forwarded")
+                .expect("first Goals edit failed");
+            assert!(ctx.root.join(GOALS).is_file());
+        }
+    }
+
+    #[test]
+    #[ignore = "runs in an isolated home in the next test"]
+    fn week_child() {
+        let ctx = Context::from_env().unwrap();
+        let state = State::new(
+            ctx,
+            8765,
+            Some("synthetic".into()),
+            checkout().join("web/dist"),
+        );
+        let request = Request {
+            method: "GET".into(),
+            target: "/api/focus/week".into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:8765".into()),
+                ("X-Careerbrew-Token".into(), "synthetic".into()),
+            ],
+            http09: false,
+        };
+        SAVE.set(true);
+        let response = state.handle(&request, b"");
+        assert!(!SAVE.get(), "week request never reached the planner");
+        let Outcome::Answer(answer) = response else {
+            panic!("week request forwarded after first save")
+        };
+        assert_eq!(answer.status, 200);
+        let body: serde_json::Value = serde_json::from_slice(&answer.body).unwrap();
+        assert_eq!(body["id"], "week");
+        assert!(body["horizon"].is_object());
+    }
+
+    #[test]
+    fn week_survives_first_goals_save() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        fs::create_dir(&data).unwrap();
+        fs::write(data.join(".plaintext"), "").unwrap();
+        fs::write(
+            data.join("settings.yaml"),
+            "timezone: America/Toronto\nwork_start: '09:00'\nwork_end: '17:00'\n",
+        )
+        .unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "plan_views::first_save::week_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", data)
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("key"))
+            .env("CAREERBREW_NOW", "2026-11-20T09:20")
+            .env("CAREERBREW_EVENTS", "off")
+            .env("DO_NOT_TRACK", "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
