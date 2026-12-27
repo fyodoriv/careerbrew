@@ -362,7 +362,7 @@ fn unedited(
         }
         let supported = match rel.as_str() {
             "settings.yaml" => settings(text)?,
-            "work/sources.yaml" => supported_sources(held.as_deref()?),
+            "work/sources.yaml" => supported_sources(root),
             _ => false,
         };
         if !supported {
@@ -373,16 +373,19 @@ fn unedited(
 }
 
 /// The collector validates the settings before running any tools.
-fn supported_sources(text: &str) -> bool {
-    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
+fn supported_sources(root: &Path) -> bool {
+    // sources_list ignores other keys and treats an empty document as {}.
+    let Some(saved) = super::super::rust14::read_yaml(root, "work/sources.yaml") else {
         return false;
     };
-    top.iter().all(|(name, list)| {
-        matches!(name, Canon::Str(name) if name == "sources")
-            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
-            }))
-    })
+    match super::field(&saved, "sources") {
+        None => true,
+        Some(Canon::List(rows)) => rows.iter().all(|row| {
+            matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
+                || crate::steps::rust29b_connectors::turn_ready(row,"user")
+        }),
+        _ => false,
+    }
 }
 
 /// The files a served home may hold besides the ones `prepare_save` knows.
@@ -455,6 +458,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if let Some(problem) = careerbrew_setup::plugins::team_file_problem(&vault) {
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return Some(crate::steps::rust28c::damaged_stop(problem));
+    }
     if let Some(stop) = crate::steps::rust28c::startup_problem(&store, &root) {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
         return Some(stop);

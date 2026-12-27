@@ -814,6 +814,67 @@ fn read_manifest(ctx: &Context, root: &Path, create_key: bool) -> Result<Value> 
     Ok(value::from_canon(&later_aliases(manifest)))
 }
 
+/// Check team files before startup reads plugin policy or creates any files.
+/// Use only validated relative paths and schema names in the diagnostic.
+pub fn team_file_problem(ctx: &Context) -> Option<String> {
+    use careerbrew_vault::{damaged, json_yaml, pyyaml_read};
+    let lock = read_lock(ctx, false).ok()?;
+    let plugins = ctx.root.join("plugins");
+    for name in lock_entries(&lock).ok()?.keys() {
+        let root = plugins.join(name);
+        if !valid_name(name) || !inside(&root, &plugins) {
+            continue;
+        }
+        let manifest = read_manifest(ctx, &root, false).ok()?;
+        let Some(rel) = manifest.get("team_settings").and_then(Value::as_str) else {
+            continue;
+        };
+        let path = root.join(rel);
+        if rel.is_empty()
+            || rel.chars().any(char::is_control)
+            || Path::new(rel).is_absolute()
+            || has_parent(Path::new(rel))
+            || !inside(&path, &root)
+        {
+            continue;
+        }
+        if read_team_settings(&root, rel).is_some() {
+            continue;
+        }
+        let mut line = 1;
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            match pyyaml_read::read(&text) {
+                Err(pyyaml_read::NoValue::Refused(_)) => continue,
+                Err(_) => {
+                    line = json_yaml::yaml_error_line(&text)
+                        .unwrap_or(1)
+                        .clamp(1, text.lines().count().max(1))
+                }
+                Ok(Canon::Map(teams)) => {
+                    for (team, values) in teams {
+                        if let Canon::Str(key) = team {
+                            if key.trim().is_empty()
+                                || !matches!(values,Canon::Map(ref pairs) if pairs.iter().all(|(k,_)| matches!(k,Canon::Str(s) if !s.trim().is_empty())))
+                            {
+                                line = damaged::line_of(&text, "yaml", &[&key]).unwrap_or(1);
+                                break;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        return Some(damaged::message(
+            &format!("plugins/{name}/{rel}"),
+            &format!("line {line}"),
+            "invalid team_settings mapping",
+            "restore the team file from a backup",
+        ));
+    }
+    None
+}
+
 /// An installed manifest that the validator refuses.
 pub struct RefusedManifest {
     /// The list field at fault, when one is. Never its value.

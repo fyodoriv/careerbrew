@@ -478,12 +478,9 @@ fn save<T>(
     let read_cfg = || {
         if log {
             // Like day end, the saved log ranks gaps on the selected ladder.
-            let layers = if ctx.plugins_present() {
-                Some(ctx.team_layers()?)
-            } else {
-                None
-            };
-            careerbrew_day::loader::settings_for_end(&store, root, layers)
+            // An unmatched selection (including no installed plugin) has
+            // an empty layer. Personal settings still apply.
+            careerbrew_day::loader::settings_for_end(&store, root, Some(ctx.team_layers()?))
         } else if web {
             careerbrew_day::loader::web_log_settings(&store, root)
         } else {

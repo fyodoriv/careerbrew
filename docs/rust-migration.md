@@ -15222,7 +15222,10 @@ Still on Python: the other connector kinds, a proxy that only Python can use, an
 The watcher handed every turn to Python in a home with `selected_team` saved, so a team file that sets only work hours was never served.
 The watcher's turn now takes `selected_team`.
 A team file that sets anything besides `work_start` and `work_end` still hands over before any write.
-`careerbrew start` takes the same settings as before.
+Startup also reads a chosen team. Personal hours override the team hours,
+which override the plugin defaults. With no matching team the defaults
+still apply. A damaged team file stops startup before any write and
+names the file, line and repair.
 
 - Hypothesis: a home with a chosen team needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=step_rust29f_changes`.

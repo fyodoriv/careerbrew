@@ -365,7 +365,11 @@ fn a_watcher_turn_places_an_unzoned_note_on_its_local_day() {
 {"id":"utc","kind":"note","title":"Earlier result","at":"2026-12-03T00:15:00Z"}
 "#,
     );
-    let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("TZ", "Etc/UTC")
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{out:?}");
     assert!(home.python_starts().is_empty());
     assert_eq!(home.cycles(), 1, "{out:?}");

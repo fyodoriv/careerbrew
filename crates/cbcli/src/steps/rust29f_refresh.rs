@@ -76,7 +76,6 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "web_server",
     "work_start",
     "work_end",
-    // The watcher's turn alone takes it: `watch_loop::watched_settings`.
     "selected_team",
     "watch_interval_s",
     "watch_weekends",
@@ -938,8 +937,7 @@ fn plan_as(
     early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // Such a plugin supplies no policy, team or planner input; the watcher
-    // also takes team work hours and the business read policy.
+    // Both refresh paths use the installed team's work hours and read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
@@ -958,23 +956,29 @@ fn plan_as(
                 manifest.remove("description");
                 manifest.remove("requires");
             }
-            if !watched && careerbrew_setup::redaction::watch_served(&plugin) {
-                // A start now runs the same granted project refresh. Team settings
-                // still need the watcher-specific validation below.
-                plugin.manifest.as_object_mut()?.remove("policy");
-            }
-            let takes = if watched {
-                careerbrew_setup::redaction::watch_served
-            } else {
-                careerbrew_setup::redaction::terms_and_sources_only
-            };
-            if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
+            if !careerbrew_setup::redaction::watch_served(&plugin)
+                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
+            {
                 return None;
             }
         }
         // A team file can set more than the manifest does.
-        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
-        if watched && !ctx.team_layers()?.keys().all(hours) {
+        // Startup builds its log with settings_for_end, including the
+        // promotion target. A watcher also needs the next-step planner.
+        let supported = |name: &String| {
+            matches!(name.as_str(), "work_start" | "work_end")
+                || (!watched
+                    && matches!(
+                        name.as_str(),
+                        "work_days"
+                            | "work_wrap_minutes"
+                            | "project_priority"
+                            | "ladder"
+                            | "target_level"
+                            | "pm_report_title"
+                    ))
+        };
+        if !ctx.team_layers()?.keys().all(supported) {
             return None;
         }
     }
