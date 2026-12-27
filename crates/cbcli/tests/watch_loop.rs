@@ -1380,8 +1380,8 @@ fn a_damaged_day_retries_in_the_same_watcher() {
     let mut watcher = start_logged(&home, &log);
     until("the first refusal", || said(&log, message) >= 1);
     let status = home.run(&["day", "watch", "status"]);
-    assert_eq!(status.status.code(), Some(1));
-    assert_eq!(status.stderr, format!("{message}\n").as_bytes());
+    assert!(status.status.success(), "{status:?}");
+    assert!(String::from_utf8_lossy(&status.stdout).contains("today:"));
     let state = home.state();
     watcher.signal("-USR1");
     until("the second refusal", || said(&log, message) >= 2);

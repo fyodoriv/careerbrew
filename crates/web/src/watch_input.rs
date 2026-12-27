@@ -331,11 +331,6 @@ fn mail(store: &Store, root: &Path) -> Option<String> {
 }
 
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
-    // Only a refresh upserts the results. Status summarizes them by kind.
-    rows(store, root, &format!("day/{today}.jsonl")).or_else(|| status(store, root, today))
-}
-
-pub fn status(store: &Store, root: &Path, today: &str) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
     if let Some(problem) =
         saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
@@ -343,6 +338,7 @@ pub fn status(store: &Store, root: &Path, today: &str) -> Option<String> {
         return Some(problem);
     }
     for name in [
+        &format!("day/{today}.jsonl"),
         "work/evidence.jsonl",
         "work/feed/events.jsonl",
         "work/feed/originals.jsonl",
