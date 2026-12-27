@@ -117,11 +117,11 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
 
 impl Evidence {
     /// Preserve earlier cache writes and events, but skip the evidence upsert.
-    pub(super) fn interrupted(&self, ctx: &Ctx, store: &Store<'_>) -> Option<Option<&'static str>> {
+    pub(super) fn interrupted(&self, ctx: &Ctx, store: &Store<'_>) -> Option<&'static str> {
         if self.git.interrupted.is_some() {
-            crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+            crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
         }
-        Some(self.git.interrupted)
+        self.git.interrupted
     }
 
     /// A connector or `gh` is configured. Its rows are not known yet, so the
@@ -130,24 +130,19 @@ impl Evidence {
         self.git.collects
     }
 
-    /// The git sources that failed, for the `work.collect` row.
-    pub(super) fn failed(&self) -> usize {
-        self.git.failed.len()
-    }
-
-    /// `evidence.collect`: the new evidence rows.
-    pub(super) fn collect(&self, ctx: &Ctx, store: &Store<'_>) -> Option<usize> {
+    /// New evidence rows and failed repositories, including cache writes.
+    pub(super) fn collect(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
         let path = ctx.root.join("work/evidence.jsonl");
         let lock = ctx.root.join("work/.evidence.jsonl.lock");
         super::touch(&lock)?;
         if !self.runs {
-            return Some(0);
+            return Some((0, 0));
         }
-        crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+        let errors = crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
         // Python writes with no new row too: an id stored twice collapses.
         let found = found(ctx, store, &self.git.rows)?;
         let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
-        Some(new)
+        Some((new, errors))
     }
 
     /// Today's evidence joins today's results; the rows that changed.

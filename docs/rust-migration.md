@@ -14625,9 +14625,8 @@ A `~user` that the machine does not know fails that source.
 `authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
 A start or a watcher turn also runs your own GitHub connector natively.
 A configured source counts as work, so a watcher turn in a home with a source and no task, goal or project takes the work turn.
-Any other source or connector still uses Python.
-Every source is checked before git runs, so such a home hands over with no git call.
-Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
+The watcher checks the configuration before it starts a source. It runs permitted commands and Git repositories in the order listed.
+A failed command or an unreadable or unwritable Git cache logs a source error. The watcher continues with the next source and saves the day plan.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
@@ -15427,8 +15426,8 @@ Startup ignores extra settings and still applies the selected team's
 workflow keys. The saved settings stay intact. Evidence collection skips
 unregistered scalar source kinds. A missing kind, a list or map used as a
 kind, or a non-text gh author fails the evidence step. Startup saves its
-error class in the cursor and continues planning. Earlier sources keep
-their cache writes. A Git source with invalid JSON in its own cache
+first error class in the cursor and continues planning. Other configured
+sources still run and keep their cache writes. A Git source with invalid JSON in its own cache
 records a collection error and the other repositories still run.
 An unrelated cache file has no effect. A cache value that cannot be
 iterated fails the evidence step and leaves the day plan available.

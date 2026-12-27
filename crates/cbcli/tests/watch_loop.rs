@@ -2993,6 +2993,120 @@ fn on_names_the_permission_for_a_state_it_cannot_open() {
     assert_eq!(fs::read(&path).unwrap(), before);
 }
 
+/// A turn that has started never retries a command or loses the plan to a
+/// repository's cache. The trace records actual calls, not just output order.
+#[test]
+fn a_turn_keeps_source_order_and_plans_after_git_cache_errors() {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    for fault in ["read", "value", "write", "git-only", "command"] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("work/evidence.jsonl", "");
+        let repo = home.dir.path().join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::write(repo.join(".git/HEAD"), HEAD).unwrap();
+        let git = format!("- kind: git\n  path: {}\n", repo.display());
+        let key = careerbrew_vault::helpers::digest(&[
+            Canon::Str("git-evidence".into()),
+            Canon::Str(repo.to_str().unwrap().into()),
+            Canon::Str(HEAD.into()),
+            Canon::List(Vec::new()),
+        ])
+        .unwrap();
+        let cache = format!("cache/{key}.json");
+        if fault == "git-only" {
+            home.write("work/sources.yaml", &format!("sources:\n{git}"));
+        } else {
+            home.write("work/sources.yaml", "sources: []\n");
+            home.write("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","origin":"plugin:demo","exec_allowed":true,"tree_sha256":"0"}}}"#);
+            home.write(
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n",
+            );
+            home.write(
+                "plugins/demo/collect.sh",
+                "echo \"$1\" >> \"$HOME/trace\"\n",
+            );
+            if fault == "command" {
+                home.write(
+                    "plugins/demo/collect.sh",
+                    "echo \"$1\" >> \"$HOME/trace\"\n[ \"$1\" != before ]\n",
+                );
+            }
+            let broken = if fault == "read" {
+                "- name: missing-kind\n"
+            } else {
+                ""
+            };
+            home.write("plugins/demo/evidence.yaml", &format!(
+                "sources:\n- kind: command\n  run: /bin/sh collect.sh before\n{git}{broken}- kind: command\n  run: /bin/sh collect.sh after\n"));
+        }
+        let path = home.fake_tool(
+            "git",
+            &format!("case \"$*\" in *rev-parse*) echo git >> \"$HOME/trace\"; echo {HEAD};; esac"),
+        );
+        let folder = home.data().join("cache");
+        match fault {
+            "read" => {
+                home.write(&cache, r#"{"value":[]}"#);
+                fs::set_permissions(home.data().join(&cache), fs::Permissions::from_mode(0))
+                    .unwrap();
+            }
+            "command" => home.write(&cache, r#"{"value":[]}"#),
+            "value" => home.write(&cache, r#"{"value":5}"#),
+            _ => {
+                fs::create_dir_all(&folder).unwrap();
+                fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+            }
+        }
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(out.status.success(), "{fault}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{fault}");
+        assert!(
+            home.data().join(format!("day/plan-{today}.json")).is_file(),
+            "{fault}: {out:?}"
+        );
+        let trace = fs::read_to_string(home.dir.path().join("trace")).unwrap();
+        assert_eq!(
+            trace,
+            if fault == "git-only" {
+                "git\n"
+            } else {
+                "before\ngit\nafter\n"
+            },
+            "{fault}"
+        );
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        let events = home.events();
+        match fault {
+            "read" => assert_eq!(cursors["evidence"]["error"], "KeyError"),
+            "value" => assert_eq!(cursors["evidence"]["error"], "TypeError"),
+            _ => assert!(
+                events
+                    .iter()
+                    .any(|row| row["event"] == "work.collect" && row["errors"] == 1),
+                "{events:?}"
+            ),
+        }
+        let kind = if fault == "command" { "command" } else { "git" };
+        assert!(
+            events
+                .iter()
+                .any(|row| row["event"] == "work.collect.error" && row["source_kind"] == kind),
+            "{fault}: {events:?}"
+        );
+    }
+}
+
 /// Only the configured head's cache affects collection. A failed evidence
 /// source leaves the cache intact and the other steps still run.
 #[test]

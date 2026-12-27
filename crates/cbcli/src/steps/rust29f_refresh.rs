@@ -46,7 +46,7 @@ pub(in crate::steps) fn evidence_source(
 ) -> Option<usize> {
     let source = evidence::plan(ctx, store, day)?;
     between();
-    let new = source.collect(ctx, store)?;
+    let (new, _) = source.collect(ctx, store)?;
     source.append(ctx, store, &day.to_string())?;
     Some(new)
 }
@@ -1452,17 +1452,15 @@ impl Refresh {
                         failed = crate::steps::rust28b2_collect::collect_turn(ctx)
                             .ok_or("refresh")?
                             .map(str::to_owned);
-                    } else if let Some(class) =
-                        self.evidence.interrupted(ctx, store).ok_or("refresh")?
-                    {
+                    } else if let Some(class) = self.evidence.interrupted(ctx, store) {
                         failed = Some(class.to_owned());
                     } else {
-                        let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
+                        let (new, errors) = self.evidence.collect(ctx, store).ok_or("refresh")?;
                         emit_fields(
                             root,
                             "work.collect",
                             &[
-                                ("errors", canon_int(self.evidence.failed())),
+                                ("errors", canon_int(errors)),
                                 ("new", canon_int(new)),
                                 ("status", key("ok")),
                             ],
