@@ -117,12 +117,11 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
-/// `open_hosts`: no plugin is installed, so no policy limits the hosts a `url`
-/// source may name.
+/// The caller decides which unmarked URLs have a reader under the plugin policy.
 fn stale_sources(
     file: &Canon,
     now: DateTime<FixedOffset>,
-    open_hosts: bool,
+    tracks_url: impl Fn(&str) -> Option<bool>,
 ) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
@@ -163,10 +162,8 @@ fn stale_sources(
                 if !projects::reference_reason(source).is_empty() {
                     continue;
                 }
-                // A plugin's allowed hosts and readers decide an unmarked URL.
-                // With no plugin, Python tracks it.
-                if kind == "url" && !open_hosts {
-                    return None;
+                if kind == "url" && !tracks_url(reference)? {
+                    continue;
                 }
             }
             let age = if careerbrew_day::truthy(source.get("checked_at")) {
@@ -203,9 +200,24 @@ pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> bool {
 }
 
 /// The five stalest sources, one housekeeping line each.
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> Option<Vec<String>> {
+fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, ctx: &Ctx) -> Option<Vec<String>> {
+    // Resolve the plugin policy once per log, only if a URL needs it.
+    let reading = std::cell::OnceCell::new();
+    let tracks_url = |reference: &str| {
+        if !ctx.plugins_present() {
+            return Some(true);
+        }
+        let reader = reading
+            .get_or_init(|| {
+                let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+                crate::steps::rust24::project_reading(ctx, &policy)
+            })
+            .as_ref()?;
+        let host = crate::steps::rust28absorb::refs::python_host(reference)?.to_lowercase();
+        Some(reader.host_reason(&host, "url").is_empty())
+    };
     Some(
-        stale_sources(file, now, open_hosts)?
+        stale_sources(file, now, tracks_url)?
             .into_iter()
             .take(5)
             .map(|s| {
@@ -230,7 +242,7 @@ pub(in crate::steps) fn stale_warnings(
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, open_hosts)?;
+    let notes = stale_sources(file, now, |_| open_hosts.then_some(true))?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {
@@ -403,7 +415,8 @@ pub(in crate::steps) fn save_for_watch_why(
         checked = true;
         write.then_some(())
     };
-    let saved = save(ctx, wall, View::Watch, also, check, why);
+    let view = if write { View::Watch } else { View::CheckWatch };
+    let saved = save(ctx, wall, view, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
@@ -436,6 +449,7 @@ enum View {
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
     Watch,
+    CheckWatch,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         checks_only: bool,
@@ -452,7 +466,7 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Watch | View::Log(_) | View::Sending(_) => {
+        View::Watch | View::CheckWatch | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
         // The web app is the owner's own screen. Python builds its day log with
@@ -475,7 +489,8 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let watch = matches!(view, View::Watch);
+    let checking = matches!(view, View::CheckWatch);
+    let watch = checking || matches!(view, View::Watch);
     let log = watch || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
@@ -516,6 +531,11 @@ fn save<T>(
     // The watcher rebuilds the log with the same saved due dates as its plan.
     today.python_due |= watch;
     today.remote_calendars |= remote;
+    if checking {
+        today.calendar_read = meetings::CalendarRead::Check;
+    } else if watch {
+        today.calendar_read = meetings::CalendarRead::WatchPlan;
+    }
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
     today.calendar_checks_only = checks_only;
@@ -606,7 +626,7 @@ fn save<T>(
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
-        Some(file) => housekeeping(&file, now, open_hosts(ctx))?,
+        Some(file) => housekeeping(&file, now, ctx)?,
         None => Vec::new(),
     };
     // Python's log names no checks from a list that cannot be read.

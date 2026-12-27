@@ -3047,10 +3047,18 @@ fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
 
 #[test]
 fn each_damaged_turn_logs_once_then_retries_without_restarting() {
+    check_damaged_turn(r#"{"id": "#, "cannot read the JSON record");
+    check_damaged_turn(
+        r#"{"id":"private","at":null}"#,
+        "at must be a nonempty timestamp",
+    );
+}
+
+fn check_damaged_turn(record: &str, reason: &str) {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "{\"id\": ");
+    home.write("work/evidence.jsonl", record);
     let log = home.dir.path().join("retry.log");
-    let message="error: work/evidence.jsonl, line 1: cannot read the JSON record (fix: restore it from a backup). Nothing was changed.";
+    let message = &format!("error: work/evidence.jsonl, line 1: {reason} (fix: restore it from a backup). Nothing was changed.");
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
     let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
     until("first refusal", || said(&log, message) == 1);
