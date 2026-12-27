@@ -428,6 +428,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             SavedPlan::Read
         },
         false,
+        false,
     );
     // Asked before either draft is built, so a hand-over writes nothing.
     let impact = sender && holds_impact(&store, &ctx.root);
@@ -491,7 +492,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
+    let log = day_log(
+        &planner,
+        &day_plan,
+        &parts,
+        home.questions.as_deref()?,
+        &terms,
+    );
     let saved = store
         .read_text(&ctx.root.join(&draft_rel), None, false)
         .ok()?
@@ -952,7 +959,7 @@ fn finish_grade(
     if args.flag("json") {
         return Some(out);
     }
-    super::said(out, terms, super::Said::Lines)
+    super::said(out, terms, super::Said::One)
 }
 
 fn grade_saved_day(
@@ -1196,7 +1203,7 @@ fn send_failed(
         }
     };
     let out = super::rust14::cli_error(ctx, "day.send", class, &message);
-    super::said(out, terms, super::Said::Lines)
+    super::said(out, terms, super::Said::One)
 }
 
 fn done(stdout: String, code: i32, emit_event: bool) -> Outcome {
@@ -1881,6 +1888,7 @@ fn usable_plan(saved: &Canon) -> bool {
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
 /// state, or None to refuse.
+#[allow(clippy::too_many_arguments)]
 fn home(
     root: &Path,
     day: Day,
@@ -1889,6 +1897,7 @@ fn home(
     extra: &dyn Fn(&str) -> bool,
     uses: SavedPlan,
     replan: bool,
+    linked_folders: bool,
 ) -> Option<Home> {
     if !root.exists() {
         return Some(Home {
@@ -1906,7 +1915,7 @@ fn home(
     }
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
-    walk(root, root, &mut files, skip_plugins, replan)?;
+    walk(root, root, &mut files, skip_plugins, replan, linked_folders)?;
     python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
@@ -2346,6 +2355,7 @@ fn build_task_plan(
         },
         SavedPlan::Unread,
         matches!(usage, PlanUse::Replan),
+        false,
     )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -2400,6 +2410,8 @@ fn unread_record(rel: &str) -> bool {
         rel,
         "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
+        // Python never opens a sync copy of a handoff file here.
+        || super::rust15::handoff_copy(rel)
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
             .any(|folder| rel.starts_with(folder))
@@ -2424,6 +2436,7 @@ fn session_record(ctx: &Ctx, rel: &str) -> bool {
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
+        || super::rust15::handoff_copy(relative)
         || relative
             .strip_prefix("day/handoff-")
             .and_then(|name| name.strip_suffix(".json"))
@@ -2619,6 +2632,7 @@ pub(super) fn next_step(
                 || also(rel)
         },
         SavedPlan::Read,
+        false,
         false,
     )?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
@@ -3114,13 +3128,15 @@ pub(super) fn folder_as_record(dir: &Path) -> bool {
 }
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
-/// or an unreadable folder.
+/// or an unreadable folder. With `linked_folders`, `work` and `day` may
+/// link to a folder that does not hold the data root.
 fn walk(
     root: &Path,
     dir: &Path,
     out: &mut Vec<String>,
     skip_plugins: bool,
     replan: bool,
+    linked_folders: bool,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -3138,7 +3154,14 @@ fn walk(
             // `changes` and `prep` hold no day input, so a bare start reads a
             // linked one as Python does: a replan writes through it.
             let folder = matches!(rel, "changes" | "prep") && path.is_dir();
-            if folder || (replan && super::rust16::linked_output(rel)) {
+            let kept = linked_folders
+                && matches!(rel, "work" | "day")
+                && path.is_dir()
+                && !root
+                    .canonicalize()
+                    .ok()?
+                    .starts_with(path.canonicalize().ok()?);
+            if folder || kept || (replan && super::rust16::linked_output(rel)) {
                 // Python reads a link to a file not there yet as no file.
                 if super::rust25::links_to_new_file(&path) {
                     continue;
@@ -3152,7 +3175,7 @@ fn walk(
                 return None;
             }
             if !skip_plugins || path != root.join("plugins") {
-                walk(root, &path, out, skip_plugins, replan)?;
+                walk(root, &path, out, skip_plugins, replan, linked_folders)?;
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
@@ -3286,6 +3309,7 @@ fn day_log(
     day_plan: &DayPlan,
     parts: &focus::Build,
     questions: &[String],
+    terms: &[String],
 ) -> DayLog {
     let day = day_plan.day;
     let workday = |d: &Day| planner.inputs.workday(d.0);
@@ -3381,7 +3405,7 @@ fn day_log(
         .chain(planned)
         .map(|&ri| task(ri))
         .filter(|t| !late_ids.contains(&t.id.as_str()))
-        .map(|t| plain(&t.title))
+        .map(|t| plain(&t.title, terms))
         .filter(|p| !p.is_empty())
         .collect();
     next.sort_by_key(|t| starts_review(t));
@@ -3390,7 +3414,7 @@ fn day_log(
         .map(|t| {
             format!(
                 "{} (due {})",
-                plain(&t.title),
+                plain(&t.title, terms),
                 t.due.as_deref().unwrap_or_default()
             )
         })
@@ -3450,7 +3474,7 @@ fn few(items: &[String]) -> String {
 /// `_plain(title)` for a title `plain_tasks` passed: no commit prefix,
 /// task id, ticket key or PR number can be in it, so only the spacing, the
 /// trailing marks and words, the length and the first letter change.
-fn plain(title: &str) -> String {
+fn plain(title: &str, terms: &[String]) -> String {
     let marks = |c: char| " :-,;.".contains(c);
     let mut t = title
         .split_whitespace()
@@ -3465,9 +3489,7 @@ fn plain(title: &str) -> String {
         t = t[..pos].trim_matches(marks).to_string();
     }
     if t.chars().count() > 70 {
-        let head: String = t.chars().take(70).collect();
-        let cut = head.rsplit_once(' ').map_or(head.as_str(), |(a, _)| a);
-        t = format!("{}…", cut.trim_end_matches(marks));
+        t = careerbrew_policy::outputs::cut_at_word(&t, 70, " :-,;.", terms);
     }
     let mut chars = t.chars();
     match (chars.next(), chars.next()) {
@@ -3754,11 +3776,24 @@ pub(crate) fn prepare_save(
         extra,
         SavedPlan::Read,
         false,
+        false,
     )?;
     home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
+    // A list that cannot be read stops here. Overlapping plugin terms keep the
+    // log as Python writes it.
+    let terms = match ctx.scan_terms()? {
+        (terms, false) => terms,
+        (_, true) => Vec::new(),
+    };
+    let log = day_log(
+        &planner,
+        &day_plan,
+        &parts,
+        home.questions.as_deref()?,
+        &terms,
+    );
     Some(SavedLog {
         calendar: planner.inputs.calendar,
         day_plan,

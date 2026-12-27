@@ -1453,6 +1453,28 @@ fn opt_text(item: &Map<String, Value>, key: &str) -> Option<String> {
     }
 }
 
+/// The stop of a command that lists the handoffs by name: Python fails there
+/// on a sync copy. None when the day folder holds no copy.
+pub(crate) fn handoff_copy_stop(root: &Path, terms: &[String], story: &str) -> Option<Outcome> {
+    let name = handoff_copy_name(root)?;
+    let message = format!(
+        "day/{name} is a copy of a handoff file; move or delete it, then run the command again"
+    );
+    Some(crate::steps::rust16::fail(
+        &crate::steps::say_text(&message, terms),
+        story,
+    ))
+}
+
+/// The first handoff copy in the day folder, by name.
+fn handoff_copy_name(root: &Path) -> Option<String> {
+    std::fs::read_dir(root.join("day"))
+        .ok()?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| crate::steps::rust15::handoff_copy(&format!("day/{name}")))
+        .min()
+}
+
 /// `end.last_handoff_day(today)`, its items and the open questions. None
 /// refuses.
 fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
@@ -1858,6 +1880,10 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     };
 
     let day = careerbrew_workday::today();
+    // Python stops on a handoff name longer than a date (a sync copy).
+    if let Some(stop) = handoff_copy_stop(root, &terms, "US-102") {
+        return Some(stop);
+    }
     // Validate the handoff before step_source can create the plugins folder.
     let handoff = morning_plan(root, day, &probe)?;
 

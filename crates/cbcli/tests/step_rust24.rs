@@ -6868,3 +6868,130 @@ fn documents_outside_ascii_are_checked_as_python_checks_them() {
         );
     }
 }
+
+// ---------- #2901: normal inputs that still started Python ----------
+
+/// Row 12: a file path outside ASCII in `explain`, `prd`, `memory` and
+/// `reference`.
+#[test]
+fn a_file_path_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = writers_home("path-outside-ascii");
+    let notes = home._dir.path().join("nötes");
+    std::fs::create_dir(&notes).unwrap();
+    let file = notes.join("idée.md");
+    std::fs::write(&file, "# synthetic\n").unwrap();
+    let file = file.to_str().unwrap().to_owned();
+    for command in ["explain", "prd"] {
+        same(
+            &home,
+            &["work", "project", command, "alpha", "--check", &file],
+            command,
+        );
+    }
+    plant(&home, "nötes/keep.md", "synthetic\n");
+    let folder = home.data.join("nötes").display().to_string();
+    for (path, label) in [
+        ("/nonexistent-synthetic/gámma.md", "memory a file"),
+        ("/nonexistent-synthetic/gámma/MEMORY.md", "memory an index"),
+        (folder.as_str(), "memory a folder"),
+    ] {
+        same(&home, &["work", "project", "memory", "gamma", path], label);
+    }
+    let saved = "/nonexistent-synthetic/référence.md";
+    let reference = ["work", "project", "reference", "alpha", saved];
+    same(&home, &reference, "reference no source");
+    // Saved by hand: `source` is not one of the commands of row 12.
+    let records = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let with_source = records.replacen(
+        "sources: []",
+        &format!("sources:\n    - kind: doc\n      ref: {saved}"),
+        1,
+    );
+    assert_ne!(with_source, records);
+    plant(&home, "work/projects.yaml", &with_source);
+    same(&home, &reference, "reference a saved source");
+}
+
+/// Row 13: the data folder spelled with `/` at the end or with `//`, or
+/// outside ASCII.
+#[test]
+fn an_unusual_data_folder_path_matches_python() {
+    strict(NOW);
+    for (id, spelling) in [
+        ("root-slash-end", "slash"),
+        ("root-double-slash", "double"),
+        ("root-outside-ascii", "outside-ascii"),
+    ] {
+        let mut home = writers_home(id);
+        plant(&home, "logs/events.jsonl", TIMED_LOG);
+        let base = home._dir.path().display().to_string();
+        let name = home.data.file_name().unwrap().to_str().unwrap().to_owned();
+        match spelling {
+            "slash" => {
+                let spelled = format!("{}/", home.data.display());
+                with_env(&mut home, "CAREERBREW_HOME", &spelled);
+            }
+            "double" => with_env(&mut home, "CAREERBREW_HOME", &format!("{base}//{name}")),
+            _ => {
+                let moved = home.data.with_file_name("dàta");
+                std::fs::rename(&home.data, &moved).unwrap();
+                home.data = moved;
+            }
+        }
+        for args in [
+            &["work", "project", "explain", "gamma"][..],
+            &["work", "project", "prd", "alpha", "--slot", "2"],
+            &["drill", "progress"],
+            &["metrics", "time-saved"],
+            &["metrics", "time-saved", "--json"],
+        ] {
+            same(&home, args, spelling);
+        }
+    }
+}
+
+/// Row 18: `work project source NAME` with no kind or no reference.
+#[test]
+fn a_source_without_kind_or_reference_matches_python() {
+    strict(NOW);
+    let home = writers_home("source-bare");
+    for args in [
+        &["work", "project", "source", "alpha"][..],
+        &["work", "project", "source", "alpha", "doc"],
+        &["work", "project", "source", "nope"],
+    ] {
+        same(&home, args, "source without kind or reference");
+    }
+}
+
+/// Row 26: an invalid project name outside ASCII gets Python's name error.
+#[test]
+fn an_invalid_project_name_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "name-outside-ascii",
+        cli: &[
+            &["work", "project", "add", "old-beta"],
+            &[
+                "work",
+                "project",
+                "deactivate",
+                "old-beta",
+                "--reason",
+                "synthetic",
+            ],
+        ],
+        files: &[PLAIN, ZONE],
+    });
+    for args in [
+        &["work", "project", "add", "café"][..],
+        // Its word `beta` overlaps the inactive project: a warning first.
+        &["work", "project", "add", "café-beta"],
+        // Invalid in ASCII too: the warning still comes first.
+        &["work", "project", "add", "Old-beta"],
+        &["work", "project", "show", "café"],
+    ] {
+        same(&home, args, "name outside ASCII");
+    }
+}

@@ -212,7 +212,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     })
                 })?,
                 &terms,
-                Said::Lines,
+                Said::One,
             )
         }
         _ => None,
@@ -2866,9 +2866,10 @@ fn promise_add_record(
             "US-99",
         ));
     }
-    let title: String = words.chars().take(TITLE_MAX).collect();
+    let terms = ctx.say_terms().unwrap_or_default();
+    let title = careerbrew_policy::outputs::cut(&words, TITLE_MAX, &terms);
     // Python stores the cut recipient in the promise payload as given.
-    let to: String = py_words(to).chars().take(80).collect();
+    let to = careerbrew_policy::outputs::cut(&py_words(to), 80, &terms);
     let source = (!link.is_empty()).then_some(("url", link));
     let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
     let mut every = projects;
@@ -3636,6 +3637,14 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
         "show" => {
+            // `--today` reads one dated file; the list reads every name.
+            if !args.flag("today") {
+                if let Some(stop) =
+                    super::rust28b::day::handoff_copy_stop(&ctx.root, terms, "US-85")
+                {
+                    return Some(stop);
+                }
+            }
             let outcome = printed(
                 handoff_show(args, ctx, show)?,
                 terms,

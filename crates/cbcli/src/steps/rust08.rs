@@ -1,15 +1,15 @@
 //! Native CLI handlers owned by `rust-08` (see `steps/mod.rs`).
 //!
 //! `pair init` and `pair join [key]` write the pairing key, as Python's
-//! `sync.pair_init` and `sync.pair_join` do. With no key, `pair join` reads
-//! one line from stdin, and answers for every line: a read cannot be given
-//! back to Python. Only `pair init` on a real terminal prints the key.
+//! `sync.pair_init` and `sync.pair_join` do. With no key, `pair join` asks
+//! for it hidden at a terminal, and reads one line from stdin otherwise; it
+//! answers for every line, as a read cannot be given back to Python. Only
+//! `pair init` on a real terminal prints the key.
 //! A run hands off to Python (exit 64) before changing the key in these cases:
 //! - `pair init` when the terminal flag and stdout disagree, or when
 //!   stdin is a terminal and stdout is redirected;
-//!   `pair join` with no key on a terminal (Python shows a hidden prompt);
 //! - a key path inside the data folder, relative, or not plain;
-//! - `pair join` with no key when `PYTHONIOENCODING` or the locale's codeset
+//! - `pair join` with no key from a pipe when `PYTHONIOENCODING` or the locale's codeset
 //!   leaves open how Python decodes stdin;
 //! - a redaction source that could read differently from Python
 //!   (`Ctx::say_terms`), or a `machine.yaml` Python could read otherwise.
@@ -66,11 +66,49 @@ fn plain_path(path: &str) -> bool {
         || path == ".")
 }
 
+/// Reads a line with the echo off from before the prompt, as `getpass` does.
+/// `rpassword` alone prompts first, so a fast paste would show on the screen.
+fn hidden_line(prompt: &str) -> std::io::Result<String> {
+    use std::os::fd::AsRawFd;
+
+    let terminal = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")?;
+    let fd = terminal.as_raw_fd();
+    // SAFETY: zero is a valid start value for the plain C struct.
+    let mut saved = unsafe { std::mem::zeroed::<libc::termios>() };
+    // SAFETY: `fd` is open and `saved` is writable.
+    if unsafe { libc::tcgetattr(fd, &mut saved) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut quiet = saved;
+    // `rpassword` writes the prompt before it takes over the terminal. With
+    // `ICANON` and `ISIG` off as well, a Ctrl-C or Ctrl-D typed in that gap
+    // still reaches it.
+    quiet.c_lflag &= !(libc::ECHO | libc::ICANON | libc::ISIG);
+    // SAFETY: `fd` is open and `quiet` holds its own attributes.
+    if unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &quiet) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // On Ctrl-C `rpassword` puts the quiet state back and raises SIGINT.
+    // Ignore it, so the process lives to turn the echo on again.
+    // SAFETY: `signal` sets and restores a disposition; no handler runs.
+    let interrupt = unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
+    let typed = rpassword::prompt_password(prompt);
+    // SAFETY: puts back the attributes read above.
+    unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &saved) };
+    // SAFETY: restores the value `signal` returned above.
+    unsafe { libc::signal(libc::SIGINT, interrupt) };
+    typed
+}
+
 /// The pairing key path Python's `sync.key_path()` returns, as it prints
 /// it, or None for a form this port does not resolve (a relative or
 /// `~user` path, a path `pathlib` would print otherwise, an unset `HOME`).
 fn key_path() -> Option<PathBuf> {
-    let home = std::env::var("HOME").ok()?;
+    // `Path.home()` drops a slash at the end and doubled slashes.
+    let home = super::pathlib_str(&std::env::var("HOME").ok()?);
     if !home.starts_with('/') || !plain_path(&home) {
         return None;
     }
@@ -339,9 +377,7 @@ fn can_write(path: &Path) -> bool {
 fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
     let piped = given.is_empty();
     // Every refusal comes before the read: Python could not read again.
-    if piped && std::io::stdin().is_terminal() {
-        return None;
-    }
+    let hidden = piped && std::io::stdin().is_terminal();
     let path = key_path()?;
     let destination = careerbrew_vault::keyfile::file_destination(&path).ok()?;
     if !ctx.root.is_absolute()
@@ -361,7 +397,7 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
             &format!("[Errno 13] Permission denied: '{shown}'"),
         );
     }
-    let mode = match piped {
+    let mode = match piped && !hidden {
         true => Some(stdin_mode()?),
         false => None,
     };
@@ -372,6 +408,33 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
         Some(mode) => match stdin_line(mode) {
             Ok(key) => key,
             Err(message) => return failed("unicodedecodeerror", &message),
+        },
+        None if hidden => match hidden_line("pairing key (hidden): ") {
+            Ok(key) => key,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    code: 130,
+                    emit_event: false,
+                });
+            }
+            // Python's `EOFError`: Ctrl-D on an empty line.
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+                return failed("eoferror", "the input ended, so nothing was saved").map(|ended| {
+                    Outcome {
+                        stdout: format!("\n{}", ended.stdout),
+                        code: 1,
+                        ..ended
+                    }
+                });
+            }
+            Err(_) => {
+                return failed(
+                    "oserror",
+                    "could not read the hidden input; use your terminal",
+                );
+            }
         },
         None => given.to_owned(),
     };

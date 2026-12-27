@@ -101,7 +101,7 @@ fn a_pm_line_reads_like_python() {
             late: strings("late"),
             impact: strings("impact"),
         };
-        log_detail::line(str_of(&input[0]), &group, &ticket)
+        log_detail::line(str_of(&input[0]), &group, &ticket, &[])
             .ok()
             .map(|line| json!(line))
     });

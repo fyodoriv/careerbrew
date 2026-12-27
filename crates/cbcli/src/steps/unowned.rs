@@ -76,9 +76,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(result);
     }
     let how = match name {
-        "report.latest" | "report.list" if !args.flag("json") && result.code == 0 => {
-            super::Said::Lines
-        }
         "data.show" if args.flag("keys") && result.code == 0 => super::Said::Lines,
         "review" => super::Said::Lines,
         _ => super::Said::One,
@@ -1184,14 +1181,25 @@ fn profile_spans<'a>(
         if stripped.is_empty() || stripped.starts_with('#') {
             continue;
         }
-        if body == "---" || body == "..." {
+        if body == "..."
+            || body.strip_prefix("---").is_some_and(|rest| {
+                rest.trim_matches(' ').is_empty()
+                    || (rest.starts_with(' ') && rest.trim_start_matches(' ').starts_with('#'))
+            })
+        {
             target = false;
             continue;
         }
         let indent = body.len() - stripped.len();
         if indent != *root_indent.get_or_insert(indent) || stripped.starts_with("- ") {
             if target {
-                return None;
+                // An empty inline value may have a single scalar on the next line.
+                let (_, from, to) = spans.last_mut()?;
+                if from != to || indent <= root_indent? || stripped.starts_with("- ") {
+                    return None;
+                }
+                *from = start + indent;
+                *to = *from + profile_scalar_end(stripped)?;
             }
             continue;
         }
@@ -1243,7 +1251,10 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
     if raw.starts_with(careerbrew_vault::MAGIC) {
         return None;
     }
-    let mut text = std::str::from_utf8(raw).ok()?.to_owned();
+    let original = std::str::from_utf8(raw).ok()?;
+    let body = super::saved_yaml(original)?;
+    let prefix = &original[..original.len() - body.len()];
+    let mut text = body.to_owned();
     let parse = |text: &str| {
         careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&text.replace("\r\n", "\n"))
             .ok()
@@ -1296,7 +1307,7 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
         }
         text = grown;
     }
-    (parse(&text)? == Canon::Map(expected)).then_some(text)
+    (parse(&text)? == Canon::Map(expected)).then(|| format!("{prefix}{text}"))
 }
 
 fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

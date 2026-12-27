@@ -598,7 +598,11 @@ pub(super) fn spawn_error(tool: &str, error: &std::io::Error) -> Option<String> 
 /// records) for a failing or missing `gh`. None refuses.
 /// `watching`: a watcher turn counts an answer that is not JSON, as Python
 /// does; `work collect` shows Python's sentence, so it hands over.
-fn collect_gh(src: &Source, watching: bool) -> Option<Result<Vec<Canon>, String>> {
+fn collect_gh(
+    src: &Source,
+    watching: bool,
+    terms: &[String],
+) -> Option<Result<Vec<Canon>, String>> {
     let mut cmd = Command::new("gh");
     cmd.args([
         "search",
@@ -622,7 +626,7 @@ fn collect_gh(src: &Source, watching: bool) -> Option<Result<Vec<Canon>, String>
     let stderr = universal(&String::from_utf8(output.stderr).ok()?);
     // A signal is a negative return code: a failure too.
     if !output.status.success() {
-        let tail: String = py_strip(&stderr).chars().take(160).collect();
+        let tail = careerbrew_policy::outputs::cut(py_strip(&stderr), 160, terms);
         return Some(Err(format!(
             "gh failed (fix: run `gh auth status`): {tail}"
         )));
@@ -746,7 +750,8 @@ fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
     };
     let (stdout, stderr) = (universal(&stdout), universal(&stderr));
     if !output.status.success() {
-        let tail: String = py_strip(&stderr).chars().take(160).collect();
+        // No cut here: the caller hides the terms, then cuts the line at 200.
+        let tail = py_strip(&stderr);
         return Some(Err(format!(
             "git failed in a configured repo (fix: check the path in work/sources.yaml): {tail}"
         )));
@@ -1632,7 +1637,12 @@ fn collect(
         return None;
     }
     let store = context.store();
-    if store.encryption_enabled() && !context.key_file.is_file() {
+    // A new home has no key yet: the first sealed write makes it. A lost
+    // key beside sealed data still stops before any source runs.
+    if store.encryption_enabled()
+        && !context.key_file.is_file()
+        && (!absent(&context.key_file) || careerbrew_vault::keyfile::has_sealed_data(root))
+    {
         return None;
     }
     // `plugins.resources("evidence_sources")` reads the base folder first.
@@ -1844,7 +1854,7 @@ fn collect(
             }
             Want::Gh(src) => (
                 "gh",
-                match collect_gh(src, records) {
+                match collect_gh(src, records, &terms) {
                     Some(result) => result,
                     None if records => Err("unreadable answer".to_owned()),
                     None => return None,

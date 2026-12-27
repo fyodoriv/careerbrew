@@ -64,6 +64,11 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "jobs.profession" {
         return super::jobs_profession::run(args, ctx, &terms);
     }
+    if name == "ops.coverage" {
+        if let Some(message) = missing_package(args) {
+            return ctx.python_error(name, "filenotfounderror", &message);
+        }
+    }
     // What an install's `git` and `npm` printed, already redacted.
     let mut shown = String::new();
     let result = dispatch(name, args, ctx, &terms, &mut shown)?;
@@ -72,19 +77,33 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     Some(answer)
 }
 
+/// Python's error for a `--checkout` folder with no `package.json`: the
+/// first file `upstream_features` reads.
+fn missing_package(args: &Parsed) -> Option<String> {
+    let dir = args.text("checkout").filter(|dir| !dir.is_empty())?;
+    let file = checkout_dir(dir, std::env::var_os("HOME"))?.join("package.json");
+    match fs::metadata(&file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    let shown = super::pathlib_str(file.to_str()?);
+    Some(format!(
+        "[Errno 2] No such file or directory: {}",
+        careerbrew_policy::approvals::py_repr(&shown)
+    ))
+}
+
 fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Option<Outcome> {
     // A script writes its own output; there is nothing left to redact.
     if name == "ops.run" && result.stdout.is_empty() {
         return Some(result);
     }
-    if result.code == 2 {
-        return super::said(result, terms, super::Said::One);
-    }
     // Mode prints the path verbatim. The ops commands use print for JSON.
-    if name == "ops.mode" || args.flag("json") {
+    if result.code != 2 && (name == "ops.mode" || args.flag("json")) {
         return Some(result);
     }
-    super::said(result, terms, super::Said::Lines)
+    // The whole text at once: a term can span lines.
+    super::said(result, terms, super::Said::One)
 }
 
 fn dispatch(

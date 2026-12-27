@@ -1401,10 +1401,8 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
-    if absent(&path) {
-        if !absent(&root.join("work/projects.yaml")) {
-            return None;
-        }
+    let none_yet = absent(&path);
+    if none_yet && absent(&root.join("work/projects.yaml")) {
         make_dirs(root, &["work", "feed"])?;
         return done(say_text(&empty, terms));
     }
@@ -1421,6 +1419,11 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 }
             }
         }
+    }
+    // With projects but no events, Python still reads the projects first.
+    if none_yet {
+        make_dirs(root, &["work", "feed"])?;
+        return done(say_text(&empty, terms));
     }
     for row in vault_context()?.store().read_jsonl(&path, false).ok()? {
         super::rust14::string(&row, "id")?;
@@ -1664,7 +1667,10 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !printable(id) {
         return None;
     }
-    let text = read_feed_input(args.text("file")?)?;
+    let text = match read_feed_input(args.text("file")?)? {
+        Ok(text) => text,
+        Err(message) => return cli_error(ctx, "work.feed", "filenotfounderror", &message),
+    };
     match python_json(&text) {
         PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
         PyJson::Unknown => return None,
@@ -2150,13 +2156,20 @@ fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }
 
-fn read_feed_input(name: &str) -> Option<String> {
+pub(super) fn read_feed_input(name: &str) -> Option<Result<String, String>> {
     if name == "-" {
-        return super::stdin_text();
+        return super::stdin_text().map(Ok);
     }
     let path = feed_file(name)?;
-    path.is_file().then_some(())?;
-    std::fs::read_to_string(path).ok()
+    let path = super::pathlib_str(path.to_str()?);
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.is_file() => std::fs::read_to_string(path).ok().map(Ok),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Err(format!(
+            "[Errno 2] No such file or directory: {}",
+            careerbrew_policy::approvals::py_repr(&path)
+        ))),
+        _ => None,
+    }
 }
 
 /// Whether the values of one feed rule have the types Python's `_check_rule`
@@ -4051,6 +4064,12 @@ fn competency_questions(
     if tasks.is_empty() {
         return Some(Vec::new());
     }
+    // A list that cannot be read stops here. Overlapping plugin terms keep the
+    // question as Python writes it.
+    let terms = match ctx.scan_terms()? {
+        (terms, false) => terms,
+        (_, true) => Vec::new(),
+    };
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let ladder = match settings.get("ladder") {
         None => "generic-swe",
@@ -4070,11 +4089,8 @@ fn competency_questions(
         let digest = careerbrew_vault::helpers::digest(&[ctext("competency"), ctext(tid)]).ok()?;
         let id = format!("competency-{}", digest.get(..8)?);
         // `_full`: whitespace collapsed, at most 500 characters.
-        let title: String = careerbrew_day::words(title)
-            .join(" ")
-            .chars()
-            .take(500)
-            .collect();
+        let title =
+            careerbrew_policy::outputs::cut(&careerbrew_day::words(title).join(" "), 500, &terms);
         let text = format!(
             "Which promotion competency does {tid} ({title}) show? Answer one or more of: {known} (comma-separated)"
         );
@@ -4311,7 +4327,7 @@ fn bracket_host(name: &str) -> bool {
 
 /// `priorities.parse_link`: the label, the url, and whether the web app shows
 /// the url as a link.
-fn task_link(value: &str) -> (String, String, bool) {
+fn task_link(value: &str, terms: &[String]) -> (String, String, bool) {
     // `" ".join(value.split())`.
     let value = value
         .split(py_space)
@@ -4328,9 +4344,9 @@ fn task_link(value: &str) -> (String, String, bool) {
             _ => ("", value.as_str()),
         }
     };
-    let url: String = url.chars().take(300).collect();
+    let url = careerbrew_policy::outputs::cut(url, 300, terms);
     let web = is_web(&url);
-    (label.chars().take(80).collect(), url, web)
+    (careerbrew_policy::outputs::cut(label, 80, terms), url, web)
 }
 
 /// `priorities.load()` (copied from `rust09`,
@@ -4422,7 +4438,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut links = Vec::new();
     let mut stdout = String::new();
     for value in given {
-        let (label, url, web) = task_link(value);
+        let (label, url, web) = task_link(value, &ctx.say_terms().unwrap_or_default());
         if !web {
             stdout.push_str(&format!(
                 "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",
@@ -4548,7 +4564,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })) else {
         return task_error();
     };
-    let why: String = why.chars().take(300).collect();
+    let why = careerbrew_policy::outputs::cut(why, 300, &ctx.say_terms().unwrap_or_default());
     let link_list: Vec<Canon> = links
         .iter()
         .map(|(label, url, _)| {

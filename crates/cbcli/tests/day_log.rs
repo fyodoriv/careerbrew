@@ -610,6 +610,30 @@ fn a_refused_day_log_changes_nothing() {
     }
 }
 
+/// A linked `work` or `day` folder inside the data folder reads as a folder
+/// does (#2902).
+#[test]
+fn api_daylog_reads_a_linked_work_or_day_folder() {
+    let settings = "timezone: America/New_York\n";
+    for (link, kept, file) in [
+        ("work", "kept-work", "kept-work/tasks.yaml"),
+        ("day", "kept-day", "kept-day/pm-edits.jsonl"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let mut files = serde_json::Map::new();
+        files.insert("settings.yaml".into(), json!(settings));
+        files.insert(file.into(), json!(""));
+        let (root, _) = home_of(&json!({ "files": files }), &base);
+        std::os::unix::fs::symlink(kept, root.join(link)).unwrap();
+        let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{link}");
+        assert!(!out.stdout.is_empty(), "{link}");
+    }
+}
+
 /// A refused `GET /api/daylog` hands over before the first write: the front
 /// then asks Python, which would log every event again.
 #[test]
