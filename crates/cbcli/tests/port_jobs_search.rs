@@ -1,4 +1,4 @@
-//! The `careerbrew jobs` cases of `tests/unit/test_job_search.py` and issues
+//! The `careerbrew jobs` cases of job search and issues
 //! 715 and 835 (#1812), on the native binary. Synthetic data only.
 mod port_home;
 use port_home::{column, Home};
@@ -313,6 +313,24 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
 }
 
 #[test]
+fn an_offer_clears_both_hours_warnings_after_crossing_them() {
+    let home = Home::new(&[("jobs/search.json", r#"{"started":"2026-09-07"}"#)]);
+    let days: Vec<_> = (8..=17).map(|day| format!("2026-09-{day:02}")).collect();
+    let rows: Vec<_> = days.iter().map(|day| (day.as_str(), 13.0)).collect();
+    hours(&home, &rows);
+    let week = || jobs(&home, "2026-09-27", &["week"]);
+    let before = week();
+    assert_eq!(number(&before["values"]["hours-total"]), 130.0);
+    apps(&home, &[("a", "offer", "2026-09-20")]);
+    let after = week();
+    assert_eq!(after["status"], "offer");
+    for line in ["past-target-hours", "past-pivot-hours"] {
+        assert_eq!(tripped(&before, line)["tripped"], true);
+        assert_eq!(tripped(&after, line)["tripped"], false);
+    }
+}
+
+#[test]
 fn pivot_lines_and_targets_follow_the_saved_plan() {
     let home = Home::new(&[STARTED]);
     hours(&home, &[("2026-12-01", 9.0), ("2026-12-08", 9.0)]);
@@ -511,13 +529,21 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
     apps(
         &home,
         &[
-            ("Example Shop", "screen", "2026-12-01"),
+            ("example shop", "screen", "2026-12-01"),
             ("Example Shop", "rejected", "2026-12-02"),
         ],
     );
     let got = plan(&home);
     assert_eq!(got["tiers"]["dream"], json!([]));
     assert_eq!(got["used_this_season"], json!(["Example Shop"]));
+    let names: Vec<_> = ["tiers", "suggested"]
+        .into_iter()
+        .flat_map(|group| got[group].as_object().unwrap().values())
+        .flat_map(|rows| column(rows, "company"))
+        .map(str::to_lowercase)
+        .collect();
+    assert!(!names.iter().any(|name| name == "example shop"));
+    assert!(names.iter().any(|name| name == "northwind"));
     let mut rows: Vec<(&str, &str, &str)> = Vec::new();
     for name in ["A", "B", "C"] {
         rows.extend([

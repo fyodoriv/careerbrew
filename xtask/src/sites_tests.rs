@@ -4,6 +4,10 @@ use super::*;
 
 const HEADER_LINE: &str = "kind,path,key,task\n";
 
+fn verify_sites(found: &BTreeSet<Site>, rows: &str) -> Result<usize, &'static str> {
+    verify_assignments(found, rows, true)
+}
+
 fn files() -> Vec<(String, Vec<u8>)> {
     text_files()
         .into_iter()
@@ -28,8 +32,8 @@ fn text_files() -> Vec<(String, String)> {
             "echo hi\npython3 -c 'print(1)'\nnode -e 'x'\n".to_owned(),
         ),
         (
-            "pyproject.toml".to_owned(),
-            "[project.scripts]\ntool = \"pkg.cli:main\"\n\n[tool.x]\ny = 1\n".to_owned(),
+            "crates/cbcli/Cargo.toml".to_owned(),
+            "[[bin]]\nname = \"tool\"\n".to_owned(),
         ),
         (
             "web/package.json".to_owned(),
@@ -71,7 +75,7 @@ fn discovery_finds_each_kind_and_skips_prose() {
     let kinds: BTreeSet<&str> = found.iter().map(|site| site.kind).collect();
     for kind in [
         "embedded",
-        "pyproject-script",
+        "cargo-bin",
         "npm-script",
         "npm-bin",
         "lefthook-run",
@@ -88,6 +92,29 @@ fn discovery_finds_each_kind_and_skips_prose() {
             .filter(|site| site.path == "scripts/a.sh")
             .count(),
         2
+    );
+}
+
+#[test]
+fn both_console_assignments_retire_only_with_the_manifest() {
+    let rows = manifest()+"pyproject-script,pyproject.toml,careerbrew,rust-26\npyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26\n";
+    let scripts =
+        "[project.scripts]\ncareerbrew='pkg:main'\ncareerbrew-sponsors-count='pkg:count'\n";
+    let count = check_files(&files(), &rows).unwrap();
+    assert_eq!(
+        check_files(&with("pyproject.toml", scripts), &rows),
+        Ok(count + 2)
+    );
+    assert_eq!(
+        check_files(&with("pyproject.toml", "[project]\n"), &rows),
+        Err("assigned site no longer exists")
+    );
+    assert_eq!(
+        check_files(
+            &with("pyproject.toml", &format!("{scripts}extra='pkg:extra'\n")),
+            &rows
+        ),
+        Err("unassigned embedded site or entry point")
     );
 }
 
@@ -218,17 +245,19 @@ fn malformed_entry_point_files_fail_closed() {
         Err("unreadable package.json")
     );
     let mut all = files();
-    all.retain(|(p, _)| p != "pyproject.toml");
+    all.retain(|(p, _)| p != "crates/cbcli/Cargo.toml");
     all.push((
-        "pyproject.toml".to_owned(),
-        b"[project.gui-scripts]\ng = \"a:b\"\n[project.entry-points.\"x\"]\ne = \"c:d\"\n".to_vec(),
+        "crates/cbcli/Cargo.toml".to_owned(),
+        b"[[bin]]\nname = \"g\"\n[[bin]]\nname = \"e\"\n".to_vec(),
     ));
     let names: BTreeSet<String> = found(&all)
         .into_iter()
-        .filter(|s| s.kind == "pyproject-script")
+        .filter(|s| s.kind == "cargo-bin")
         .map(|s| s.key)
         .collect();
     assert!(names.contains("g") && names.contains("e"));
+    all.last_mut().unwrap().1 = b"[[bin]]\npath = \"src/main.rs\"".to_vec();
+    assert_eq!(discover(&all), Err("unreadable CLI binaries"));
 }
 
 #[test]

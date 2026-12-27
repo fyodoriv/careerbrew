@@ -349,9 +349,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         format!("tasks:\n- id: t1\n  title: Ship the parser cleanup\n{extra}  source: user\n")
     };
     let open = tasks("  status: open\n");
-    let kept_row = |title: &str, more: &str| {
-        format!("{{\"id\": \"e1\", \"at\": \"2026-11-20T09:00:00-05:00\", \"kind\": \"feed\", \"title\": \"{title}\"{more}}}\n")
-    };
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
     // Two fresh candidates of different kinds beside three dismissed goals:
     // a reset changes their order, so the turn must not weigh them itself.
@@ -510,17 +507,25 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "notices nested deeper than Rust reads",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    format!(
+                        "{{\"items\": [], \"popups\": [], \"x\": {}{}}}",
+                        "[".repeat(130),
+                        "]".repeat(130)
+                    ),
+                ),
+            ],
+        ),
+        (
             "a work start that is not a time",
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "work_start: 9am\n".to_owned()),
-            ],
-        ),
-        (
-            "an evidence id kept twice",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("work/evidence.jsonl", kept_row("one", "") + &kept_row("two", "")),
             ],
         ),
         (
@@ -638,7 +643,8 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             home.write(path, text);
         }
         home.turn();
-        assert_eq!(home.python_starts().len(), 1, "{name}");
+        let expected = usize::from(name != "a task id that is a time");
+        assert_eq!(home.python_starts().len(), expected, "{name}");
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
             "day/cursors.json",
@@ -837,7 +843,7 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
     assert_eq!(configured.state()["last_cycle"]["added"], 0);
     // A home with stored evidence: one start a turn, and the log names the steps.
     let busy = Home::new();
-    busy.write("work/evidence.jsonl", "");
+    busy.write("work/evidence.jsonl", CUT);
     let mut logged = 0;
     for turn in 1..=20 {
         let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
@@ -877,6 +883,16 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
     assert!(out.status.success(), "{out:?}");
     assert!(busy.python_starts().is_empty());
     assert_eq!(busy.cycles(), 1);
+
+    // So does an empty feed or evidence file (#1835).
+    for rel in ["work/evidence.jsonl", "work/feed/events.jsonl"] {
+        let home = Home::new();
+        home.write(rel, "");
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{rel}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{rel}");
+        assert_eq!(home.cycles(), 1, "{rel}");
+    }
 }
 
 #[test]
@@ -1003,6 +1019,31 @@ fn a_second_watcher_is_refused_and_signals_stop_the_first() {
 }
 
 #[test]
+fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
+    let home = Home::new();
+    home.set_state("paused");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let file = code.join("fixture.py");
+    fs::write(&file, "value = 1\n").unwrap();
+    let mut command = home.command(&["__day-watch", "--interval=1"]);
+    command
+        .env("CAREERBREW_CODE_DIR", code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let watcher = Watcher(command.spawn().unwrap());
+    let pid = watcher.0.id();
+    until("the original watcher starts", || home.state()["pid"] == pid);
+    fs::write(&file, "value = 200\n").unwrap();
+    until("the source edit reloads the watcher", || reloaded(&home));
+    let state = home.state();
+    assert_eq!(state["pid"], pid, "{state}");
+    assert_eq!(state["state"], "paused", "{state}");
+    assert_eq!(state["reloads"], 1, "{state}");
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
     for (precheck, passes) in [("true", true), ("false", false)] {
         let home = Home::new();
@@ -1018,7 +1059,7 @@ fn a_code_change_reloads_only_when_the_check_passes() {
             ],
         );
         let pid = home.state()["pid"].clone();
-        fs::write(code.join("b.py"), "b = 2\n").unwrap();
+        fs::write(code.join("a.py"), "a = 200\n").unwrap();
         watcher.signal("-USR1");
         until("the reload", || {
             let state = home.state();
@@ -1051,6 +1092,13 @@ fn a_code_change_reloads_only_when_the_check_passes() {
 #[test]
 fn a_reload_signal_during_a_turn_is_not_lost() {
     let home = held();
+    // Finish the in-flight turn with a pause so the replacement has no
+    // second stub turn that overwrites its reload receipt.
+    fs::write(
+        home.dir.path().join("python"),
+        "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\nwhile [ -f \"$HOME/hold\" ]; do sleep 0.05; done\nprintf '{\"state\":\"paused\"}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
+    )
+    .unwrap();
     let code = home.dir.path().join("code");
     fs::create_dir(&code).unwrap();
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
@@ -1063,10 +1111,9 @@ fn a_reload_signal_during_a_turn_is_not_lost() {
     fs::remove_file(home.dir.path().join("hold")).unwrap();
     // Without the signal the next pass would be 600 s away.
     until("the reload", || {
-        home.events()
-            .iter()
-            .any(|event| event["event"] == "day.watch.reload" && event["status"] == "ok")
+        home.state()["reloads"] == 1 && reloaded(&home)
     });
+    assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
 }
 
 #[test]
@@ -1110,10 +1157,13 @@ fn day_watch_on_starts_the_native_loop_once() {
     assert_eq!(home.python_starts(), Vec::<String>::new());
 }
 
+/// A kept record cut in the middle: its turn is still Python's.
+const CUT: &str = "{\"id\": ";
+
 /// A home whose turns need Python, which waits while `hold` exists.
 fn held() -> Home {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     fs::write(home.dir.path().join("hold"), "").unwrap();
     home
 }
@@ -1121,7 +1171,7 @@ fn held() -> Home {
 #[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
-    home.write("settings.yaml", "watch_interval_s: 1\nwork_start: 900\n");
+    home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
     fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
@@ -1185,7 +1235,7 @@ fn an_install_without_python_takes_a_binary_update() {
 #[test]
 fn a_turn_that_finds_no_python_says_so() {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     let log = home.dir.path().join("watcher.log");
     let mut cmd = home.command(&["__day-watch", "--interval=1"]);
     cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
@@ -1203,9 +1253,10 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let home = held();
     let mut first = start(&home, &[]);
     until("the Python turn", || home.python_starts().len() == 1);
+    let stale_pid = home.state()["pid"].clone();
     first.0.kill().unwrap();
     first.0.wait().unwrap();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    assert_eq!(home.state()["pid"], stale_pid);
     let mut second = Watcher(
         home.command(&["__day-watch"])
             .stdout(Stdio::null())
@@ -1223,8 +1274,36 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
     until("the turn frees the lock", || lock.try_lock().is_ok());
     lock.unlock().unwrap();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
-    start(&home, &[]);
+}
+
+#[test]
+fn day_watch_on_replaces_the_stale_pid_after_a_crash() {
+    let home = Home::new();
+    home.set_state("paused");
+    let mut first = start(&home, &[]);
+    let stale_pid = home.state()["pid"].clone();
+    first.0.kill().unwrap();
+    first.0.wait().unwrap();
+    assert_eq!(home.state()["pid"], stale_pid);
+    let restarted = home.run(&["day", "watch", "on"]);
+    assert!(restarted.status.success(), "{restarted:?}");
+    let pid = home.state()["pid"].as_u64().unwrap();
+    assert_ne!(Value::from(pid), stale_pid);
+    let announced = home.data().join("day/watch.loop.lock");
+    until("the replacement loop names itself", || {
+        fs::read_to_string(&announced).is_ok_and(|text| text == pid.to_string())
+    });
+    let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
+    let locked = matches!(lock.try_lock_shared(), Err(fs::TryLockError::WouldBlock));
+    let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
+    assert!(stopped.unwrap().success());
+    until("the restarted watcher stops", || {
+        home.state()["pid"].is_null()
+    });
+    assert!(
+        locked,
+        "the replacement announced its PID without holding the watcher lock"
+    );
 }
 
 #[test]
@@ -1245,6 +1324,37 @@ fn sigterm_during_a_python_turn_lets_the_turn_end() {
     assert!(watcher.0.wait().unwrap().success());
     assert!(home.dir.path().join("done.log").exists());
     assert_eq!(home.state()["pid"], Value::Null);
+}
+
+#[test]
+fn a_damaged_day_retries_in_the_same_watcher() {
+    let home = Home::new();
+    let log = home.dir.path().join("watcher.log");
+    let file = "work/tasks.yaml";
+    let damaged = "tasks:\n- id: 7\n  title: Private\n";
+    let message = "error: work/tasks.yaml, line 2: id must be nonempty text (fix: give the task a unique text id). Nothing was changed.";
+    home.write(file, damaged);
+    let mut watcher = start_logged(&home, &log);
+    until("the first refusal", || said(&log, message) >= 1);
+    let status = home.run(&["day", "watch", "status"]);
+    assert_eq!(status.status.code(), Some(1));
+    assert_eq!(status.stderr, format!("{message}\n").as_bytes());
+    let state = home.state();
+    watcher.signal("-USR1");
+    until("the second refusal", || said(&log, message) >= 2);
+    assert_eq!(home.state(), state);
+    assert_eq!(home.cycles(), 0);
+    assert_eq!(fs::read_to_string(home.data().join(file)).unwrap(), damaged);
+    home.write(file, "tasks:\n- id: t001\n  title: Example\n  due: 20261208\n  status: open\n  estimate_h: 1.0\n");
+    watcher.signal("-USR1");
+    until("the repaired home runs", || home.cycles() > 0);
+    assert_eq!(said(&log, message), 2);
+    assert!(home.python_starts().is_empty());
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]
@@ -1449,7 +1559,7 @@ fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
 #[test]
 fn a_full_disk_under_the_log_does_not_end_the_watcher() {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     let full = fs::OpenOptions::new()
         .write(true)
         .open("/dev/full")
@@ -1539,6 +1649,313 @@ fn the_command_line_controls_a_running_loop() {
         !starts.iter().any(|line| line.starts_with("-m ")),
         "{starts:?}"
     );
+}
+
+/// Python stops on this file too, so native names the fix and writes nothing.
+#[test]
+fn day_watch_on_refuses_a_state_file_python_cannot_read() {
+    for state in ["{\"state\": ", "[1]"] {
+        let home = Home::new();
+        home.write("day/watch.json", state);
+        let out = home.run(&["day", "watch", "on"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(said.contains("delete day/watch.json"), "{said}");
+        let kept = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert_eq!(kept, state);
+        assert!(!home.data().join("day/watch.lock").exists());
+        assert!(home.python_starts().is_empty());
+    }
+}
+
+/// `planner._at` raises on these before any write: the loop says so and
+/// starts no Python.
+#[test]
+fn a_work_hour_that_is_no_time_starts_no_python() {
+    for (name, line) in [
+        ("work_start", "work_start: 9am\n"),
+        ("work_end", "work_end: '25:00'\n"),
+        ("work_start", "work_start: 900\n"),
+        ("work_start", "work_start: null\n"),
+        ("work_end", "work_end: 17:30\n"),
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", line);
+        let log = home.dir.path().join("watcher.log");
+        let _watcher = start_logged(&home, &log);
+        let named = format!("{name} is not a time; fix it with `careerbrew config set {name} ");
+        until("the watcher names the setting", || said(&log, &named) > 0);
+        assert!(home.python_starts().is_empty(), "{line}");
+        assert_eq!(home.cycles(), 0, "{line}");
+    }
+}
+
+/// A Monday before the default work day.
+const EARLY: &str = "2026-11-30T07:00:00";
+
+/// `_in_work_hours` reads both hours before it compares one of them, so a bad
+/// end is named even before the start.
+#[test]
+fn a_bad_work_end_is_named_before_the_work_day() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_end: null\n");
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.env("CAREERBREW_NOW", EARLY)
+        .stdout(fs::File::create(&log).unwrap());
+    let _watcher = Watcher(cmd.spawn().unwrap());
+    until("the watcher names the setting", || {
+        said(&log, "work_end is not a time") > 0
+    });
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 0);
+}
+
+/// Without an interval the hours decide. `int` takes spaces, a plus sign and
+/// underscores, and 07:15 less half an hour is before 07:00.
+#[test]
+fn a_loop_reads_a_work_hour_as_pythons_int_does() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_start: ' +0_7 : 1_5 '\n");
+    let mut cmd = home.command(&["__day-watch", "--turns=1"]);
+    cmd.env("CAREERBREW_NOW", EARLY).stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    until("the turn", || watcher.0.try_wait().unwrap().is_some());
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 1);
+}
+
+/// A child that names each signal it gets and ends on a line of input.
+fn listener(on_term: &str, dir: &Path) -> (Watcher, BufReader<std::process::ChildStdout>) {
+    let script = format!(
+        "trap 'echo usr1' USR1; trap 'echo usr2' USR2; trap '{on_term}' TERM; echo ready; read x; echo end"
+    );
+    let mut child = Watcher(
+        Command::new("/bin/sh")
+            .args(["-c", &script, "listener"])
+            .arg(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut out = BufReader::new(child.0.stdout.take().unwrap());
+    let mut ready = String::new();
+    out.read_line(&mut ready).unwrap();
+    assert_eq!(ready, "ready\n");
+    (child, out)
+}
+
+/// The pid in `watch.json`, or in a loop file nothing locks, is stale or a
+/// stranger's: no control signals it.
+#[test]
+fn no_control_signals_a_pid_that_is_not_the_live_loop() {
+    for action in ["off", "pause", "resume", "reload"] {
+        for stale_file in [false, true] {
+            let home = Home::new();
+            let (mut other, mut out) = listener("echo term", &home.data());
+            let pid = other.0.id();
+            home.write(
+                "day/watch.json",
+                &format!("{{\"state\": \"on\", \"pid\": {pid}}}"),
+            );
+            if stale_file {
+                home.write("day/watch.loop.lock", &pid.to_string());
+            }
+            // Something holds the watcher's lock, so `reload` wants to signal.
+            let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+            if action == "reload" {
+                held.lock().unwrap();
+            }
+            let done = home.run(&["day", "watch", action]);
+            assert!(done.status.success(), "{action}: {done:?}");
+            let _ = other.0.stdin.take().unwrap().write_all(b"\n");
+            let mut said = String::new();
+            out.read_to_string(&mut said).unwrap();
+            assert_eq!(said, "end\n", "{action}, stale file {stale_file}");
+        }
+    }
+}
+
+/// A state no control can read goes to Python before any write or signal.
+#[test]
+fn a_control_hands_over_a_state_it_cannot_read() {
+    for kind in ["cut", "a folder", "sealed"] {
+        for action in ["off", "pause", "resume", "reload"] {
+            let home = Home::new();
+            let data = home.data();
+            let path = data.join("day/watch.json");
+            match kind {
+                "cut" => home.write("day/watch.json", "{\"state\": "),
+                "a folder" => {
+                    fs::remove_file(&path).unwrap();
+                    fs::create_dir(&path).unwrap();
+                }
+                _ => {
+                    let key = home.dir.path().join("other.key");
+                    let keys =
+                        |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+                    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+                    fs::remove_file(data.join(".plaintext")).unwrap();
+                    store.write_text(&path, "{\"state\": \"on\"}").unwrap();
+                    home.write(".plaintext", "");
+                    fs::remove_file(&key).unwrap();
+                }
+            }
+            let before = fs::read(&path).ok();
+            let out = home.run(&["day", "watch", action]);
+            assert_eq!(out.status.code(), Some(64), "{kind}, {action}: {out:?}");
+            assert_eq!(fs::read(&path).ok(), before, "{kind}, {action}");
+            assert_eq!(path.is_dir(), kind == "a folder");
+            assert!(home.python_starts().is_empty(), "{kind}, {action}");
+        }
+    }
+}
+
+/// A state sealed under another key is whole: `on` says to restore the key,
+/// in Python's words, and keeps the file.
+#[test]
+fn on_names_the_key_for_a_state_sealed_under_another_one() {
+    let home = Home::new();
+    let data = home.data();
+    let path = data.join("day/watch.json");
+    let [written, current] = ["written.key", "current.key"].map(|name| home.dir.path().join(name));
+    let store_of = |key: &Path| {
+        let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, key, create);
+        let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+        store
+            .write_text(&path, "{\"state\": \"on\", \"version\": 2}")
+            .unwrap();
+    };
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    // The second write makes the other key; the first one seals the state.
+    store_of(&current);
+    fs::remove_file(&path).unwrap();
+    store_of(&written);
+    home.write(".plaintext", "");
+    let before = fs::read(&path).unwrap();
+    let out = home
+        .command(&["day", "watch", "on"])
+        .env("CAREERBREW_KEY_FILE", &current)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        said.contains("is not the one it was written with (fix: restore the key"),
+        "{said}"
+    );
+    assert!(!said.contains("delete"), "{said}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(home.python_starts().is_empty());
+}
+
+/// The loop's lock cannot be asked after the signal: the change is made, so
+/// Python must not run the command again.
+#[test]
+fn a_control_that_cannot_finish_says_so() {
+    let home = Home::new();
+    let (other, _out) = listener("chmod 000 \"$1/day/watch.lock\"", &home.data());
+    home.write("day/watch.loop.lock", &other.0.id().to_string());
+    let loop_lock = fs::File::open(home.data().join("day/watch.loop.lock")).unwrap();
+    loop_lock.lock().unwrap();
+    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    held.lock().unwrap();
+    let out = home.run(&["day", "watch", "off"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: the watcher control started but did not finish; check careerbrew day watch status\n"
+    );
+    assert_eq!(home.state()["state"], "off");
+}
+
+/// A running watcher keeps the pid it finds in the state; the line prints it
+/// as Python's `str()` does, and nothing starts or gets a signal.
+#[test]
+fn day_watch_on_prints_an_odd_pid_like_python() {
+    for (saved, shown) in [
+        ("\"123\"", "123"),
+        ("1.5", "1.5"),
+        ("true", "True"),
+        ("[\"a\", 1]", "['a', 1]"),
+        ("{\"a\": null}", "{'a': None}"),
+        ("NaN", "nan"),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"pid\": {saved}}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!(
+                "day watcher on (pid {shown}) \u{2014} already running. \
+                 Pause any time: careerbrew day watch pause\n"
+            )
+        );
+        // Read as text: `NaN` is no JSON.
+        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert!(after.contains("\"state\": \"on\""), "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
+/// `int()` reads a number text that no `i64` holds: below 2 it gets the
+/// version 2 keys, else it stays as saved.
+#[test]
+fn day_watch_on_reads_a_long_version_text_like_python() {
+    for (saved, filled) in [
+        ("99999999999999999999", false),
+        ("-99999999999999999999", true),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"version\": \"{saved}\"}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        let after = home.state();
+        assert_eq!(after.get("reloads").is_some(), filled, "{saved}: {after}");
+        assert_eq!(after["version"] == 2, filled, "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
+/// A home with no work that keeps one row takes the work turn (#1835).
+#[test]
+fn a_watch_once_beside_a_kept_row_needs_no_python() {
+    let noted = Home::new();
+    for args in [&["init"][..], &["work", "note", "Shipped a sample change"]] {
+        let out = noted.run(args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+    let fed = Home::new();
+    fed.write(
+        "work/feed/events.jsonl",
+        "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"e1\", \"kind\": \"review\", \
+         \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\"}\n",
+    );
+    for home in [noted, fed] {
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{out:?}");
+        assert!(home.python_starts().is_empty());
+        assert_eq!(home.cycles(), 1);
+    }
+}
+
+/// Python reads a lone surrogate escape, so nobody is told to delete the file.
+#[test]
+fn day_watch_on_hands_over_a_state_only_python_reads() {
+    let home = Home::new();
+    let state = r#"{"state":"off","note":"\ud800"}"#;
+    home.write("day/watch.json", state);
+    let out = home.run(&["day", "watch", "on"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
 }
 
 #[test]
@@ -1887,7 +2304,7 @@ fn a_turn_hands_over_a_sealed_file_with_no_key() {
     assert!(!data.join("day/log-2026-12-03.md").exists());
 }
 
-/// test_hot_reload.py: stored results and a pause survive a code reload. A
+/// Stored results and a pause survive a code reload. A
 /// note written while paused is stored only after resume, each once (#2088).
 #[test]
 fn a_reloaded_paused_watcher_collects_only_after_resume() {
@@ -1959,7 +2376,7 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
     });
 }
 
-/// test_hot_reload.py: a reload signal off hours reloads and runs no cycle.
+/// A reload signal off hours reloads and runs no cycle.
 #[test]
 fn a_reload_signal_off_hours_runs_no_cycle() {
     let home = Home::new();
@@ -1990,7 +2407,7 @@ fn reloaded(home: &Home) -> bool {
         .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
 }
 
-/// test_issue_238.py: a turn learns the sent PM update once, from the
+/// A turn learns the sent PM update once, from the
 /// owner's message in the work feed (#2088).
 #[test]
 fn a_turn_learns_the_sent_update_once() {
@@ -2127,5 +2544,235 @@ fn a_work_turn_delivers_a_pop_up() {
     while fs::read_to_string(&shown).unwrap_or_default().is_empty() {
         assert!(std::time::Instant::now() < deadline, "no pop-up");
         std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A state with no read permission is whole: `on` reports the permission, as
+/// Python does, and keeps the file.
+#[test]
+fn on_names_the_permission_for_a_state_it_cannot_open() {
+    let home = Home::new();
+    let path = home.data().join("day/watch.json");
+    let before = fs::read(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let out = home.run(&["day", "watch", "on"]);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(said.contains("[Errno 13] Permission denied"), "{said}");
+    assert!(!said.contains("delete"), "{said}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+/// A turn in a home with an empty evidence file and a Git source: a cache file
+/// that does not read hands the turn to Python before `git` starts and before
+/// the turn writes.
+#[test]
+fn a_damaged_evidence_cache_hands_over_before_git_starts() {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let text = |value: &str| Canon::Str(value.to_owned());
+    // `entry` is the content of the source's own cache file, under the key the
+    // run computes. `None` puts a file that is no JSON under another name.
+    let turn = |entry: Option<Option<&str>>| {
+        let home = Home::new();
+        let source = home.dir.path().join("repo");
+        fs::create_dir_all(source.join(".git")).unwrap();
+        fs::write(source.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        let packed = format!("{HEAD} refs/heads/main\n");
+        fs::write(source.join(".git/packed-refs"), packed).unwrap();
+        home.write(
+            "work/sources.yaml",
+            &format!(
+                "sources:\n- kind: git\n  path: {}\n  authors: [sample@example.com]\n",
+                source.display()
+            ),
+        );
+        home.write("work/evidence.jsonl", "");
+        let key = careerbrew_vault::helpers::digest(&[
+            text("git-evidence"),
+            text(source.to_str().unwrap()),
+            text(HEAD),
+            Canon::List(vec![text("sample@example.com")]),
+        ])
+        .unwrap();
+        let name = match entry {
+            Some(None) => "cache/damaged.json".to_owned(),
+            _ => format!("cache/{key}.json"),
+        };
+        let content = entry.map(|body| body.unwrap_or("{\"at\": 1, \"value\": ["));
+        if let Some(content) = content {
+            home.write(&name, content);
+        }
+        let script = format!(
+            "echo \"$*\" >> \"$HOME/git.log\"\ncase \"$*\" in *rev-parse*) echo {HEAD};; esac"
+        );
+        let path = home.fake_tool("git", &script);
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        if let Some(content) = content {
+            assert_eq!(
+                fs::read_to_string(home.data().join(&name)).unwrap(),
+                content
+            );
+        }
+        let git = fs::read_to_string(home.dir.path().join("git.log")).unwrap_or_default();
+        let written = home.data().join("day/inbox.json").exists();
+        (git.lines().count(), home.python_starts().len(), written)
+    };
+    // Without the damage the turn is native: `rev-parse` and `log`.
+    let (git, python, _) = turn(None);
+    assert_eq!((git, python), (2, 0));
+    // An empty mapping or text holds no items, as in Python: no `log`.
+    for body in ["{\"at\": 1, \"value\": {}}", "{\"at\": 1, \"value\": \"\"}"] {
+        let (git, python, _) = turn(Some(Some(body)));
+        assert_eq!((git, python), (1, 0), "{body}");
+    }
+    assert_eq!(turn(Some(None)), (0, 1, false));
+    for body in [
+        "{\"at\": 1}",
+        "[]",
+        "{\"at\": 1, \"value\": 5}",
+        "{\"at\": 1, \"value\": {\"a\": 1}}",
+        "{\"at\": 1, \"value\": [5]}",
+        "{\"at\": 1, \"value\": [{\"title\": 1}]}",
+    ] {
+        assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
+    }
+}
+
+/// #2040: a turn records a failed inbox or day log write with Python's error
+/// class and goes on, as `_rebuild` does. The next turn adds nothing again.
+#[test]
+fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    for (fault, step, class) in [
+        ("lock", "inbox", "permissionerror"),
+        ("replace", "inbox", "oserror"),
+        ("log", "log", "isadirectoryerror"),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        let note = home
+            .command(&["work", "note", "synthetic note", "--tags", "delivery"])
+            .output()
+            .unwrap();
+        assert!(note.status.success(), "{note:?}");
+        let data = home.data();
+        let lock = data.join("day/inbox.lock");
+        let log = data.join(format!("day/log-{today}.md"));
+        // A dismissed question of 2 MB stays in the inbox, so only that file
+        // passes the size limit. A rebuild drops the open one.
+        let filler = "x".repeat(2_000_000);
+        let stored = format!(
+            "{{\"items\": [{{\"id\": \"q-synthetic\", \"type\": \"question\", \"kind\": \
+             \"impact\", \"status\": \"open\", \"text\": \"synthetic?\", \"data\": {{}}}}, \
+             {{\"id\": \"q-closed\", \"type\": \"question\", \"kind\": \"impact\", \
+             \"status\": \"dismissed\", \"text\": \"closed?\", \"data\": \
+             {{\"filler\": \"{filler}\"}}}}]}}"
+        );
+        match fault {
+            // Every check reads past a lock that the write cannot open.
+            "lock" => {
+                home.write("day/inbox.lock", "");
+                fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            "replace" => home.write("day/inbox.json", &stored),
+            _ => fs::create_dir_all(&log).unwrap(),
+        }
+        let turn = |limited: bool| {
+            let args = ["__day-watch", "--interval=1", "--turns=1"];
+            // A write past the file size limit fails, and no signal ends it.
+            let script = "trap '' XFSZ; ulimit -f 1024; exec \"$0\" \"$@\"";
+            let mut command = if limited {
+                let mut shell = vec!["-c", script, BIN];
+                shell.extend(args);
+                home.command_at(Path::new("/bin/sh"), &shell)
+            } else {
+                home.command(&args)
+            };
+            let before = home.events().len();
+            let out = command.output().unwrap();
+            assert!(out.status.success(), "{fault}: {out:?}");
+            assert_eq!(home.python_starts(), Vec::<String>::new(), "{fault}");
+            home.events().split_off(before)
+        };
+        let ids = || -> Vec<String> {
+            fs::read_to_string(data.join(format!("day/{today}.jsonl")))
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap()["id"].to_string())
+                .collect()
+        };
+        let added = |events: &[Value]| {
+            let cycle = events.iter().find(|row| row["event"] == "day.cycle");
+            cycle.unwrap_or_else(|| panic!("{fault}: {events:?}"))["added"].clone()
+        };
+
+        let first = turn(fault == "replace");
+        let at = |name: &str| first.iter().position(|row| row["event"] == name);
+        let failed = at("day.source.error").unwrap_or_else(|| panic!("{fault}: {first:?}"));
+        assert_eq!(first[failed]["source_kind"], step, "{first:?}");
+        assert_eq!(first[failed]["error"], class, "{fault}: {first:?}");
+        assert!(at("day.cycle") > Some(failed), "{fault}: {first:?}");
+        assert_eq!(added(&first), 1, "{fault}");
+        assert!(data.join(format!("day/plan-{today}.json")).is_file());
+        let saved = ids();
+        assert_eq!(saved.len(), 1, "{fault}: {saved:?}");
+        if fault == "replace" {
+            // The stored items stay, and the notice counts them.
+            let kept = fs::read_to_string(data.join("day/inbox.json")).unwrap();
+            assert_eq!(kept.len(), stored.len());
+            assert_eq!(home.state()["last_inbox"], "0:1", "{fault}");
+        }
+
+        match fault {
+            "lock" => fs::set_permissions(&lock, fs::Permissions::from_mode(0o600)).unwrap(),
+            "log" => fs::remove_dir(&log).unwrap(),
+            _ => {}
+        }
+        let second = turn(false);
+        assert_eq!(added(&second), 0, "{fault}");
+        assert_eq!(ids(), saved, "{fault}");
+        assert!(
+            !second.iter().any(|row| row["event"] == "day.source.error"),
+            "{fault}: {second:?}"
+        );
+        assert!(log.is_file(), "{fault}");
+    }
+}
+
+/// #2040: as `daylog.build`, a focus plan that cannot be saved drops the
+/// advice and the day log is still written.
+#[test]
+fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    // `day log` and `day pm-grade` save the log on two code paths.
+    for args in [["day", "log"], ["day", "pm-grade"]] {
+        let home = Home::new();
+        let tasks: String = (1..9)
+            .map(|n| format!("- id: t{n}\n  title: Fix {n}\n  status: open\n  source: user\n"))
+            .collect();
+        home.write("work/tasks.yaml", &format!("tasks:\n{tasks}"));
+        // `day pm-grade` needs one line to grade.
+        let note = ["work", "note", "synthetic note", "--tags", "delivery"];
+        let out = home.command_at(Path::new(BIN), &note).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        // One block: the log passes under it, and the larger plan does not.
+        let script = "trap '' XFSZ; ulimit -f 1; exec \"$0\" \"$@\"";
+        let out = home
+            .command_at(Path::new("/bin/sh"), &["-c", script, BIN, args[0], args[1]])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{args:?}");
+        let data = home.data();
+        assert!(!data.join(format!("day/plan-{today}.json")).exists());
+        let log = fs::read_to_string(data.join(format!("day/log-{today}.md"))).unwrap();
+        assert!(!log.contains("## Focus"), "{args:?}: {log}");
     }
 }

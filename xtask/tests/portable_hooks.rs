@@ -1,4 +1,4 @@
-//! Portable dispatch only. Native hook qualification lives in tests/safety.
+//! Portable dispatch and pinned native Git hook qualification.
 #![cfg(unix)]
 
 use serde_json::{json, Value};
@@ -283,7 +283,13 @@ exec {git} "$@"
                 "bin/gitleaks",
                 "secrets",
                 "git --staged --no-banner --redact -l warn",
-                if case == "U07" { 9 } else { 0 },
+                if case == "U07" {
+                    9
+                } else if case == "failed" {
+                    7
+                } else {
+                    0
+                },
             ),
         ] {
             f.script(
@@ -336,18 +342,33 @@ exit {}
         f
     }
 
-    fn execute(&mut self, action: Action) -> ResultRecord {
+    fn execute(&mut self, action: Action<'_>) -> ResultRecord {
         self.run(action, SETTLE, probe)
             .expect("owned command lifecycle/evidence failed")
     }
 
     fn run(
         &mut self,
-        action: Action,
+        action: Action<'_>,
+        settle: Duration,
+        check: impl FnMut(i32) -> io::Result<()>,
+    ) -> io::Result<ResultRecord> {
+        self.run_with(action, settle, check, |cmd, out, err| {
+            cmd.stdout(out).stderr(err).spawn()
+        })
+    }
+
+    // Replace only process creation. Both children use the same command,
+    // owned descriptors, supervision, flush and terminal evidence.
+    fn run_with<C: Owned>(
+        &mut self,
+        action: Action<'_>,
         settle: Duration,
         mut check: impl FnMut(i32) -> io::Result<()>,
+        spawn: impl FnOnce(&mut Command, File, File) -> io::Result<C>,
     ) -> io::Result<ResultRecord> {
         let (label, tool, args): (_, _, &[&str]) = match action {
+            Action::Git(args) => ("git", "git", args),
             Action::Init => ("init", "git", &["init", "-q", "--initial-branch=main"]),
             Action::Effective => ("effective", "git", &["config", "--get", "core.hooksPath"]),
             Action::Setup => ("measured", "bash", &["scripts/setup.sh"]),
@@ -373,9 +394,7 @@ exit {}
                 .current_dir(self.root.join("repo"))
                 .env_clear()
                 .envs(&self.env)
-                .stdin(Stdio::null())
-                .stdout(out.try_clone()?)
-                .stderr(err.try_clone()?);
+                .stdin(Stdio::null());
             // SAFETY: only async-signal-safe setsid and errno access before exec.
             unsafe {
                 cmd.pre_exec(|| {
@@ -386,7 +405,11 @@ exit {}
                     }
                 });
             }
-            Ok((cmd.spawn()?, out, err))
+            Ok((
+                spawn(&mut cmd, out.try_clone()?, err.try_clone()?)?,
+                out,
+                err,
+            ))
         };
         match launch() {
             Err(e) => error(&mut record, "launch-or-wait", &e),
@@ -400,6 +423,12 @@ exit {}
             }
         }
         record["ended_ns"] = json!(now());
+        self.finish(record, &stem)
+    }
+
+    fn finish(&mut self, record: Value, stem: &Path) -> io::Result<ResultRecord> {
+        let stdout = stem.with_extension("stdout");
+        let stderr = stem.with_extension("stderr");
         self.commands.push(record.clone());
         retain(stem.with_extension("json"), &record)?;
         if record["errors"] != json!([])
@@ -457,7 +486,8 @@ exit {}
     }
 }
 
-enum Action {
+enum Action<'a> {
+    Git(&'a [&'a str]),
     Init,
     Effective,
     Setup,
@@ -544,21 +574,49 @@ fn cleanup_group(child: &mut Child, record: &mut Value) -> io::Result<Option<Exi
     child.wait_timeout(GRACE)
 }
 
+trait Owned {
+    fn ids(&self) -> (i32, i32, i32, i32);
+    fn wait_for(&mut self, limit: Duration) -> io::Result<Option<ExitStatus>>;
+    fn group(&mut self, record: &mut Value) -> io::Result<Option<ExitStatus>>;
+    fn direct(&mut self, kind: i32) -> io::Result<()>;
+}
+impl Owned for Child {
+    fn ids(&self) -> (i32, i32, i32, i32) {
+        let pid = self.id() as i32;
+        // SAFETY: read-only process identifiers for our unreaped child and this test.
+        let (pgid, sid, own) = unsafe { (libc::getpgid(pid), libc::getsid(pid), libc::getpgrp()) };
+        (pid, pgid, sid, own)
+    }
+    fn wait_for(&mut self, limit: Duration) -> io::Result<Option<ExitStatus>> {
+        self.wait_timeout(limit)
+    }
+    fn group(&mut self, record: &mut Value) -> io::Result<Option<ExitStatus>> {
+        cleanup_group(self, record)
+    }
+    fn direct(&mut self, kind: i32) -> io::Result<()> {
+        if kind == libc::SIGKILL {
+            return self.kill();
+        }
+        // SAFETY: only the direct child is targeted while its handle is unreaped.
+        if unsafe { libc::kill(self.id() as i32, kind) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
 fn supervise(
-    child: &mut Child,
+    child: &mut impl Owned,
     record: &mut Value,
     settle: Duration,
     check: &mut impl FnMut(i32) -> io::Result<()>,
 ) {
-    let pid = child.id() as i32;
-    // SAFETY: read-only process identifiers for our unreaped child and this test.
-    let (pgid, sid, own) = unsafe { (libc::getpgid(pid), libc::getsid(pid), libc::getpgrp()) };
+    let (pid, pgid, sid, own) = child.ids();
     record["pid"] = json!(pid);
     record["pgid"] = json!(pgid);
     record["sid"] = json!(sid);
     let mut status = None;
     if pid == pgid && pid == sid && pid != own && pid > 1 {
-        match child.wait_timeout(COMMAND_LIMIT) {
+        match child.wait_for(COMMAND_LIMIT) {
             Ok(Some(exit)) => status = Some(exit),
             Ok(None) => {
                 record["timeout"] = json!(true);
@@ -575,7 +633,7 @@ fn supervise(
             }
         } else {
             fail(record, "unreaped-command-cleanup");
-            match cleanup_group(child, record) {
+            match child.group(record) {
                 Ok(exit) => status = exit,
                 Err(e) => error(record, "group-cleanup", &e),
             }
@@ -584,20 +642,19 @@ fn supervise(
         fail(record, "unverified-group");
     }
     if status.is_none() {
-        // SAFETY: only the direct child is targeted while its handle is unreaped.
-        if unsafe { libc::kill(pid, libc::SIGTERM) } < 0 {
-            error(record, "direct-terminate", &io::Error::last_os_error());
+        if let Err(e) = child.direct(libc::SIGTERM) {
+            error(record, "direct-terminate", &e);
         }
-        match child.wait_timeout(GRACE) {
+        match child.wait_for(GRACE) {
             Ok(exit) => status = exit,
             Err(e) => error(record, "direct-wait", &e),
         }
     }
     if status.is_none() {
-        if let Err(e) = child.kill() {
+        if let Err(e) = child.direct(libc::SIGKILL) {
             error(record, "direct-kill", &e);
         }
-        match child.wait_timeout(GRACE) {
+        match child.wait_for(GRACE) {
             Ok(exit) => status = exit,
             Err(e) => error(record, "direct-reap", &e),
         }
@@ -820,3 +877,6 @@ fn zombie_only_group_settles_on_macos() {
     assert!(seen.contains(&Some(libc::EPERM)));
     assert_eq!(seen.last(), Some(&Some(libc::ESRCH)));
 }
+
+#[path = "portable_hooks/native.rs"]
+mod native;

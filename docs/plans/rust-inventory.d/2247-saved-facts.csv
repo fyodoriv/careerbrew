@@ -1,0 +1,2 @@
+crates/cbcli/tests/common/facts.json,keep-native,rust-00,What Python gave for the cases that no recording can hold (#2247)
+crates/cbcli/tests/common/facts.rs,keep-native,rust-00,Compares a native run with its saved fact (#2247)

@@ -251,9 +251,9 @@ fn save_file(file: &str) -> Option<Result<Vec<Value>, &'static str>> {
 
 /// The proofs of one text, from a file or from standard input.
 fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
-    let data = match careerbrew_vault::json_yaml::yaml_read(&mark_surrogates(text)) {
+    let data = match proof_yaml(text)? {
         Ok(data) => data,
-        Err(reason) => return python_refuses(text, &reason).then_some(Err(NOT_YAML)),
+        Err(()) => return Some(Err(NOT_YAML)),
     };
     let items = list_entries(plain(&data)?);
     // Python refuses a lone surrogate only in a snapshot, and reads it elsewhere.
@@ -265,11 +265,24 @@ fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
 
 const NOT_YAML: &str = "the file is not JSON or YAML";
 
-/// A failure that PyYAML is known to share. An error of the native reader
-/// alone proves nothing, so every other failure is Python's to answer.
-fn python_refuses(text: &str, reason: &str) -> bool {
-    // An impossible date or time, or a flow document that never closes.
-    reason.ends_with("out of range") || unclosed_flow(text)
+/// Both proof lists and cache indexes use Python's safe loader.
+fn proof_yaml(text: &str) -> Option<Result<Canon, ()>> {
+    use careerbrew_vault::pyyaml_read::{read, NoValue};
+    // A backslash in a plain, single-quoted or block scalar is literal.
+    let parsed = read(text).or_else(|why| {
+        if !text.contains("\\u") {
+            return Err(why);
+        }
+        let marked =
+            careerbrew_vault::pyyaml_read::retry_quoted(text, |s| mark_surrogates(s, false))
+                .ok_or(why)?;
+        read(&marked)
+    });
+    match parsed {
+        Ok(data) => Some(Ok(data)),
+        Err(NoValue::Error) => Some(Err(())),
+        Err(NoValue::Refused(_)) => unclosed_flow(text).then_some(Err(())),
+    }
 }
 
 /// With no quote and no comment, every bracket of a flow document is an
@@ -285,7 +298,7 @@ fn unclosed_flow(text: &str) -> bool {
 /// Stands for a lone surrogate escape, which Rust text cannot hold.
 const SURROGATE: &str = "\u{10fffd}surrogate\u{10fffd}";
 
-fn mark_surrogates(text: &str) -> String {
+fn mark_surrogates(text: &str, json_pairs: bool) -> String {
     let code = |at: &str| {
         let hex = at.strip_prefix("\\u")?.get(..4)?;
         u32::from_str_radix(hex, 16).ok()
@@ -296,14 +309,23 @@ fn mark_surrogates(text: &str) -> String {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
         let (taken, kept) = match code(rest) {
-            Some(0xd800..=0xdbff) if matches!(code(&rest[6..]), Some(0xdc00..=0xdfff)) => {
+            Some(0xd800..=0xdbff)
+                if json_pairs && matches!(code(&rest[6..]), Some(0xdc00..=0xdfff)) =>
+            {
                 (12, true)
             }
+            // PyYAML leaves even adjacent halves as separate code points.
             Some(0xd800..=0xdfff) => (6, false),
             // Any other escape passes whole, so `\\\\ud800` stays text.
             _ => (1 + rest[1..].chars().next().map_or(0, char::len_utf8), true),
         };
-        out.push_str(if kept { &rest[..taken] } else { SURROGATE });
+        if kept {
+            out.push_str(&rest[..taken]);
+        } else {
+            // Keep the code unit for snapshots that Python serializes as JSON.
+            out.push_str(SURROGATE);
+            out.push_str(&rest[2..6].to_ascii_lowercase());
+        }
         rest = &rest[taken..];
     }
     out.push_str(rest);
@@ -337,16 +359,50 @@ const DATELESS_KEYS: &[&str] = &[
     "body",
 ];
 
-/// `from_canon`, which turns a YAML date into text. A date as a claim stays
-/// something that is no text, so it is refused as Python refuses it. A date
-/// in another field that reads text gives None: only Python knows it.
+/// Keep YAML dates in claims and projects non-text through `from_canon`
+/// so the normal proof checks report the first invalid field in Python's order.
 fn plain(data: &Canon) -> Option<Value> {
     fn keep(data: &Canon, key: &str) -> Option<Canon> {
         Some(match data {
-            Canon::Date(_) | Canon::DateTime(_) if key == "claim" => Canon::Bool(true),
+            // Serialize structured snapshots before conversion to JSON Value,
+            // where Infinity and NaN would turn into null.
+            Canon::List(_) | Canon::Map(_) | Canon::Float(_) if TEXT_FIELDS.contains(&key) => {
+                use careerbrew_vault::json_yaml::json_compact_python;
+                let mut json = json_compact_python(data).ok()?;
+                // Restore escapes after quoting so literal backslashes stay doubled.
+                if json.contains("surrogate") {
+                    let marker = json_compact_python(&Canon::Str(SURROGATE.into())).ok()?;
+                    json = json.replace(marker.trim_matches('"'), r"\u");
+                }
+                Canon::Str(json)
+            }
+            // A boolean also fails the whole-number check, unlike null.
+            Canon::Float(n) if !n.is_finite() && key == "round" => Canon::Bool(true),
+            // A non-finite timestamp must fail validation, never become a missing time.
+            Canon::Float(n) if !n.is_finite() && FETCH_FIELDS.contains(&key) => Canon::Float(1e20),
+            Canon::Float(n) if !n.is_finite() && key == "metric" => Canon::Str(if n.is_nan() {
+                "nan".into()
+            } else {
+                n.to_string()
+            }),
+            Canon::Float(n)
+                if !n.is_finite()
+                    && (DATELESS_KEYS.contains(&key)
+                        || matches!(
+                            key,
+                            "date" | "window" | "status" | "role" | "verdict" | "judged_at"
+                        )) =>
+            {
+                return None
+            }
+            Canon::Date(_) | Canon::DateTime(_) if matches!(key, "claim" | "project") => {
+                Canon::Bool(true)
+            }
+            Canon::Date(day) if key == "metric" => Canon::Str(day.clone()),
+            Canon::DateTime(time) if key == "date" || key == "window" => {
+                Canon::Date(time.get(..10)?.to_owned())
+            }
             Canon::Date(_) | Canon::DateTime(_) if DATELESS_KEYS.contains(&key) => return None,
-            // Python takes the day of a date with a time, so only Python can.
-            Canon::DateTime(_) if key == "date" || key == "window" => return None,
             // The items of a list are values of the same field.
             Canon::List(items) => Canon::List(
                 items
@@ -446,15 +502,17 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
                 }
             }
         } else {
-            let data = match careerbrew_vault::json_yaml::yaml_read(&text) {
+            let data = match proof_yaml(&text)? {
                 Ok(data) => data,
-                Err(reason) if python_refuses(&text, &reason) => {
+                Err(()) => {
                     skipped += 1;
                     continue;
                 }
-                Err(_) => return None,
             };
             for entry in index_entries(&data)? {
+                if stray_surrogate(&entry) {
+                    return None;
+                }
                 items.push((entry, modified.clone()));
             }
         }
@@ -534,28 +592,18 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
     Some(Ok((imported, skipped)))
 }
 
-/// One line of a `*.jsonl` file: the value, or `Some(None)` for a line that
-/// Python cannot read either. None hands the import to Python: it also reads
-/// NaN, Infinity, huge numbers, lone surrogates and deeper nesting.
+/// Keep Python's JSON extensions out of strings and preserve duplicate keys.
 fn json_line_value(line: &str) -> Option<Option<Value>> {
-    // An impossible fetch time skips the row, as a number out of range does.
-    let fetch = regex::Regex::new(r#""(fetched_at|fetched|fetch_time)"\s*:\s*(NaN|-?Infinity)\b"#)
-        .expect("static pattern");
-    let line = fetch.replace_all(line, r#""$1":1e20"#);
-    match serde_json::from_str::<Value>(&line) {
-        Ok(value) => (!holds_huge(&value)).then_some(Some(value)),
-        // Only a line that ends too soon is known to fail in Python.
-        Err(error) => error.is_eof().then_some(None),
-    }
-}
-
-/// A number that Python reads as infinity.
-fn holds_huge(value: &Value) -> bool {
-    match value {
-        Value::Number(number) => !number.as_f64().is_some_and(f64::is_finite),
-        Value::Array(items) => items.iter().any(holds_huge),
-        Value::Object(fields) => fields.values().any(holds_huge),
-        _ => false,
+    use careerbrew_vault::json_yaml::json_read;
+    match json_read(line).or_else(|_| json_read(&mark_surrogates(line, true))) {
+        Ok(data) => {
+            let item = plain(&data)?;
+            (!stray_surrogate(&item)).then_some(Some(item))
+        }
+        Err(_) => serde_json::from_str::<Value>(line)
+            .err()?
+            .is_eof()
+            .then_some(None),
     }
 }
 
@@ -765,8 +813,12 @@ fn source(item: &Value) -> Option<Value> {
     let rest = rest.split('#').next()?;
     let (location, query) = rest.split_once('?').unwrap_or((rest, ""));
     let (host, path) = location.split_once('/').unwrap_or((location, ""));
-    if host.is_empty()
-        || !host
+    let hostname = match host.split_once(':') {
+        Some((name, port)) if port.parse::<u16>().is_ok() => name,
+        _ => host,
+    };
+    if hostname.is_empty()
+        || !hostname
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b".-".contains(&c))
     {
@@ -1183,17 +1235,20 @@ fn bad_snapshot(source: &Value) -> bool {
 /// A lone surrogate anywhere but in a snapshot.
 fn stray_surrogate(item: &Value) -> bool {
     let mut rest = item.clone();
+    if let Some(fields) = rest.as_object_mut() {
+        fields.remove("note");
+    }
     let drop_snapshot = |source: &mut Value| {
-        if !bad_snapshot(source) {
-            return;
-        }
         if let Some(fields) = source.as_object_mut() {
             let chosen = TEXT_FIELDS
                 .iter()
-                .find(|key| fields.get(**key).is_some_and(|value| !value.is_null()));
-            if let Some(key) = chosen {
-                fields.remove(*key);
-            }
+                .find(|key| fields.get(**key).is_some_and(|v| !v.is_null()));
+            let bad = chosen
+                .and_then(|key| fields[*key].as_str())
+                .is_some_and(|s| s.contains(SURROGATE));
+            fields.retain(|key, _| {
+                !TEXT_FIELDS.contains(&key.as_str()) || (!bad && chosen == Some(&key.as_str()))
+            });
         }
     };
     if let Some(sources) = rest.get_mut("sources").and_then(Value::as_array_mut) {

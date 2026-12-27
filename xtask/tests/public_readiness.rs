@@ -46,8 +46,6 @@ const ACCOUNT: &str = "qzaccount";
 const SECRET_WORD: &str = "plumbago";
 const CLEAN_SCAN: &str = "#!/bin/sh\necho 'privacy scan: 4 file(s), 0 finding(s)'\n";
 const NO_MATCH: &str = "OSS_READINESS_INTERNAL_PATTERN=zzznothing\n";
-const UV_ROOT: &str = "[[package]]\nname = \"samplebrew\"\nversion = \"0.1.0\"\nsource = { editable = \".\" }\ndependencies = [{ name = \"samplelib\" }]\n";
-const UV_SAMPLELIB: &str = "\n[[package]]\nname = \"samplelib\"\nversion = \"1.0\"\n";
 const PASSING: &str = "#!/bin/sh\nexit 0\n";
 const ZONE: &str = "Pacific/Auckland";
 const CITY: &str = "Auckland";
@@ -67,14 +65,11 @@ fn fake_token() -> String {
 fn hook_mark() -> String {
     ["OSS_READINESS_", "INTERNAL_PATTERN"].concat()
 }
-fn pyproject() -> String {
+fn workspace() -> String {
     format!(
-        "[project]\nname = \"samplebrew\"\nlicense = \"MIT\"\nauthors = [{{ name = \"{}\", email = \"{EMAIL}\" }}]\n",
+        "[workspace.metadata.careerbrew]\nname = \"samplebrew\"\nlicense = \"MIT\"\nauthors = [{{ name = \"{}\", email = \"{EMAIL}\" }}]\n",
         owner()
     )
-}
-fn uv_lock() -> String {
-    format!("{UV_ROOT}{UV_SAMPLELIB}")
 }
 /// Python's `str.title` for one word.
 fn title(word: &str) -> String {
@@ -189,7 +184,7 @@ struct Repo {
 impl Repo {
     fn at(root: PathBuf, tmp: PathBuf) -> Repo {
         // Shell startup files can replace fixture tools before the child script runs.
-        let mut vars: BTreeMap<OsString, OsString> = env::vars_os()
+        let vars: BTreeMap<OsString, OsString> = env::vars_os()
             .filter(|(key, _)| {
                 let key = key.to_string_lossy();
                 !["GIT_", "OSS_READINESS", "PUBLIC_READINESS"]
@@ -198,12 +193,6 @@ impl Repo {
                     && !["BASH_ENV", "ENV", "CAREERBREW_HOME"].contains(&key.as_ref())
             })
             .collect();
-        // The interpreter of this checkout has a TOML reader; an old system python3 may not.
-        let venv = project().join(".venv/bin");
-        if venv.join("python3").exists() {
-            let path = prefixed(&venv, &vars[&OsString::from("PATH")]);
-            vars.insert("PATH".into(), path);
-        }
         let mut repo = Repo {
             root,
             tmp: tmp.clone(),
@@ -212,7 +201,6 @@ impl Repo {
         };
         repo.set("HOME", tmp.join("home"));
         repo.set("PUBLIC_READINESS_ACCOUNT", ACCOUNT);
-        repo.set("PYTHONPATH", tmp.join("site"));
         // Owner mode reads the machine. These keep it away from the real zone, push list and Cargo registry.
         repo.set("PUBLIC_READINESS_ZONE", ZONE);
         repo.set("DOTFILES_PUBLIC_PUSH_ALLOWLIST", tmp.join("no-push-list"));
@@ -251,22 +239,18 @@ impl Repo {
         fs::remove_file(self.root.join(rel)).unwrap();
     }
 
-    /// Python package metadata as an installer leaves it, outside the repo.
     fn installed(&self, name: &str, licence: &str, version: &str) {
-        let meta = self
-            .tmp
-            .join("site")
-            .join(format!("{name}-{version}.dist-info/METADATA"));
-        let body = format!("Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n{licence}\n");
+        let meta = self.tmp.join(format!(
+            "cargo/registry/src/index-1/{name}-{version}/Cargo.toml"
+        ));
+        let body =
+            format!("[package]\nname = {name:?}\nversion = {version:?}\nlicense = {licence:?}\n");
         put(&meta, body.as_bytes(), None);
     }
 
     fn allow(&self, lines: &[&str]) {
         let lines: String = lines.iter().map(|line| format!("{line}\n")).collect();
-        self.write(
-            ALLOW,
-            format!("# comment\npyproject.toml\nREADME.md\n{lines}"),
-        );
+        self.write(ALLOW, format!("# comment\nCargo.toml\nREADME.md\n{lines}"));
         self.commit();
     }
 
@@ -320,8 +304,8 @@ impl Repo {
     /// The checkout's own CLI, never tracked. None removes it.
     fn cli(&self, body: Option<&str>) {
         match body {
-            None => self.remove(".venv/bin/careerbrew"),
-            Some(body) => self.script(".venv/bin/careerbrew", &format!("#!/bin/sh\n{body}")),
+            None => self.remove("scripts/native.sh"),
+            Some(body) => self.script("scripts/native.sh", &format!("#!/bin/sh\n{body}")),
         }
     }
 
@@ -492,7 +476,7 @@ fn fixture() -> Fixture {
     put(&r.root.join(wrapper), &source, Some(0o755));
     r.set("PUBLIC_READINESS_BIN", env!("CARGO_BIN_EXE_release-tree"));
     r.script("scripts/leak-check.sh", CLEAN_SCAN);
-    r.write("pyproject.toml", pyproject());
+    r.write("Cargo.toml", workspace());
     r.write(
         "README.md",
         format!(
@@ -500,17 +484,21 @@ fn fixture() -> Fixture {
             owner()
         ),
     );
-    r.write(ALLOW, "# comment\npyproject.toml\nREADME.md\n");
+    r.write(ALLOW, "# comment\nCargo.toml\nREADME.md\n");
     r.write(SIGNATURES, SIGNATURES_HEADER);
     r.write("src/app.py", "print('hello')\n");
     r.write("docs/journal/seed.md", "seed\n");
     r.write(EXCLUDE, "docs/journal/\n");
     r.write("LICENSE", "MIT License\n");
-    r.write("uv.lock", uv_lock());
-    r.installed("samplelib", "License-Expression: MIT", "1.0");
+    r.write("Cargo.lock", dependency("samplelib", "1.0"));
+    r.installed("samplelib", "MIT", "1.0");
     r.script("scripts/check-docs.sh", PASSING);
     r.git(&["init", "-q"]);
-    put(&r.root.join(".git/info/exclude"), b".venv/\n", None);
+    put(
+        &r.root.join(".git/info/exclude"),
+        b"scripts/native.sh\n",
+        None,
+    );
     r.commit();
     let owner = owner();
     r.planted.extend(
@@ -925,7 +913,10 @@ fn s3_matches_whole_words_and_file_names_and_skips_the_allowlist() {
 #[test]
 fn a_tree_with_no_author_fails_s3_instead_of_passing_empty() {
     let repo = fixture();
-    repo.write("pyproject.toml", "[project]\nname = \"samplebrew\"\n");
+    repo.write(
+        "Cargo.toml",
+        "[workspace.metadata.careerbrew]\nname = \"samplebrew\"\n",
+    );
     repo.commit();
     let r = repo.public();
     assert_eq!((r.code, r.at("S3")), (1, ("fail", 0)));
@@ -949,9 +940,9 @@ fn a_link_to_an_old_pull_request_or_issue_fails_s13() {
 fn a_tree_with_no_project_name_is_an_error_for_s13_in_both_modes() {
     let repo = fixture();
     repo.write(
-        "pyproject.toml",
+        "Cargo.toml",
         format!(
-            "[project]\nauthors = [{{ name = \"{}\", email = \"{EMAIL}\" }}]\n",
+            "[workspace.metadata.careerbrew]\nauthors = [{{ name = \"{}\", email = \"{EMAIL}\" }}]\n",
             owner()
         ),
     );
@@ -1243,10 +1234,10 @@ fn an_untracked_export_ignore_rule_does_not_hide_a_secret_from_s11() {
 #[test]
 fn an_owner_marker_that_cannot_be_checked_is_an_error_for_s3() {
     let short = format!(
-        "[project]\nname = \"samplebrew\"\nauthors = [{{ name = \"Al {FAMILY}\", email = \"{EMAIL}\" }}]\n"
+        "[workspace.metadata.careerbrew]\nname = \"samplebrew\"\nauthors = [{{ name = \"Al {FAMILY}\", email = \"{EMAIL}\" }}]\n"
     );
     let unlinked = format!("By {}. No project link here.\n", owner());
-    for (path, content) in [("pyproject.toml", short), ("README.md", unlinked)] {
+    for (path, content) in [("Cargo.toml", short), ("README.md", unlinked)] {
         let repo = fixture();
         repo.write(path, content);
         repo.commit();
@@ -1261,7 +1252,7 @@ fn an_owner_name_with_other_letters_fails_s3_in_any_letter_case() {
     let mut repo = fixture();
     let family = "\u{c5}ngstra\u{df}e";
     repo.planted.push(family.into());
-    repo.write("pyproject.toml", pyproject().replace(FAMILY, family));
+    repo.write("Cargo.toml", workspace().replace(FAMILY, family));
     repo.write(
         "docs/a.md",
         format!("written by {}\n", family.to_uppercase()),
@@ -1291,16 +1282,9 @@ fn a_short_account_name_is_an_error_for_s3() {
 fn system_path() -> OsString {
     "/usr/bin:/bin".into()
 }
-/// A folder that holds the fixture's python3, in front of the system folders only.
 fn bare_tools(repo: &mut Repo) -> PathBuf {
     let tools = repo.tmp.join("tools");
     fs::create_dir(&tools).unwrap();
-    let out = output(
-        repo.command("python3")
-            .args(["-c", "import sys; print(sys.executable)"]),
-    );
-    assert!(out.status.success());
-    symlink(text(&out.stdout).trim(), tools.join("python3")).unwrap();
     repo.set("PATH", prefixed(&tools, &system_path()));
     tools
 }
@@ -1788,8 +1772,7 @@ fn errors(count: u32) -> BTreeSet<(String, u32)> {
 
 #[test]
 fn a_list_that_does_not_work_is_an_error_that_blocks_both_modes_and_every_tree_action() {
-    let everything =
-        "config/\ndocs/\nscripts/\nsrc/\npyproject.toml\nREADME.md\nLICENSE\nuv.lock\n";
+    let everything = "config/\ndocs/\nscripts/\nsrc/\nCargo.toml\nREADME.md\nLICENSE\nCargo.lock\n";
     let cases: [(Option<String>, u32); 8] = [
         // The list is missing.
         (None, 0),
@@ -2037,37 +2020,33 @@ fn owner_mode_is_ready_when_every_machine_check_passes_and_every_review_is_signe
     assert!(r.summary.contains("result=ready"), "{}", r.summary);
 }
 
+fn dependency(name: &str, version: &str) -> String {
+    format!("[[package]]\nname = {name:?}\nversion = {version:?}\nsource = \"registry+https://example.invalid/index\"\n")
+}
 fn lock(repo: &Repo, packages: &[(&str, &str)]) {
-    let deps: Vec<_> = packages
+    let body: String = packages
         .iter()
-        .map(|(name, _)| format!("{{ name = \"{name}\" }}"))
+        .map(|(name, version)| dependency(name, version))
         .collect();
-    let mut body = UV_ROOT.replace(
-        "[{ name = \"samplelib\" }]",
-        &format!("[{}]", deps.join(", ")),
-    );
-    for (name, version) in packages {
-        body += &format!("\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n");
-    }
-    repo.write("uv.lock", body);
+    repo.write("Cargo.lock", body);
     repo.commit();
 }
 const TWO: [(&str, &str); 2] = [("samplelib", "1.0"), ("otherlib", "2.0")];
 
 #[test]
-fn a_python_dependency_fails_s10_unless_its_licence_is_known_and_accepted() {
+fn a_locked_crate_fails_s10_unless_its_licence_is_known_and_accepted() {
     let cases = [
-        ("License-Expression: GPL-3.0-only", 1),
-        ("License-Expression: MIT AND GPL-3.0-only", 1),
-        ("License-Expression: MIT OR GPL-3.0-only", 0),
-        ("License-Expression: Apache-2.0 WITH LLVM-exception", 0),
-        ("Classifier: License :: OSI Approved :: MIT License", 0),
+        ("GPL-3.0-only", 1),
+        ("MIT AND GPL-3.0-only", 1),
+        ("MIT OR GPL-3.0-only", 0),
+        ("Apache-2.0 WITH LLVM-exception", 0),
+        ("MIT License", 0),
         // Which BSD licence? Unknown until an allow line names it.
-        ("License: BSD", 1),
-        ("Classifier: License :: OSI Approved :: BSD License", 1),
+        ("BSD", 1),
+        ("BSD License", 1),
         // Not a licence name: unknown.
-        ("License: read the file named COPYING", 1),
-        ("Summary: no licence field at all", 1),
+        ("read the file named COPYING", 1),
+        ("", 1),
     ];
     each_case(&cases, |(licence, count)| {
         let repo = fixture();
@@ -2088,66 +2067,56 @@ fn a_python_dependency_fails_s10_unless_its_licence_is_known_and_accepted() {
 }
 
 #[test]
-fn s10_uses_the_checkout_venv_when_another_env_is_active() {
-    let mut repo = fixture();
-    repo.unset("PYTHONPATH");
-    let metadata = "lib/python3.12/site-packages/samplelib-1.0.dist-info/METADATA";
-    let active = repo.tmp.join("active-venv");
-    for (prefix, license) in [
-        (repo.root.join(".venv"), "MIT"),
-        (active.clone(), "GPL-3.0-only"),
-    ] {
-        put(
-            &prefix.join(metadata),
-            format!("Name: samplelib\nVersion: 1.0\nLicense-Expression: {license}\n").as_bytes(),
-            None,
-        );
-    }
-    repo.set("VIRTUAL_ENV", active);
+fn s10_checks_cargo_without_a_python_lock() {
+    let repo = fixture();
+    assert!(!repo.root.join("uv.lock").exists());
+    repo.allow(&["S10 python:oldlib unknown retired dependency"]);
+    lock(&repo, &[("samplelib", "1.0"), ("deep-lib", "3.0")]);
+    repo.installed("deep-lib", "ISC", "3.1");
+    assert_eq!(repo.public().at("S10"), ("fail", 1));
+    repo.installed("deep-lib", "ISC", "3.0");
     assert_eq!(repo.public().at("S10"), ("pass", 0));
 }
 
 #[test]
-fn s10_reads_runtime_packages_only_and_needs_the_installed_version_of_the_lock() {
+fn s10_rejects_a_prohibited_python_runtime_dependency_alongside_cargo() {
     let repo = fixture();
-    // A package that only a development tool needs is in the lock but not under the project.
-    repo.write(
-        "uv.lock",
-        uv_lock() + "\n[[package]]\nname = \"devtool\"\nversion = \"9.0\"\n",
-    );
+    repo.write("uv.lock", "[[package]]\nname='app'\nsource={editable='.'}\ndependencies=[{name='examplelib'}]\n[[package]]\nname='examplelib'\nversion='1.0'\n");
     repo.commit();
-    assert_eq!(repo.public().at("S10"), ("pass", 0));
-    // A dependency of a dependency counts.
-    repo.write(
-        "uv.lock",
-        uv_lock() + "dependencies = [{ name = \"Deep_Lib\" }]\n\n[[package]]\nname = \"deep-lib\"\nversion = \"3.0\"\n",
-    );
+    let path = repo
+        .root
+        .join(".venv/lib/python3.12/site-packages/examplelib-1.0.dist-info/METADATA");
+    for (licence, want) in [("GPL-3.0-only", ("fail", 1)), ("MIT", ("pass", 0))] {
+        put(
+            &path,
+            format!("Name: examplelib\nVersion: 1.0\nLicense-Expression: {licence}\n").as_bytes(),
+            None,
+        );
+        assert_eq!(repo.public().at("S10"), want);
+    }
+    repo.write("uv.lock", "invalid");
     repo.commit();
-    assert_eq!(repo.public().at("S10"), ("fail", 1)); // not installed: unknown
-    repo.installed("deep.lib", "License-Expression: ISC", "3.1");
-    assert_eq!(repo.public().at("S10"), ("fail", 1)); // another version is installed: still unknown
-    repo.installed("deep.lib", "License-Expression: ISC", "3.0");
-    assert_eq!(repo.public().at("S10"), ("pass", 0));
+    assert_eq!(repo.public().at("S10"), ("error", 0));
 }
 
 #[test]
 fn an_s10_allow_line_needs_a_licence_a_reason_and_a_dependency_that_needs_it() {
     let repo = fixture();
-    repo.installed("otherlib", "License-Expression: MPL-2.0", "2.0");
+    repo.installed("otherlib", "MPL-2.0", "2.0");
     lock(&repo, &TWO);
     assert_eq!(repo.public().at("S10"), ("fail", 1));
-    repo.allow(&["S10 python:otherlib MPL-2.0 used as an unchanged dependency"]);
+    repo.allow(&["S10 rust:otherlib@2.0 MPL-2.0 used as an unchanged dependency"]);
     let r = repo.public();
     assert_eq!(r.code, 0);
     r.all(&["S10", "S3"], ("pass", 0));
-    for line in ["S10 python:otherlib", "S10 python:otherlib MPL-2.0"] {
+    for line in ["S10 rust:otherlib@2.0", "S10 rust:otherlib@2.0 MPL-2.0"] {
         repo.allow(&[line]);
         let r = repo.public();
         assert_eq!((r.code, r.at("S10")), (1, ("error", 0)), "{line}");
     }
     repo.allow(&[
-        "S10 python:otherlib MPL-2.0 a reason",
-        "S10 python:samplelib MIT its licence is accepted, so this line is stale",
+        "S10 rust:otherlib@2.0 MPL-2.0 a reason",
+        "S10 rust:samplelib@1.0 MIT its licence is accepted, so this line is stale",
     ]);
     assert_eq!(repo.public().at("S10"), ("error", 1));
 }
@@ -2155,21 +2124,17 @@ fn an_s10_allow_line_needs_a_licence_a_reason_and_a_dependency_that_needs_it() {
 #[test]
 fn an_allowed_dependency_fails_s10_again_when_its_licence_is_not_the_recorded_one() {
     let repo = fixture();
-    repo.installed(
-        "otherlib",
-        "Classifier: License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)",
-        "2.0",
-    );
+    repo.installed("otherlib", "Mozilla Public License 2.0 (MPL 2.0)", "2.0");
     lock(&repo, &TWO);
-    repo.allow(&["S10 python:otherlib MPL-2.0 used as an unchanged dependency"]);
+    repo.allow(&["S10 rust:otherlib@2.0 MPL-2.0 used as an unchanged dependency"]);
     assert_eq!(repo.public().at("S10"), ("pass", 0));
     // The same package under another licence.
-    repo.installed("otherlib", "License-Expression: AGPL-3.0-only", "2.0");
+    repo.installed("otherlib", "AGPL-3.0-only", "2.0");
     let r = repo.public();
     assert_eq!((r.code, r.at("S10")), (1, ("fail", 1)));
-    repo.installed("otherlib", "Summary: the licence field is gone", "2.0");
+    repo.installed("otherlib", "", "2.0");
     assert_eq!(repo.public().at("S10"), ("fail", 1));
-    repo.allow(&["S10 python:otherlib unknown the owner read its licence file"]);
+    repo.allow(&["S10 rust:otherlib@2.0 unknown the owner read its licence file"]);
     assert_eq!(repo.public().at("S10"), ("pass", 0));
 }
 
@@ -2177,23 +2142,17 @@ fn an_allowed_dependency_fails_s10_again_when_its_licence_is_not_the_recorded_on
 fn s10_fails_closed_on_a_missing_or_empty_lock_and_on_a_missing_own_licence() {
     let repo = fixture();
     repo.remove("LICENSE");
-    repo.write(
-        "pyproject.toml",
-        pyproject().replace("license = \"MIT\"\n", ""),
-    );
+    repo.write("Cargo.toml", workspace().replace("license = \"MIT\"\n", ""));
     repo.commit();
     assert_eq!(repo.public().at("S10"), ("fail", 2));
     // No dependency read: an empty input never passes.
-    repo.write(
-        "uv.lock",
-        UV_ROOT.replace("[{ name = \"samplelib\" }]", "[]"),
-    );
+    repo.write("Cargo.lock", local_crate("tool"));
     repo.commit();
     assert_eq!(repo.public().at("S10"), ("error", 0));
-    repo.write("uv.lock", "not a lock file [");
+    repo.write("Cargo.lock", "not a lock file [");
     repo.commit();
     assert_eq!(repo.public().at("S10"), ("error", 0));
-    repo.remove("uv.lock");
+    repo.remove("Cargo.lock");
     repo.commit();
     let r = repo.public();
     assert_eq!((r.code, r.at("S10")), (1, ("error", 1)));
@@ -2222,7 +2181,14 @@ fn member(repo: &Repo, folder: &str, name: &str, licence: bool) {
     let licence = if licence { "license = \"MIT\"\n" } else { "" };
     repo.write(
         &format!("{folder}/Cargo.toml"),
-        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{licence}"),
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{licence}{}",
+            if folder == "." {
+                workspace()
+            } else {
+                String::new()
+            }
+        ),
     );
 }
 fn local_crate(name: &str) -> String {
@@ -2267,7 +2233,10 @@ fn s10_tells_a_crate_that_is_not_fetched_from_an_unknown_licence() {
 #[test]
 fn s10_reads_the_rust_lock_from_the_local_registry_and_the_web_lock_without_its_dev_packages() {
     let repo = fixture();
-    repo.write("Cargo.toml", "[workspace]\nmembers = [\"tool\"]\n");
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"tool\"]\n".to_owned() + &workspace(),
+    );
     member(&repo, "tool", "tool", true);
     repo.write("Cargo.lock", local_crate("tool") + OKCRATE);
     repo.write("web/package.json", WEB_PACKAGE);
@@ -2307,7 +2276,10 @@ fn s10_reads_the_rust_lock_from_the_local_registry_and_the_web_lock_without_its_
 #[test]
 fn s10_expands_a_glob_workspace_member_to_each_crate_folder() {
     let repo = fixture();
-    repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/*\"]\n".to_owned() + &workspace(),
+    );
     for name in ["a", "b"] {
         member(&repo, &format!("crates/{name}"), name, true);
     }
@@ -2364,22 +2336,18 @@ fn a_lock_that_names_no_package_is_an_error_for_s10_even_when_another_lock_is_fi
 }
 
 #[test]
-fn s10_follows_the_extras_that_a_dependency_asks_for() {
+fn s10_checks_transitive_crates_even_when_the_direct_dependency_passes() {
     let repo = fixture();
-    let extras = "\n[package.optional-dependencies]\nfast = [{ name = \"speedlib\" }]\nunused = [{ name = \"otherlib\" }]\n";
-    let packages = "\n[[package]]\nname = \"speedlib\"\nversion = \"4.0\"\n\n[[package]]\nname = \"otherlib\"\nversion = \"5.0\"\n";
-    let lock = uv_lock().replace(
-        "[{ name = \"samplelib\" }]",
-        "[{ name = \"samplelib\", extra = [\"fast\"] }]",
-    );
-    repo.write("uv.lock", format!("{lock}{extras}{packages}"));
+    let lock = dependency("samplelib", "1.0")
+        + "dependencies = [\"speedlib\"]\n"
+        + &dependency("speedlib", "4.0");
+    repo.write("Cargo.lock", lock);
     repo.commit();
     let r = repo.public();
-    // speedlib is not installed: unknown. otherlib is not asked for.
     assert_eq!((r.code, r.at("S10")), (1, ("fail", 1)));
-    repo.installed("speedlib", "License-Expression: GPL-3.0-only", "4.0");
+    repo.installed("speedlib", "GPL-3.0-only", "4.0");
     assert_eq!(repo.public().at("S10"), ("fail", 1));
-    repo.installed("speedlib", "License-Expression: MIT", "4.0");
+    repo.installed("speedlib", "MIT", "4.0");
     assert_eq!(repo.public().at("S10"), ("pass", 0));
 }
 
@@ -3213,7 +3181,7 @@ fn a_rule_line_with_two_spaces_or_a_tab_is_an_error_and_never_an_s3_path() {
         "S22 docs/cards.md ip:{base} a\treason",
         "S22  docs/cards.md ip:{base} a reason",
         "S22\tdocs/cards.md ip:{base} a reason",
-        "S10  python:samplelib MIT a reason",
+        "S10  rust:samplelib@1.0 MIT a reason",
         "S22",
     ];
     each_case(&lines, |line| {
@@ -3233,7 +3201,10 @@ fn a_rule_line_with_two_spaces_or_a_tab_is_an_error_and_never_an_s3_path() {
 #[test]
 fn an_unexpected_failure_of_the_script_ends_with_status_2_and_one_summary_line() {
     let repo = fixture();
-    repo.write("pyproject.toml", "project = \"not a table\"\n");
+    repo.write(
+        "Cargo.toml",
+        "workspace.metadata.careerbrew = \"not a table\"\n",
+    );
     repo.commit();
     for mode in [&[][..], &["--release"]] {
         let r = repo.raw(mode);
@@ -3251,15 +3222,15 @@ fn an_unexpected_failure_of_the_script_ends_with_status_2_and_one_summary_line()
 #[test]
 fn indented_comments_and_waivers_are_read_from_the_allowlist() {
     let repo = fixture();
-    repo.installed("samplelib", "License-Expression: GPL-3.0-only", "1.0");
-    let allow = "  # a note\n\t#another\npyproject.toml  \nREADME.md  \n";
+    repo.installed("samplelib", "GPL-3.0-only", "1.0");
+    let allow = "  # a note\n\t#another\nCargo.toml  \nREADME.md  \n";
     repo.write(ALLOW, allow);
     repo.commit();
     assert_eq!(repo.public().at("S10"), ("fail", 1));
 
     repo.write(
         ALLOW,
-        format!("{allow}  S10 python:samplelib GPL-3.0-only a reason\n"),
+        format!("{allow}  S10 rust:samplelib@1.0 GPL-3.0-only a reason\n"),
     );
     repo.commit();
     repo.public().all(&["S3", "S10", "S22"], ("pass", 0));

@@ -265,7 +265,7 @@ fn proof_files_are_read_as_python_reads_them() {
             "--verdict",
             "pass",
         ];
-        assert_same(&h, &args, false, name);
+        assert_same(&h, &args, true, name);
     };
     save("flow.yaml", FLOW.as_bytes());
     const WHOLE: &str = "- claim: x\n  status: merged\n  role: led\n";
@@ -273,7 +273,7 @@ fn proof_files_are_read_as_python_reads_them() {
     save("timed.yaml", timed.as_bytes());
     let measured = format!("{WHOLE}  date: 2026-11-03\n  metric: 2026-11-01\n  metric_scope: x\n");
     save("metric.yaml", measured.as_bytes());
-    // An address native does not take, which Python does.
+    // Keep an explicit port in the source URL.
     let local = FULL.replace("https://example.com/a", "http://localhost:8080/a");
     save("local.json", format!("[{local}]").as_bytes());
     let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
@@ -290,15 +290,13 @@ fn proof_files_are_read_as_python_reads_them() {
     ] {
         let path = write(&format!("{folder}/{name}"), text.as_bytes());
         let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
-        assert_same(&h, &["work", "proofs", "import", dir], false, folder);
+        assert_same(&h, &["work", "proofs", "import", dir], true, folder);
     }
 }
 
-/// With a kept copy of a piped proof list, native may hand it to Python. The
-/// launcher side is in `tests/unit/test_rust25_component.py`: the recorder runs
-/// an older launcher.
+/// Buffered and direct pipes must use the same project validation.
 #[test]
-fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
+fn piped_proof_lists_validate_project_dates_natively() {
     use std::io::Write;
     use std::process::{Command, Stdio};
     strict("2026-11-20T09:00:00+00:00");
@@ -307,7 +305,7 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    let args = ["work", "proofs", "save", "--file", "-", "--verdict", "pass"];
+    let args = ["work", "proofs", "save", "--file", "-"];
     let piped = |mut command: Command, text: &str| {
         let mut child = command
             .stdin(Stdio::piped())
@@ -332,15 +330,49 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         }
         command
     };
-    // Python reads a lone surrogate in a note, so native must not answer.
+    // The CLI logs failed commands. No proof data may change.
+    let tree = || {
+        let mut files = Vec::new();
+        walk(&h.data, &h.data, &mut files);
+        files.sort();
+        files
+    };
+    let before = tree();
+    let dated_project = "- claim: kept\n  project: 2026-11-03\n";
+    for kept in [true, false] {
+        let result = piped(native(kept), dated_project);
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(
+            result.stdout,
+            b"error: proof 1: project is text (breaks US-129)\n"
+        );
+        assert!(result.stderr.is_empty());
+        assert_eq!(tree(), before);
+    }
+    let native = |kept| {
+        let mut command = native(kept);
+        command.args(["--verdict", "pass"]);
+        command
+    };
+    let result = piped(native(true), dated_project);
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(result.stdout, b"error: proof 1: a proof with verdict pass needs a status, a role and a date or window (breaks US-129)\n");
+    assert_eq!(tree(), before);
+    let quoted = "- claim: quoted\n  project: '2026-11-03'\n  date: 2026-11-03\n  status: merged\n  role: led\n";
+    assert_eq!(piped(native(true), quoted).status.code(), Some(0));
+    let saved = fs::read_to_string(h.data.join("work/proofs/records.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["project"], "2026-11-03");
+
+    // An unused note cannot change a saved proof.
     let noted =
         r#"[{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","note":"\ud800"}]"#;
-    assert_eq!(piped(native(true), noted).status.code(), Some(64));
-    assert_eq!(piped(native(false), noted).status.code(), Some(2));
-    // The same for a proof that only Python can build.
+    assert_eq!(piped(native(true), noted).status.code(), Some(0));
+    assert_eq!(piped(native(false), noted).status.code(), Some(0));
+    // A port is part of the source URL.
     let local = r#"[{"claim":"x","status":"merged","role":"led","date":"2026-11-03","url":"http://localhost:8080/a","fetched_at":"2026-11-03"}]"#;
-    assert_eq!(piped(native(true), local).status.code(), Some(64));
-    assert!(!h.data.join("work/proofs/records.jsonl").exists());
+    assert_eq!(piped(native(true), local).status.code(), Some(0));
+    assert!(h.data.join("work/proofs/records.jsonl").exists());
     let dated = "- claim: 2026-11-01\n  date: 2026-11-03\n";
     let refused = piped(native(true), dated);
     assert_eq!(refused.status.code(), Some(2));

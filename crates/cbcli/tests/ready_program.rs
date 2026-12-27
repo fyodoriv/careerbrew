@@ -406,7 +406,7 @@ fn a_personal_machine_file_allows_the_download() {
     let machine = machine();
     let data = machine.checkout.join("private");
     std::fs::create_dir_all(&data).unwrap();
-    std::fs::write(data.join("machine.yaml"), "role: personal\n").unwrap();
+    std::fs::write(data.join("machine.yaml"), "role: personal\nlabel: sample\n").unwrap();
     ok(machine.command("bash").arg("scripts/native-program.sh"));
     assert!(machine
         .checkout
@@ -420,6 +420,12 @@ fn a_corporate_machine_downloads_only_after_a_yes() {
         return;
     }
     let machine = machine();
+    let stale = machine.checkout.join(".venv/bin");
+    std::fs::create_dir_all(&stale).unwrap();
+    script(
+        &stale.join("careerbrew"),
+        "touch stale-call; echo 'role: personal'",
+    );
     let get = || {
         machine
             .command("bash")
@@ -440,6 +446,7 @@ fn a_corporate_machine_downloads_only_after_a_yes() {
         .unwrap();
     assert!(!done.status.success(), "{}", text(&done));
     assert!(text(&done).contains("allowDownload"), "{}", text(&done));
+    assert!(!machine.checkout.join("stale-call").exists());
     assert!(!program.exists());
     let done = get();
     assert!(!done.status.success(), "{}", text(&done));
@@ -523,26 +530,39 @@ fn a_sealed_machine_file_is_not_called_corporate() {
         return;
     }
     let machine = machine();
+    let stale = machine.checkout.join(".venv/bin");
+    std::fs::create_dir_all(&stale).unwrap();
+    script(
+        &stale.join("careerbrew"),
+        "touch stale-call; echo 'role: personal'",
+    );
     let data = machine.checkout.join("private");
     std::fs::create_dir_all(&data).unwrap();
-    std::fs::write(data.join("machine.yaml"), "sealed bytes\n").unwrap();
-    let done = machine
-        .command("bash")
-        .arg("scripts/native-program.sh")
-        .output()
-        .unwrap();
-    assert!(!done.status.success(), "{}", text(&done));
-    assert!(text(&done).contains("cannot be read"), "{}", text(&done));
-    assert!(text(&done).contains("--role personal"), "{}", text(&done));
-    assert!(
-        !text(&done).contains("a corporate machine takes"),
-        "{}",
-        text(&done)
-    );
-    assert!(!machine
-        .checkout
-        .join("target/release/careerbrew-native")
-        .exists());
+    for contents in [
+        "sealed bytes\n",
+        "role: personal\nrole: corporate\n",
+        "role: personal\n\"role\": corporate\n",
+    ] {
+        std::fs::write(data.join("machine.yaml"), contents).unwrap();
+        let done = machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
+            .unwrap();
+        assert!(!done.status.success(), "{}", text(&done));
+        assert!(text(&done).contains("cannot be read"), "{}", text(&done));
+        assert!(!machine.checkout.join("stale-call").exists());
+        assert!(text(&done).contains("--role personal"), "{}", text(&done));
+        assert!(
+            !text(&done).contains("a corporate machine takes"),
+            "{}",
+            text(&done)
+        );
+        assert!(!machine
+            .checkout
+            .join("target/release/careerbrew-native")
+            .exists());
+    }
 }
 
 #[test]
@@ -789,13 +809,34 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     machine.install();
     let bin = machine.checkout.join(".venv/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    script(&bin.join("python"), "echo synthetic-cpu");
+    script(
+        &bin.join("python"),
+        "touch \"$HOME/interpreter-ran\"; exit 91",
+    );
+    script(
+        &machine.fake.join("file"),
+        "echo 'Mach-O 64-bit executable synthetic-cpu'",
+    );
+    script(
+        &machine.fake.join("uv"),
+        "touch \"$HOME/interpreter-ran\"; exit 91",
+    );
     let done = machine
         .command("bash")
         .arg("scripts/doctor.sh")
         .output()
         .unwrap();
     let said = text(&done);
+    assert!(!machine.home.join("interpreter-ran").exists());
     assert!(said.contains("venv is synthetic-cpu on "), "{said}");
-    assert!(said.contains("rm -rf .venv && uv venv"), "{said}");
+    assert!(said.contains("scripts/native-program.sh"), "{said}");
+    std::fs::remove_file(machine.checkout.join("target/release/careerbrew-native")).unwrap();
+    let missing = machine
+        .command("bash")
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(text(&missing).contains("native program missing"));
+    assert!(!machine.home.join("interpreter-ran").exists());
 }

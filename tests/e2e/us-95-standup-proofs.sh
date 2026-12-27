@@ -4,12 +4,11 @@
 source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW="2026-10-19T09:40" CAREERBREW_NOTIFY=off  # a Monday, before the 10:00 standup: since Friday 10:00
 cb init >/dev/null
-"$ROOT/.venv/bin/python" -c 'from careerbrew import store
-from careerbrew.work import evidence
-store.append_jsonl(evidence.evidence_path(), [
-  {"id": "pr:acme/shop#12", "kind": "pr", "repo": "acme/shop", "title": "PROJ-21 add the export endpoint", "url": "https://github.example.com/acme/shop/pull/12", "at": "2026-10-16T14:00:00-04:00", "tags": [], "origin": "user"},
-  {"id": "pr:acme/shop#9", "kind": "pr", "repo": "acme/shop", "title": "PROJ-40 close the ledger", "url": "https://github.example.com/acme/shop/pull/9", "at": "2026-10-14T14:00:00-04:00", "tags": [], "origin": "user"},
-  {"id": "pr:acme/shop#14", "kind": "pr", "repo": "acme/shop", "title": "PROJ-60 retry the webhook", "url": "https://github.example.com/acme/shop/pull/14", "at": "2026-10-16T15:00:00-04:00", "tags": [], "origin": "user"}])'
+data_write work/evidence.jsonl <<'JSONL'
+{"at": "2026-10-16T14:00:00-04:00", "id": "pr:acme/shop#12", "kind": "pr", "origin": "user", "repo": "acme/shop", "tags": [], "title": "PROJ-21 add the export endpoint", "url": "https://github.example.com/acme/shop/pull/12"}
+{"at": "2026-10-14T14:00:00-04:00", "id": "pr:acme/shop#9", "kind": "pr", "origin": "user", "repo": "acme/shop", "tags": [], "title": "PROJ-40 close the ledger", "url": "https://github.example.com/acme/shop/pull/9"}
+{"at": "2026-10-16T15:00:00-04:00", "id": "pr:acme/shop#14", "kind": "pr", "origin": "user", "repo": "acme/shop", "tags": [], "title": "PROJ-60 retry the webhook", "url": "https://github.example.com/acme/shop/pull/14"}
+JSONL
 cat > "$SCRATCH/rows.json" <<'JSON'
 [{"title": "Order export", "status": "In review", "owner": "me", "keys": ["PROJ-21"]},
  {"title": "Billing ledger", "status": "Done", "owner": "me", "keys": ["PROJ-40"]},

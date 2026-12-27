@@ -853,10 +853,9 @@ impl State {
         } else {
             self.tokens.pinned.clone()
         };
-        if !open_browser(&format!(
-            "http://127.0.0.1:{}/#/{view}&token={token}",
-            self.port
-        )) {
+        // Browser diagnostics can repeat the sign-in URL in the server log.
+        let url = format!("http://127.0.0.1:{}/#/{view}&token={token}", self.port);
+        if !launch_browser(&url, true) {
             return Err(Ok(api_error(
                 409,
                 format!("could not open a browser from the web app here ({SIGN_IN})"),
@@ -1153,6 +1152,21 @@ impl State {
 
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
+        careerbrew_day::meetings::forget_link();
+        let outcome = self.handle_once(req, body);
+        if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+            return Outcome::Answer(send_json(400, &json::error(&error), &[]));
+        }
+        match outcome {
+            // Python would fetch the calendar link a second time.
+            Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => Outcome::Answer(
+                send_json(500, &json::error(careerbrew_day::meetings::LINK_STOP), &[]),
+            ),
+            outcome => outcome,
+        }
+    }
+
+    fn handle_once(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
         match req.method.as_str() {
             "GET" if path.starts_with("/api/session") => {
@@ -1485,6 +1499,10 @@ pub enum Outcome {
 /// Python `webbrowser.open`: each `BROWSER` entry gets the link, then the
 /// platform opener. True when one opens it.
 pub fn open_browser(url: &str) -> bool {
+    launch_browser(url, false)
+}
+
+fn launch_browser(url: &str, silence_stderr: bool) -> bool {
     let entries = std::env::var("BROWSER").unwrap_or_default();
     let platform = if cfg!(target_os = "macos") {
         "open"
@@ -1496,13 +1514,13 @@ pub fn open_browser(url: &str) -> bool {
         .split(':')
         .filter(|entry| !entry.is_empty())
         .chain([platform])
-        .any(|entry| open_with(entry, url));
+        .any(|entry| open_with(entry, url, silence_stderr));
     opened
 }
 
 /// One `BROWSER` entry. With `%s` it is a command line, split as a shell does,
 /// where a last `&` leaves the browser running; without, it is one program.
-fn open_with(entry: &str, url: &str) -> bool {
+fn open_with(entry: &str, url: &str, silence_stderr: bool) -> bool {
     use std::os::unix::process::CommandExt;
     let templated = entry.contains("%s");
     let mut words = if templated {
@@ -1526,6 +1544,9 @@ fn open_with(entry: &str, url: &str) -> bool {
     command
         .args(words.iter().map(|word| word.replace("%s", url)))
         .stdin(std::process::Stdio::null());
+    if silence_stderr {
+        command.stderr(std::process::Stdio::null());
+    }
     if background {
         command
             .process_group(0)

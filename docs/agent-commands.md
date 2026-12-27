@@ -2,7 +2,7 @@
 
 Run every command from the repo root.
 `careerbrew` is the installed launcher: it runs the checkout that `careerbrew where` prints, not a linked worktree.
-In a linked worktree, or after only `uv sync`, run `uv run careerbrew` in place of `careerbrew`.
+In a linked worktree, use `scripts/native.sh` in place of `careerbrew`. Run `scripts/build-native.sh` before the doctor or checkup.
 
 Native commands that use the generated argument parser accept both
 `report list --top=3` and `report list --top 3`. Use switches such as
@@ -19,12 +19,12 @@ Native commands that use the generated argument parser accept both
 | Health check | `scripts/doctor.sh` |
 | Checkup (whole repo: when it last ran here and the commits since, open PRs and branches, health, the hosted gate on main, broken stories, speed, P0s, monthly audit) | `scripts/checkup.sh` (ends with a run page and one summary line; a copy stays at `.metrics/checkup.html`; it reads the gate from `scripts/hosted-gate.sh`, and `CHECKUP_LOCAL_GATE=1` runs `scripts/check.sh` here instead); agents: `/careerbrew-checkup`, which ends by filing each problem found (duplicate search first, drafts checked with `careerbrew privacy scan --file`) |
 | What a long run did, its blockers, and next commands (content-free, for agents) | `careerbrew report latest --json` (open the page: `careerbrew open --report latest`) |
-| Install | `uv sync` |
-| One test (hosted CI only; the `block-local-tests` hook blocks it here) | `uv run pytest tests/test_file.py::test_name -q` |
+| Install the native program | `scripts/native-program.sh` |
+| One test (hosted CI only; the `block-local-tests` hook blocks it here) | `cargo test --locked -p careerbrew-cli --test step_registry` |
 | Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
-| Several related test files (hosted CI only) | `heavy-run uv run pytest -q -n 8 <files>` |
-| Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
-| Type check | `uv run pyright` |
+| Several related test files (hosted CI only) | `cargo test --locked -p careerbrew-cli --test step_registry --test step_report_html` |
+| Lint and format | `rustfmt --edition 2021 --check <changed Rust files>`. Hosted CI runs `cargo clippy` |
+| Type check | `cargo check --locked -p careerbrew-cli` |
 | Fast gate (hosted CI only; unit tests run in parallel with pytest-xdist, `UNIT_JOBS=0` runs them one by one) | `scripts/check.sh fast` |
 | Full gate with e2e (optional on your machine: the hosted checks run it for every pull request, [`docs/ci.md`](ci.md); eligible steps cache by their inputs; leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries) | `scripts/check.sh` (`NO_CACHE=1` for a full rerun) |
 | Run only some gate steps, or one share of the e2e stories (the hosted parts do this, [`docs/ci.md`](ci.md) "Parallel parts") | `CHECK_STEPS="unit exercises" scripts/check.sh` · `CHECK_STEPS=e2e E2E_SHARD=1/2 scripts/check.sh` |
@@ -42,9 +42,10 @@ Native commands that use the generated argument parser accept both
 | Replay one component's phases against the recorded answers (no Python; `scripts/component-oracle.sh replay` runs them all) | `cargo xtask replay --step rust-07 --candidate <absolute-path> --out <new-file>` |
 | Rebuild the knowledge files from the research files | `cargo xtask import-research [--root <dir>]`; builds every file before the first write; controls: `xtask/tests/import_research.rs` |
 | Run the built program from a script or hook (the leak check does) | `scripts/native.sh <args>`; it needs the pinned Rust, and the first run in a fresh checkout compiles the program, which can take minutes |
-| Regenerate the action registry and the native route table after a CLI change (a command, an argument, a help string, or a terminal-only, confirm or agent note) | `cargo xtask gen-registry --python .venv/bin/python` (the `registry` gate step runs `--check` with no Python: it checks that the committed files agree) |
+| Update CLI commands, arguments, help or notes | Edit `crates/cbcli/registry/registry.json`, then run `cargo xtask gen-registry` to refresh routes. Use `--from <registry.json>` to import a reviewed snapshot. The importer checks every action and its command before writing either file. Add `--check` to compare without writing. |
+| Seed browser tests and measure API timing | Run `scripts/build-native.sh` first. Both `web-seed` and `api-timing` use the release CLI for watcher turns. A seed stops on any failed step. |
 | Regenerate the policy Unicode tables after a Python upgrade | `cargo xtask gen-policy-tables --python .venv/bin/python crates/policy/src/tables.rs` |
-| Fix a merge conflict in `crates/cbcli/registry/registry.json` or `config/native-routes.txt` after merging `main` | Never merge the generated files by hand. Take main's copy (`git checkout --theirs -- crates/cbcli/registry/registry.json config/native-routes.txt`), run `cargo xtask gen-registry --python .venv/bin/python`, and stage both files. The command rebuilds them from the CLI parser, so the result holds main's actions and yours. |
+| Resolve registry and route conflicts | Reconcile both sets of action rows, help and notes in the registry and preserve existing route choices. Run `cargo xtask gen-registry` followed by `cargo xtask gen-registry --check`. |
 | Speed report | `scripts/metrics.sh` |
 | README Proof numbers from hosted CI ([`metrics.md`](metrics.md), "README proof") | `gh workflow run ci.yml --ref <branch> -f part=proof`, then `scripts/metrics.sh proof <run-id>` |
 | Capability coverage (runs each distinct story once per report; cross-run reuse is unqualified) | `scripts/metrics.sh capability-coverage` |
@@ -52,7 +53,7 @@ Native commands that use the generated argument parser accept both
 | Hosted checks of a pull request (the gate on clean GitHub runners; rules in [`docs/ci.md`](ci.md)) | `gh pr checks <pr>`; a failed run: `gh run view <run-id> --log-failed` |
 | Open PRs for an assigned task | `gh pr list` |
 | Open work before choosing a task | `scripts/open-work.sh` lists your open PRs and checks branch tips from the last 14 days against merges by all authors. Use `--all` to include older tips. A closed PR flags its branch for review. Only a merge into the selected base lets the scan skip a tip. Both modes stop after 60 seconds and report unread branches. Each checkout shares completed results for up to 10 minutes per mode. Changed refs or a different signed-in account invalidate the result. Failed origin fetches and GitHub lookups leave the report incomplete and uncached. Uncommitted changes are checked every time. |
-| Cut a release (automatic on green `main` for `feat`/`fix`/`perf`/breaking commits; `pyproject.toml` holds the installed version `careerbrew.__version__` reads) | `.github/workflows/release-on-need.yml` tags `vX.Y.Z` and publishes notes from commit subjects after green CI + `public-readiness`; retry with `gh workflow run release-on-need.yml`. To move `pyproject.toml`: `scripts/release.sh <x.y.z>` on a branch, then a PR (version, `uv.lock`, `CHANGELOG.md`); the workflow tags it (`scripts/release.sh tag` is the manual fallback) |
+| Cut a release (automatic on green `main` for `feat`/`fix`/`perf`/breaking commits) | `.github/workflows/release-on-need.yml` tags `vX.Y.Z` and publishes notes from commit subjects after green CI + `public-readiness`; retry with `gh workflow run release-on-need.yml`. To update `crates/vault/Cargo.toml`, run `scripts/release.sh <x.y.z>` on a branch, then a PR (version, `Cargo.lock`, `CHANGELOG.md` and Python package files while present); the workflow tags it (`scripts/release.sh tag` is the manual fallback) |
 | Public-readiness baseline for the open-source release (one line per exposure surface S1 to S22: id, kind, status, count; reads a git ref, never prints matched text; exit 0 only when no surface is `fail` or `error`) | `scripts/public-readiness.sh [--tree <git-ref>]`; owner mode on the owner's Mac: `--release` (adds the private pattern, the privacy scan, the guard, plugin-name and owner-place checks, and the review signatures in `docs/proof/public-readiness.md`); `--tree-hash` prints the hash a signature must carry; `--list-binaries` prints the path and hash of each non-text file for the S7 inventory (one row file per file, `docs/proof/public-readiness-binaries.d/<path>.tsv`); `--first-run` makes S17 run setup, doctor and the fast gate in a scratch copy that holds one commit, like a clone (slow; a failed S17 names each failing command by its place and script, and for the gate its failed step ids from the copy's `.metrics/events.jsonl`, for example `failed=4:check.sh(unit)`; never a line a command printed); `--allow-home-override` lets S16 and S20 read the data folder that `CAREERBREW_HOME` names (without it they are `unmeasured` when it is set) |
 | The public release tree (the ref without the paths in `config/public-release-exclude.txt`; every readiness check and the signature hash read this tree, and the summary line says `excluded=<files>`) | `scripts/public-readiness.sh --write-release-tree <new-dir> [--tree <git-ref>]` writes it; `--release-tree-id` prints its git tree id for `git commit-tree`; `--list-dangling` prints each file that points to a left-out path (surface S21), with its count of paths; add `--released` to every run on the release commit itself |
 | Work the whole queue, then keep watching it (agents) | `/careerbrew-grind`: checkup and its HTML page, open work, every open issue by the owner and unblocked task, a batch report, then the agentbrew `watch-issues` skill (polls every 5 minutes) |

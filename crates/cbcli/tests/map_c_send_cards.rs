@@ -18,7 +18,7 @@ const UNREADABLE: &str =
 /// A synthetic key: the bytes 0 to 31.
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-// --- test_public_cards.py ---
+// --- public cards ---
 
 /// A home that seals what it writes.
 fn sealed_home(files: &[(&str, &str)]) -> Home {
@@ -111,7 +111,7 @@ fn a_sealed_application_log_with_no_key_warns_and_makes_no_key() {
     assert!(!home.base.join("backup.key").exists());
 }
 
-// --- test_linkedin.py ---
+// --- LinkedIn draft privacy ---
 
 fn evidence(titles: &[&str]) -> String {
     titles
@@ -169,10 +169,9 @@ fn a_term_appended_to_the_sealed_terms_file_is_scrubbed_from_the_block() {
         Store::new(&home.data, true, &keys)
             .write_text(&terms, seed)
             .unwrap();
-        assert_eq!(
-            std::fs::read(&terms).unwrap().ends_with(b"="),
-            seed.is_empty()
-        );
+        let raw = std::fs::read(&terms).unwrap();
+        assert!(raw.starts_with(careerbrew_vault::MAGIC));
+        assert_eq!(raw.ends_with(b"="), seed.is_empty());
         append(&terms, "Zorblax\n");
         let text = block(&home);
         assert!(text.contains("rollout to all regions"), "{text}");

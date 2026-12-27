@@ -541,10 +541,18 @@ impl SavedTexts {
     }
 }
 
-/// `str(value)` of a saved `due`, as `if task.get("due")` guards it: Some(None)
-/// for a value Python counts as false, None for one this port cannot print.
-fn due_text_of(value: &Canon) -> Option<Option<String>> {
-    let empty = match value {
+/// POST /api/tasks validates the string form but saves the original JSON value.
+pub fn api_due(value: &Canon) -> bool {
+    empty_due(value)
+        || match value {
+            Canon::Str(s) => iso_date(s).is_some(),
+            Canon::Int(_) | Canon::Float(_) => py_repr(value).and_then(|s| iso_date(&s)).is_some(),
+            _ => false,
+        }
+}
+
+fn empty_due(value: &Canon) -> bool {
+    match value {
         Canon::Null | Canon::Bool(false) => true,
         Canon::Int(n) => n.to_string() == "0",
         Canon::Float(f) => *f == 0.0,
@@ -552,8 +560,13 @@ fn due_text_of(value: &Canon) -> Option<Option<String>> {
         Canon::List(items) => items.is_empty(),
         Canon::Map(pairs) => pairs.is_empty(),
         _ => false,
-    };
-    if empty {
+    }
+}
+
+/// `str(value)` of a saved `due`, as `if task.get("due")` guards it: Some(None)
+/// for a value Python counts as false, None for one this port cannot print.
+fn due_text_of(value: &Canon) -> Option<Option<String>> {
+    if empty_due(value) {
         return Some(None);
     }
     Some(Some(match value {
@@ -825,10 +838,6 @@ fn compact_date_prefix(day: &str) -> Option<&str> {
     (day.len() == 10 && day.as_bytes()[4] != b'-')
         .then_some(day.get(..8))
         .flatten()
-}
-
-pub fn has_valid_compact_date_prefix(day: &str) -> bool {
-    compact_date_prefix(day).and_then(iso_date).is_some()
 }
 
 fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<chrono::NaiveDate> {

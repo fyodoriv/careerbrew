@@ -313,7 +313,7 @@ fn restored(files: &Value, root: &Path, base: &Path) {
 }
 
 /// The owner's edited PM draft is the end's output, and the end stays native
-/// (`test_issue_265.py`).
+/// (#265).
 #[test]
 fn a_first_day_end_shows_the_edited_draft_as_python_does() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();

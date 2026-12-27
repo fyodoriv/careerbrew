@@ -31,7 +31,10 @@ fn isolated(dir: &Path, cmd: &mut Command) {
 fn checkup_sections_and_result() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
+    stub(dir, ".venv/bin/python", "touch unexpected-call; exit 91");
+    assert!(root().join("scripts/check.sh").is_file());
     for name in ["open-prs", "doctor", "hosted-gate", "metrics", "open-work"] {
+        assert!(root().join(format!("scripts/{name}.sh")).is_file());
         stub(
             dir,
             &format!("scripts/{name}.sh"),
@@ -96,6 +99,7 @@ esac"#,
         let run = |cmd: &mut Command| {
             isolated(dir, cmd);
             let out = cmd.env("PAGES", pages).env("FAIL", fail).output().unwrap();
+            assert!(!dir.join("unexpected-call").exists());
             assert_eq!(out.status.success(), ok, "{out:?}");
             assert_eq!(
                 fs::read_to_string(dir.join("result")).unwrap(),
@@ -163,8 +167,14 @@ fn report_fixture(dir: &Path) {
         fs::copy(root().join(script), dir.join(script)).unwrap();
     }
     std::os::unix::fs::symlink(bin, dir.join("renderer")).unwrap();
+    stub(
+        dir,
+        "target/release/careerbrew-native",
+        r#"exec ./renderer "$@""#,
+    );
     stub(dir, "scripts/native.sh", r#"exec ./renderer "$@""#);
     stub(dir, "uv", "touch unexpected-call; exit 91");
+    stub(dir, ".venv/bin/python", "touch unexpected-call; exit 91");
     stub(
         dir,
         "cargo",
@@ -212,22 +222,24 @@ fn missing_home_hands_the_page_to_the_fallback_before_writing() {
     let dir = tmp.path();
     report_fixture(dir);
     stub(dir, "scripts/hosted-gate.sh", "echo passed");
-    // Stand in for the fallback with the real renderer and a known synthetic HOME.
     stub(
         dir,
-        ".venv/bin/python",
+        "scripts/native.sh",
         r#"
-[ "$1 $2" = "-m careerbrew.report" ] || exit 91
+[ "$1" = __report-html ] || exit 91
 [ ! -e .metrics/checkup.html ] && [ ! -e "$CAREERBREW_HOME/out/reports" ] || exit 92
-echo "$3" >>fallback
-shift 2
-HOME="$PWD" exec ./renderer __report-html "$@""#,
+if [ -n "$HOME" ]; then echo "$2" >>fallback; else echo "$2" >>initial; fi
+exec ./renderer "$@""#,
     );
     let out = report_command(dir, env!("CARGO_BIN_EXE_repo-checkup"))
         .env_remove("HOME")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}"); // The synthetic doctor fails.
+    assert_eq!(
+        fs::read_to_string(dir.join("initial")).unwrap(),
+        "enabled\nhtml\n"
+    );
     assert_eq!(
         fs::read_to_string(dir.join("fallback")).unwrap(),
         "enabled\nhtml\n"
@@ -278,6 +290,7 @@ checkup: needs work (see above)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
+    assert!(!dir.join("unexpected-call").exists());
     let page = fs::read_to_string(dir.join("out/checkup.html")).unwrap();
     for part in [
         "<strong>Verdict:</strong> needs work (see above)",

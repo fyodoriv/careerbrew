@@ -247,9 +247,9 @@ if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
   step unit python_retired
 fi
 # These two read no Python, so they stay when pyproject.toml goes (#2462).
-if [ -f pyproject.toml ] || [ -d crates/cbcli/registry ]; then
-  # The committed action registry and route table agree with each other (rust-03). It reads no Python: the
-  # live parser comparison is a Rust test (xtask/tests/gen_registry.rs). It never caches.
+if [ -f crates/cbcli/Cargo.toml ] || [ -d crates/cbcli/registry ]; then
+  # Check the committed registry against its routes without Python or a cache (rust-03).
+  # xtask/tests/gen_registry.rs checks snapshot imports and rejected writes.
   registry_checks() {
     cargo xtask gen-registry --check || return 1
     # Catch stale day-run session instructions in the checks job (#882). The test

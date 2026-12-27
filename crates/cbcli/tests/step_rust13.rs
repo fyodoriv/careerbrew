@@ -15,7 +15,7 @@ fn prepare_setup(setup: &Setup) -> Home {
 }
 #[path = "common/terminal.rs"]
 mod terminal;
-use terminal::assert_same_tty;
+use terminal::{assert_same_tty, observe_tty};
 
 use common::*;
 use std::os::unix::fs::PermissionsExt;
@@ -1150,6 +1150,74 @@ fn day_inbox_reads_jira_and_github_connectors() {
     }
 }
 
+/// A Jira connector is asked before a plugin's Jira source (#2517).
+#[test]
+fn day_inbox_asks_a_jira_connector_before_a_plugin_source() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-connector-before-plugin",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", JIRA_CONNECTOR),
+            PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+            ),
+            (
+                "plugins/demo/sources.yaml",
+                "sources:\n- {kind: jira, base_url: 'https://other.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+            ),
+            CONNECTOR_TICKET,
+            OTHER_TICKET,
+        ],
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let fixtures = home.data.join("fixtures");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let args = ["day", "inbox"];
+    assert_same(&home, &args, true, "day.inbox connector before plugin");
+    assert_same_tty(&home, &args, "day.inbox connector before plugin");
+    let out = observe_tty(&home, &args, &Side::Native);
+    assert!(out.stdout.contains("ABC-7"), "{out:?}");
+    assert!(!out.stdout.contains("XYZ-1"), "{out:?}");
+}
+
+/// A GitHub connector gives a proposed repository its link.
+#[test]
+fn day_inbox_links_a_proposed_repo_from_a_gh_connector() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-gh-connector-link",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: gh, host: git.example.invalid}\n",
+            ),
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    memory: /synthetic/notes.md\n    sources: []\n    proposed:\n    - {kind: repo, ref: sample/demo}\n",
+            ),
+        ],
+    });
+    let args = ["day", "inbox"];
+    assert_same(&home, &args, true, "day.inbox gh connector link");
+    assert_same_tty(&home, &args, "day.inbox gh connector link");
+    let out = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        out.stdout
+            .contains("https://git.example.invalid/sample/demo"),
+        "{out:?}"
+    );
+}
+
 /// One `day inbox` asks a Jira connector for assigned tickets one time.
 #[test]
 fn day_inbox_asks_a_jira_connector_once() {
@@ -1836,7 +1904,7 @@ const ADD_FIRST: &[&str] = &["work", "task", "First synthetic task", "--why", "s
 fn work_task_matches_python() {
     strict(NOW);
     let fresh = plain("task-fresh", &[]);
-    let served: [&[&str]; 6] = [
+    let served: [&[&str]; 9] = [
         &[
             "work",
             "task",
@@ -1873,6 +1941,26 @@ fn work_task_matches_python() {
         &["work", "task", "No why", "--link", "plain-note"],
         &["work", "task", "Mine", "--source", "user"],
         &["work", "task", "Empty due", "--why", "x", "--due", ""],
+        // Python takes every ISO form, and names what is no date.
+        &[
+            "work",
+            "task",
+            "Short date",
+            "--why",
+            "x",
+            "--due",
+            "20261201",
+        ],
+        &[
+            "work",
+            "task",
+            "Week date",
+            "--why",
+            "x",
+            "--due",
+            "2026-W49-2",
+        ],
+        &["work", "task", "No date", "--why", "x", "--due", "tomorrow"],
     ];
     for args in served {
         assert_same(&fresh, args, true, "work.task");
@@ -1989,9 +2077,7 @@ fn work_task_refuses_what_it_cannot_repeat() {
         "work.task sealed"
     ));
     let fresh = plain("task-refuse", &[]);
-    let refused: [&[&str]; 5] = [
-        &["work", "task", "T", "--why", "x", "--due", "20261201"],
-        &["work", "task", "T", "--why", "x", "--due", "tomorrow"],
+    let refused: [&[&str]; 3] = [
         &[
             "work",
             "task",
@@ -3444,10 +3530,10 @@ fn feed_transcript_names_a_damaged_reply() {
         "{\"n\":1}\n{\"n\":NaN}",
         "{\"id\":\"\\ud800\"}",
     ] {
-        assert_hands_over_damaged(&home, &args, content, || {
+        common::assert_repairs(&home, &args, content, || {
             std::fs::write(file, reply(content)).unwrap();
         });
-        assert_hands_over_damaged(&home, &args, content, || {
+        common::assert_repairs(&home, &args, content, || {
             std::fs::write(&saved, content).unwrap();
             let pointer = format!("Full output saved to: {}", saved.display());
             std::fs::write(file, reply(&pointer)).unwrap();
@@ -3748,7 +3834,11 @@ fn named_where_python_stops(
     want: &str,
     damage: &dyn Fn(),
 ) {
-    assert_one_sentence(home, args, want, damage);
+    if key == "named/reply-type" || want == "error: work/team.yaml is not valid YAML" {
+        common::assert_repairs(home, args, key, damage);
+    } else {
+        assert_one_sentence(home, args, want, damage);
+    }
     let stops = oracle::answer(key, input, || {
         restore(home);
         damage();
@@ -3763,9 +3853,8 @@ fn named_where_python_stops(
     assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
 }
 
-/// Python reads this input, so native writes nothing and hands it over: the
-/// person sees the recorded Python answer.
-fn left_to_python(
+/// Keep the recorded Python control for a damaged input.
+fn repair_with_recorded_control(
     home: &Home,
     args: &[&str],
     key: &str,
@@ -3782,15 +3871,15 @@ fn left_to_python(
         want["stdout"].as_str().unwrap().contains(said),
         "{key}: {want}"
     );
-    assert_hands_over_damaged(home, args, key, change);
+    common::assert_repairs(home, args, key, change);
 }
 
 /// A tool input with a JSON schema, and names and numbers Python never reads.
 const SCHEMA: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Write","input":{"type":["string","null"],"properties":{"type":{"type":"string"},"id":{},"name":{},"text":{}},"id":1e20,"name":1e400}}]}}"#;
 
-/// Each of these forms Python reads, so none gets a sentence (#2275).
+/// Keep Python controls for forms that now need a repair.
 #[test]
-fn feed_transcript_leaves_what_python_reads_to_python() {
+fn feed_transcript_refuses_damaged_replies_and_saved_state() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-odd");
     let args = ["work", "feed", "transcript", session.as_str()];
@@ -3803,7 +3892,7 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
     let text = format!("{CALL}{big}\n");
     let input = serde_json::json!([NOW, text]);
-    left_to_python(
+    repair_with_recorded_control(
         &home,
         &args,
         "reply-large-number",
@@ -3813,8 +3902,8 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             std::fs::write(file, &text).unwrap();
         },
     );
-    // A cut emoji in a reply that would be stored is Python's.
-    assert_hands_over_damaged(&home, &args, "cut emoji in a reply", || {
+    // A cut emoji in a stored reply needs repair.
+    common::assert_repairs(&home, &args, "cut emoji in a reply", || {
         std::fs::write(file, CALL.replace("Synthetic", "Synthetic \\ud83d")).unwrap();
     });
     // Python stops on this one, and says it.
@@ -3824,14 +3913,14 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     });
     // Memory sync is off: Python never reads its saved state.
     let input = serde_json::json!([NOW, "memory state never read"]);
-    left_to_python(&home, &args, "memory-never-read", input, "stored ", &|| {
+    repair_with_recorded_control(&home, &args, "memory-never-read", input, "stored ", &|| {
         std::fs::write(file, CALL).unwrap();
         put("work/memory-sync.json", "[1]");
     });
     // `--since` cuts each reply: Python never reads the saved cycle.
     let late = [&args[..], &["--since", "2030-01-01T00:00:00Z"]].concat();
     let input = serde_json::json!([NOW, "since cuts each reply"]);
-    left_to_python(&home, &late, "since-cuts-all", input, "stored ", &|| {
+    repair_with_recorded_control(&home, &late, "since-cuts-all", input, "stored ", &|| {
         std::fs::write(file, CALL).unwrap();
         put("work/feed/feed-cycle.json", "[1]");
     });
@@ -4179,5 +4268,55 @@ fn day_inbox_asks_jira_once() {
             requests,
             "{id}"
         );
+    }
+}
+
+#[test]
+fn day_inbox_skips_a_denied_jira_connector() {
+    strict(NOW);
+    for (id, allowed, expected) in [
+        ("inbox-denied-jira", "[github]", 0),
+        ("inbox-allowed-jira", "[jira]", 1),
+    ] {
+        let (port, asked) = counting_jira(
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+        );
+        let connector = format!(
+            "connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'op://synthetic/item/field'}}\n"
+        );
+        let manifest =
+            format!("name: demo\nversion: '1'\npolicy:\n  allowed_connectors: {allowed}\n");
+        let files = [
+            PLAIN,
+            PLUGIN_LOCK,
+            (
+                "work/connectors.yaml",
+                Box::leak(connector.into_boxed_str()),
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                Box::leak(manifest.into_boxed_str()),
+            ),
+        ];
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        fake_tools(
+            &mut home,
+            &[("op", r#"echo read >> "$HOME/token-reads"; echo synthetic"#)],
+        );
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            expected,
+            "{id}"
+        );
+        let reads = std::fs::read_to_string(home.home.join("token-reads")).unwrap_or_default();
+        assert_eq!(reads.lines().count(), expected, "{id}");
+        let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+        assert_eq!(saved.contains("new-task"), expected == 1, "{id}: {saved}");
     }
 }

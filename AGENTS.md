@@ -29,14 +29,14 @@ The hosted `python-growth` step allows net new lines in `*.py` outside the top-l
 
 ## Commands
 
-Run commands from the repo root.
+Run commands from the repo root. Use `careerbrew` for the installed checkout and `scripts/native.sh` in a linked worktree.
 
 | Task | Command |
 |---|---|
-| Install | `uv sync` |
-| Start the app | `uv run careerbrew` |
+| Install | `scripts/setup.sh` |
+| Start the app | `scripts/native.sh` |
 | Run one test file on hosted CI | `cargo test --locked -p careerbrew-cli --test step_registry` |
-| Lint, format check, type check | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` |
+| Lint, format check, type check | `rustfmt --edition 2021 --check <changed Rust files>`, `cargo check --locked -p careerbrew-cli`. Hosted CI runs Clippy. |
 | Full gate on hosted CI | `scripts/check.sh` on the runner. Check results with `gh pr checks <pr>`. |
 | Work the issue queue | `/careerbrew-grind` |
 
@@ -62,7 +62,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 ## Corporate machine
 
 - Entry point: `/work` (it runs the `corporate-setup` track first while no company plugin works; `/work setup` runs it alone), or the skills `careerbrew-corporate-setup` (role, tokens, pairing) and `careerbrew-corporate-plugin` (build, fill, refresh the plugin).
-- Done means `uv run careerbrew machine ready` says `corporate readiness: N/N` in its summary line. Report the before and after counts; the failed checks and their fixes are in `uv run careerbrew report latest`.
+- Done means `scripts/native.sh machine ready` says `corporate readiness: N/N` in its summary line. Report the before and after counts; the failed checks and their fixes are in `scripts/native.sh report latest`.
 - The user types every token. Give them the `careerbrew secret set` lines; never ask for a token in chat.
 - Never push from the corporate machine. Company content lives only in `careerbrew-<org>`, never here.
 - A runbook change must keep `tests/e2e/us-40-corporate-rehearsal.sh` green. It must use synthetic names made at runtime: a fixed name in a tracked file fails the repo-term check.
@@ -103,14 +103,14 @@ Keep one sentence per line in this section, so two PRs that edit different sente
 3. Make the change with its tests and docs. Format the files you changed; lint, type checks and tests run on hosted CI, so run no local clippy, build or leak check before a push of a draft (the pre-push hook still scans). Push as soon as the change is reviewable: a push runs only the leak and secret scans (seconds), and the hosted checks run on clean runners: keep the PR a draft while you work and mark it ready once, to run the full gate ([`docs/ci.md`](docs/ci.md), "Which event runs which jobs"). A local gate (`scripts/check.sh`, or `scripts/batch-gate.sh`) runs only with the opt-out, when the hosted checks are unavailable.
 4. Commit with a conventional header (`feat:`, `fix:`, `docs:`, `chore:`).
 5. Open a PR with `## Summary`, `## Details`, `## Docs`, and Predicted / Observed / Lesson. The lesson goes in the PR body under Predicted / Observed / Lesson; add no file to the learnings folder under `docs/` (the public tree leaves that folder out, and the `public-readiness` check fails a pull request that adds one). Merge when the hosted checks are green (`gh pr checks <pr>`); read a red check with `gh run view <run-id> --log-failed` before any fix.
-6. A merge that users notice (`feat:`, `fix:` or `perf:`, or a breaking change) is released automatically by `.github/workflows/release-on-need.yml` once CI and `public-readiness` are green on `main` ([`docs/ci.md`](docs/ci.md), "Automatic releases"). It tags `vX.Y.Z` without committing to `main`; run `scripts/release.sh <x.y.z>` on a branch and merge it when the installed `pyproject.toml` version (and the version tiles in `docs/telemetry-tiles.md`) should move.
+6. A merge that users notice (`feat:`, `fix:` or `perf:`, or a breaking change) is released automatically by `.github/workflows/release-on-need.yml` once CI and `public-readiness` are green on `main` ([`docs/ci.md`](docs/ci.md), "Automatic releases"). It tags `vX.Y.Z` without committing to `main`; run `scripts/release.sh <x.y.z>` on a branch and merge it when the native `crates/vault/Cargo.toml` version (and the version tiles in `docs/telemetry-tiles.md`) should move.
 
 ## Task Management
 
 Tasks live in GitHub issues, one source only. `Agentfile.yaml` declares `task_backend: github-issues`. There is no `TASKS.md`; the `tasks` gate step fails if one comes back.
 
 - List: `gh issue list --label tasks.md --state open`. Order by the `priority/P0` to `priority/P3` label.
-- Add: `gh issue create --title "<title>" --body-file <body>.md --label tasks.md --label priority/P2`. The body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`. Run `uv run careerbrew privacy scan --file <body>.md` first; post only at `0 finding(s)`.
+- Add: `gh issue create --title "<title>" --body-file <body>.md --label tasks.md --label priority/P2`. The body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`. Run `scripts/native.sh privacy scan --file <body>.md` first; post only at `0 finding(s)`.
 - Claim: `gh issue edit <N> --add-assignee @me`. Skip an issue that has an assignee or the `blocked` label.
 - Done: put `Closes #<N>` in the PR body. The merge closes the issue.
 

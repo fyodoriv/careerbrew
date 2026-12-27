@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: builds the command and a fake judge only to record answers (xtask/tests/rust_layout.rs).
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
 pin=58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1
@@ -115,10 +116,69 @@ hosted_controls() {
     echo 'Recorder controls passed: batch limit, platform source and recording, four machine paths'
 }
 
+stage_answers() {
+    local out="${RUNNER_TEMP:?}/step-answers" suite file changed=false
+    mkdir "$out" || return 1
+    for suite in "${suites[@]}"; do
+        file="$fixtures/$suite.json"
+        if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && git diff --quiet HEAD -- "$file"; then
+            echo "$suite: unchanged"
+        else
+            echo "$suite: changed"
+            cp "$file" "$out/" || return 1
+            check_answer "$out/$suite.json" || return 1
+            changed=true
+        fi
+    done
+    echo "changed=$changed" >> "${GITHUB_OUTPUT:?}"
+}
+
+# US-66 owns a voice fixture, outside the CLI suite list.
+# Keep the story environment and server trap in a subshell.
+record_us66() (
+    local fixtures=crates/voice/tests/common/oracle
+    local suites=(us66)
+    mkdir -p "$fixtures"
+    source tests/e2e/lib.sh
+    local runner=ad7f8335ca7c061cea7a408f8be35ebe130c2520
+    mkdir "$SCRATCH/reference"
+    git archive "$pin" -- . ':!private/**' ':!data/**' ':!skills/**' ':!evals/cases/**' | tar -x -C "$SCRATCH/reference"
+    git archive HEAD -- skills evals/cases config/models.yaml | tar -x -C "$SCRATCH/reference"
+    git show "$runner:evals/run.py" > "$SCRATCH/reference/evals/run.py"
+    uv sync --directory "$SCRATCH/reference" --locked --no-dev --quiet
+    cargo build --locked -p careerbrew-voice --bin fake-judge
+    # The pinned work growth case delegates to the native command.
+    cargo build --locked -p careerbrew-cli --bin careerbrew-native
+    export CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native"
+    target/debug/fake-judge "$SCRATCH/port" "$SCRATCH/requests" &
+    pid=$!
+    trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$SCRATCH"' EXIT
+    for _ in $(seq 100); do [ -s "$SCRATCH/port" ] && break; sleep 0.1; done
+    test -s "$SCRATCH/port"
+    export EVALS_LLM_URL="http://127.0.0.1:$(cat "$SCRATCH/port")/v1"
+    export EVALS_LLM=1 EVALS_FROZEN=off CAREERBREW_NOW=2026-10-22T10:00
+    for pass in 1 2; do
+      EVALS_CACHE="$SCRATCH/cache-$pass" EVALS_LABELS="$SCRATCH/labels-$pass.jsonl" \
+        "$SCRATCH/reference/.venv/bin/python" -I "$SCRATCH/reference/evals/run.py" > "$SCRATCH/report-$pass" || {
+          awk '/^FAIL  / {print "Pinned eval failed:", $2}' "$SCRATCH/report-$pass" >&2
+          exit 1
+        }
+    done
+    cmp "$SCRATCH/report-1" "$SCRATCH/report-2"
+    grep -q '^llm: ' "$SCRATCH/report-1"
+    jq -Rs --arg revision "$pin" --arg runner "$runner" \
+      '{revision:$revision,runner:$runner,report:.}' "$SCRATCH/report-1" > "$fixtures/us66.json"
+    stage_answers
+)
+
 mode=${1:-}
 trace_replay=false
 case "$mode" in
     hosted)
+        if [[ ${STEP_SUITES:-} == us66 ]]; then
+            record_us66
+            exit 0
+        fi
         trace_replay=true
         # A blank dispatch must never select the default (every suite).
         [[ ${STEP_SUITES:-} != *$'\n'* ]] || { echo 'Use one line of suite names' >&2; exit 2; }
@@ -191,23 +251,6 @@ record_twice() {
     done
 }
 
-stage_answers() {
-    local out="${RUNNER_TEMP:?}/step-answers" suite file changed=false
-    mkdir "$out" || return 1
-    for suite in "${suites[@]}"; do
-        file="$fixtures/$suite.json"
-        if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && git diff --quiet HEAD -- "$file"; then
-            echo "$suite: unchanged"
-        else
-            echo "$suite: changed"
-            cp "$file" "$out/" || return 1
-            check_answer "$out/$suite.json" || return 1
-            changed=true
-        fi
-    done
-    echo "changed=$changed" >> "${GITHUB_OUTPUT:?}"
-}
-
 # Reject the Python interpreter and installed console during replay,
 # including absolute paths and ignored failures.
 without_live_cli() {
@@ -231,6 +274,11 @@ case "$mode" in
 record)
     # Later pins also contain old answers. Start each recording with an empty suite.
     git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+    # A missing sitecustomize silently disables Python's model guard.
+    # tests/__init__.py makes the checkout own the archive import.
+    for helper in tests/__init__.py tests/oracles/{model_guard/sitecustomize,legacy_archive}.py; do
+        [[ -f "$scratch/$helper" ]] || { echo "Missing pinned $helper" >&2; exit 1; }
+    done
     mkdir -p "$scratch/$fixtures"
     # #2244 moved the peer source paths, which `peer status` prints (#2480).
     peers="$scratch/src/careerbrew/peers.py"
@@ -279,7 +327,8 @@ replay|hosted)
     mkdir "$scratch/bin"
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
-    for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
+    # The sheet server makes its certificate with openssl.
+    for tool in cat dirname git openssl; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
     # A hanging test must not wait for the job limit. A plain Mac has neither tool: no limit holds there.
     seconds=${REPLAY_SUITE_SECONDS:-900}
     limit=()

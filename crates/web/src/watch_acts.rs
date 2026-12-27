@@ -46,8 +46,8 @@ fn stored_state(ctx: &Context) -> Option<Pairs> {
     };
     let version = match get(&state, "version") {
         None => 1,
-        Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-        Some(_) => return None,
+        // `int()` also reads a bool, a float and number text.
+        Some(value) => crate::token::to_i64(value)?,
     };
     if version < 2 {
         let mut full = vec![
@@ -64,18 +64,6 @@ fn stored_state(ctx: &Context) -> Option<Pairs> {
         set(&mut state, "version", Canon::Int(2.into()));
     }
     Some(state)
-}
-
-/// The watcher's process id, None where `_signal` has none to signal.
-fn pid(state: &Pairs) -> Option<Option<i32>> {
-    match get(state, "pid") {
-        None | Some(Canon::Null) => Some(None),
-        Some(Canon::Int(n)) => {
-            let pid = n.to_string().parse::<i32>().ok().filter(|pid| *pid >= 0)?;
-            Some((pid > 0).then_some(pid))
-        }
-        Some(_) => None,
-    }
 }
 
 /// The watcher holds its lock. A home with no lock file has no watcher, and
@@ -160,7 +148,7 @@ pub fn control(ctx: &Context, control: Control) -> Option<Result<Done, ()>> {
     } else {
         false
     };
-    pid(&stored_state(ctx)?)?;
+    stored_state(ctx)?;
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
     let (fields, number) = match control {
         Control::Off => (vec![("state", text("off"))], Some(libc::SIGTERM)),
@@ -233,8 +221,8 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     if ctx.root.join(LOOP_LOCK).is_dir() {
         return None;
     }
-    // What `status()` reads, checked before anything changes.
-    pid(&read_state(ctx)?)?;
+    // What `status()` reads, checked before anything changes. No action
+    // reads the saved pid: only the live loop's own file names one.
     answer(ctx)?;
     read_stored(ctx, "day/cursors.json", false)?;
     let today = Clock::now(&ctx.root)?.at.date_naive();

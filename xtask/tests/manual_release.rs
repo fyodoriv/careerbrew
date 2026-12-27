@@ -36,22 +36,18 @@ fn fixture() -> tempfile::TempDir {
         root.join("scripts/release.sh"),
     )
     .unwrap();
+    fs::create_dir_all(root.join("crates/vault")).unwrap();
     fs::write(
-        root.join("pyproject.toml"),
-        "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
+        root.join("crates/vault/Cargo.toml"),
+        "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    // What `uv lock` wrote: the fixture starts no uv and no Python.
     fs::write(
-        root.join("uv.lock"),
-        "version = 1\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"careerbrew\"\n\
-         version = \"0.1.0\"\nsource = { virtual = \".\" }\n",
+        root.join("Cargo.lock"),
+        "[[package]]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    git(
-        root,
-        &["add", "scripts/release.sh", "pyproject.toml", "uv.lock"],
-    );
+    git(root, &["add", "scripts/release.sh", "crates", "Cargo.lock"]);
     git(root, &["commit", "-qm", "chore: initialize"]);
     dir
 }
@@ -81,7 +77,7 @@ fn versions_branch_cleanliness_and_lock_agreement() {
     git(root, &["switch", "-qc", "preview"]);
     fs::write(root.join("CHANGELOG.md"), "uncommitted").unwrap();
     reject("1.0.0");
-    let path = root.join("uv.lock");
+    let path = root.join("Cargo.lock");
     fs::write(
         &path,
         fs::read_to_string(&path).unwrap().replace("0.1.0", "1.1.0"),
@@ -89,6 +85,42 @@ fn versions_branch_cleanliness_and_lock_agreement() {
     .unwrap();
     let out = run(root, "1.0.0", true);
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("inconsistent"));
+}
+
+#[test]
+fn release_keeps_installed_python_and_native_versions_together() {
+    let dir = fixture();
+    let root = dir.path();
+    git(root, &["switch", "-qc", "release"]);
+    let package = "name = \"careerbrew\"\nversion = \"0.1.0\"\n";
+    fs::write(root.join("pyproject.toml"), format!("[project]\n{package}")).unwrap();
+    let other = "[[package]]\nname = \"other\"\nversion = \"0.1.0\"\n";
+    fs::write(
+        root.join("uv.lock"),
+        format!("[[package]]\n{package}{other}"),
+    )
+    .unwrap();
+    git(root, &["add", "pyproject.toml", "uv.lock"]);
+    git(root, &["commit", "-qm", "chore: include Python package"]);
+    let preview = run(root, "0.2.0", true);
+    assert!(preview.status.success(), "{preview:?}");
+    let files: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    let result = run(root, "0.2.0", false);
+    assert!(result.status.success(), "{result:?}");
+    for name in [
+        "crates/vault/Cargo.toml",
+        "Cargo.lock",
+        "pyproject.toml",
+        "uv.lock",
+    ] {
+        let body = fs::read_to_string(root.join(name)).unwrap();
+        assert_eq!(files[name], body);
+        assert!(body.contains("version = \"0.2.0\""));
+    }
+    assert!(fs::read_to_string(root.join("uv.lock"))
+        .unwrap()
+        .ends_with(other));
+    assert!(git(root, &["status", "--porcelain"]).is_empty());
 }
 
 #[test]
@@ -115,7 +147,7 @@ fn preview_matches_release_files_without_mutating_history() {
         let files = serde_json::from_slice::<serde_json::Value>(&preview.stdout).unwrap();
         let old = run(root, "0.10.0", false);
         assert!(old.status.success(), "{old:?}");
-        for name in ["CHANGELOG.md", "pyproject.toml", "uv.lock"] {
+        for name in ["CHANGELOG.md", "crates/vault/Cargo.toml", "Cargo.lock"] {
             assert_eq!(files[name], fs::read_to_string(root.join(name)).unwrap());
         }
     }
@@ -221,6 +253,8 @@ fn a_release_needs_no_python_files() {
     }
     assert!(git(root, &["status", "--porcelain"]).is_empty());
     assert!(!root.join("pyproject.toml").exists());
+    assert!(!root.join("uv.lock").exists());
+    assert!(files.get("pyproject.toml").is_none() && files.get("uv.lock").is_none());
 
     git(root, &["push", "-q", "origin", "release:main"]);
     // `tag` reads and tags main, not this checkout, which is one commit ahead
@@ -240,12 +274,52 @@ fn a_release_needs_no_python_files() {
 }
 
 #[test]
-fn the_release_workflow_starts_no_python() {
-    let workflow = include_str!("../../.github/workflows/release-on-need.yml");
-    // The whole file, so that no job, shell or line starts Python.
-    for word in ["uv ", "setup-uv", "python"] {
-        assert!(!workflow.contains(word), "{word}");
+fn readiness_installs_only_locked_runtime_wheels_while_the_lock_exists() {
+    for (source, job, condition) in [
+        (
+            include_str!("../../.github/workflows/release-on-need.yml"),
+            "release",
+            "steps.plan.outputs.needed == 'true' && hashFiles('uv.lock') != ''",
+        ),
+        (
+            include_str!("../../.github/workflows/public-readiness.yml"),
+            "public-readiness",
+            "hashFiles('uv.lock') != ''",
+        ),
+    ] {
+        let docs = yaml_rust2::YamlLoader::load_from_str(source).unwrap();
+        let steps = docs[0]["jobs"][job]["steps"].as_vec().unwrap();
+        let mut setup = false;
+        let mut synced = false;
+        for step in steps {
+            let command = step["run"].as_str().unwrap_or_default();
+            let action = step["uses"].as_str().unwrap_or_default();
+            if action.starts_with("astral-sh/setup-uv@") {
+                assert_eq!(step["if"].as_str(), Some(condition));
+                assert!(!setup);
+                setup = true;
+            }
+            if command.contains("uv ") {
+                assert!(setup && !synced);
+                assert_eq!(step["if"].as_str(), Some(condition));
+                assert_eq!(
+                    command,
+                    "uv sync --locked --no-install-project --no-dev --no-build"
+                );
+                synced = true;
+            }
+            if command.starts_with("scripts/public-readiness.sh") {
+                assert!(synced);
+            }
+            assert!(!command.contains("python") && !action.contains("setup-python"));
+        }
+        assert!(setup && synced);
     }
+}
+
+#[test]
+fn the_release_workflow_scans_notes_before_publication() {
+    let workflow = include_str!("../../.github/workflows/release-on-need.yml");
     let docs = yaml_rust2::YamlLoader::load_from_str(workflow).unwrap();
     let job = &docs[0]["jobs"]["release"];
     let steps = job["steps"].as_vec().unwrap();

@@ -40,12 +40,12 @@ pub fn parse_url(url: &str) -> Result<Url> {
     if scheme != "http" && scheme != "https" {
         return Err(SourceError::value("unsupported URL scheme"));
     }
-    let split = rest.find('/').unwrap_or(rest.len());
-    let authority = &rest[..split];
-    let path = if split == rest.len() {
-        "/"
-    } else {
-        &rest[split..]
+    // A query can follow the host with no slash, and `urllib` then asks `/?…`.
+    let split = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(split);
+    let path = match tail.starts_with('/') {
+        true => tail.to_owned(),
+        false => format!("/{tail}"),
     };
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) if !host.contains(']') && port.chars().all(|c| c.is_ascii_digit()) => (
@@ -60,14 +60,14 @@ pub fn parse_url(url: &str) -> Result<Url> {
         }
         _ => (authority, if scheme == "https" { 443 } else { 80 }),
     };
-    if host.is_empty() || authority.contains('@') || authority.contains(['?', '#']) {
+    if host.is_empty() || authority.contains('@') || authority.contains('#') {
         return Err(SourceError::value("invalid URL authority"));
     }
     Ok(Url {
         scheme,
-        host: host.to_ascii_lowercase(),
+        host: host.to_lowercase(),
         port,
-        path: path.to_owned(),
+        path,
     })
 }
 
@@ -121,7 +121,7 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
     let host = if url_or_host.contains("://") {
         parse_url(url_or_host)?.host
     } else {
-        url_or_host.to_ascii_lowercase()
+        url_or_host.to_lowercase()
     };
     if host_allowed(&host, allowed) {
         Ok(())
@@ -240,7 +240,11 @@ pub fn get_json(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<Va
     let bytes = bounded_read(&narrowed(&path, url).unwrap_or(path))?;
     let value: Value = serde_json::from_slice(&bytes)?;
     if let Some(status) = value.get("__status").and_then(Value::as_u64) {
-        return Err(SourceError::http(status.clamp(100, 599) as u16));
+        let mut error = SourceError::http(status.clamp(100, 599) as u16);
+        if let Some(reason) = value.get("__reason").and_then(Value::as_str) {
+            error.message = reason.to_owned();
+        }
+        return Err(error);
     }
     Ok(value)
 }
@@ -311,6 +315,14 @@ mod tests {
         ] {
             assert!(parse_url(url).is_err(), "{url:?}");
         }
+    }
+
+    #[test]
+    fn a_query_right_after_the_host_asks_the_root_path() {
+        let url = parse_url("https://calendar.example.com?feed=work").unwrap();
+        assert_eq!(url.host, "calendar.example.com");
+        assert_eq!(url.path, "/?feed=work");
+        assert!(parse_url("https://calendar.example.com#part").is_err());
     }
 
     #[test]
