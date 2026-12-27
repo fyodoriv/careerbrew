@@ -826,6 +826,60 @@
         "alpha",
         "--yes",
         "--text",
+        " Règle — café 🚀　"
+      ],
+      "label": "standing rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"rules\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 95 93895a9cad94813d"
+        ],
+        "stdout": "standing rules saved\n"
+      },
+      "served": true,
+      "start": "1f1b13b2169c652d7e032b5813e26bb851aa727d063b6c57d15b8c4af2469e85"
+    },
+    "confirmed_rules_only_change_the_named_project#1": {
+      "args": [
+        "work",
+        "project",
+        "rules-set",
+        "alpha",
+        "--yes",
+        "--text",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "standing rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"rules\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 2074 b45d36d1ea2f8fcf"
+        ],
+        "stdout": "standing rules saved\n"
+      },
+      "served": true,
+      "start": "8472c54d61d056585285fdd4144399bae64975a8530b04df291003ed118e196b"
+    },
+    "confirmed_rules_only_change_the_named_project#2": {
+      "args": [
+        "work",
+        "project",
+        "rules-set",
+        "alpha",
+        "--yes",
+        "--text",
         "Synthetic rule"
       ],
       "label": "standing rules",
@@ -845,7 +899,7 @@
       "served": true,
       "start": "c71fe4538a8724f49d503816112a45ea1e0f38f0f4dd809f3e70312bfdc8933a"
     },
-    "confirmed_rules_only_change_the_named_project#1": {
+    "confirmed_rules_only_change_the_named_project#3": {
       "args": [
         "work",
         "project",
@@ -872,7 +926,7 @@
       "served": true,
       "start": "102bdb38f9c6d7f6ea82a4494abeb65e0cc0452d10cd1cec6416606120348759"
     },
-    "confirmed_rules_only_change_the_named_project#2": {
+    "confirmed_rules_only_change_the_named_project#4": {
       "args": [
         "work",
         "project",
@@ -898,7 +952,7 @@
       "served": true,
       "start": "5af908c76df9ba87ca98eb28b12982b2859e7c0e8bb02d5319b863e6e5c5cfa0"
     },
-    "confirmed_rules_only_change_the_named_project#3": {
+    "confirmed_rules_only_change_the_named_project#5": {
       "args": [
         "work",
         "project",
@@ -925,7 +979,7 @@
       "served": true,
       "start": "96af984b2b2bf122800da22e0e0c816ab9392987002d000381e472c12ff94a2d"
     },
-    "confirmed_rules_only_change_the_named_project#4": {
+    "confirmed_rules_only_change_the_named_project#6": {
       "args": [
         "work",
         "project",
@@ -951,7 +1005,7 @@
       "served": false,
       "start": "b8ffea8d4176047a46ec5a68b9e75fdbf146b1b66eba2f6ab9a2eb0529391b05"
     },
-    "confirmed_rules_only_change_the_named_project#5": {
+    "confirmed_rules_only_change_the_named_project#7": {
       "args": [
         "work",
         "project",
@@ -959,7 +1013,7 @@
         "alpha",
         "--yes",
         "--text",
-        "non-ASCII é"
+        "two lines"
       ],
       "label": "unsupported text",
       "python": {
@@ -971,14 +1025,14 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 86 071a229d3d29b442"
+          "work/projects.yaml 93 27523a12f373790a"
         ],
         "stdout": "standing rules saved\n"
       },
       "served": false,
-      "start": "313eb31004a57c3c28be65052f5c6b81a7767523c7b9c799492d002d9d41cde3"
+      "start": "d5e464aae5a239351d30985e9908a94b722c2b2975123442a4944655f5653354"
     },
-    "confirmed_rules_only_change_the_named_project#6": {
+    "confirmed_rules_only_change_the_named_project#8": {
       "args": [
         "work",
         "project",
@@ -1664,6 +1718,70 @@
       },
       "served": true,
       "start": "bb229a23e48087a19e61cce9767c69271f00f49442455456e3fac1dc01c25e73"
+    },
+    "documents_outside_ascii_are_checked_as_python_checks_them#0": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "explain",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.explain\";problems\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "draft.md 191 68d375562c8300df",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: One-minute version, Context map, Containers, Codemap, Invariants and boundaries, Why it is this way, Current state, Gotchas, Read next, Check yourself, Glossary, Sources (got: One-minute version, Sources)\nproblem: Sources S1: Locator must be a URL, ticket key, doc id, repo@sha, or path\nproblem: One-minute version: exactly 3 flat bullets (what, why, status)\nproblem: One-minute version: define QZX inline at first use, as 'Full name (QZX)' or 'QZX (full name)'\nexplain check: 4 problem(s)\n"
+      },
+      "served": true,
+      "start": "bd41de2a1859a235678d0602a51fbc8368ab49b2cd094641c8ce3a9fd8250652"
+    },
+    "documents_outside_ascii_are_checked_as_python_checks_them#1": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "prd",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.prd\";problems\": 3;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "draft.md 180 9809b8e1c4553759",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem, Sources)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources S1: Locator must be a URL, ticket key, doc id, repo@sha, or path\nprd check: 3 problem(s)\n"
+      },
+      "served": true,
+      "start": "ac409aebdd7402f9b1720d1557a26ded80e2ec5ed0c0373486cc0a8323b9404d"
     },
     "drill_progress_matches_python#0": {
       "args": [
@@ -4819,6 +4937,257 @@
       ],
       "start": "ee3cbd0ebea0de5b174f701921d3ec24c18b7481c2bf734398d19fed355d478b"
     },
+    "project_text_outside_ascii_matches_python#0": {
+      "answer": [
+        0,
+        "project delta added (stale after 7d)\n",
+        [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: /nonexistent-synthetic/alpha-notes.md\n    stale_after_days: 7\n    sources:\n    - kind: memory\n      ref: /nonexistent-synthetic/alpha-notes.md\n      checked_at: null\n      status: ''\n    - kind: url\n      ref: https://example.com/synthetic\n      checked_at: null\n      status: ''\n    - kind: repo\n      ref: example/synthetic\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks:\n    - t001\n    title: Synthetic beta\n    group: syn-team\n    links:\n    - alpha\n  gamma:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    parent: alpha\n  delta:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: Étude — café 🚀\n    group: équipe"
+      ],
+      "start": "e7944e6030852c48beb54bd2b6d13c15c6eb9ffd29238a0b6bacb67f38a6c93b"
+    },
+    "project_text_outside_ascii_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--title",
+        "Über Beta"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 965 c575119e2793976b",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: parent none, links alpha, group syn-team\n"
+      },
+      "served": true,
+      "start": "ae80a13d74b0a2161ce3b72e553bb098f0f197e55eb5c565f03e9af4ca8b01d3"
+    },
+    "project_text_outside_ascii_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--group",
+        "Équipe 東京"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 975 4049a8eea40f96c4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: parent none, links alpha, group Équipe 東京\n"
+      },
+      "served": true,
+      "start": "dbce0333a5a9af87d9435556c502d8bdec6cb8ee00417a0da703bce234497fd9"
+    },
+    "project_text_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--title",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1355 a261ade2a973300d",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: parent none, links alpha, group syn-team\n"
+      },
+      "served": true,
+      "start": "3bf777f0ff2af8683b3571d97ba38b7974bc2272ec4c7a79e2ed9eff07bd049e"
+    },
+    "project_text_outside_ascii_matches_python#4": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--title",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: title is one line of at most 200 characters\n"
+      },
+      "served": true,
+      "start": "28156ddce73ce81f949bf6a88d266d6dc4c531ae22dc3ff0a66efc1a2096aedf"
+    },
+    "project_text_outside_ascii_matches_python#5": {
+      "args": [
+        "work",
+        "project",
+        "show",
+        "beta"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: stale after 7d\n  group: syn-team\n  links: alpha\n"
+      },
+      "served": true,
+      "start": "809a66e78333b62af33b1cb0583107f825518c2a9d40b9331467a8a916c09f94"
+    },
+    "project_text_outside_ascii_matches_python#6": {
+      "args": [
+        "work",
+        "project",
+        "show",
+        "beta",
+        "--json"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "8f8ba1b50f89c5e7258913e62b11f117b74eddf0c28648c118ecaf43ace06fa2"
+    },
+    "project_text_outside_ascii_matches_python#7": {
+      "args": [
+        "work",
+        "project",
+        "update",
+        "beta",
+        "team",
+        "Prêt — relu"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1064 479a1c4c9bd36c7f",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: team update noted at 2026-11-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+      },
+      "served": true,
+      "start": "68e2d18bc3289f202382791ab63571d42c7d57d9ac74cf3221c46a79f9f091a8"
+    },
+    "project_text_outside_ascii_matches_python#8": {
+      "args": [
+        "work",
+        "project",
+        "update",
+        "beta",
+        "team",
+        "Première ligne\nDeuxième ligne 🚀\n"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: an update is one line of at most 200 characters\n"
+      },
+      "served": true,
+      "start": "8c21422d22b63a9338647e41818cf2f916a8554802538c0442c7b002bed25e88"
+    },
     "project_update_checks_sealed_and_unsupported_inputs#0": {
       "args": [
         "work",
@@ -4870,7 +5239,7 @@
         ],
         "stdout": "alpha: other update noted at 2026-11-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
       },
-      "served": false,
+      "served": true,
       "start": "b41a720a53f1323503c8fe748cb5dc317f54452a6c4f734d77d01228d76ab0d1"
     },
     "project_update_forwards_a_naive_clock_on_an_offset_change_day#0": {
@@ -8053,35 +8422,6 @@
       "args": [
         "work",
         "project",
-        "prd",
-        "alpha",
-        "--check",
-        "<root>/live/data/draft.md"
-      ],
-      "label": "doc-link",
-      "python": {
-        "code": 1,
-        "events": [
-          "event\": \"work.prd\";problems\": 4;status\": \"fail\";v\": \"0.1.0\";",
-          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "draft.md 18 af4aa4f11d469c1b",
-          "real.md 18 af4aa4f11d469c1b",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 185 ebe2cec7d126c955"
-        ],
-        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nproblem: Problem: no citation on: TODO\nprd check: 4 problem(s)\n"
-      },
-      "served": false,
-      "start": "f4c3fa2d0d9e6d74b9b987d899834b8477b84d0a7f41a3ab8540420de1273273"
-    },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#11": {
-      "args": [
-        "work",
-        "project",
         "explain",
         "alpha",
         "--check",
@@ -8107,7 +8447,7 @@
       "served": false,
       "start": "f93bc74afb63764462193f938e90286ebc12a8830492b64d2f3d8e0978cf8d64"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#12": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#11": {
       "args": [
         "work",
         "project",
@@ -8135,7 +8475,7 @@
       "served": true,
       "start": "763f7206af4ff49c3221d4c75bdbae7a783d44f4c41c3fbe8742c8dd58058ffd"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#13": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#12": {
       "args": [
         "work",
         "project",
@@ -8164,7 +8504,7 @@
       "served": true,
       "start": "33a7b1a8caff7bf2e62e755afa67c4242d7caf2df3036974f1e30143964f20c8"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#14": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#13": {
       "args": [
         "work",
         "project",
@@ -8253,34 +8593,6 @@
         "--check",
         "<root>/live/data/draft.md"
       ],
-      "label": "non-ascii",
-      "python": {
-        "code": 1,
-        "events": [
-          "event\": \"work.prd\";problems\": 3;status\": \"fail\";v\": \"0.1.0\";",
-          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "draft.md 19 adf459b550757ecd",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 185 ebe2cec7d126c955"
-        ],
-        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problemé- TODO)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nprd check: 3 problem(s)\n"
-      },
-      "served": false,
-      "start": "56e33ba1eebece75003a62ccf8d3514caf8a9706880e68ab3cd2710ad1cd858d"
-    },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#5": {
-      "args": [
-        "work",
-        "project",
-        "prd",
-        "alpha",
-        "--check",
-        "<root>/live/data/draft.md"
-      ],
       "label": "cr",
       "python": {
         "code": 1,
@@ -8300,7 +8612,7 @@
       "served": false,
       "start": "ad527630e93dd0d0c4980eaf63b44b5ae3387cc504be361d32a2dd1d33ca9f92"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#6": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#5": {
       "args": [
         "work",
         "project",
@@ -8328,7 +8640,7 @@
       "served": false,
       "start": "ec94ca2e41cc172e86dd5592031dd90b6c8a976687ae8b4212ee221c744fe776"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#7": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#6": {
       "args": [
         "work",
         "project",
@@ -8356,7 +8668,7 @@
       "served": false,
       "start": "d1b48f49943e554e6a9c204aabcc05c767cfab7276e8ed4baeeb5cfd49af197b"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#8": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#7": {
       "args": [
         "work",
         "project",
@@ -8384,7 +8696,7 @@
       "served": false,
       "start": "aa66a2af4aec73e3e2d154c853861b33c01d220b2f277ea5bf0271d223230a93"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#9": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#8": {
       "args": [
         "work",
         "project",
@@ -8411,6 +8723,35 @@
       },
       "served": false,
       "start": "5b6b27bace3d28fdd3a9c325cfe7ea626d18e7ba8640b01cc028ddf191a4fc14"
+    },
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#9": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "doc-link",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.prd\";problems\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "draft.md 18 af4aa4f11d469c1b",
+          "real.md 18 af4aa4f11d469c1b",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 185 ebe2cec7d126c955"
+        ],
+        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nproblem: Problem: no citation on: TODO\nprd check: 4 problem(s)\n"
+      },
+      "served": false,
+      "start": "f4c3fa2d0d9e6d74b9b987d899834b8477b84d0a7f41a3ab8540420de1273273"
     },
     "web_rotate_token_reads_the_token_age_as_python_does#0": {
       "answer": [
