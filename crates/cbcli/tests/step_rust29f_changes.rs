@@ -1402,9 +1402,9 @@ const EMPTY_TIMES: &str = r#"{"at": "", "id": "e1", "kind": "review", "origin": 
 const TIMED: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e3", "kind": "review", "origin": "user", "source": "github", "title": "Shipped a sample fix"}
 "#;
 
-/// Python fails the inbox and the log on a null time, so the turn is Python's.
+/// A null time stops the turn before the inbox, log or weekly report runs.
 #[test]
-fn a_work_turn_over_a_null_evidence_time_hands_over_unwritten() {
+fn a_work_turn_over_a_null_evidence_time_stops_unwritten() {
     strict(NOW);
     let mut h = started(Setup {
         id: "rust29f-null-time",
@@ -1416,7 +1416,7 @@ fn a_work_turn_over_a_null_evidence_time_hands_over_unwritten() {
         "{\"machine_id\": \"0123456789abcdef\"}",
         &[("work/evidence.jsonl", NULL_TIME)],
     );
-    assert_refused_unwritten(&h, &["day", "watch", "once"], "a null time");
+    assert_ended_unwritten(&h, &["day", "watch", "once"], 1, "a null time");
 }
 
 const NULL_TIME: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "A sample entry"}
