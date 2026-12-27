@@ -1,7 +1,7 @@
 //! `GET /api/jobs/search` on the native front (#1356): the body and the cache
 //! header equal the recorded answers of the Python handler, and a home with a
 //! part that is not ported forwards. Record again with
-//! `uv run python tests/oracles/record_jobs_search.py`.
+//! `the hosted oracle-drivers recording`.
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;

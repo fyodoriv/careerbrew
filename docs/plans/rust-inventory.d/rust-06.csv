@@ -5,5 +5,4 @@ crates/vault/src/synthetic_transfer.rs,port,rust-06,Synthetic archive and sync d
 crates/vault/src/bin/vault-sync.rs,port,rust-06,Synthetic-only native backup sync candidate binary
 crates/vault/src/restic.rs,keep-native,rust-00,Restic local repository transport
 crates/vault/src/snapshots.rs,keep-native,rust-00,Backup policy and staged restore publication
-tests/oracles/legacy_archive.py,keep-native,rust-00,Historical Python archive oracle for synthetic recovery checks
 crates/vault/src/snapshot_stage.rs,keep-native,rust-00,Private restore staging and interruption cleanup

@@ -4,7 +4,7 @@ set -euo pipefail
 pin=175926a473336fd234bf7614cb7d268c543d2cec
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-record=xtask/tests/fixtures/oracle/web.json
+record=${CB_WEB_RECORD_FILE:-xtask/tests/fixtures/oracle/web.json}
 case ${1:-} in
     record)
         git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
