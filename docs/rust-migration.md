@@ -15424,7 +15424,8 @@ A missing connector token fails that source and keeps the other results.
 
 Startup ignores extra settings and still applies the selected team's
 workflow keys. The saved settings stay intact. Evidence collection skips
-unregistered scalar source kinds. A missing kind, a list or map used as a
+unregistered scalar source kinds. Feed polling leaves malformed kinds to
+the evidence step in both user and plugin sources. A missing kind, a list or map used as a
 kind, or a non-text gh author fails the evidence step. Startup saves its
 first error class in the cursor and continues planning. Other configured
 sources still run and keep their cache writes. A Git source with invalid JSON in its own cache

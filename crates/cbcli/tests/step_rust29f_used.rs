@@ -2050,7 +2050,9 @@ fn a_later_refusal_precedes_mail_and_subscription_reads() {
     std::fs::write(h.data.join("mail.yaml"),format!("accounts:\n- {{kind: imap, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:CB_LINK', password: 'env:CB_LINK'}}\n")).unwrap();
     std::fs::write(
         h.data.join("work/sources.yaml"),
-        "sources:\n- {kind: gh, author: []}\n",
+        // A non-text map key cannot form a Git cache name. A list-valued
+        // gh author now fails only the evidence step, after mail runs.
+        "sources:\n- {kind: git, path: ~/sample-repo, authors: {1: x}}\n",
     )
     .unwrap();
     keep(&h);
