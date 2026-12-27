@@ -2100,6 +2100,25 @@ const ENDED_BY_CLOCK: &[(&str, &str)] = &[
 ];
 
 #[test]
+fn damaged_pm_edits_stop_day_end_before_the_first_write() {
+    strict(NOW);
+    for (history, line) in [("[1]\n", 1), ("{}\n\n[1]\n", 3), ("{}\n{\n", 2)] {
+        let home = prepare_setup(&Setup {
+            id: "damaged-pm-edits",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        });
+        let day = home.data.join("day");
+        std::fs::create_dir_all(&day).unwrap();
+        std::fs::write(day.join("pm-edits.jsonl"), history).unwrap();
+        let expected = format!("error: day/pm-edits.jsonl, line {line}: a PM edit must be a JSON object (fix: restore the PM edit history from a backup). Nothing was changed.");
+        for args in [&["day", "end"][..], &["day", "end", "--json"]] {
+            assert_damage(&home, args, &expected);
+        }
+    }
+}
+
+#[test]
 fn explicit_day_end_keeps_the_pinned_day_across_midnight() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {

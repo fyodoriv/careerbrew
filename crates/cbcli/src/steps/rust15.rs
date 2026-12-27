@@ -3820,6 +3820,10 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
 /// Finish a new work day or read back the saved end result.
 fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
+    if let Some(stop) = end_first::pm_edit_stop(root)? {
+        args.accept(&["json"]);
+        return Some(stop);
+    }
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today();
     let rel = format!("day/work-{day}.json");
