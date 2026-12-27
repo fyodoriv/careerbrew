@@ -78,7 +78,14 @@ way=python
 # The kill switch, read as Python reads it: any letter case, spaces around it.
 kill="${CAREERBREW_NATIVE:-}"
 if [ -n "$kill" ]; then kill="$(printf '%s' "$kill" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')"; fi
-if [ "$mode" = native ] && [ "$kill" != off ] && [ -x "$program" ]; then way=native; fi
+if [ "$kill" != off ] && [ -x "$program" ]; then
+  if [ "$mode" = native ]; then
+    way=native
+  elif ! command -v uv >/dev/null || [ ! -f "$root/pyproject.toml" ] || [ ! -d "$root/src/careerbrew" ]; then
+    echo "Python mode needs uv and the careerbrew Python package. Using Rust for this run." >&2
+    way=native
+  fi
+fi
 # One content-free row for each start: which side started, and when (docs/observability.md).
 if [ "${1:-}" != --version ] && [ "${CAREERBREW_EVENTS:-}" != off ]; then
   logs="${CAREERBREW_HOME:-$root/private}/logs"

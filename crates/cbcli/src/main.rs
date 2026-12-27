@@ -2,6 +2,17 @@
 use careerbrew_cli::{events, handovers, run, Env};
 use std::io::{IsTerminal, Read, Write};
 
+fn report_refusal(command: &str, message: &str) {
+    // The console shares our streams and runs the command after a hand-over.
+    if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
+        let _ = std::io::stderr().write_all(message.as_bytes());
+        if std::env::var("CAREERBREW_FROM_LAUNCHER").as_deref() == Ok("1") {
+            eprintln!("To switch back, run scripts/install-launcher.sh --python");
+        }
+    }
+    handovers::record(command, true);
+}
+
 fn main() {
     let started = std::time::Instant::now();
     careerbrew_cli::routed::fold_dot_steps();
@@ -12,14 +23,13 @@ fn main() {
     {
         Ok(args) => args,
         Err(_) => {
-            // A hand-over route shares this process's streams, and Python
-            // then runs the command, so say nothing.
-            if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
-                eprintln!(
-                    "{}native: unsupported argv",
+            report_refusal(
+                "other",
+                &format!(
+                    "{}native: unsupported argv\n",
                     careerbrew_web::refusal::lines("argv", "argv", None)
-                );
-            }
+                ),
+            );
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
@@ -177,21 +187,20 @@ fn main() {
         std::process::exit(1);
     }
     drop(stdout);
-    // A hand-over route's console script shares this process's streams, so
-    // its refusal stays silent (Python then runs the command).
-    let quiet =
-        outcome.code == careerbrew_cli::UNSUPPORTED && get("CAREERBREW_NATIVE_HANDOFF").is_some();
-    if !quiet {
+    let route = careerbrew_cli::command_name(&args);
+    let command = route.unwrap_or(if args[0] == "actions" {
+        "actions"
+    } else {
+        "other"
+    });
+    if outcome.code == careerbrew_cli::UNSUPPORTED {
+        report_refusal(command, &outcome.stderr);
+    } else {
         let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
-        if outcome.code == careerbrew_cli::UNSUPPORTED
-            && get("CAREERBREW_FROM_LAUNCHER").as_deref() == Some("1")
-        {
-            eprintln!("To switch back, run scripts/install-launcher.sh --python");
-        }
     }
     if outcome.emit_event {
         let ms = started.elapsed().as_millis() as u64;
-        match careerbrew_cli::command_name(&args) {
+        match route {
             Some(command) => events::emit_command(&env.caps, command, outcome.code == 0, ms),
             None => events::emit(&env.caps, ms),
         }
@@ -203,18 +212,12 @@ fn main() {
         careerbrew_cli::steps::daily_send(&env);
     }
     // `--version` and `where` never reach Python, and launchers ask them often.
-    if args != ["--version"]
+    if outcome.code != careerbrew_cli::UNSUPPORTED
+        && args != ["--version"]
         && args != ["where"]
-        && !(args.first().is_some_and(|arg| arg == "backup") && !outcome.emit_event)
+        && group != Some("backup")
     {
-        let command = careerbrew_cli::command_name(&args).unwrap_or(
-            if args.first().map(String::as_str) == Some("actions") {
-                "actions"
-            } else {
-                "other"
-            },
-        );
-        handovers::record(command, outcome.code == careerbrew_cli::UNSUPPORTED);
+        handovers::record(command, false);
     }
     std::process::exit(outcome.code);
 }

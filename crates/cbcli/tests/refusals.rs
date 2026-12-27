@@ -645,7 +645,7 @@ fn a_dot_step_in_a_home_path_is_served() {
 
 #[cfg(unix)]
 #[test]
-fn default_launcher_names_the_rollback_and_counts_one_refusal() {
+fn default_launcher_names_the_rollback_and_counts_each_refusal_once() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let release = root.join("target/release");
@@ -655,24 +655,38 @@ fn default_launcher_names_the_rollback_and_counts_one_refusal() {
         release.join("careerbrew-native"),
     )
     .unwrap();
-    let run = |file: &std::path::Path, args: &[&str]| {
-        Command::new(file)
-            .env_clear()
+    let command = |file: &std::path::Path| {
+        let mut cmd = Command::new(file);
+        cmd.env_clear()
             .env("HOME", root)
             .env("PATH", "/usr/bin:/bin")
-            .env("CAREERBREW_HOME", root.join("data"))
-            .args(args)
-            .output()
-            .unwrap()
+            .env("CAREERBREW_HOME", root.join("data"));
+        cmd
     };
+    let run = |file: &std::path::Path, args: &[&str]| command(file).args(args).output().unwrap();
     let script =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-launcher.sh");
     assert!(run(&script, &[root.to_str().unwrap()]).status.success());
     let launcher = root.join(".local/bin/careerbrew");
-    let out = run(&launcher, &["SYNTHCANARY"]);
+    use std::os::unix::ffi::OsStrExt;
+    let invalid = std::ffi::OsStr::from_bytes(b"SYNTHCANARY\xff");
+    let out = command(&launcher).arg(invalid).output().unwrap();
+    assert!(out.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("SYNTHCANARY"));
     assert_eq!(out.status.code(), Some(64));
     assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
     let report = run(&launcher, &["__handovers"]);
     assert!(report.status.success());
     assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 1 calls stayed native in the last 7 days; 1 went to Python.\n    1  other\n");
+
+    let out = run(&launcher, &["backup", "create", "--unknown"]);
+    assert_eq!(out.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
+    let report = run(&launcher, &["__handovers"]);
+    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 2 calls stayed native in the last 7 days; 2 went to Python.\n    1  backup create\n    1  other\n");
+    let out = run(&launcher, &["SYNTHCANARY"]);
+    assert_eq!(out.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
+    let report = run(&launcher, &["__handovers"]);
+    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 3 calls stayed native in the last 7 days; 3 went to Python.\n    2  other\n    1  backup create\n");
 }

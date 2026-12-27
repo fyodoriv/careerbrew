@@ -1286,6 +1286,14 @@ esac
     assert!(without.1.contains("restores and verifies"), "{without:?}");
     std::fs::write(home.data.join(".update.lock"), "").unwrap();
     assert_eq!(verify(), without);
+    let mut report = Command::new(BIN);
+    base(&mut report, &home);
+    let out = report.arg("__handovers").output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        out.stdout,
+        b"Hand-overs: no calls counted in the last 7 days.\n"
+    );
 }
 
 #[test]

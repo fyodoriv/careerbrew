@@ -30,7 +30,7 @@ telemetry_install_begin
 command -v git >/dev/null || { echo "git is missing: install Xcode command line tools (xcode-select --install)" >&2; exit 1; }
 # Without uv, careerbrew runs as the native program alone and needs no Python (#2251).
 uv=0
-if command -v uv >/dev/null; then uv=1; fi
+if [ -f pyproject.toml ] && [ -d src/careerbrew ] && command -v uv >/dev/null; then uv=1; fi
 
 # Native CPU arch; on Apple Silicon sysctl sees through Rosetta (uname -m may say x86_64 there).
 # HW_ARCH and VENV_PYTHON override the probes (tests use them).

@@ -297,9 +297,9 @@ To choose a mode yourself:
 1. Build it: `scripts/build-native.sh`.
 2. Switch: `scripts/install-launcher.sh --native`.
 
-A run with no flag, as the daily refresh does it, keeps the mode.
-The launcher also records whether you chose the mode (`chosen=yes`), so a new default does not move a chosen one.
-A `--python` choice stays `--python`.
+Daily refresh keeps explicitly chosen modes (`chosen=yes`). Other launchers follow the default.
+To switch back, run `scripts/install-launcher.sh --python`. Python mode needs `uv` and the careerbrew Python package in the checkout.
+If either is missing, the launcher announces that it will use Rust for this run. It keeps your choice and resumes Python when both are available.
 An unknown input exits with code 64 and prints `scripts/install-launcher.sh --python`. Check `careerbrew __handovers` for the rolling seven-day total.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: report the command without private data.
