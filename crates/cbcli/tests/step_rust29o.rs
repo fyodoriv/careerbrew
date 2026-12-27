@@ -179,6 +179,54 @@ const PROBE_FAILS: (&str, &str) = (
 );
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
 
+#[test]
+fn live_records_and_pm_edits_do_not_block_the_plan() {
+    strict(NOW);
+    let home = run_home(
+        "daily-records",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nlive_source_max_age_minutes: 10080\n",
+            ),
+            ("work/live/state.json", "{}"),
+            ("day/pm-edits.jsonl", "{}\n"),
+            ("metrics.jsonl", "{}\n"),
+        ],
+    );
+    for args in [&["day", "run", "--json"][..], &["day", "start"]] {
+        assert_same(&home, args, true, "daily records");
+    }
+}
+
+#[test]
+fn an_unavailable_growth_report_leaves_the_plan_intact() {
+    strict(NOW);
+    let mut home = run_home("growth-missing", &[PLAIN,NO_STEPS,CORPORATE,
+        ("goals.yaml","queue: [{id: grow1, title: Learn, kind: grow, topics: [testing], minutes_per_day: 30}]\n"),
+        ("metrics.jsonl","{}\n")]);
+    with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_BIN",
+        "/nonexistent/growth-helper",
+    );
+    let (got, _) = oracle::compare_live(&home, FORMS[0], true, "growth helper missing");
+    assert_eq!(got.code, Some(0));
+    assert!(got
+        .stdout
+        .contains("The growth report needs careerbrew-native"));
+}
+
+#[test]
+fn a_dependency_loop_names_both_steps() {
+    strict(NOW);
+    let home=run_home("cycle", &[PLAIN, ("settings.yaml","timezone: Etc/UTC\nwork_steps: [{step: /x, scope: a, after: /y}, {step: /y, scope: b, after: /x}]\n")]);
+    let (got, _) = oracle::compare_live(&home, &["day", "run"], true, "dependency loop");
+    assert_eq!(got.code, Some(2));
+    assert!(got.stdout.contains("/x, /y wait for each other"));
+}
+
 /// The plan before any day start: plain and sealed homes, ordered steps
 /// and a corporate machine.
 #[test]

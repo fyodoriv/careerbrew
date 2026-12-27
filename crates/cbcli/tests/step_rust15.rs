@@ -2417,6 +2417,71 @@ fn a_hostless_url_does_not_match_a_saved_pull_request() {
 }
 
 #[test]
+fn plugin_steps_leave_live_link_checks_available() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-link-stamp",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    plant(
+        &home,
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+    );
+    plant(
+        &home,
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: 1.0.0\nwork_steps: [{step: /sample-review, scope: review}]\n",
+    );
+    for (args, code) in [
+        (&check_text("pick a reviewer")[..], 2),
+        (&stamp(ASKED_ID, "https://example.com/evidence/1")[..], 0),
+    ] {
+        let (got, _) = compare_live(&home, args, true, "plugin link evidence");
+        assert_eq!(got.code, Some(code));
+    }
+}
+
+#[test]
+fn live_feed_records_allow_the_work_day_to_continue() {
+    strict(NOW);
+    let home=prepare_setup(&Setup{
+        id:"live-feed-work-day",
+        cli:&[],
+        files: &[(".plaintext",""), ("settings.yaml","timezone: Etc/UTC\nlive_source_max_age_minutes: 10080\nfeed_tool_sources: ['mcp__chat__*=chat']\nrun_pages: false\n"), ("work/live/state.json","{}")],
+    });
+    for args in [
+        &["day", "check"][..],
+        &[
+            "day",
+            "update",
+            "/careerbrew",
+            "--status",
+            "done",
+            "--link",
+            "https://example.com/pull/12",
+            "--handled",
+            "pr:demo/project#7",
+        ],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "Ready?",
+            "--recheck",
+            "true",
+        ],
+    ] {
+        assert_same(&home, args, true, "live feed settings");
+    }
+    plant(&home, ENDED[1].0, ENDED[1].1);
+    plant(&home, "metrics.jsonl", "{}\n");
+    assert_same(&home, &["day", "end"], true, "end alongside growth metrics");
+}
+
+#[test]
 fn question_stamp_accepts_unicode_evidence() {
     strict(NOW);
     let home = prepare_setup(&Setup {
