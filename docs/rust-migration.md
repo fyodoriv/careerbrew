@@ -387,6 +387,8 @@ The saved file suite (`step_saved_files`, #2903) compares task edits, priority d
 machine settings, profile updates, init paths and live feed inputs with Python.
 Task and machine edits rewrite YAML. Profile edits keep the original mark, spacing and comments.
 An ambiguous task file must leave no lock before handover.
+Priority reads follow task file and folder links. Impact replaces a linked file while leaving its target alone.
+Task-set and done still reject both kinds of link.
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
 from `common/oracle.rs`. Pin the clock with `strict`. For a fallback case

@@ -176,7 +176,10 @@ fn load(ctx: &Ctx) -> Option<Tasks> {
     let vault = work::vault()?;
     let store = vault.store();
     let path = ctx.root.join("work").join("tasks.yaml");
-    record_state::usable(&ctx.root, &path).then_some(())?;
+    // Reads follow links, but must never open a pipe or a device.
+    if path.metadata().is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
     let raw = work::read_text(&store, &path)?;
     drop(store);
     let tasks = match super::saved_yaml(raw.as_deref().unwrap_or_default())? {
@@ -270,23 +273,21 @@ fn task_lock_refusal() -> Outcome {
     )
 }
 
-fn task_lock(ctx: &Ctx) -> Result<std::fs::File, Outcome> {
+/// Only task-set and done require a link-free path. Impact replaces the
+/// task file atomically, like Python, even when it is a link.
+fn task_write_stop(ctx: &Ctx) -> Option<Outcome> {
     let path = ctx.root.join("work/tasks.yaml");
     if !record_state::usable(&ctx.root, &path) {
-        return Err(task_records_refusal());
+        return Some(task_records_refusal());
     }
     let lock = careerbrew_vault::lock::lock_path(&path);
-    if !record_state::usable(&ctx.root, &lock) {
-        return Err(task_lock_refusal());
-    }
-    careerbrew_projects::priorities::lock_tasks(&ctx.root).map_err(|_| task_lock_refusal())
+    (!record_state::usable(&ctx.root, &lock)).then(task_lock_refusal)
 }
 
 /// Recompute after waiting for another writer. Once locked, never hand over.
 fn locked_edit(ctx: &Ctx, edit: impl FnOnce() -> Option<Outcome>) -> Option<Outcome> {
-    let _lock = match task_lock(ctx) {
-        Ok(lock) => lock,
-        Err(stop) => return Some(stop),
+    let Ok(_lock) = careerbrew_projects::priorities::lock_tasks(&ctx.root) else {
+        return Some(task_lock_refusal());
     };
     Some(edit().unwrap_or_else(task_records_refusal))
 }
@@ -296,7 +297,7 @@ fn locked_edit(ctx: &Ctx, edit: impl FnOnce() -> Option<Outcome>) -> Option<Outc
 pub(super) fn damaged_task_records(ctx: &Ctx) -> Option<Outcome> {
     let vault = work::vault()?;
     let path = ctx.root.join("work/tasks.yaml");
-    if !record_state::usable(&ctx.root, &path) {
+    if path.metadata().is_ok_and(|meta| !meta.is_file()) {
         return Some(task_records_refusal());
     }
     let damaged = match vault.store().read_text(&path, None, false) {
@@ -339,6 +340,9 @@ fn task_set(args: &Parsed, ctx: &Ctx, locked: bool) -> Option<Outcome> {
                 &format!("{name} is 1 to 5"),
             );
         }
+    }
+    if let Some(stop) = task_write_stop(ctx) {
+        return Some(stop);
     }
     let commit = || locked_edit(ctx, || task_set(args, ctx, true));
     let Some(mut tasks) = load(ctx) else {
@@ -416,6 +420,9 @@ fn done(args: &Parsed, ctx: &Ctx, locked: bool) -> Option<Outcome> {
         Ok(h) => h,
         Err(message) => return cli_error(ctx, "work.done", "valueerror", &message),
     };
+    if let Some(stop) = task_write_stop(ctx) {
+        return Some(stop);
+    }
     let commit = || locked_edit(ctx, || done(args, ctx, true));
     let Some(mut tasks) = load(ctx) else {
         return damaged_task_records(ctx);

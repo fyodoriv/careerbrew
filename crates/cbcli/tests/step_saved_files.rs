@@ -15,49 +15,49 @@ fn saved(files: &'static [(&'static str, &'static str)]) -> Home {
     })
 }
 
-fn tasks(home: Home) {
+fn tasks(files: &'static [(&'static str, &'static str)]) {
     for args in [
         &["work", "task-set", "t001", "--impact", "2"][..],
         &["work", "done", "t001", "1"],
         &["work", "impact", "t001", "--who", "ops"],
         &["work", "priority", "show"],
     ] {
-        assert_same(&home, args, true, "saved tasks");
+        assert_same(&saved(files), args, true, "saved tasks");
     }
 }
 
 #[test]
 fn windows_tasks() {
-    tasks(saved(&[
+    tasks(&[
         (".plaintext", ""),
         ("work/tasks.yaml", "tasks:\r\n- id: t001\r\n  title: Sample\r\n  impact: 3\r\n  urgency: 3\r\n  estimate_h: 1.0\r\n"),
-    ]));
+    ]);
 }
 
 #[test]
 fn marked_tasks() {
-    tasks(saved(&[
+    tasks(&[
         (".plaintext", ""),
         ("work/tasks.yaml", "\u{feff}tasks:\n- id: t001\n  title: Sample\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n"),
-    ]));
+    ]);
 }
 
 #[test]
 fn empty_tasks() {
-    tasks(saved(&[(".plaintext", ""), ("work/tasks.yaml", "")]));
+    tasks(&[(".plaintext", ""), ("work/tasks.yaml", "")]);
 }
 
 #[test]
 fn ambiguous_tasks_leave_no_lock() {
-    let home = saved(&[
-        (".plaintext", ""),
-        ("work/tasks.yaml", "\u{feff}\u{feff}tasks: []\n"),
-    ]);
     for args in [
         &["work", "task-set", "t001", "--impact", "2"][..],
         &["work", "done", "t001", "1"],
         &["work", "impact", "t001", "--who", "ops"],
     ] {
+        let home = saved(&[
+            (".plaintext", ""),
+            ("work/tasks.yaml", "\u{feff}\u{feff}tasks: []\n"),
+        ]);
         let out = oracle::native_stop(&home, args, "ambiguous marks");
         assert_eq!(out.code, Some(64), "{out:?}");
         assert!(!home.data.join("work/.tasks.yaml.lock").exists());
@@ -67,12 +67,12 @@ fn ambiguous_tasks_leave_no_lock() {
 #[test]
 fn damaged_tasks_stop_before_locking() {
     const BROKEN: &str = "\u{feff}tasks: [\r\n";
-    let home = saved(&[(".plaintext", ""), ("work/tasks.yaml", BROKEN)]);
     for args in [
         &["work", "task-set", "t001", "--impact", "2"][..],
         &["work", "done", "t001", "1"],
         &["work", "impact", "t001", "--who", "ops"],
     ] {
+        let home = saved(&[(".plaintext", ""), ("work/tasks.yaml", BROKEN)]);
         let mut cmd = std::process::Command::new(common::BIN);
         common::base(&mut cmd, &home);
         let out = cmd.args(args).output().unwrap();
@@ -128,7 +128,6 @@ fn profile_fields() {
 
 #[test]
 fn missing_files() {
-    let home = saved(&[(".plaintext", ""), ("sensitive-terms.txt", "concealed\n")]);
     for args in [
         ["work", "live", "start", "--sources", "missing.yaml"],
         ["work", "feed", "research", "sample", "missing.json"],
@@ -143,22 +142,30 @@ fn missing_files() {
         ],
         ["work", "feed", "research", "sample", "./missing//a'b/"],
     ] {
+        let home = saved(&[(".plaintext", ""), ("sensitive-terms.txt", "concealed\n")]);
         assert_same(&home, &args, true, "missing input");
     }
 }
 
 #[test]
 fn plugin_only() {
-    let home = saved(&[
+    let fixture = || {
+        saved(&[
         (".plaintext", ""),
         ("settings.yaml", "timezone: Etc/UTC\n"),
         ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#),
         ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\nlive:\n  sources: sources.yaml\n"),
         ("plugins/demo/sources.yaml", "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n"),
-    ]);
-    assert_same(&home, &["work", "live", "status"], true, "plugin sources");
+    ])
+    };
     assert_same(
-        &home,
+        &fixture(),
+        &["work", "live", "status"],
+        true,
+        "plugin sources",
+    );
+    assert_same(
+        &fixture(),
         &["work", "live", "status", "--json"],
         true,
         "plugin JSON",
@@ -184,5 +191,44 @@ fn init_paths() {
         };
         with_env(&mut home, "CAREERBREW_HOME", &path);
         assert_same(&home, &["init"], true, kind);
+    }
+    let mut home = saved(&[(".plaintext", "")]);
+    let path = format!("{}//", home.data.display());
+    with_env(&mut home, "CAREERBREW_HOME", &path);
+    assert_same(&home, &["init"], true, "plaintext trailing slashes");
+}
+
+#[test]
+fn linked_tasks() {
+    use std::os::unix::fs::symlink;
+
+    for directory in [false, true] {
+        for args in [
+            &["work", "priority", "show"][..],
+            &["work", "impact", "t001", "--who", "ops"],
+            &["work", "task-set", "t001", "--impact", "2"],
+            &["work", "done", "t001", "1"],
+        ] {
+            let home = saved(&[
+                (".plaintext", ""),
+                ("settings.yaml", "project_priority: [Sample]\n"),
+                ("work/tasks.yaml", "tasks:\n- id: t001\n  title: Sample\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n"),
+            ]);
+            let link = home
+                .data
+                .join(if directory { "work" } else { "work/tasks.yaml" });
+            std::fs::rename(&link, link.with_file_name("original")).unwrap();
+            symlink("original", &link).unwrap();
+            common::keep(&home);
+            if matches!(args[1], "task-set" | "done") {
+                let out = common::observe(&home, args, &common::Side::Native);
+                assert_eq!(out.code, Some(2), "{out:?}");
+                assert!(link.is_symlink());
+                assert!(!home.data.join("work/.tasks.yaml.lock").exists());
+                continue;
+            }
+            assert_same(&home, args, true, "linked tasks");
+            assert_eq!(link.is_symlink(), directory || args[1] == "priority");
+        }
     }
 }
