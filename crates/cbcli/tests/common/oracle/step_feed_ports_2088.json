@@ -928,6 +928,146 @@
       },
       "served": true,
       "start": "38cc3917256704090893263c4b91b5ca741324c669f78fcd0e35f4168ed2fff7"
+    },
+    "feed_ids_and_titles_match_python_without_changing_originals#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "yes",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 108 2f199225b83f4f13",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 860 195a3410df1ed375",
+          "work/feed/feed-cycle.json 243 b0228071397fa031",
+          "work/feed/originals.jsonl 295 da32df55366f7bc8"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "0eaf6eb3124e1f74888534763334058676b8f320e099390ba2405e1401bc92a9"
+    },
+    "feed_ids_and_titles_match_python_without_changing_originals#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 110 996bde1afaebca1f",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 862 c521a8e7b73bece7",
+          "work/feed/feed-cycle.json 244 34b72b39c2a21c02",
+          "work/feed/originals.jsonl 298 c22208f3e0b0997b"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "08bd766030fcc1fef4ed75caa2d4e45ffcf30291b8f06ac7a6a7d4803ca36c89"
+    },
+    "feed_ids_and_titles_match_python_without_changing_originals#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "nested",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 148 6d6018f93e0dedff",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 900 baaad07aded8a771",
+          "work/feed/feed-cycle.json 263 f781c3ca999dcb72",
+          "work/feed/originals.jsonl 355 fcfb6476323124fb"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "cdaf133199bdfb7d58bc7c25de8622433362b363c56f1a1793814c3f6a9fcaef"
+    },
+    "feed_ids_and_titles_match_python_without_changing_originals#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "zeros",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 108 80c667ccfc452ca3",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 858 7d08df55c17d71a9",
+          "work/feed/feed-cycle.json 242 0ded735086d69a19",
+          "work/feed/originals.jsonl 292 193c6fb00051fe84"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "abbed2fbc85b7de9df9dfc3e25fa65181215471eb02def4e2337bba926c0f6ef"
+    },
+    "feed_ids_and_titles_match_python_without_changing_originals#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "power",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 106 1f23b97db03220af",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 864 70799d8eec2a4319",
+          "work/feed/feed-cycle.json 245 191c940871488a42",
+          "work/feed/originals.jsonl 301 fe2509ec3f522f2d"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "f01964ee5c4e8b4c605ef36896060f1bd5c574dc27ea29a1f888e69f42ddabb3"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
