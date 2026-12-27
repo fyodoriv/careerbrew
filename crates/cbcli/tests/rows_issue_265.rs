@@ -1,4 +1,4 @@
-//! Cases of `tests/unit/test_issue_265.py` (#2088): the work day ends by clock,
+//! Cases of #265 (#2088): the work day ends by clock,
 //! writes tomorrow's handoff, and the next start rechecks it. Each test runs
 //! the built program on a synthetic home with no Python.
 
@@ -759,6 +759,11 @@ fn a_pr_recheck_closes_only_on_a_merged_or_closed_answer() {
             2 - closed
         );
         assert!(said.contains(&want), "{answer:?}: {said}");
+        let day = home.json(&format!("data/day/work-{NEXT}.json"));
+        let items = day["start"]["handoff"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        let state = if closed == 2 { "closed" } else { "open" };
+        assert!(items.iter().all(|row| row["state"] == state), "{items:?}");
     }
 }
 

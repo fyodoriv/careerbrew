@@ -156,6 +156,11 @@ fn planner_policy(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// False after a write or a calendar fetch: Python would repeat it.
+pub fn may_forward() -> bool {
+    !careerbrew_vault::write_mark::started() && !careerbrew_day::meetings::link_was_read()
+}
+
 /// Probe the write locks without creating a file or taking another writer's lock.
 fn lock_ready(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {

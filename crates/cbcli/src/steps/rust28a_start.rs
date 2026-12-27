@@ -420,14 +420,15 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
-        || personal_machine_file(rel)
+        || machine_file(rel)
 }
 
-/// `machine.yaml`, which the install writes (#2488): on a personal machine a
-/// mapping there changes nothing in a start. A corporate machine has other
-/// study blocks, and Python stops on a file that is not a mapping.
-fn personal_machine_file(rel: &str) -> bool {
-    super::super::rust28c::personal_machine(rel)
+/// `machine.yaml`, which the install writes (#2488). The study blocks read the
+/// role, so a mapping there serves a personal and a corporate machine. Python
+/// stops on a file that is not a mapping.
+fn machine_file(rel: &str) -> bool {
+    rel == "machine.yaml"
+        && careerbrew_setup::machine::role().is_ok()
         && careerbrew_setup::machine::info().is_ok_and(|info| info.is_object())
 }
 

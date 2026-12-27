@@ -663,8 +663,23 @@ pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl 
     assert_eq!(data(), before, "{want}: wrote");
 }
 
-/// Damages one file of the home (a folder or a mode the snapshot cannot
-/// hold), then requires a hand-over that leaves every data file as it was.
+/// Verify the damage boundary alongside the existing Python control.
+#[allow(dead_code)]
+pub fn assert_repairs(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let out = cmd.current_dir(&home.data).args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{label}: {out:?}");
+    assert!(out.stdout.is_empty(), "{label}: {out:?}");
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        err.starts_with("error: ") && err.ends_with("). Nothing was changed.\n"),
+        "{label}: {err}"
+    );
+}
+
 #[allow(dead_code)]
 pub fn assert_hands_over_damaged(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
     restore(home);

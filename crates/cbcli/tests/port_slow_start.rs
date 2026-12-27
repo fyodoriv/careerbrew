@@ -1,4 +1,4 @@
-//! The server start cases of `tests/unit/test_slow_start.py` (#2088), with no
+//! Server start checks with no
 //! Python. A shell script stands for the server, so no web build is needed.
 mod port_home;
 use port_home::Home;

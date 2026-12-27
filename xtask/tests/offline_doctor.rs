@@ -531,6 +531,8 @@ fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification
     let dir = installed();
     let root = dir.path();
     // The doctor's native program check passes (crates/cbcli/tests/map_native_build.rs covers it).
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    stub(&root.join("target/release/careerbrew-native"), "exit 1");
     stub(&root.join("scripts/build-native.sh"), "exit 0");
     for case in [
         "good",

@@ -243,6 +243,11 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
             continue;
         }
         let raw = fs::read(&path).unwrap();
+        if flow.name == "ask-sealed" && name == "day/work-2026-10-28.json" {
+            assert!(!raw
+                .windows(CANARY.len())
+                .any(|bytes| bytes == CANARY.as_bytes()));
+        }
         let text = if raw.starts_with(careerbrew_vault::MAGIC) {
             "<sealed>".to_owned()
         } else {
@@ -482,6 +487,24 @@ fn play(flow: &Flow, side: &Side) -> Value {
     } else {
         Vec::new()
     };
+    if flow.name == "standup-sealed" && matches!(side, Side::Native) {
+        let path = home.data.join("work/standup-notes.json");
+        let raw = fs::read(&path).unwrap();
+        let marker = b"PROJECTZEBRA";
+        assert!(!raw.windows(marker.len()).any(|part| part == marker));
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), create)
+        };
+        let text = careerbrew_vault::store::Store::new(&home.data, true, &keys)
+            .read_text(&path, None, false)
+            .unwrap()
+            .unwrap();
+        let notes: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            notes["proof"]["Order export"]["proofs"][0]["quote"],
+            "PROJECTZEBRA merged"
+        );
+    }
     let files = saved(&home, flow, &mut seen);
     json!({"said": said, "files": files, "events": events})
 }
@@ -970,7 +993,7 @@ fn agents_are_told_to_use_keys() {
     assert!(row["agent_note"].as_str().unwrap().contains("--keys"));
 }
 
-// --- test_issue_261.py ---
+// --- Work-day questions ---
 
 const ASK: &str = "2026-10-28T09:00:00+00:00";
 const CANARY: &str = "zq-question-canary-3";
@@ -1224,7 +1247,7 @@ fn connectors_and_machine_roles() {
     run("role-switch", &[], script);
 }
 
-// --- test_issue_271.py ---
+// --- Standup rows and proof checks (#271) ---
 
 const STANDUP: &str = "2026-10-19T09:40:00";
 

@@ -485,8 +485,16 @@ fn notify_inputs_ok(root: &Path) -> bool {
     if !notify_settings_ok(&settings) {
         return false;
     }
-    let Some(state) = read_json(root, "day/notifications.json") else {
-        return false;
+    let state = match read_json(root, "day/notifications.json") {
+        Some(state) => state,
+        // Python's notify step fails on these, and so does the native one.
+        None if careerbrew_vault::transfer::Context::from_env().is_ok_and(|context| {
+            crate::steps::rust13::watch::broken_notices(&context.store(), root)
+        }) =>
+        {
+            Canon::Map(Vec::new())
+        }
+        None => return false,
     };
     if !matches!(state, Canon::Map(_)) {
         return false;

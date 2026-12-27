@@ -2087,7 +2087,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
-            || (opts.records && (other_record(root, rel) || unread_search(rel)))
+            || (opts.records && (unread_search(rel) || other_record(root, rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
