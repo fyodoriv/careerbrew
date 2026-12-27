@@ -746,7 +746,7 @@ fn user_listeners(port: u16) -> Vec<i64> {
 /// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
-    let ours = user_listeners(port).contains(&pid) && runs_serve(pid);
+    let ours = user_listeners(port).contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
     if !(ours && answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
@@ -980,9 +980,9 @@ fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
     );
 }
 
-/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
-fn runs_serve(pid: i64) -> bool {
-    let command = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+/// The command line of the process `pid`; empty when it cannot be read.
+fn command_of(pid: i64) -> String {
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
         // macOS has no `/proc`.
         Err(_) => {
@@ -990,7 +990,24 @@ fn runs_serve(pid: i64) -> bool {
             ps.args(["-o", "command=", "-p", &pid.to_string()]);
             bounded_output(ps).unwrap_or_default()
         }
-    };
+    }
+}
+
+/// True when the process runs `serve` of the front `CAREERBREW_WEB_BIN`
+/// names, under any file name: Python replaces that server too.
+fn runs_named_front(pid: i64) -> bool {
+    std::env::var_os("CAREERBREW_WEB_BIN")
+        .filter(|bin| !bin.is_empty())
+        .and_then(|bin| PathBuf::from(bin).canonicalize().ok())
+        .is_some_and(|front| {
+            format!(" {} ", command_of(pid).trim())
+                .contains(&format!(" {} serve ", front.display()))
+        })
+}
+
+/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
+fn runs_serve(pid: i64) -> bool {
+    let command = command_of(pid);
     let words: Vec<_> = command.split_whitespace().collect();
     words.windows(2).any(|pair| {
         let name = pair[0].rsplit('/').next().unwrap_or_default();
