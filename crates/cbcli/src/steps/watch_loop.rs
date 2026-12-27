@@ -410,7 +410,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
             return Some(0);
         }
     };
-    if cycle.calendar_error.is_none() && maybe_plan(ctx, &store, &today, &plan).is_none() {
+    if cycle.calendar_error.is_none() && maybe_plan(ctx, &store, &today, &plan, notify).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -515,7 +515,7 @@ fn work_turn(
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
     // The evidence source may have added a matching note since preflight.
     let promo_failed = crate::steps::rust28c::watch_promo_fails(&store, root);
-    if !planned && !promo_failed && plan_work(ctx, &store, today, &learned).is_none() {
+    if !planned && !promo_failed && plan_work(ctx, &store, today, &learned, notify).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     if suggest(ctx, &store, &learned, notify, promo_failed).is_none() {
@@ -531,6 +531,7 @@ fn plan_work(
     store: &Store<'_>,
     today: &str,
     extra: &dyn Fn(&str) -> bool,
+    notify: SuggestionNotifier<'_>,
 ) -> Option<()> {
     let root = ctx.root.as_path();
     let built = crate::steps::rust28c::watch_plan(ctx, today, extra)?;
@@ -547,7 +548,7 @@ fn plan_work(
             store.write_json(&path, &record).ok()?;
         }
     }
-    maybe_plan(ctx, store, today, &path)
+    maybe_plan(ctx, store, today, &path, notify)
 }
 
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
@@ -757,7 +758,13 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
-fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<()> {
+fn maybe_plan(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    today: &str,
+    plan: &Path,
+    notify: SuggestionNotifier<'_>,
+) -> Option<()> {
     let root = ctx.root.as_path();
     let state = read_state(store, root)?;
     if get_pair(&state, "last_plan_day") == Some(&key(today)) {
@@ -784,7 +791,7 @@ fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<
     let ready = format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
     );
-    pop_up(root, &ready)
+    notify(root, &ready)
 }
 
 /// The stamp and row count of the last cycle.
@@ -1091,7 +1098,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
     run_loop(args, &pop_up)
 }
 
-/// Run one background turn with the redacted suggestion sent to a callback
+/// Run one background turn with the redacted plan and suggestion notices sent to a callback
 /// instead of the platform presenter.
 pub fn watch_turn_with_notifier(send: &dyn Fn(&[String]) -> Option<()>) -> i32 {
     run_loop(
