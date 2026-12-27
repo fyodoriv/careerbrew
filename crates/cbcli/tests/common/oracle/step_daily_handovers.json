@@ -229,32 +229,61 @@
       "served": true,
       "start": "ee493af04726fc620e7ff7056690d65b9fd53f1174c115127d881c86867650bf"
     },
-    "work_task_is_kept_beside_a_damaged_inbox#0": {
+    "work_task_beside_an_old_link#0": {
       "args": [
         "work",
         "task",
-        "Keep me",
+        "Next",
         "--why",
         "synthetic"
       ],
-      "label": "damaged inbox",
+      "label": "old link",
       "python": {
-        "code": 2,
+        "code": 0,
         "events": [
           "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "command\": \"work.task\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 9 ca72ce8b52471683",
+          "day/inbox.json 427 8c0a979bffc42555",
           "day/inbox.lock 0 cbf29ce484222325",
           "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 213 0064799a3193a763"
+          "work/tasks.yaml 296 dfa03457edd3d780"
         ],
-        "stdout": "error: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+      },
+      "served": true,
+      "start": "49cbbbfcdf0c4ac722877f579ad31540837a1b3cfa29bca354cf6ed0d6d0a7e7"
+    },
+    "work_task_looks_at_the_records_before_the_first_lock#0": {
+      "args": [
+        "work",
+        "task",
+        "Next",
+        "--why",
+        "synthetic"
+      ],
+      "label": "number link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 427 8c0a979bffc42555",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 276 24bcf7716ac4f032"
+        ],
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
       },
       "served": false,
-      "start": "d5988cf59be811a6999d511a5b1651c927c98c1837a3686516ac8b77f013dc50"
+      "start": "0fc0142cb884a938ca5b3a3b3b23910465e49a053d454a78afd032c49dbe4861"
     },
     "work_task_with_text_outside_ascii#0": {
       "args": [
