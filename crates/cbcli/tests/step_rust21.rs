@@ -1605,6 +1605,7 @@ fn goals_answer_an_unknown_zone_as_python() {
         cli: &[],
         files: &[PLAIN, BAD_ZONE, ("goals.yaml", QUEUE)],
     });
+    // Before the first command: a later snapshot would keep that run's events.
     as_owner(&mut home);
     assert_same(&home, &["goals", "show"], true, "goals.show unknown zone");
     assert_same(
@@ -1632,13 +1633,13 @@ fn goals_show_answers_a_lower_case_zone_as_python() {
             ("goals.yaml", QUEUE),
         ],
     });
+    as_owner(&mut home);
     assert_same(
         &home,
         &["goals", "show"],
         true,
         "goals.show lower-case zone",
     );
-    as_owner(&mut home);
     assert_same(
         &home,
         &["goals", "set", "Ship it", "--kind", "custom"],
