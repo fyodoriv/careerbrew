@@ -39,6 +39,8 @@ fn saved_home(now: &str) -> Home {
     let h = home::snapshot(false);
     used::fill(&h);
     restore(&h);
+    // The provisioning events carry wall time and are not inputs to a day page.
+    std::fs::remove_file(h.data.join("logs/events.jsonl")).unwrap();
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     // The sample repo's `git commit` can leave maintenance running, and its

@@ -17,6 +17,8 @@ fn damaged(rel: &str, text: &str) -> Home {
     let h = home::snapshot(false);
     used::fill(&h);
     restore(&h);
+    // Keep only events from the command the case exercises.
+    std::fs::remove_file(h.data.join("logs/events.jsonl")).unwrap();
     let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
     careerbrew_vault::store::Store::new(&h.data, true, &keys)
         .write_text(&h.data.join(rel), text)
