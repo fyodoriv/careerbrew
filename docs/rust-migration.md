@@ -1,5 +1,14 @@
 # Rust migration plan
 
+## Remove the checkout package (#2767, step 12)
+
+The removal covers the application package, its type marker and the root Python manifests.
+Keep the exercise interpreter and grader separate. Recording still uses the pinned archive.
+The hosted checks, native, native-cli, xtask and e2e parts must all pass without the package.
+Stop on one broken command or unapproved interpreter call.
+
+## Native dispatch
+
 Step 11 retires the Python dispatcher. The launcher, installer, web server and daily update run the native program even in a checkout with Python project files.
 CLI refusals print the matching ledger text or a general repair step and exit 64. Unsupported watcher turns log the refusal and retry. The web server returns an error object.
 Learner-selected test runners and the pinned recording environment remain separate from app dispatch.
