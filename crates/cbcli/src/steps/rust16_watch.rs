@@ -8,6 +8,7 @@ use crate::args::Parsed;
 use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
 use crate::steps::{rust14, rust15, say_text, Ctx};
 use crate::Outcome;
+use careerbrew_day::meetings::Links;
 use careerbrew_workexec::{end, error, now, watch, Result};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -19,6 +20,9 @@ struct Prepared {
     prior: String,
     live: Feed,
     reviews: Option<rust15::ReviewAsks>,
+    /// The calendar links this pass looked up: its readiness check and its
+    /// end share them.
+    links: Links,
 }
 
 pub(super) const DAMAGED_DAY: &str =
@@ -188,8 +192,9 @@ fn prepare(
         .or_else(|| day.pred_opt())?
         .to_string();
     // Last: this check can refresh a sign-in, so nothing after it may hand over.
+    let links = Links::default();
     if also_ends {
-        let ready = clock_end_ready(ctx, pages(settings), schedule)?;
+        let ready = clock_end_ready(ctx, pages(settings), schedule, links.clone())?;
         if ready.code != 0 {
             return Some(Err(ready));
         }
@@ -199,6 +204,7 @@ fn prepare(
         prior,
         live,
         reviews,
+        links,
     }))
 }
 
@@ -288,7 +294,7 @@ impl Prepared {
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
                     at.into()
                 },
-                tick: &mut || tick(ctx, pin),
+                tick: &mut || tick(ctx, pin, &self.links),
                 review: Some(&mut |step, seconds| {
                     self.reviews
                         .as_ref()
@@ -301,7 +307,7 @@ impl Prepared {
 
 /// A cycle can move the wrap-up or change the clock. Re-read both under the
 /// pass lock and finish only the due transition.
-fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
+fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
     let root = ctx.root.as_path();
     let settings = zone_settings(root).ok_or_else(unavailable)?;
     refresh_clock(ctx, pin).ok_or_else(unavailable)?;
@@ -314,7 +320,7 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
                 .ok_or_else(unavailable)?
                 .start(root, schedule, starts)
         },
-        |first| clock_end(ctx, pages(&settings), schedule, first),
+        |first| clock_end(ctx, pages(&settings), schedule, links.clone(), first),
     )
 }
 
