@@ -187,7 +187,10 @@ fn store_records(
             ctx,
             "work.proofs",
             &[
-                ("action", quoted(action)),
+                (
+                    "action",
+                    quoted(if action == "save" { "save" } else { "import" }),
+                ),
                 ("status", quoted("ok")),
                 ("added", added.to_string()),
                 ("merged", merged.to_string()),
