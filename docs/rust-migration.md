@@ -567,6 +567,9 @@ How the two sides are compared:
 - The tree compare reads names and bytes, not file modes.
 - Hosted run [52040063417](https://github.com/fyodoriv/careerbrew/actions/runs/52040063417) used the one-time recorder at `129d2e153` with `part=record-steps` and `suites=broken_inputs`. Python got the built binary for due-check lines.
 - [Run 52043153761](https://github.com/fyodoriv/careerbrew/actions/runs/52043153761) at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
+- [Run 52048978636](https://github.com/fyodoriv/careerbrew/actions/runs/52048978636) at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
+- Replay checks the native company action, sealed event and prep marks from #2430 before comparing the older spelling and action. A damaged direct-cycle receipt may return its named repair only with the expected error event and no write.
+- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The exact outcomes stay in `known.csv` under #2217, #1995 and #2073. A changed or resolved difference fails the matching shard.
 - `broken_inputs/answers.json` holds the read lists and answers from the recording shards. The lookup includes the case, relative path and a digest of the arguments, damage kind, seal flag and payload. A missing answer fails before the comparison.
 - Replay compares exit status and SHA-256 digests of normalized stdout, events and each changed file. It checks deletions too. The read lists include native probes. Replay still probes other files for new dependencies.
 - When Rust answers, its events must be those of Python.

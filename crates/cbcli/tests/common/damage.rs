@@ -729,6 +729,85 @@ fn recorded(name: &str) -> &'static serde_json::Value {
         .expect("invalid answer index")
 }
 
+/// The pin spells the singular of companies as "companie" and only
+/// notes a change. Verify the new prep marks and action (#2430) before
+/// projecting those fields back to the pinned spelling for comparison.
+fn company_pivots(
+    home: &Home,
+    key: &str,
+    got: &Observed,
+    saved: &mut BTreeMap<String, String>,
+) -> String {
+    const EVENTS: &str = "records/changes/events.jsonl";
+    const MARKS: &str = "records/prep/stale.json";
+    let read = |name: &str| {
+        let raw = fs::read(live(home).join(name)).unwrap();
+        assert!(sealed(&raw));
+        String::from_utf8(plain(key, &raw)).unwrap()
+    };
+    let original = read(EVENTS);
+    let mut log = original.clone();
+    let mut stdout = got.stdout.clone();
+    let mut marks = serde_json::Map::new();
+    for line in original.lines() {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_ne!(row["kind"], "companie");
+        if row["kind"] != "company" {
+            continue;
+        }
+        let id = row["id"].as_str().unwrap();
+        let change = row["change"].as_str().unwrap();
+        assert!(id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')));
+        let path = common::repo()
+            .join("knowledge/companies")
+            .join(format!("{id}.yaml"));
+        let company =
+            careerbrew_setup::value::yaml_read(&fs::read_to_string(path).unwrap()).unwrap();
+        let name = company["name"].as_str().unwrap_or(id);
+        let action =
+            format!("job strategy rebuilt; prep marked stale for {name}; re-check sources");
+        assert_eq!(row["action"], action);
+        marks.insert(
+            name.to_lowercase(),
+            serde_json::json!({
+                "company": name, "reason": format!("company {change}"), "at": "2026-12-03"
+            }),
+        );
+        stdout = stdout.replace(
+            &format!("{change}: company {id} -> {action}"),
+            &format!("{change}: companie {id} -> noted"),
+        );
+        log = log.replace(&action, "noted");
+    }
+    if !marks.is_empty() {
+        let actual: serde_json::Value = serde_json::from_str(&read(MARKS)).unwrap();
+        assert_eq!(actual, serde_json::Value::Object(marks));
+        assert!(saved.remove(MARKS).is_some());
+        let old = log.replace(r#""kind": "company""#, r#""kind": "companie""#);
+        saved.insert(EVENTS.into(), digest(home, &format!("sealed {old}")));
+    }
+    digest(home, &stdout)
+}
+
+fn receipt_refusal(home: &Home, path: &Path, got: &Observed) -> bool {
+    const FILE: &str = "work/feed/direct-cycle.json";
+    if got.code != Some(2)
+        || path != home.data.join(FILE)
+        || !home.fixture.starts_with("work.live.status")
+    {
+        return false;
+    }
+    let reasons = [
+        "a field of the wrong type",
+        "a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset",
+        "a time before 2000 or after 2099",
+    ];
+    reasons.iter().any(|reason| got.stdout == format!("error: {FILE} holds {reason} (fix: move it away and run careerbrew work feed cycle)\n"))
+        && matches!(got.events.as_slice(), [event] if event.starts_with(r#"command": "work.live";error": "liveerror";event": "cli.error";"#))
+}
+
 fn differs(
     home: &Home,
     argv: &[&str],
@@ -774,7 +853,12 @@ fn differs(
         && rust
             .stdout
             .contains("Restore the work-day record or repair its lock path");
-    if (work_day || common::named_refusal(&rust) || (named && quiet)) && unwritten {
+    if unwritten
+        && (work_day
+            || common::named_refusal(&rust)
+            || (named && quiet)
+            || receipt_refusal(home, path, &rust))
+    {
         return None;
     }
     let (expected, stdout, logs, files): Answer = serde_json::from_value(want.clone()).unwrap();
@@ -790,7 +874,10 @@ fn differs(
             )
         });
     } else {
-        let (exit, out, rows, saved) = answer(home, &rust, &key, before, after);
+        let (exit, mut out, rows, mut saved) = answer(home, &rust, &key, before, after);
+        if home.fixture == "changes" && saved.contains_key("records/changes/events.jsonl") {
+            out = company_pivots(home, &key, &rust, &mut saved);
+        }
         if expected != exit || stdout != out {
             what.push("output".into());
         }
@@ -977,6 +1064,24 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
                     work.get(next.fetch_add(1, Ordering::Relaxed))
                 {
                     let path = live(&home).join(rel);
+                    // The generated manifest can contain the first home's
+                    // absolute path. Each worker must read its own repository.
+                    let rebound;
+                    let damage = match damage {
+                        Damage::Text(bytes) if rel.ends_with("learn/alpha/manifest.json") => {
+                            rebound = Damage::Text(match std::str::from_utf8(bytes) {
+                                Ok(text) => text
+                                    .replace(
+                                        live(&first).to_str().unwrap(),
+                                        live(&home).to_str().unwrap(),
+                                    )
+                                    .into_bytes(),
+                                Err(_) => bytes.clone(),
+                            });
+                            &rebound
+                        }
+                        other => other,
+                    };
                     let once = || differs(&home, &argv, &path, damage, *seal);
                     // A second look drops a difference of the real clock.
                     if let Some((outcome, python, rust)) = once().and_then(|_| once()) {

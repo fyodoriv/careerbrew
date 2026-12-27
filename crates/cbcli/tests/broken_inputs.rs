@@ -325,6 +325,10 @@ const PLAIN: &[&str] = &["day.check goal date", "changes", "work.live.status rec
 fn home_of(case: &Case) -> Home {
     let mut h = home_with(case.files, !PLAIN.contains(&case.name));
     h.fixture = case.name.into();
+    if matches!(case.name, "day.run" | "day.start") {
+        // The pinned archive has no Git checkout or remote to refresh.
+        common::fake_tools(&mut h, &[("git", "exit 128")]);
+    }
     if case.name == "checkup" {
         // Scan the synthetic Git index, with no web build, as in the archive.
         let repo = h.home.join("sample-repo");
