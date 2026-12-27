@@ -639,16 +639,18 @@ fn study_blocks(
     Some(out)
 }
 
-/// A kept study block's planned end as local wall-clock microseconds, for the
-/// two forms a plan holds; a time with no zone is local time.
+/// Study deadlines use Python's datetime.fromisoformat. A naive end is local.
 pub fn study_end(root: &Path, end: &str) -> Option<i64> {
-    if let Ok(at) = chrono::DateTime::parse_from_str(end, "%Y-%m-%dT%H:%M%:z") {
-        let local = at.with_timezone(&careerbrew_tutor::local_zone(root));
-        return Some(local.naive_local().and_utc().timestamp_micros());
-    }
-    chrono::NaiveDateTime::parse_from_str(end, "%Y-%m-%dT%H:%M")
-        .ok()
-        .map(|at| at.and_utc().timestamp_micros())
+    let (time, offset) = careerbrew_vault::clock::comparison_time(end)?;
+    let local = match offset {
+        Some(zone) => zone
+            .from_local_datetime(&time)
+            .single()?
+            .with_timezone(&careerbrew_tutor::local_zone(root))
+            .naive_local(),
+        None => time,
+    };
+    Some(local.and_utc().timestamp_micros())
 }
 
 /// Refuses a project field of a type Python would read otherwise.
