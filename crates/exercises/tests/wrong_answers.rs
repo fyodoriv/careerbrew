@@ -301,7 +301,11 @@ fn the_ai_course_does_not_talk_about_a_job_hunt() {
         texts.push((rubric.to_owned(), knowledge(&file)));
     }
     texts.push(("drills".to_owned(), Value::Array(drills.clone())));
-    for exercise in ai_exercises() {
+    let exercises = catalog::load(&root().join("knowledge/exercises")).unwrap();
+    for exercise in exercises
+        .into_iter()
+        .filter(|row| (201..=252).contains(&row["order"].as_i64().unwrap()))
+    {
         texts.push((exercise["id"].to_string(), exercise));
     }
     let said: Vec<_> = texts
