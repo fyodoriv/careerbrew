@@ -83,7 +83,9 @@ embedded,src/careerbrew/workday/watch.py,"argv = shlex.split(command)  # no shel
 embedded,tests/e2e/lib.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
 embedded,tests/e2e/lib.sh,"""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, verify: ""sh -c 'echo synthetic-verify-output; exit 3'""}",rust-27
+embedded,tests/e2e/us-102-work-day-start.sh,"sh -c ""$helper"" | jq -e '. == {""Authorization"": ""Bearer synthetic-header-canary-7""}' >/dev/null || fail ""the helper gives the token""",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
+embedded,tests/e2e/us-103-work-day-watch.sh,"perl -MFcntl=:flock -e 'open(my $f, "">>"", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $h, "">"", $ARGV[1]) or die; close $h; sleep 20' \",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"""$ROOT/.venv/bin/python"" - ""$FIX/public-cards/out.yaml"" ""$SCRATCH/private.yaml"" ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" <<'PY'",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"printf -- '- source_id: %s\n  skip: true\n  reason: personal\n' ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" >> ""$SCRATCH/out.yaml""",rust-27
