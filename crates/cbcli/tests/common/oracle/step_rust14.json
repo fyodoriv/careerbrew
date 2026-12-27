@@ -773,7 +773,7 @@
           "stdout": "cycle 5 ok: 0 event(s) stored; verdicts: none\n  chat       0 item(s), 0 new, 0 updated, 0 skipped; healthy\n  standup: skipped, no rows\n"
         }
       },
-      "start": "83d135f19b401c1be25a5cb711ad20d516b8348c37b964b86b35869b226e6c77"
+      "start": "fdf17141428a0e4c013a23c1337be4626433fdd13c3a517f3604d4a051456f1d"
     },
     "configured_start_and_status_match_python#0": {
       "args": [
@@ -1769,7 +1769,7 @@
           "stdout": "cycle 5 ok: 1 event(s) stored; verdicts: read=1\n  chat       1 item(s), 1 new, 0 updated, 0 skipped; healthy\n  event 1   worth knowing read     chat: 2 link(s): 1 summarized, 1 with a reason  (Synthetic links)\n  standup: skipped, no rows\nnext 1. research 1 link(s): careerbrew work feed links --pending\n"
         }
       },
-      "start": "e021b8f8832817e0bb3f800e6131437f84cf714f5dfdebbc184bc880419e5991"
+      "start": "94f2ca85636d1f2a9e119448bea9c2f395c99164081566d27feefbf6b18e4f11"
     },
     "live_cycle_reuses_the_python_inbox_fingerprint#0": {
       "answer": {
@@ -1790,7 +1790,7 @@
         },
         "state": "{\n  \"attached\": {},\n  \"checked_at\": \"2026-11-20T09:00:00+00:00\",\n  \"cursors\": {},\n  \"cycles\": 5,\n  \"followed\": [],\n  \"last\": {\n    \"at\": \"2026-11-20T09:00:00+00:00\",\n    \"counts\": {\n      \"answer\": 0,\n      \"done\": 0,\n      \"evidence\": 0,\n      \"log\": 0,\n      \"personal\": 0,\n      \"read\": 0,\n      \"skip\": 0\n    },\n    \"n\": 5,\n    \"not_stored\": [],\n    \"status\": \"ok\"\n  },\n  \"running\": true,\n  \"seen\": {\n    \"chat\": {\n      \"fingerprint\": \"<fingerprint>\",\n      \"identity\": \"ef94b809ebfdbbd435be0ab2df3c4330f724a082893cb14ece3ba26b58e43f81\"\n    }\n  },\n  \"started_at\": \"2026-11-20T08:00:00Z\",\n  \"validated\": {\n    \"chat\": {\n      \"accepted_at\": \"2026-11-20T09:00:00+00:00\",\n      \"acquired_at\": \"2026-11-20T08:59:00+00:00\",\n      \"fingerprint\": \"<fingerprint>\",\n      \"identity\": \"ef94b809ebfdbbd435be0ab2df3c4330f724a082893cb14ece3ba26b58e43f81\"\n    }\n  }\n}"
       },
-      "start": "4ed10278c16ccde94e0fb12ff3a9d2be563a92d14eeef6f57acb069d93dae2fd"
+      "start": "98e472e6af29a3258b7bf2d7d116ba19324e371f192af69d19748b49ba7f81f3"
     },
     "live_start_accepts_a_home_relative_source_file#0": {
       "args": [
@@ -1873,6 +1873,34 @@
       },
       "served": true,
       "start": "96bc097821eb5cca87b3954c7408baa8dc9238d17a25a3e15d872636c5bb8c52"
+    },
+    "multiline_ticket_with_nan_is_a_document_before_it_is_json_lines#0": {
+      "answer": {
+        "args": [
+          "work",
+          "feed",
+          "add",
+          "<root>/live/data/reply.json"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "reply.json 102 ea56d3918a43820e",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 477 b70d784071504ab2",
+            "work/feed/feed-cycle.json 254 2d8fb27cc62a307b",
+            "work/feed/originals.jsonl 189 c45927cb03cccfae"
+          ],
+          "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+        }
+      },
+      "start": "f9de85e109490c87024ae493b2b9f7155d0277ac8f51e07a3e4bda49267d27c9"
     },
     "notification_and_session_visibility_match_a_plugin_grant#0": {
       "args": [
@@ -4303,7 +4331,7 @@
       "served": true,
       "start": "08b7435d334f355a6cab275031a44d1122616e6ba82ae479e433d2078cc4f090"
     },
-    "stdin_reaches_python_after_native_validation_refuses#0": {
+    "stdin_feed_normalizes_decimal_ids_like_python#0": {
       "answer": {
         "code": 0,
         "events": [
