@@ -1,7 +1,6 @@
 //! A bare start in a home whose owner changed `profile.yaml`,
 //! `sensitive-terms.txt` or a setting of daily use. The first two only add
-//! redaction terms, so the start stays native unless Python would redact one
-//! of its texts. `step_start_terms` compares the text with recorded Python.
+//! redaction terms. `step_start_terms` compares the text with recorded Python.
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -59,16 +58,34 @@ fn a_changed_profile_starts_natively() {
     assert!(page.contains("synthetic billing export"), "{page}");
 }
 
-/// Python redacts the task title here, so the start stays with Python and
-/// writes nothing.
-#[test]
-fn a_profile_term_on_the_page_keeps_the_start_with_python() {
+/// As in Python, the owner's private page keeps the original text. The
+/// terminal, the JSON summary and the event log never hold a listed term.
+fn start_with_a_listed_term(file: &str, terms: &str) {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
-    let out = start(&base, "sensitive: [billing export]\n");
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    assert!(out.stdout.is_empty(), "{out:?}");
-    assert!(!base.join("data/out").exists() && !base.join("data/day").exists());
+    let files = [("work/tasks.yaml", TASKS), (file, terms)];
+    let out = run(&base, &files, START);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("billing export"));
+    let data = base.join("data");
+    let reports = data.join("out/reports");
+    for name in ["latest", "start-20261130-090000"] {
+        let page = std::fs::read_to_string(reports.join(format!("{name}.html"))).unwrap();
+        assert!(page.contains(r#"<div class="detail">Ship the synthetic billing export</div>"#));
+        let json = std::fs::read_to_string(reports.join(format!("{name}.json"))).unwrap();
+        assert!(!json.contains("billing export"));
+        let summary: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(summary["blockers"][0]["id"], "overdue-t001");
+        assert!(summary["blockers"][0].get("detail").is_none());
+    }
+    let events = std::fs::read_to_string(data.join("logs/events.jsonl")).unwrap();
+    assert!(!events.is_empty());
+    assert!(!events.contains("billing export"));
+}
+
+#[test]
+fn a_profile_term_stays_out_of_the_start_summary() {
+    start_with_a_listed_term("profile.yaml", "sensitive: [billing export]\n");
 }
 
 /// A start with these files in the home runs natively and writes the page.
@@ -87,17 +104,8 @@ fn a_changed_term_list_starts_natively() {
 }
 
 #[test]
-fn a_listed_term_on_the_page_keeps_the_start_with_python() {
-    let temp = tempfile::tempdir().unwrap();
-    let base = temp.path().canonicalize().unwrap();
-    let files = [
-        ("work/tasks.yaml", TASKS),
-        ("sensitive-terms.txt", "billing export\n"),
-    ];
-    let out = run(&base, &files, START);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    assert!(out.stdout.is_empty(), "{out:?}");
-    assert!(!base.join("data/out").exists() && !base.join("data/day").exists());
+fn a_listed_term_stays_out_of_the_start_summary() {
+    start_with_a_listed_term("sensitive-terms.txt", "billing export\n");
 }
 
 #[test]

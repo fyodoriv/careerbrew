@@ -616,10 +616,11 @@ fn a_start_with_no_personal_role_never_asks() {
     let server = answer(&json!({}));
     let url = address(&server);
     let envs = [("CAREERBREW_TELEMETRY_URL", url.as_str())];
-    // Corporate start is native. Roles that the prompt cannot read still hand over.
+    // Corporate start is native. A damaged record stops the start. Roles that
+    // the prompt cannot read still hand over.
     for (machine, expected) in [
         ("role: corporate\n", 0),
-        ("role: [\n", 64),
+        ("role: [\n", 1),
         ("role: unknown\n", 64),
         ("role: Personal\n", 64),
         ("label: test\n", 64),

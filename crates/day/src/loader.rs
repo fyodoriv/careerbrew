@@ -801,9 +801,9 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.remote_calendars.then_some(outlook),
         plan.outlook_refresh_started.as_deref(),
         plan.calendar_fetch,
-        plan.calendar_read,
         plan.calendar_checks_only,
         &plan.calendar_links,
+        plan.calendar_read,
     )
 }
 

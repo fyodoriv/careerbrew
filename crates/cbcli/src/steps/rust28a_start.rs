@@ -555,7 +555,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let extra = |rel: &str| served_extra(&root, &examples, rel);
     let calendar = crate::steps::rust28c::watch_source(&store, &root, "calendar")?;
     let calendar_error = calendar.failure();
-    // Subscriptions are checked without fetching. The work turn reads them after startup commits.
+    // A subscription needs the work turn. Preflight checks the source here.
+    // The first read follows the startup commit in used::start.
     let saved = if calendar_error.is_none()
         && !matches!(calendar, crate::steps::rust28c::WatchSource::Linked)
     {
@@ -618,7 +619,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             // The meetings that ended are results, and this start's log
             // leaves results out.
-            if careerbrew_day::meetings::any_configured(&store, &root)? {
+            if calendar_error.is_none() && careerbrew_day::meetings::any_configured(&store, &root)?
+            {
                 return None;
             }
             let watching = ready.watch_plan.is_some();

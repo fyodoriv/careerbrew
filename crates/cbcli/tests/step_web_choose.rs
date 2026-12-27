@@ -418,13 +418,24 @@ fn choose_and_unchoose_match_the_python_handler() {
         ],
     );
 
-    // Python must answer these, so the front writes nothing first.
+    restore(&filled);
+    let before = files(&filled);
+    assert_eq!(
+        native_post(&filled, "UTC", CHOOSE, "[]"),
+        Some((
+            400,
+            r#"{"error": "the request body must be a JSON object"}"#.into()
+        ))
+    );
+    assert_eq!(files(&filled), before);
+    assert_eq!(
+        events(&filled),
+        [r#"event": "web.act";route": "jobs.choose";status": "refused";"#]
+    );
+
     forwards(
         &filled,
-        &[
-            (CHOOSE, r#"{"posting_id": "1", "tier": "dream", "n": 1.5}"#),
-            (CHOOSE, "[]"),
-        ],
+        &[(CHOOSE, r#"{"posting_id": "1", "tier": "dream", "n": 1.5}"#)],
     );
     same_saved_inputs();
     saved_measurement_commands_match_python();

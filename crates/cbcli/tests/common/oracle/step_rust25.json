@@ -3003,22 +3003,6 @@
       ],
       "start": "20e82aae023c4ce5a7bbefb26906b698bb6273b0ffc8337934b8fb0ed3175824"
     },
-    "changes_sealed_baseline_refuses_without_the_key#0": {
-      "answer": {
-        "python": {
-          "code": 2,
-          "events": [
-            "command\": \"changes\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "indie/goal.yaml 189"
-          ],
-          "stdout": "error: the key at <home>/backup.key is missing but data files are encrypted (fix: restore the key from your password manager)\n"
-        },
-        "served": false
-      },
-      "start": "46369782a85ff9788943bc0162c5610a30d33c12534429767acfdfc2ee2c684b"
-    },
     "changes_serves_a_changed_plugin_and_defers_a_linked_one#0": {
       "args": [
         "changes"

@@ -1082,6 +1082,24 @@ fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq:
 const PROXY_UNREAD: &str =
     "careerbrew cannot read this proxy setting; set HTTPS_PROXY or HTTP_PROXY to http://host:port.";
 
+/// True only when the HTTP request goes to a loopback proxy. Resolve the
+/// actual route so a NO_PROXY match cannot authorize a direct connection.
+pub fn via_loopback_proxy(url: &str) -> bool {
+    // Preflight must not start a command to discover system proxies.
+    ["http_proxy", "HTTP_PROXY"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+        && http::parse_url(url).is_ok_and(|parsed| parsed.scheme == "http")
+        && raw_route(url).is_some_and(|route| {
+            !route.direct
+                && route.tunnel.is_none()
+                && route
+                    .server
+                    .parse::<SocketAddr>()
+                    .is_ok_and(|peer| peer.ip().is_loopback())
+        })
+}
+
 /// The route `urllib` takes to an address, for `proxy_send`. The user name
 /// stays in the host that `NO_PROXY` is matched against, as in `urllib`.
 /// None when a proxy setting stops it, or only Python reads it.
@@ -1600,7 +1618,7 @@ pub(crate) fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>
 }
 
 /// `urllib.parse.unquote`: bytes that are not UTF-8 become U+FFFD.
-pub(crate) fn unquoted(text: &str) -> String {
+pub fn unquoted(text: &str) -> String {
     let mut parts = text.split('%');
     let mut out = parts.next().unwrap_or("").as_bytes().to_vec();
     for part in parts {

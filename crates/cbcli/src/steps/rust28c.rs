@@ -134,6 +134,13 @@ fn planner_settings(
     grading: bool,
 ) -> Option<careerbrew_day::loader::Cfg> {
     let layers = if ctx.plugins_present() {
+        if !grading {
+            return careerbrew_day::loader::day_planning_settings(
+                store,
+                &ctx.root,
+                Some(ctx.team_layers()?),
+            );
+        }
         Some(ctx.team_layers()?)
     } else {
         None
@@ -1627,7 +1634,7 @@ pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
-    // Check startup settings before the focus inputs used by the turn.
+    // Startup settings take precedence over the focus inputs for this turn.
     startup_problem(store, root)
         .or_else(|| damaged_loop(store, root))
         .or_else(|| {
@@ -2274,7 +2281,7 @@ fn build_task_plan(
         clock.calendar_read = meetings::CalendarRead::Check;
     } else if let PlanUse::Watch(snapshot) = usage {
         clock.calendar_snapshot = snapshot.cloned();
-        clock.calendar_fetch = meetings::Fetch::Optional;
+        clock.calendar_read = meetings::CalendarRead::WatchPlan;
     }
     let home = home(
         root,
@@ -2495,7 +2502,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
-    let (outcome, nudge) = next_step(ctx, &used, true, false, None)?;
+    let (outcome, nudge) = next_step(ctx, &used, meetings::CalendarRead::Plan, false, None)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2517,12 +2524,12 @@ fn suggestion_failed() -> Option<Outcome> {
 }
 
 /// `planner.next_step` with the plan it saves, as `day next` words it, and
-/// the suggestion it found. `also`: files the caller checks itself. With
-/// `write` off it only checks that this run can serve the home.
+/// the suggestion it found. `also`: files the caller checks itself.
+/// The watcher's calendar preflight checks the home without writing.
 pub(super) fn next_step(
     ctx: &Ctx,
     also: &dyn Fn(&str) -> bool,
-    write: bool,
+    mode: meetings::CalendarRead,
     promo_failed: bool,
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<(Outcome, Option<Nudge>)> {
@@ -2547,9 +2554,8 @@ pub(super) fn next_step(
     today.calendar_snapshot = snapshot.cloned();
     today.remote_calendars = true;
     today.refresh_outlook = true;
-    if !write {
-        today.calendar_read = meetings::CalendarRead::Check;
-    }
+    let write = mode != meetings::CalendarRead::Check;
+    today.calendar_read = mode;
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
