@@ -382,6 +382,56 @@ const ASSIGNED_JIRA: &str =
 /// Evidence uses the configured search window and JQL. Assignments use
 /// a separate query for open tickets and must survive either source error.
 #[test]
+fn one_bad_slack_feed_leaves_the_other_reader_running() {
+    for field in [
+        "token: 3",
+        "token: env:CB_SYNTH_ITEM, feed_queries: [3]",
+        "token: env:CB_SYNTH_ITEM, feed_days: bad",
+        "token: env:CB_SYNTH_ITEM, api: 3",
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+        home.write("work/connectors.yaml",&format!("connectors:\n- {{kind: slack, {field}}}\n- {{kind: slack, token: env:CB_SYNTH_ITEM}}\n"));
+        let fixtures = home.dir.path().join("replies");
+        let slack = fixtures.join("slack.com");
+        fs::create_dir_all(&slack).unwrap();
+        fs::write(
+            slack.join("api_auth.test.json"),
+            r#"{"ok":true,"user_id":"U0"}"#,
+        )
+        .unwrap();
+        fs::write(
+            slack.join("api_search.messages.json"),
+            r#"{"ok":true,"messages":{"matches":[]}}"#,
+        )
+        .unwrap();
+        let output = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("CAREERBREW_HTTP_FIXTURES", fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{field}: {output:?}");
+        assert!(home.python_starts().is_empty(), "{field}");
+        let events = home.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.feed.error" && e["source_kind"] == "slack"),
+            "{field}: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e["event"] == "work.feed.pull" && e["sources"] == 2 && e["errors"] == 1),
+            "{field}: {events:?}"
+        );
+        assert!(home.data().join("day/plan-2026-12-03.json").is_file());
+    }
+}
+
+#[test]
 fn a_bad_jira_evidence_query_still_proposes_assigned_tickets() {
     for setting in ["days: 'bad'", "jql: 3"] {
         let home = Home::new();

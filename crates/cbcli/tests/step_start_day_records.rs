@@ -183,6 +183,17 @@ fn start_uses_the_selected_ladder_in_the_data_folder() {
 }
 
 #[test]
+fn invalid_calendar_stops_start_before_due_sources_write() {
+    strict(NOW);
+    let h = used("bad-calendar-list", &[PLAIN, TASKS]);
+    late(
+        &h,
+        ("day/calendars.yaml", "# Saved calendar\ncalendars: 0\n"),
+    );
+    common::assert_damage(&h,START,"error: day/calendars.yaml, line 2: calendars must be a list (fix: restore the file from a backup). Nothing was changed.");
+}
+
+#[test]
 fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check() {
     strict(NOW);
     for args in [START, ONCE] {
