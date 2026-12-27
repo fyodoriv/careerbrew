@@ -8504,7 +8504,7 @@ now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
 any clock, with today's plan missing or kept: it writes the same plan file
 and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
 value Python could read another way (a non-string id or title, a duplicate
-id, an impact of 1e15 or more, a due that is not
+id, a due that is not
 `YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
 plan with a gate or goal block, and every other career file (settings,
 calendar, metrics, projects, goals, feed, evidence, results), as before.
