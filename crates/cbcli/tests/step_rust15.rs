@@ -2102,7 +2102,12 @@ const ENDED_BY_CLOCK: &[(&str, &str)] = &[
 #[test]
 fn damaged_pm_edits_stop_day_end_before_the_first_write() {
     strict(NOW);
-    for (history, line) in [("[1]\n", 1), ("{}\n\n[1]\n", 3), ("{}\n{\n", 2)] {
+    for (history, line) in [
+        ("[1]\n", 1),
+        ("100000000000000000000\n", 1),
+        ("{}\n\n[1]\n", 3),
+        ("{}\n{\n", 2),
+    ] {
         let home = prepare_setup(&Setup {
             id: "damaged-pm-edits",
             cli: &[],
