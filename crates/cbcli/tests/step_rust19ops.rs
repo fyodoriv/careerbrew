@@ -264,7 +264,12 @@ fn ops_status_matches_python_in_an_initialized_home() {
             cli: &[],
             files,
         });
-        assert_refused_unwritten(&home, &["ops", "status"], id);
+        if id == "ops-zone-name" {
+            assert_refused_unwritten(&home, &["ops", "status"], id);
+            continue;
+        }
+        restore(&home);
+        assert_damage(&home,&["ops","status"],"error: settings.yaml, line 1: timezone must be an IANA time zone such as Europe/Berlin (fix: careerbrew config set timezone Europe/Berlin). Nothing was changed.");
     }
 }
 

@@ -9,6 +9,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use wait_timeout::ChildExt;
+#[path = "../common/web_peer.rs"]
+mod web_peer;
 
 /// The census submits no learner code. Even an isolated catalog check
 /// runs the app's reference solutions, so no exercise bypasses the trap.
@@ -280,16 +282,35 @@ fn pings(h: &Home, port: &u16) -> bool {
 
 /// A start of the web app needs a built one, and a port no other program
 /// holds: a start stops a careerbrew server on its port.
-fn web_app(h: &Home, cmd: &mut Command, name: &str) -> u16 {
+fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> u16 {
     let checkout = h._dir.path().join("web-checkout");
     fs::create_dir_all(checkout.join("web/dist")).unwrap();
     fs::write(checkout.join("web/dist/index.html"), "<!doctype html>").unwrap();
     cmd.env("CAREERBREW_NATIVE_REPO", checkout);
+    if kind == "odd" && name != "serve" {
+        // Reuse an answering server. The preferred port stays exactly as typed.
+        static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+        let port = *PORT.get_or_init(web_peer::fake_web);
+        let day = h.data.join("day");
+        fs::create_dir_all(&day).unwrap();
+        fs::write(day.join("web-token.json"), web_peer::TOKEN).unwrap();
+        fs::write(
+            day.join("web.json"),
+            format!(r#"{{"pid":1,"port":{port},"kind":"native"}}"#),
+        )
+        .unwrap();
+        return port;
+    }
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
         .local_addr()
         .unwrap()
         .port();
+    // Leave the setting being tested intact. Only open needs the saved port.
+    if name == "serve" {
+        cmd.args(["--port", &port.to_string()]);
+        return port;
+    }
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
     let path = h.data.join("settings.yaml");
@@ -302,10 +323,7 @@ fn web_app(h: &Home, cmd: &mut Command, name: &str) -> u16 {
     }
     settings.push_str(&format!("serve_port: {port}\n"));
     store.write_text(&path, &settings).unwrap();
-    // `serve` reads no setting: it takes the port from its option alone.
-    if name == "serve" {
-        cmd.args(["--port", &port.to_string()]);
-    }
+
     port
 }
 
@@ -400,7 +418,8 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             text
         })
     });
-    let free = matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name));
+    let free =
+        matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name, kind));
     let port = cmd
         .get_args()
         .skip_while(|arg| *arg != "--port")
@@ -430,9 +449,21 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         "checkup" => 180,
         _ => 120,
     };
-    let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
-    // Ask a running server before it is stopped.
-    let answers = name == "serve" && status.is_none() && pings(h, &port);
+    let mut answers = false;
+    let mut status = None;
+    let polls = if name == "serve" { 20 } else { 1 };
+    for _ in 0..limit * polls {
+        status = child
+            .wait_timeout(Duration::from_millis(1000 / polls))
+            .unwrap();
+        if status.is_some() {
+            break;
+        }
+        if name == "serve" && pings(h, &port) {
+            answers = true;
+            break;
+        }
+    }
     if status.is_none() {
         let _ = child.kill();
         child.wait().unwrap();

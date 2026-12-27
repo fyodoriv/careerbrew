@@ -419,6 +419,9 @@ impl<'a> Store<'a> {
         match self.read_text(path, None, create_key)? {
             None => Ok(default),
             Some(text) => {
+                if let Some(value) = crate::settings::view(path, &text) {
+                    return Ok(value);
+                }
                 let value = json_yaml::yaml_read(&text).map_err(|_| StoreError::Codec("yaml"))?;
                 if value == Canon::Null {
                     Ok(default)

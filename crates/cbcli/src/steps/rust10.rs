@@ -1048,7 +1048,7 @@ pub(crate) mod work {
     }
 
     /// `sessions.resource(value)`: the resource, or the `SessionError` text.
-    fn resource(raw: &str) -> Result<String, String> {
+    pub(in crate::steps) fn resource(raw: &str) -> Result<String, String> {
         use careerbrew_policy::text::is_space;
         let value = raw.trim_matches(is_space);
         let short = value.chars().count() <= 200;
@@ -1110,7 +1110,7 @@ pub(crate) mod work {
         ok.then(|| id.to_owned())
     }
 
-    /// The settings, the clock and the keep days every command here reads.
+    /// Inputs for commands that prune sessions or agent activity.
     struct Base {
         settings: Pairs,
         clock: Clock,
@@ -2039,9 +2039,10 @@ pub(crate) mod work {
         }
         if session.is_empty() {
             let res = resource(&uses).ok()?;
-            let b = base(&store, ctx)?;
+            // sessions.holder checks expiry without pruning old sessions.
+            let settings = read_map_yaml(&store, &ctx.root.join("settings.yaml"))?;
             let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
-            let now = b.clock.at.timestamp();
+            let now = clock(&settings)?.at.timestamp();
             let open = open_ids(&st);
             let held = list(&st, "claims").iter().find(|c| {
                 matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))

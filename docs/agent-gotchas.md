@@ -461,3 +461,8 @@ The backend owns its handler until shutdown. It stops and waits for a running ha
 
 The tour reader gives `git diff` a temporary index for each comparison. Git can refresh timestamps there without replacing the checkout index.
 The copy keeps the original index modification time so Git checks the contents of a same-size edit made in the same clock tick. The edit makes the tour stale.
+
+### A replaced program file (#2850)
+
+Linux adds ` (deleted)` to `current_exe()` once an update or a build replaces the running program.
+Ask `careerbrew_vault::checkout::exe()` for the program: `main` records the path at its start.
