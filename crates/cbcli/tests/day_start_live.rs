@@ -55,6 +55,10 @@ fn start_home(
     fake_start_tools(&mut h, mode, uv_code, agentbrew);
     let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     update_checkout::linked_checkout(&mut h, &built.canonicalize().unwrap(), true);
+    // Workflow discovery checks that Agentfile.yaml stays inside its checkout.
+    let agentfile = h._dir.path().join("checkout/Agentfile.yaml");
+    std::fs::remove_file(&agentfile).unwrap();
+    std::fs::copy(built.join("Agentfile.yaml"), agentfile).unwrap();
     h.aliases.push((repo().display().to_string(), "<repo>"));
     h
 }
