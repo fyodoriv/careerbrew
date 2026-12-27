@@ -223,7 +223,7 @@ fn native_refresh_serves_the_new_line_and_builds_once() {
     let f = Fixture::new();
     let first = f.refresh(false);
     assert_eq!(pages_row(&first)["ok"], true);
-    assert_eq!(first["repairs"][0]["check"], "dependencies");
+    assert_eq!(first["repairs"][0]["check"], "web pages");
     assert_eq!(first["repairs"][0]["ok"], true);
     assert_eq!(f.page(), "first line\n");
     put(&f.root.join("upstream"), "web/src/App.tsx", "new line\n");

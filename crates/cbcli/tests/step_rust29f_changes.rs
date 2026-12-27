@@ -700,10 +700,10 @@ fn a_turn_with_a_source_and_no_work_is_like_python() {
     same_turn(&h, "rust29f-nowork-git");
 }
 
-/// A turn that a calendar hands over starts no `git`. The first turn, with
+/// A refused calendar starts neither Python nor Git. The first turn, with
 /// no such calendar, shows that the stand-in sees the calls.
 #[test]
-fn a_handed_over_turn_starts_no_git() {
+fn a_refused_turn_starts_neither_git_nor_python() {
     strict(NOW);
     let mut h = started(Setup {
         id: "rust29f-nowork-handed",
@@ -720,8 +720,7 @@ fn a_handed_over_turn_starts_no_git() {
     age_cursors(&h);
     let log = h.home.join("git-calls");
     let body = format!("echo \"$@\" >> '{}'\nexit 1", log.display());
-    // In Python's place: it notes the handover and stops the watcher, which
-    // counts no turn that neither side ran.
+    // A regression to fallback must stop the watcher and leave a marker.
     let marker = h.home.join("handed");
     let stop = format!("echo handed > '{}'\nkill -TERM $PPID", marker.display());
     fake_tools(&mut h, &[("git", &body), ("stand-in", &stop)]);
@@ -734,7 +733,7 @@ fn a_handed_over_turn_starts_no_git() {
     let served = one_turn(&h, &Side::Native);
     let calls = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(!calls.is_empty(), "{:?}", served.events);
-    // Only Python reads this calendar kind. The cursor is new, so the cycle
+    // This calendar kind is unsupported. The cursor is new, so the cycle
     // does not read it: the check of the day's plan does. The first turn's
     // writes go first: its Git calls, its plan and its evidence cursor.
     restore(&h);
@@ -745,8 +744,18 @@ fn a_handed_over_turn_starts_no_git() {
     )
     .unwrap();
     fresh_calendar_cursor(&h);
-    let handed = one_turn(&h, &Side::Native);
-    assert!(marker.is_file(), "{:?}", handed.events);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let refused = cmd
+        .args(["__day-watch", "--interval=1", "--turns=1"])
+        .output()
+        .unwrap();
+    assert!(refused.status.success(), "{refused:?}");
+    assert!(
+        String::from_utf8_lossy(&refused.stdout).contains("refused: this input is not supported."),
+        "{refused:?}"
+    );
+    assert!(!marker.exists());
     assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "");
 }
 
