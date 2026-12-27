@@ -37,8 +37,22 @@ pub struct Meeting {
     pub end_text: String,
 }
 
+/// The watcher checks source shapes before committing to the turn.
+/// Only the calendar step needs facts beyond the planner's busy times.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum CalendarRead {
+    #[default]
+    Plan,
+    Check,
+    /// A watcher rebuilding its plan or log after preflight.
+    WatchPlan,
+    Facts,
+}
+
 #[derive(Clone, Default)]
 pub struct Calendar {
+    pub linked: bool,
+    pub events: Vec<calendar::Event>,
     /// Any calendar is configured.
     pub connected: bool,
     /// The local sources Python cannot read, shared by all days.
@@ -48,6 +62,14 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    /// The watcher requests one day. Preserve its errors in source order.
+    pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
+        (
+            self.events,
+            self.day_errors.into_values().next().unwrap_or(self.errors),
+        )
+    }
+
     /// Known reconnect notes are safe to display in web planner views.
     pub(crate) fn only_reconnect_notes(&self) -> bool {
         self.errors
@@ -346,9 +368,37 @@ enum Located {
     Read(Read),
 }
 
+/// Python reads a literal file:// path directly. Other spellings go through
+/// check_host and urllib, which removes fragments and decodes the path.
+fn file_link(url: &str, rest: &str, allowed: Option<&[String]>) -> Option<Read> {
+    let direct = url.starts_with("file:///");
+    let rest = if direct {
+        rest
+    } else {
+        rest.split('#').next()?
+    };
+    let (host, path) = match rest.strip_prefix("//") {
+        Some(address) => address.split_at(address.find('/').unwrap_or(address.len())),
+        None => ("", rest),
+    };
+    let host = host.to_ascii_lowercase();
+    if !matches!(host.as_str(), "" | "localhost" | "127.0.0.1" | "[::1]") {
+        return Some(Err("URLError"));
+    }
+    if direct {
+        return file_text(Path::new(path));
+    }
+    let policy_host = if rest.starts_with("//") { &host } else { url };
+    if !careerbrew_sources::http::host_allowed(policy_host, allowed) {
+        return Some(Err("ConnectorError"));
+    }
+    let path = transport::unquoted(path);
+    file_text(Path::new(&path)).map(|result| result.map_err(|_| "URLError"))
+}
+
 /// The `url` of a row, resolved. None when only Python can fetch it. With
-/// `kept` there is no hand-over: a secret tool ran or the day is claimed, so
-/// a link this program cannot read is an error.
+/// `kept`, an unreadable subscription is a source error after a watcher
+/// preflight, a secret command or a day-end claim.
 fn located(
     reference: &str,
     network: &Transport,
@@ -365,17 +415,33 @@ fn located(
         Ok(url) => url,
         Err(class) => return Some(Located::Read(Err(class))),
     };
-    if let Some(path) = url.strip_prefix("file://") {
-        let read = file_text(Path::new(path)).or(kept.then_some(Err("OSError")));
-        return read.map(Located::Read);
+    if let Some((scheme, rest)) = url.split_once(':') {
+        if scheme.eq_ignore_ascii_case("file") {
+            return file_link(&url, rest, allowed)
+                .or(kept.then_some(Err("OSError")))
+                .map(Located::Read);
+        }
     }
     // Neither the policy check nor the request sees the part after `#`.
     let url = url
         .split_once('#')
         .map_or(url.as_str(), |(before, _)| before);
     let url = url.replacen("webcal://", "https://", 1);
+    // urllib validates bracketed addresses before opening a connection.
+    if let Some((_, rest)) = url.split_once("://") {
+        let authority = rest.split(['/', '?']).next().unwrap_or_default();
+        if authority.contains(['[', ']'])
+            && !authority
+                .strip_prefix('[')
+                .and_then(|s| s.split_once(']'))
+                .is_some_and(|(address, _)| address.parse::<std::net::Ipv6Addr>().is_ok())
+        {
+            return Some(Located::Read(Err("ValueError")));
+        }
+    }
     let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
-        return kept.then(|| Located::Read(Err(refused_link(&url, allowed))));
+        let class = refused_link(&url, allowed);
+        return (kept || class == "ValueError").then_some(Located::Read(Err(class)));
     };
     if network.proxied(&parsed.host) {
         return None;
@@ -388,6 +454,7 @@ fn located(
 /// instead. `others` are the texts read so far.
 fn feed(
     text: String,
+    me: Vec<String>,
     index: usize,
     kept: bool,
     others: &[&str],
@@ -411,7 +478,7 @@ fn feed(
         None => return None,
     };
     Some(match read {
-        Ok(text) => Source::Ics(text),
+        Ok(text) => Source::Ics(text, me),
         Err(class) => Source::Note(format!("ics: {class}")),
     })
 }
@@ -485,7 +552,7 @@ fn drop_unread(
         let taken = sources.iter().enumerate().filter_map(|(at, source)| {
             let counts = !linked.contains(&at) || at <= index;
             match source {
-                Source::Ics(text) if counts => Some(text.as_str()),
+                Source::Ics(text, _) if counts => Some(text.as_str()),
                 _ => None,
             }
         });
@@ -500,17 +567,17 @@ fn read_texts(sources: &[Source]) -> Vec<&str> {
     sources
         .iter()
         .filter_map(|source| match source {
-            Source::Ics(text) => Some(text.as_str()),
+            Source::Ics(text, _) => Some(text.as_str()),
             _ => None,
         })
         .collect()
 }
 
 enum Source {
-    Ics(String),
+    Ics(String, Vec<String>),
     /// A link that is checked and not fetched yet, and whether it may still
     /// hand over (`false`) or must end as an error row (`true`).
-    Link(String, bool),
+    Link(String, bool, Vec<String>),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
     Graph(Fields),
@@ -702,6 +769,7 @@ pub fn load(
     fetch: Fetch,
     checks_only: bool,
     links: &Links,
+    mode: CalendarRead,
 ) -> Option<Calendar> {
     damage::check(damage::local_problem(store, root, home))?;
     let mut rows = configured(store, root)?;
@@ -750,24 +818,42 @@ pub fn load(
     };
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
+    let committed = matches!(mode, CalendarRead::Facts | CalendarRead::WatchPlan);
+    let facts = matches!(mode, CalendarRead::Check | CalendarRead::Facts);
     for (index, row) in rows.into_iter().enumerate() {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
         match kind.as_str() {
             "ics" if remote && link(&row).is_some() => {
+                out.linked = true;
+                let me = if facts {
+                    me_addresses(field(&row, "me"))?
+                } else {
+                    vec![]
+                };
+                if mode == CalendarRead::Check {
+                    // The host is part of the secret. Only a blanket proxy
+                    // exemption can be established without resolving it.
+                    if network.proxied("") {
+                        return None;
+                    }
+                    continue;
+                }
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let link = link(&row)?;
-                // A day end cannot hand over after its claim, and no run can
-                // after its secret tool.
-                let kept = runs_a_tool(link) || refresh_started.is_some();
-                sources.push(match located(link, &network, allowed, links, kept)? {
-                    Located::Link(url) => Source::Link(url, kept),
+                // After preflight the watcher must keep the other calendars,
+                // even when the link came from an environment variable.
+                let kept = committed || runs_a_tool(link) || refresh_started.is_some();
+                let located = located(link, &network, allowed, links, kept)
+                    .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
+                sources.push(match located {
+                    Located::Link(url) => Source::Link(url, kept, me),
                     Located::Read(Ok(text)) => {
-                        feed(text, index, kept, &read_texts(&sources), &days, parses)?
+                        feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
                     }
                     Located::Read(Err(class)) => Source::Note(format!("ics: {class}")),
                 });
@@ -778,7 +864,14 @@ pub fn load(
                     Err(class) => Err(class),
                 };
                 match read {
-                    Ok(text) => sources.push(Source::Ics(text)),
+                    Ok(text) => {
+                        let me = if facts {
+                            me_addresses(field(&row, "me"))?
+                        } else {
+                            vec![]
+                        };
+                        sources.push(Source::Ics(text, me));
+                    }
                     Err(class) => {
                         let note = format!("ics: {class}");
                         out.errors.push(note.clone());
@@ -796,13 +889,18 @@ pub fn load(
                     allowed_hosts = Some(allowed);
                 }
                 graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
-                sources.push(Source::Graph(row));
+                out.linked = true;
+                if mode != CalendarRead::Check {
+                    sources.push(Source::Graph(row));
+                }
             }
             _ => return None,
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    readable(&read_texts(&sources), &days, parses)?;
+    if !committed {
+        readable(&read_texts(&sources), &days, parses)?;
+    }
     if checks_only {
         return Some(out);
     }
@@ -811,7 +909,7 @@ pub fn load(
     }
     let mut linked = Vec::new();
     for index in 0..sources.len() {
-        let Source::Link(url, kept) = &sources[index] else {
+        let Source::Link(url, kept, me) = &sources[index] else {
             continue;
         };
         linked.push(index);
@@ -828,6 +926,7 @@ pub fn load(
                 }
                 feed(
                     text,
+                    me.clone(),
                     index,
                     *kept || fetch == Fetch::Tolerant,
                     &read_texts(&sources[..index]),
@@ -846,17 +945,19 @@ pub fn load(
             drop_unread(&mut sources, &linked, &days, parses);
         }
         // A feed the parser refuses stops before a token refresh writes.
-        readable(&read_texts(&sources), &days, parses)?;
+        if !committed {
+            readable(&read_texts(&sources), &days, parses)?;
+        }
     }
     enum CalendarFeed {
-        Ics(String),
+        Ics(String, Vec<String>),
         Note(String),
         Graph { token: String, device: bool },
     }
     let mut calendars = Vec::new();
     for source in sources {
         match source {
-            Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Ics(text, me) => calendars.push(CalendarFeed::Ics(text, me)),
             Source::Link(..) => return None,
             Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
             Source::Graph(row) => {
@@ -890,9 +991,10 @@ pub fn load(
         let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
-                CalendarFeed::Ics(text) => match zones.parse(text, date, zone, &[]).ok()? {
-                    Some(events) => events,
-                    None => {
+                CalendarFeed::Ics(text, me) => match zones.parse(text, date, zone, me) {
+                    Ok(Some(events)) => events,
+                    Err(_) if !committed => return None,
+                    Ok(None) | Err(_) => {
                         let note = "ics: ValueError".to_owned();
                         if day == first_day {
                             out.errors.push(note.clone());
@@ -929,6 +1031,9 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
+                if facts {
+                    out.events.push(event.clone());
+                }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
                 // Python prints and compares wall-clock times only.
                 meetings.push(Meeting {
@@ -944,6 +1049,7 @@ pub fn load(
         out.days.insert(day, meetings);
         out.day_errors.insert(day, errors);
     }
+    out.events.sort_by_key(|event| event.start);
     Some(out)
 }
 

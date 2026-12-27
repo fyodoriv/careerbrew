@@ -171,7 +171,7 @@ fn page_damage(
                         ladder.get_or_init(|| ladder_competencies(root))
                     }),
                     _ => {
-                        // Python reads an empty time as no time.
+                        // A plugin may write an empty time. All readers treat it as absent.
                         matches!(value,Canon::Str(text) if text.is_empty() || careerbrew_vault::clock::aware_at(text).is_some())
                     }
                 };
