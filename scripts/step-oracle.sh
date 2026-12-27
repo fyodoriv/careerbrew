@@ -2,7 +2,7 @@
 # rust-tooling: builds the command and a fake judge only to record answers (xtask/tests/rust_layout.rs).
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
-pin=58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1
+pin=$(<config/step-oracle-pin.txt)
 tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
@@ -173,8 +173,13 @@ record_us66() (
 
 mode=${1:-}
 trace_replay=false
+record_drivers=false
 case "$mode" in
     hosted)
+        if [[ ${STEP_SUITES:-} == oracle-drivers ]]; then
+            record_drivers=true
+            STEP_SUITES=step_rust06
+        fi
         if [[ ${STEP_SUITES:-} == us66 ]]; then
             record_us66
             exit 0
@@ -316,6 +321,11 @@ replay|hosted)
     fi
     if [[ $mode == hosted ]]; then
         hosted_controls
+        if [[ $record_drivers == true ]]; then
+            source scripts/record-driver-fixtures.sh
+            record_driver_fixtures "$pin" "$scratch"
+            replay_driver_fixtures "$scratch"
+        fi
         record_twice
     else
         check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }

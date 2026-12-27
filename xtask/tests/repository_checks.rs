@@ -273,7 +273,18 @@ fn pinned_web_sources_still_match() {
     for name in ["src/careerbrew/server.py", "tests/oracles/rust25.py"] {
         let matches =
             |text: &[u8]| record["sources"][name] == format!("{:x}", Sha256::digest(text));
-        let mut source = fs::read(root.join(name)).unwrap();
+        let mut source = if name.starts_with("tests/oracles/") {
+            let revision = record["revision"].as_str().unwrap();
+            let output = std::process::Command::new("git")
+                .current_dir(root)
+                .args(["show", &format!("{revision}:{name}")])
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "missing pinned {name}");
+            output.stdout
+        } else {
+            fs::read(root.join(name)).unwrap()
+        };
         assert!(
             matches(&source),
             "{name} changed since the web pin, record again"

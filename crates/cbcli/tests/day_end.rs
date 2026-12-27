@@ -1,6 +1,6 @@
 //! A first `day end` without Python against what the pinned Python prints,
 //! writes and logs for the same synthetic home (#1401). Record
-//! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
+//! `fixtures/day_end.json` again with the hosted `oracle-drivers` recording.
 //! The other Python answers are in `common/oracle/day_end.json`.
 mod common;
 #[path = "common/oracle.rs"]

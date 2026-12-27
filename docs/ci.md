@@ -904,6 +904,7 @@ repository access. It never pushes. It checks the names against the
 pinned Python recorder twice in fresh folders and compares the bytes.
 The interpreter, model guard and legacy archive writer come from that same checkout.
 A missing guard or writer stops recording before Python setup.
+The step pin lives in `config/step-oracle-pin.txt`.
 In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
@@ -913,6 +914,14 @@ trigger exit 64 with the control label. The trace stays in temporary storage.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.
+
+Use `-f suites=oracle-drivers` to verify the standalone fixture recorders.
+The job runs the drivers from the step pin and compares the generated files
+with the committed fixtures byte for byte. It applies the jobs-search patch
+only in the scratch checkout. The web, YAML and policy recorders keep the
+separate historical pins that own their fixture formats. The driver job
+also checks the frozen web fixture, replays the Rust fixture tests with
+process tracing and runs the archive suite through the normal step recorder.
 
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints

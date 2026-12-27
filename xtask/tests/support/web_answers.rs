@@ -126,7 +126,8 @@ fn action_rows(
         let mut cmd = Command::new(
             std::env::var_os("CB_WEB_PYTHON").expect("CB_WEB_PYTHON names the recorder"),
         );
-        cmd.args(["-I", "-B", "tests/oracles/rust25.py"]);
+        cmd.args(["-I", "-B"])
+            .arg(checkout.join("tests/oracles/rust25.py"));
         cmd
     } else {
         Command::new(bins.join("web-component"))

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Sourced by step-oracle.sh for the hosted recording job.
+
+record_driver_fixtures() (
+    local pin=$1 scratch=$2 reference="$2/reference" driver file changed=false
+    local cli=crates/cbcli/tests/fixtures day=crates/day/tests/fixtures
+    local web=crates/web/tests/fixtures
+    mkdir "$reference"
+    git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' |
+        tar -x -C "$reference"
+    # Some drivers archive an older application revision. Give Git access
+    # to those objects from the scratch checkout without copying the tree.
+    git init -q "$reference"
+    git rev-parse --path-format=absolute --git-path objects > "$reference/.git/objects/info/alternates"
+    git -C "$reference" update-ref HEAD "$pin"
+    git -C "$reference" apply --unidiff-zero "$PWD/scripts/oracle-jobs-search.patch"
+    uv sync --locked --no-dev --quiet --directory "$reference"
+
+    local -a drivers=(
+        "day_end $cli/day_end.json"
+        "day_plugin $cli/day_plugin.json"
+        "day_watch_loop $cli/watch_loop.json"
+        "record_day_log $cli/day_log.json $day/log_detail.json $day/log_parts.json $day/pm_report.json"
+        "record_day_send $cli/day_send.json"
+        "record_jobs_search $web/jobs_search.json"
+        "profession_web $web/profession.json"
+        "record_profession $web/profession-check.json"
+        "record_web_inbox $cli/web_inbox.json $cli/web_inbox_group_after_dismiss.json"
+        "record_web_pm_send $cli/web_pm_send.json"
+    )
+    local -a files
+    for driver in "${drivers[@]}"; do
+        read -r -a files <<< "$driver"
+        for file in "${files[@]:1}"; do
+            rm -f "$reference/$file"
+        done
+        (
+            cd "$reference"
+            "$reference/.venv/bin/python" -B -s "tests/oracles/${files[0]}.py"
+        ) || { echo "${files[0]}: recorder failed" >&2; changed=true; continue; }
+        for file in "${files[@]:1}"; do
+            if cmp -s "$reference/$file" "$file"; then
+                echo "$file: unchanged"
+            else
+                echo "$file: missing or changed" >&2
+                changed=true
+            fi
+        done
+    done
+    CB_WEB_RECORD_FILE="$scratch/web-answers.json" scripts/web-oracle.sh record
+    if cmp -s "$scratch/web-answers.json" xtask/tests/fixtures/oracle/web.json; then
+        echo 'xtask/tests/fixtures/oracle/web.json: unchanged'
+    else
+        echo 'xtask/tests/fixtures/oracle/web.json: missing or changed' >&2
+        changed=true
+    fi
+    [[ $changed == false ]]
+)
+
+replay_driver_fixtures() {
+    local scratch=$1 crate suite filter binary
+    local -a picks=(
+        'careerbrew-cli day_end a_first_day_end_is_native_and_matches_python'
+        'careerbrew-cli day_plugin day_commands_in_a_plugin_home_are_native_and_match_python'
+        'careerbrew-cli day_log day_log_is_native_and_matches_python'
+        'careerbrew-cli step_day_send the_recorded_runs_print_write_and_log_as_python_does'
+        'careerbrew-cli watch_loop work_hours_and_waits_are_pythons'
+        'careerbrew-cli web_inbox every_recorded_case_answers_writes_and_logs_as_python'
+        'careerbrew-cli web_pm_send the_recorded_cases_answer_send_write_and_log_as_python_does'
+        'careerbrew-day log_detail'
+        'careerbrew-day log_parts'
+        'careerbrew-day pm_report'
+        'careerbrew-web jobs_search the_command_center_answers_like_python_or_forwards'
+        'careerbrew-web profession profession_routes_answer_as_python_does'
+        'careerbrew-web profession_parity profession_replies_match_python_and_only_new_searches_spawn_a_reader'
+    )
+    local pick
+    for pick in "${picks[@]}"; do
+        read -r crate suite filter <<< "$pick"
+        cargo test --locked --no-run -p "$crate" --test "$suite" --message-format=json-render-diagnostics > "$scratch/driver-built"
+        binary=$(jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable' "$scratch/driver-built")
+        if [[ -n $filter ]]; then
+            without_live_cli "fixture-$suite" "$binary" --exact "$filter" | tee "$scratch/driver-replay"
+            grep -Fq "test $filter ... ok" "$scratch/driver-replay"
+        else
+            without_live_cli "fixture-$suite" "$binary" | tee "$scratch/driver-replay"
+            grep -Eq '[1-9][0-9]* passed; 0 failed' "$scratch/driver-replay"
+        fi
+    done
+    without_live_cli web-driver scripts/web-oracle.sh replay
+}
