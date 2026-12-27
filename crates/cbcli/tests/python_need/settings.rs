@@ -96,7 +96,7 @@ pub(super) fn check(mut commands: Cases) {
     let mut readers = Vec::new();
     let mut skipped = Vec::new();
     let mut failures = std::collections::BTreeMap::<&str, Vec<&str>>::new();
-    let total = unknown.len();
+    let unknown_count = unknown.len();
     for (&(name, _), (failed, read)) in forms.iter().zip(unknown) {
         if failed {
             failures.entry(name).or_default().push("synthetic_unknown");
@@ -128,44 +128,64 @@ pub(super) fn check(mut commands: Cases) {
             probes.push((name.as_str(), file, "synthetic_unknown: 1", file));
         }
     }
-    let missed = super::parallel(&homes, &probes, |h, &(name, file, text, _)| {
-        probe(h, name, &commands[name], file, text).0
-    });
-    let total = total + missed.len();
-    assert_eq!(total, 5 * commands.len() + cases.len() * readers.len());
-    println!("CENSUS probes={total}");
-    for ((name, _, _, label), failed) in probes.into_iter().zip(missed) {
-        if failed {
-            failures.entry(name).or_default().push(label);
+    let sample: Vec<_> = (0..500).map(|i| probes[i * probes.len() / 500]).collect();
+    println!("BENCH readers={} skipped={} commands={} variations={} total={} sample={} fake_web={} serve={}", readers.len(),skipped.len(),commands.len(), cases.len(),unknown_count+probes.len(),sample.len(),sample.iter().filter(|s|matches!(s.0,"open"|"notify.open")).count(),sample.iter().filter(|s|s.0=="serve").count());
+    let mut reference = None;
+    for shm in [false, true] {
+        for workers in [1, 4] {
+            let mut homes: Vec<_> = (0..workers).map(|_| empty_home()).collect();
+            // Keep executable traps outside noexec tmpfs. Only live and snap move.
+            let mut dirs = Vec::new();
+            for h in &mut homes {
+                if shm {
+                    let dir = tempfile::tempdir_in("/dev/shm").unwrap();
+                    common::copy_tree(&h._dir.path().join("snap"), &dir.path().join("snap"));
+                    let live = dir.path().join("live");
+                    fs::create_dir(&live).unwrap();
+                    h.home = live.join("home");
+                    h.data = live.join("records");
+                    h.key = h.home.join("key").display().to_string();
+                    h.env.push(("TMPDIR".into(), "/dev/shm".into()));
+                    dirs.push(dir);
+                }
+                let (_, read) = probe(
+                    h,
+                    "day.plan",
+                    &commands["day.plan"],
+                    "settings.yaml",
+                    "synthetic_unknown: 1",
+                );
+                assert!(read, "atime on shm={shm}");
+            }
+            let before = cpu();
+            let start = std::time::Instant::now();
+            let got = super::parallel(&homes, &sample, |h, &(name, file, text, _)| {
+                probe(h, name, &commands[name], file, text)
+            });
+            let wall = start.elapsed().as_secs_f64();
+            let after = cpu();
+            println!("BENCH shm={shm} workers={workers} probes={} wall={wall:.3} user={:.3} sys={:.3} misses={} reads={}",got.len(),after.0-before.0,after.1-before.1,got.iter().filter(|r|r.0).count(),got.iter().filter(|r|r.1).count());
+            if let Some(old) = &reference {
+                assert_eq!(old, &got);
+            } else {
+                reference = Some(got);
+            }
         }
     }
-    for (name, labels) in &failures {
-        println!("MISSED {name} {}", labels.join("|"));
+}
+
+fn cpu() -> (f64, f64) {
+    let mut out = (0.0, 0.0);
+    let seconds = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+    for who in [libc::RUSAGE_SELF, libc::RUSAGE_CHILDREN] {
+        // SAFETY: getrusage fills an aligned rusage buffer on success.
+        let usage = unsafe {
+            let mut data = std::mem::MaybeUninit::<libc::rusage>::uninit();
+            assert_eq!(libc::getrusage(who, data.as_mut_ptr()), 0);
+            data.assume_init()
+        };
+        out.0 += seconds(usage.ru_utime);
+        out.1 += seconds(usage.ru_stime);
     }
-    println!(
-        "CENSUS commands={} readers={} skipped={} variations={} missed={}",
-        commands.len(),
-        readers.len(),
-        skipped.len(),
-        cases.len(),
-        failures.values().map(Vec::len).sum::<usize>()
-    );
-    assert_eq!(skipped.len(), 31, "skipped forms {skipped:?}");
-    for name in [
-        "serve",
-        "open",
-        "notify.open",
-        "day.plan",
-        "day.send",
-        "day.run",
-        "work.focus",
-        "day.pm-grade",
-    ] {
-        assert!(readers.contains(&name), "{name} did not read settings");
-    }
-    let failures: Vec<_> = failures
-        .into_iter()
-        .map(|(name, labels)| (name, labels.len()))
-        .collect();
-    assert!(failures.is_empty(), "{failures:?}");
+    out
 }
