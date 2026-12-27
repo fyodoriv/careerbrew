@@ -134,6 +134,19 @@ Suites: step_rust28a step_rust20
 
 One job takes one slot where a push and a hand-started run took two (issue #2322).
 
+### Run the whole part before the review
+
+Run the complete `native-cli` part on the branch when a change touches how many
+commands read their input, for example saved settings or the command line:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=native-cli
+```
+
+The draft job does not replay the recorded answers of other suites. One such
+change passed its draft checks and its reviews, and then changed 28 recorded
+answers in the full gate of a train.
+
 ### Run only some suites
 
 A whole `native-cli` part is three jobs that run at the same time: the replay without Python

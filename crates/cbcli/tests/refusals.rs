@@ -738,6 +738,24 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
             "{name}"
         );
     }
+    for (args, reason) in [
+        (
+            &["--no-web", "day", "--bogus", "status"][..],
+            "invalid choice",
+        ),
+        (&["day", "-1.5"][..], "invalid choice"),
+        (
+            &["data", "--name=syntheticprobe", "set", "profile.yaml"][..],
+            "invalid data set arguments",
+        ),
+    ] {
+        let out = run(args, &[]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let message = String::from_utf8(out.stderr).unwrap();
+        assert!(message.contains(reason));
+        assert!(!message.contains("syntheticprobe") && !message.contains("--python"));
+    }
     for (args, input, reason) in [
         (&["start", "--no-watch"][..], &[][..], "refused: "),
         (&["checkup", "--offline"][..], &[][..], "refused: "),
@@ -786,5 +804,13 @@ fn retired_launcher_refusals_offer_no_python_rollback() {
     assert_eq!(
         run(&["__handovers".as_ref()]).stdout,
         b"Hand-overs: no calls counted in the last 7 days.\n"
+    );
+    let usage = run(&["SYNTHCANARY".as_ref()]);
+    assert_eq!(usage.status.code(), Some(2));
+    let error = String::from_utf8(usage.stderr).unwrap();
+    assert!(error.contains("invalid choice") && !error.contains("--python"));
+    assert_eq!(
+        run(&["__handovers".as_ref()]).stdout,
+        b"Hand-overs: 100% of 1 calls stayed native in the last 7 days; 0 went to Python.\n"
     );
 }

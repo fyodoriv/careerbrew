@@ -142,3 +142,43 @@ fn a_listed_term_in_the_title_is_redacted() {
     assert!(saved.contains("what [REDACTED] now"), "{saved}");
     assert!(!saved.contains("what matters now"), "{saved}");
 }
+
+#[test]
+fn root_switches_start_in_a_controlled_home() {
+    for flag in [
+        "--no-watch",
+        "--no-web",
+        "--no-refresh",
+        "--no-wa",
+        "--no-we",
+        "--no-r",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().canonicalize().unwrap();
+        let result = run(
+            &base,
+            &[
+                ("settings.yaml", "start_watch: false\nstart_web: false\n"),
+                ("work/tasks.yaml", TASKS),
+            ],
+            &[flag],
+        );
+        assert!(result.status.success(), "{flag}: {result:?}");
+        let data = base.join("data");
+        assert!(
+            data.join("out/reports/start-20261130-090000.html")
+                .is_file(),
+            "{flag}"
+        );
+        assert!(
+            std::fs::read_to_string(data.join("logs/events.jsonl"))
+                .unwrap()
+                .lines()
+                .any(|line| {
+                    let row: serde_json::Value = serde_json::from_str(line).unwrap();
+                    row["event"] == "cli.run" && row["command"] == "start"
+                }),
+            "{flag}"
+        );
+    }
+}
