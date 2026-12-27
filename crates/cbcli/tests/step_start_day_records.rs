@@ -222,14 +222,17 @@ fn optional_sources_fail_independently_and_keep_the_last_successful_mail_check()
                     r#"{"mail":{"last_good":"2026-01-01T00:00:00"}}"#,
                 ),
             );
+            if args == START && source == "calendar" {
+                let wrong = if class == "ParserError" {
+                    "invalid YAML in the calendars record"
+                } else {
+                    "calendars must be a list"
+                };
+                assert_damage(&h, START,&format!("error: day/calendars.yaml, line 1: {wrong} (fix: restore the file from a backup). Nothing was changed."));
+                continue;
+            }
             let result = run(&h, args, &Side::Native, false);
-            let code = i32::from(args == START && source == "calendar");
-            assert_eq!(
-                result.code,
-                Some(code),
-                "{args:?} {file}: {}",
-                result.stdout
-            );
+            assert_eq!(result.code, Some(0), "{args:?} {file}: {}", result.stdout);
             let cursors: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(h.data.join("day/cursors.json")).unwrap())
                     .unwrap();
@@ -296,13 +299,12 @@ fn a_broken_calendar_preserves_meetings_logs_and_suggestion_state() {
         ] {
             late(&h, file);
         }
+        if args == START {
+            assert_damage(&h,START,"error: day/calendars.yaml, line 1: calendars must be a list (fix: restore the file from a backup). Nothing was changed.");
+            continue;
+        }
         let result = run(&h, args, &Side::Native, false);
-        assert_eq!(
-            result.code,
-            Some(i32::from(args == START)),
-            "{args:?} {}",
-            result.stdout
-        );
+        assert_eq!(result.code, Some(0), "{args:?} {}", result.stdout);
         for (file, text) in [plan, log] {
             assert_eq!(
                 std::fs::read(h.data.join(file)).unwrap(),

@@ -857,8 +857,43 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    let read: Reader = Arc::new(read);
+    let read: Reader = Arc::new(|transport, cfg| {
+        validate_fields(cfg)?;
+        read(transport, cfg)
+    });
     pull_reading(root, config, components, &read, PULL_TIMEOUT)
+}
+
+/// Check the fields before this connector can look up credentials or send a request.
+pub fn validate_fields(cfg: &Value) -> Result<()> {
+    let token = cfg["token"]
+        .as_str()
+        .ok_or_else(|| FeedError::value("token must be a reference"))?;
+    careerbrew_sources::secret_backend(token)?;
+    if cfg.get("feed_queries").is_some_and(|queries| {
+        !queries.is_null()
+            && queries
+                .as_array()
+                .is_none_or(|items| items.iter().any(|item| !item.is_string()))
+    }) {
+        return Err(FeedError::value(
+            "feed_queries must be a list of text queries",
+        ));
+    }
+    if cfg
+        .get("feed_days")
+        .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
+    {
+        return Err(FeedError::value("feed_days must be a valid day count"));
+    }
+    if let Some(value) = cfg.get("api") {
+        let address = value
+            .as_str()
+            .ok_or_else(|| FeedError::value("api must be a URL"))?;
+        careerbrew_sources::http::parse_url(address)
+            .map_err(|_| FeedError::value("invalid api URL"))?;
+    }
+    Ok(())
 }
 
 /// One connector read. A test passes slow and late ones.

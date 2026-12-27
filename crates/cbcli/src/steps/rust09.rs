@@ -1635,38 +1635,15 @@ pub(super) mod populated {
         Some(configs)
     }
 
-    /// Check every source before the first request.
-    fn readable(configs: &[Value]) -> Option<()> {
-        for cfg in configs {
-            if careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
-                || cfg.get("feed_queries").is_some_and(|queries| {
-                    !queries.is_null()
-                        && queries
-                            .as_array()
-                            .is_none_or(|items| items.iter().any(|item| !item.is_string()))
-                })
-                || cfg
-                    .get("feed_days")
-                    .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
-            {
-                return None;
-            }
-            if let Some(value) = cfg.get("api") {
-                careerbrew_sources::http::parse_url(value.as_str()?).ok()?;
-            }
-        }
-        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
-            return None;
-        }
-        Some(())
-    }
-
     /// The feed sources of a watcher turn, checked before its first write.
     /// The turn's own `memory` step matches the project priorities.
     pub(crate) fn turn_sources(ctx: &Ctx) -> Option<Vec<Value>> {
         let configs = feed_sources(ctx)?;
         if !configs.is_empty() {
-            readable(&configs)?;
+            // Each reader reports its own field errors. Transport is shared.
+            if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+                return None;
+            }
             ready_with_plugins(ctx, true, true, true)?;
         }
         Some(configs)
@@ -1694,7 +1671,12 @@ pub(super) mod populated {
             }
             return super::no_sources::none_pulled(ctx);
         }
-        readable(&configs)?;
+        for cfg in &configs {
+            sources::validate_fields(cfg).ok()?;
+        }
+        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+            return None;
+        }
         let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,

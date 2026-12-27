@@ -15944,7 +15944,9 @@ A refresh checks the due sources. A failed source records its error class and `o
 Mail keeps the previous successful check time so the next attempt can cover the missed interval.
 Other sources continue. If calendar settings fail, the watcher records the failed check and skips the log, plan and suggestions for that turn.
 The watcher checks calendar settings during collection instead of rejecting them in the work focus checks.
-Startup stops at the log step after refresh. Both paths preserve the existing plan and log so meeting time never appears free by mistake.
+Startup checks the calendar before it opens a run or polls a source. A damaged calendar stops startup with the file, line and repair. The cursors, plan and log stay unchanged.
+A linked calendar uses the same team roster and personal rules as a local calendar.
+The watcher records a feed error for a connector with an invalid token reference, query list, day count or API address. It still reads the next connector, even one of the same kind.
 
 Each line names the condition on CE, an example and its writer.
 The numbers identify related work, including drafts that CE does not yet contain.

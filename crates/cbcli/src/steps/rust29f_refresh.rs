@@ -845,9 +845,7 @@ pub(super) fn local_calendar(
     }
     if checked.linked {
         // The feed classifier must be ready before any remote read.
-        if !absent(&ctx.root.join("work/team.yaml")) {
-            return None;
-        }
+        careerbrew_projects::team::load(&ctx.root).ok()?;
         careerbrew_feed::feed::rules(&ctx.root).ok()?;
         careerbrew_day::results::load(&ctx.root, day).ok()?;
     }
