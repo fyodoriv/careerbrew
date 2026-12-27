@@ -1586,6 +1586,7 @@ pub(super) fn startup_problem(store: &Store, root: &Path) -> Option<Outcome> {
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // watch_damage::turn already checked tasks and goals.
+    // Check startup settings before the focus inputs used by the turn.
     startup_problem(store, root)
         .or_else(|| damaged_loop(store, root))
         .or_else(|| {

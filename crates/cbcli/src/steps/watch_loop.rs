@@ -139,8 +139,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
         "notify_events" => matches!(value, Canon::Bool(_)),
-        "notify_backend" => matches!(value, Canon::Str(v)
-            if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
+        "notify_backend" => matches!(value, Canon::Str(_)),
         _ => true,
     }
 }
@@ -433,10 +432,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
         rows.iter()
             .all(|row| match field(row, "at") {
                 None => true,
-                Some(Canon::Str(at)) => {
-                    at.is_empty()
-                        || careerbrew_vault::clock::parse(&at.replace('Z', "+00:00")).is_ok()
-                }
+                Some(Canon::Str(at)) => careerbrew_web::watch_input::evidence_time(at),
                 _ => false,
             })
             .then_some(())?;
