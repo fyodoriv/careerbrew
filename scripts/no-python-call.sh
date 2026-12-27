@@ -25,9 +25,30 @@ fi
 original_locale=${LC_ALL-}
 export LC_ALL=C
 
+parent_pid() {
+  /usr/bin/awk '$1 == "PPid:" { print $2 }' "/proc/$1/status" 2>/dev/null
+}
+
+# Bash keeps the executing file open even when the story changes directory.
+# run_file runs either directly in e2e.sh or in an xargs worker.
 story_name() {
-  [[ $1 =~ ^us-[a-z0-9-]+\.sh$ ]] &&
-    /usr/bin/grep -Fxq "tests/e2e/$1" "$report/stories"
+  local pid=$1 path runner worker
+  path=$(/usr/bin/readlink "/proc/$pid/fd/255") || return 1
+  [[ $path == "$checkout"/tests/e2e/us-*.sh ]] || return 1
+  /usr/bin/grep -Fxq "${path#"$checkout"/}" "$report/stories" || return 1
+  runner=$(parent_pid "$pid") || return 1
+  [[ /proc/$runner/exe -ef /bin/bash ]] || return 1
+  if [[ ! /proc/$runner/fd/255 -ef $checkout/scripts/e2e.sh ]]; then
+    mapfile -d '' -t worker < "/proc/$runner/cmdline" || return 1
+    [[ ${worker[1]} == -c && ${worker[2]} == 'run_file "$1"' &&
+       $checkout/${worker[4]} == "$path" ]] || return 1
+    runner=$(parent_pid "$runner") || return 1
+    [[ /proc/$runner/exe -ef /usr/bin/xargs ]] || return 1
+    runner=$(parent_pid "$runner") || return 1
+    [[ /proc/$runner/exe -ef /bin/bash &&
+       /proc/$runner/fd/255 -ef $checkout/scripts/e2e.sh ]] || return 1
+  fi
+  suite=${path##*/}
 }
 
 test_thread() {
@@ -44,9 +65,7 @@ test_thread() {
 suite=unknown
 parent=other
 test_name=-
-if story_name "${E2E_STORY:-}.sh"; then
-  suite="$E2E_STORY.sh"
-else
+{
   child=$$
   pid=$PPID
   for ((depth=0; depth<16 && pid>1; depth++)); do
@@ -65,21 +84,13 @@ else
         break
       fi
     fi
-    case $program in
-      bash|sh|dash)
-        args=()
-        if mapfile -d '' -t args < "/proc/$pid/cmdline" 2>/dev/null; then
-          script=${args[1]##*/}
-          if story_name "$script"; then suite=$script; break; fi
-        fi
-        ;;
-    esac
+    if [[ /proc/$pid/exe -ef /bin/bash ]] && story_name "$pid" 2>/dev/null; then
+      break
+    fi
     child=$pid
-    pid=$(while read -r key value; do
-      if [[ $key == PPid: ]]; then echo "$value"; break; fi
-    done 2>/dev/null < "/proc/$pid/status")
+    pid=$(parent_pid "$pid") || break
   done
-fi
+}
 step=$(<"$report/step")
 [[ $step =~ ^[a-z0-9-]+$ ]] || step=unknown
 # Match both the verified caller and the isolated practice command. A new

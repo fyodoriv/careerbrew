@@ -216,16 +216,28 @@ fn feedback_destination_matches_the_live_package_and_author() {
         ],
     );
 
-    let package = root().join("src/careerbrew/__init__.py");
-    if package.exists() {
-        let source = fs::read_to_string(package).unwrap();
-        for binding in [
-            format!("REPO = \"{repo}\""),
-            format!("CONTACT = \"github.com/{owner}\""),
-        ] {
-            assert!(source.lines().any(|line| line == binding), "{binding}");
-        }
+    // Read the package attributes used by callers while Python ships.
+    if careerbrew_xtask::project::retired_here() {
+        return;
     }
+    let home = tempfile::tempdir().unwrap();
+    let (status, stdout, _) = run(
+        Command::new(root().join(".venv/bin/python"))
+            .env_clear()
+            .current_dir(root())
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                "import careerbrew as c; print(c.REPO); print(c.CONTACT)",
+            ]),
+        30,
+    );
+    assert_eq!(status, Some(0));
+    assert_eq!(stdout, format!("{repo}\ngithub.com/{owner}\n"));
 }
 
 fn report_section() -> String {

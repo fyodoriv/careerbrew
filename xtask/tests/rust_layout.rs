@@ -703,20 +703,21 @@ fn the_launcher_prints_its_checkout_and_runs_careerbrew_there() {
 }
 
 #[test]
-fn the_native_command_prints_its_checkout_from_another_directory() {
+fn the_console_script_prints_its_checkout_from_another_directory() {
+    // Retired with Python (#304): it runs the Python console script.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let root = root();
     let data = tmp.path().join("data");
-    let done = Command::new(
-        Path::new(env!("CARGO_BIN_EXE_careerbrew-xtask")).with_file_name("careerbrew-native"),
-    )
-    .env_remove("CAREERBREW_NATIVE_REPO")
-    .arg("where")
-    .current_dir(tmp.path())
-    .env("HOME", tmp.path())
-    .env("CAREERBREW_HOME", &data)
-    .output()
-    .unwrap();
+    let done = Command::new(root.join(".venv/bin/careerbrew"))
+        .arg("where")
+        .current_dir(tmp.path())
+        .env("HOME", tmp.path())
+        .env("CAREERBREW_HOME", &data)
+        .output()
+        .unwrap();
     passed(&done);
     assert_eq!(stdout(&done), format!("{}\n", root.to_str().unwrap()));
     assert!(!data.exists());
