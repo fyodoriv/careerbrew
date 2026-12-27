@@ -44,10 +44,22 @@ const BASE_INTERVAL: u64 = 300;
 /// no other key could change what the turn reads. Some(false) and None
 /// refuse.
 pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
-    settings_for_turn(store, false)
+    settings_served(store, false, false)
 }
 
+/// `turn_settings` where `--interval` decides the wait, so a work hour that
+/// is any text passes.
 fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
+    settings_served(store, false, interval)
+}
+
+/// `turn_settings` for the watcher's own turn, which also serves a chosen
+/// team: `plan_as` refuses a team file that sets more than work hours.
+fn watched_settings(store: &Store<'_>) -> Option<bool> {
+    settings_served(store, true, false)
+}
+
+fn settings_served(store: &Store<'_>, watched: bool, interval: bool) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
     };
@@ -68,6 +80,7 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
             }
             "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
             "pm_email" => matches!(value, Canon::Str(_)),
+            "selected_team" => watched && matches!(value, Canon::Str(_)),
             "run_pages" => matches!(value, Canon::Bool(_)),
             "work_steps" => matches!(value, Canon::List(items) if items
                 .iter()
@@ -444,7 +457,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, |_| watched_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -662,7 +675,7 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, |_| watched_settings(&store))?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra, None);
