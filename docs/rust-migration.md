@@ -111,7 +111,7 @@ The native proofs also check how data reaches the output.
 - Measurement: Compare the saved plan, events and exit status in `step_rust29f_changes` with the pinned Python recording.
 - Success: 1 native turn with the selected team's hours and 0 differences.
 - Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
-- Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
+- Anchor: Watcher runtime migration (#1835).
 
 Start and watcher turns read only the workflow keys in the pinned Python
 settings loader. Extra keys stay in the plugin defaults and team file.
@@ -132,7 +132,7 @@ Restore the lock from a backup before retrying.
 Start and watcher turns check the same policy and named team settings.
 An unmatched team selection leaves the plugin defaults in effect.
 
-[Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
+Run 52020877069
 recorded two identical sets of answers from Python revision `58dc01c8`.
 All 81 tests passed on native replay. The selected team moved the first task
 from the plugin default of 09:00 to 10:30. The original test expected a hand-over for an unknown
@@ -144,7 +144,7 @@ key. The checks below replace that expectation. `damaged_watch` checks the lock 
 - Measurement: Run `step_rust29f_used` and `step_rust29f_changes` against the pinned answers on hosted Linux.
 - Success: 0 differences on start and refresh and 0 edits to plugin files.
 - Pivot: Revisit the settings loader for 1 mismatch or 1 changed plugin file.
-- Anchor: [Python team settings at 58dc01c8](https://github.com/fyodoriv/careerbrew/blob/58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1/src/careerbrew/team_settings.py).
+- Anchor: Python team settings at 58dc01c8 (`src/careerbrew/team_settings.py`).
 
 ## Watcher turns with a linked calendar (#1835)
 
@@ -152,7 +152,7 @@ key. The checks below replace that expectation. `damaged_watch` checks the lock 
 - Measurement: Compare the calendar cases in step_rust29f_changes with the pinned Python answers on hosted Linux. Check the row with `cargo xtask handover-ledger`.
 - Success: 4 local file address forms keep the meeting and 0 differences appear in the recorded output, files and events.
 - Pivot: Keep a row open for 1 difference or any hand-over after an external action.
-- Anchor: [Runtime migration #1835](https://github.com/fyodoriv/careerbrew/issues/1835).
+- Anchor: Runtime migration #1835.
 
 The watcher checks the calendar configuration before it resolves a subscription
 or requests Graph events. When the calendar step runs, it keeps the original
@@ -174,7 +174,7 @@ document gets a new status and a fresh document keeps its last check.
 The structure check accepts a leading byte-order mark on calendar exports.
 Local subscriptions accept `file:/path`, `file:///path`, `file://localhost/path`
 and uppercase schemes. The watcher never treats a remote host as a local path.
-[Run 52004568579](https://github.com/fyodoriv/careerbrew/actions/runs/52004568579)
+Run 52004568579
 recorded the same answers twice at Python revision `58dc01c8` and passed
 all 76 cases on native replay.
 
@@ -748,9 +748,9 @@ How the two sides are compared:
 - Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
 - A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
 - The tree compare reads names and bytes, not file modes.
-- Hosted run [52040063417](https://github.com/fyodoriv/careerbrew/actions/runs/52040063417) used the one-time recorder at `129d2e153` with `part=record-steps` and `suites=broken_inputs`. Python got the built binary for due-check lines.
-- [Run 52043153761](https://github.com/fyodoriv/careerbrew/actions/runs/52043153761) at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
-- [Run 52048978636](https://github.com/fyodoriv/careerbrew/actions/runs/52048978636) at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
+- Hosted run 52040063417 used the one-time recorder at `129d2e153` with `part=record-steps` and `suites=broken_inputs`. Python got the built binary for due-check lines.
+- Run 52043153761 at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
+- Run 52048978636 at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
 - Replay checks the native company action, sealed event and prep marks from #2430 before comparing the older spelling and action. A damaged direct-cycle receipt may return its named repair only with the expected error event and no write.
 - The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The exact outcomes stay in `known.csv` under #2217, #1995 and #2073. A changed or resolved difference fails the matching shard.
 - `broken_inputs/answers.json` holds the read lists and answers from the recording shards. The lookup includes the case, relative path and a digest of the arguments, damage kind, seal flag and payload. A missing answer fails before the comparison.
@@ -15422,6 +15422,10 @@ file means no sources. The run summary and terminal use the same
 privacy terms as the open command. An unregistered source kind is skipped.
 A missing connector token fails that source and keeps the other results.
 
+The startup row for #1835 in `config/handover-ledger.csv` is now `done`.
+Its input describes the former handover. Native startup can save the day
+plan even when an evidence source fails.
+
 Startup ignores extra settings and still applies the selected team's
 workflow keys. The saved settings stay intact. Evidence collection skips
 unregistered scalar source kinds. Feed polling leaves malformed kinds to
@@ -16226,4 +16230,4 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 - **Measurement**: Run the hosted `step_rust29f_used` comparisons against the pinned Python revision. Check daily rows, mail inbox, cursors, events and the startup report.
 - **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
 - **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1835
+- **Anchor**: #1835
