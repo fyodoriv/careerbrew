@@ -83,7 +83,10 @@ fn hidden_line(prompt: &str) -> std::io::Result<String> {
         return Err(std::io::Error::last_os_error());
     }
     let mut quiet = saved;
-    quiet.c_lflag &= !libc::ECHO;
+    // `rpassword` writes the prompt before it takes over the terminal. With
+    // `ICANON` and `ISIG` off as well, a Ctrl-C or Ctrl-D typed in that gap
+    // still reaches it.
+    quiet.c_lflag &= !(libc::ECHO | libc::ICANON | libc::ISIG);
     // SAFETY: `fd` is open and `quiet` holds its own attributes.
     if unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &quiet) } != 0 {
         return Err(std::io::Error::last_os_error());
