@@ -14489,7 +14489,10 @@ Git output that is not UTF-8 fails its source in a start or a watcher turn; `wor
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 Startup and watcher turns read local calendars, subscribed ICS links and Graph calendars.
-Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
+Each start or watcher turn fetches each subscription once and shares its events or error with the log, plan and suggestion.
+Graph requests one planning window. Only meetings that ended today become results.
+The next turn resolves credentials again. IMAP ports may be quoted numbers.
+A missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
 A linked calendar can create the first result in a home with no tasks. The watcher checks the input files before it resolves the subscription link.
 Python may still read a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
@@ -16037,6 +16040,6 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 
 - **Hypothesis**: Sharing the watcher readers keeps startup native when a mail account or calendar subscription is due, fresh or unavailable.
 - **Measurement**: Run the hosted `step_rust29f_used` comparisons against the pinned Python revision. Check daily rows, mail inbox, cursors, events and the startup report.
-- **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests.
+- **Success**: 0 handovers and 0 unexpected output or file differences across 9 synthetic homes. Fresh mail makes 0 requests. Each subscribed calendar needs at most 1 request and 1 credential lookup per turn.
 - **Pivot**: Keep the ledger row open for 1 handover, repeated poll or lost result.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1835

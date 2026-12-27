@@ -213,6 +213,8 @@ pub(super) struct Refresh {
     notice: Option<String>,
     /// The meetings that ended today, and the note of each missing calendar.
     meetings: MeetingPlan,
+    // One startup or watcher turn, including failed subscription reads.
+    snapshot: std::cell::OnceCell<Option<Calendar>>,
     rebuild: Option<Inbox>,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
@@ -824,7 +826,9 @@ fn calendar(
     let mut plan = careerbrew_day::loader::DayPlan::new(
         day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros(),
     );
-    plan.days = 1;
+    if mode == CalendarRead::Check {
+        plan.days = 1;
+    }
     plan.remote_calendars = true;
     plan.refresh_outlook = true;
     plan.calendar_read = mode;
@@ -1116,14 +1120,14 @@ fn plan_as(
     } else {
         None
     };
-    let calendar = watch_source(store, root, "calendar")?;
-    if quiet && matches!(calendar, WatchSource::Linked) {
+    let source = watch_source(store, root, "calendar")?;
+    if quiet && matches!(source, WatchSource::Linked) {
         return None;
     }
-    let calendar_error = calendar.failure();
+    let calendar_error = source.failure();
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
-        match calendar {
+        match source {
             WatchSource::Mail => return None,
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
@@ -1136,7 +1140,14 @@ fn plan_as(
             }
         }
     } else {
-        MeetingPlan::default()
+        MeetingPlan {
+            // Even a fresh cursor may have a linked Outlook source outside calendars.yaml.
+            linked: matches!(source, WatchSource::Linked)
+                || (!quiet
+                    && calendar_error.is_none()
+                    && calendar(ctx, store, day, CalendarRead::Check)?.linked),
+            ..Default::default()
+        }
     };
     let mut notice = None;
     let mut added = 0;
@@ -1234,6 +1245,7 @@ fn plan_as(
         added,
         notice,
         meetings,
+        snapshot: Default::default(),
         rebuild,
         work: None,
         projects,
@@ -1361,6 +1373,22 @@ pub(super) struct CycleStats {
 }
 
 impl Refresh {
+    /// A fresh cursor skips the poll. Fetch only if a later plan needs it.
+    pub(super) fn calendar_snapshot(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+    ) -> Result<Option<&Calendar>, &'static str> {
+        if !self.meetings.linked {
+            return Ok(None);
+        }
+        self.snapshot
+            .get_or_init(|| calendar(ctx, store, self.day.parse().ok()?, CalendarRead::Facts))
+            .as_ref()
+            .map(Some)
+            .ok_or("calendar")
+    }
+
     /// The day the plan was made for.
     pub(super) fn day(&self) -> &str {
         &self.day
@@ -1483,10 +1511,8 @@ impl Refresh {
                 "calendar" => {
                     let day = self.day.parse().map_err(|_| "calendar")?;
                     let fetched;
-                    let (rows, notes) = if self.meetings.linked {
-                        let loaded =
-                            calendar(ctx, store, day, CalendarRead::Facts).ok_or("calendar")?;
-                        let (events, errors) = loaded.into_facts();
+                    let (rows, notes) = if let Some(loaded) = self.calendar_snapshot(ctx, store)? {
+                        let (events, errors) = loaded.clone().into_facts();
                         fetched = meeting_rows(ctx, store, events, errors).ok_or("calendar")?;
                         (&fetched.0, &fetched.1)
                     } else {
@@ -1663,7 +1689,12 @@ impl Refresh {
             } else {
                 let mut why = "OSError";
                 let saved = crate::steps::rust28c::daylog::save_for_watch_why(
-                    ctx, wall, &also, true, &mut why,
+                    ctx,
+                    wall,
+                    &also,
+                    true,
+                    &mut why,
+                    self.calendar_snapshot(ctx, store)?,
                 );
                 if saved != Some(true) {
                     step_failed(root, "log", why);

@@ -172,8 +172,16 @@ pub(super) fn start(
     if crate::steps::rust16::inbox_now(root).is_none() {
         return crash(ctx, "inbox");
     }
+    let snapshot = match cycle
+        .as_ref()
+        .map(|plan| plan.calendar_snapshot(ctx, &store))
+        .transpose()
+    {
+        Ok(value) => value.flatten(),
+        Err(step) => return crash(ctx, step),
+    };
     let Some(day) = crate::steps::rust28c::wall_now(ctx)
-        .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra))
+        .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra, snapshot))
         .and_then(|day| Day::read(&day))
     else {
         return crash(ctx, "day-log");

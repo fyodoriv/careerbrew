@@ -1017,13 +1017,29 @@ pub fn graph_calendar(
     api: &str,
     fetch: crate::connectors::Fetch,
 ) -> Result<Vec<Event>> {
+    graph_calendar_window(day, day + Duration::days(1), tz, api, fetch)
+}
+
+/// One calendarView for the half-open planning window, in local dates.
+pub fn graph_calendar_window(
+    day: NaiveDate,
+    until: NaiveDate,
+    tz: Tz,
+    api: &str,
+    fetch: crate::connectors::Fetch,
+) -> Result<Vec<Event>> {
+    let top = if (until - day).num_days() == 1 {
+        100
+    } else {
+        1000
+    };
     let start = midnight(day, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let end = midnight(day + Duration::days(1), tz)?
+    let end = midnight(until, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top=100"))?;
+    let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top={top}"))?;
     let mut out = Vec::new();
     for event in field(&data, "value")
         .and_then(Value::as_array)

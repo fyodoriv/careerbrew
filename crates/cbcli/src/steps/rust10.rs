@@ -2443,6 +2443,23 @@ pub(super) mod hunt {
             accounts.retain(|cfg| matches!(cfg["machine"].as_str(), Some("corporate" | "any")));
         }
 
+        // mail.py converts the port with int() before connecting. Keep
+        // invalid values for the per-account failure check below.
+        for cfg in &mut accounts {
+            if cfg["kind"] == "imap" {
+                let port = &cfg["port"];
+                let number = match port {
+                    Value::String(text) => careerbrew_web::token::py_int(text),
+                    Value::Bool(value) => Some(i64::from(*value)),
+                    Value::Number(n) if n.is_f64() => n.as_f64().map(|n| n as i64),
+                    _ => None,
+                };
+                if let Some(port) = number {
+                    cfg["port"] = port.into();
+                }
+            }
+        }
+
         // Validate every account before starting any request.
         let invalid = |cfg: &Value| {
             let valid = match cfg["kind"].as_str() {

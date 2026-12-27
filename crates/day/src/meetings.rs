@@ -60,7 +60,7 @@ pub struct Calendar {
 }
 
 impl Calendar {
-    /// The watcher requests one day. Preserve its errors in source order.
+    /// Only the first day supplies watcher results. Keep its errors in source order.
     pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
         (
             self.events,
@@ -914,6 +914,7 @@ pub fn load(
         Ics(String, Vec<String>),
         Note(String),
         Graph { token: String, device: bool },
+        Window(Vec<calendar::Event>),
     }
     let mut calendars = Vec::new();
     for source in sources {
@@ -934,6 +935,26 @@ pub fn load(
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 match transport::outlook_bearer(&network, &cfg, allowed) {
+                    Ok(token) if fetch == Fetch::Optional => {
+                        let headers = graph_headers(&token);
+                        let mut request = |url: &str| network.get_json(url, &headers, allowed);
+                        match calendar::graph_calendar_window(
+                            date_of(days.start)?,
+                            date_of(days.end)?,
+                            zone,
+                            GRAPH_API,
+                            &mut request,
+                        ) {
+                            Ok(events) => calendars.push(CalendarFeed::Window(events)),
+                            Err(error) => {
+                                let note = graph_error(error);
+                                if device && !out.errors.contains(&note) {
+                                    out.errors.push(note.clone());
+                                }
+                                calendars.push(CalendarFeed::Note(note));
+                            }
+                        }
+                    }
                     Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
                     Err(error) => {
                         let note = token_failure(&cfg, &error);
@@ -967,11 +988,19 @@ pub fn load(
                     errors.push(note.clone());
                     continue;
                 }
+                CalendarFeed::Window(events) => {
+                    // The API returns overlaps, including events that began yesterday.
+                    let start = date.and_hms_opt(0, 0, 0)?;
+                    let end = date.succ_opt()?.and_hms_opt(0, 0, 0)?;
+                    events
+                        .iter()
+                        .filter(|e| e.start.naive_local() < end && e.end.naive_local() > start)
+                        .take(100)
+                        .cloned()
+                        .collect()
+                }
                 CalendarFeed::Graph { token, device } => {
-                    let headers = [
-                        ("Authorization", format!("Bearer {token}")),
-                        ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
-                    ];
+                    let headers = graph_headers(token);
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
                     match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
@@ -991,7 +1020,7 @@ pub fn load(
                 if !event.busy {
                     continue;
                 }
-                if mode != CalendarRead::Plan {
+                if day == first_day && mode != CalendarRead::Plan {
                     out.events.push(event.clone());
                 }
                 let (start, end) = (event.start.naive_local(), event.end.naive_local());
@@ -1016,6 +1045,13 @@ pub fn load(
 /// The date `day` days after 1970-01-01.
 fn date_of(day: i64) -> Option<chrono::NaiveDate> {
     chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?.checked_add_signed(chrono::Duration::days(day))
+}
+
+fn graph_headers(token: &str) -> [(&'static str, String); 2] {
+    [
+        ("Authorization", format!("Bearer {token}")),
+        ("Prefer", r#"outlook.timezone="UTC""#.to_owned()),
+    ]
 }
 
 fn graph_error(error: careerbrew_sources::SourceError) -> String {

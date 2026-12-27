@@ -386,7 +386,7 @@ pub(in crate::steps) fn save_for_watch(
     also: &dyn Fn(&str) -> bool,
     write: bool,
 ) -> Option<bool> {
-    save_for_watch_why(ctx, wall, also, write, &mut "")
+    save_for_watch_why(ctx, wall, also, write, &mut "", None)
 }
 
 /// `save_for_watch`, with the Python name of the error that stopped a
@@ -397,13 +397,18 @@ pub(in crate::steps) fn save_for_watch_why(
     also: &dyn Fn(&str) -> bool,
     write: bool,
     why: &mut &'static str,
+    snapshot: Option<&meetings::Calendar>,
 ) -> Option<bool> {
     let mut checked = false;
     let check = |_: &Saved| {
         checked = true;
         write.then_some(())
     };
-    let view = if write { View::Watch } else { View::CheckWatch };
+    let view = if write {
+        View::Watch(snapshot)
+    } else {
+        View::CheckWatch
+    };
     let saved = save(ctx, wall, view, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
@@ -416,8 +421,16 @@ pub(in crate::steps) fn save_for_start(
     ctx: &Ctx,
     wall: i64,
     also: &dyn Fn(&str) -> bool,
+    snapshot: Option<&meetings::Calendar>,
 ) -> Option<serde_json::Value> {
-    let (saved, ()) = save(ctx, wall, View::Start, also, |_| Some(()), &mut "")??;
+    let (saved, ()) = save(
+        ctx,
+        wall,
+        View::Start(snapshot),
+        also,
+        |_| Some(()),
+        &mut "",
+    )??;
     Some(saved.day)
 }
 
@@ -430,15 +443,15 @@ pub(super) fn save_log(
     save(ctx, wall, View::Log(day), also, |_| Some(()), &mut "")
 }
 
-enum View {
+enum View<'a> {
     /// The web app's read, with the records it previews.
     Web(Option<Box<DayPlan>>),
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
-    Watch,
+    Watch(Option<&'a meetings::Calendar>),
     CheckWatch,
-    Start,
+    Start(Option<&'a meetings::Calendar>),
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         checks_only: bool,
@@ -449,13 +462,13 @@ enum View {
 fn save<T>(
     ctx: &Ctx,
     wall: i64,
-    view: View,
+    view: View<'_>,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Watch | View::CheckWatch | View::Start | View::Log(_) | View::Sending(_) => {
+        View::Watch(_) | View::CheckWatch | View::Start(_) | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
         // The web app is the owner's own screen. Python builds its day log with
@@ -479,8 +492,8 @@ fn save<T>(
     };
     let web = matches!(view, View::Web(_));
     let checking = matches!(view, View::CheckWatch);
-    let watch = checking || matches!(view, View::Watch);
-    let startup = matches!(view, View::Start);
+    let watch = checking || matches!(view, View::Watch(_));
+    let startup = matches!(view, View::Start(_));
     let log = watch || startup || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
     let read_cfg = || {
@@ -503,6 +516,10 @@ fn save<T>(
             ..
         }
     );
+    let snapshot = match &view {
+        View::Watch(snapshot) | View::Start(snapshot) => *snapshot,
+        _ => None,
+    };
     let links = match &view {
         View::End { links, .. } => links.clone(),
         _ => Default::default(),
@@ -524,6 +541,7 @@ fn save<T>(
     if checking {
         today.calendar_read = meetings::CalendarRead::Check;
     } else if watch || startup {
+        today.calendar_snapshot = snapshot.cloned();
         today.calendar_fetch = meetings::Fetch::Optional;
     }
     today.refresh_outlook = calendars;
