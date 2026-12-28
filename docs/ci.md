@@ -300,6 +300,7 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 For source refresh and run page tests (#3056), `Home::with_scan_repo` gives checkup and machine commands a temporary Git index with three tracked files.
 The readiness report must confirm that all three files passed the scan.
+Keep the shipped profile examples available for the new-user role change.
 The full checkout still gets its own leak check in CI.
 The ready program tests use fast gzip on Linux and skip Git delta searches on the first local push.
 They still install the packaged binary and check its checksum.

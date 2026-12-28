@@ -64,6 +64,13 @@ impl Home {
         }
         // Preserve the independent web freshness check outside the index.
         std::os::unix::fs::symlink(source.join("web"), repo.join("web")).unwrap();
+        // The new-user role change compares the profile with the shipped examples.
+        std::fs::create_dir(repo.join("profile")).unwrap();
+        std::os::unix::fs::symlink(
+            source.join("profile/examples"),
+            repo.join("profile/examples"),
+        )
+        .unwrap();
         home.scan_repo = Some(repo);
         home
     }
