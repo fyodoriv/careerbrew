@@ -925,6 +925,22 @@ fn matching_asks(
     Some(matches)
 }
 
+const BARE_ASK: &str = "a question needs context (8 or more words besides links and ids), two or more options and a recommended pick. Example: careerbrew work session ask sess-1 \"The docs PR https://example.com/pr/7 is green but names a new flag: merge it now or wait?\" --option merge --option wait --pick wait --recheck https://example.com/pr/7";
+
+/// What an owner needs to answer without opening the session (#124).
+fn ask_is_complete(text: &str, options: &[String], pick: &str) -> bool {
+    let words = text
+        .split_whitespace()
+        .filter(|word| !word.contains("://") && !word.chars().any(|c| c.is_ascii_digit()))
+        .count();
+    words >= 8 && options.len() >= 2 && !pick.is_empty()
+}
+
+/// Debug builds only: the answers recorded from Python ask without options.
+fn ask_is_unchecked() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("CAREERBREW_TEST_ASK_UNCHECKED").is_some()
+}
+
 /// `work session ask`: `sessions.ask` under `projects.locked()`, then
 /// `questions.add` for a question id no carried day holds yet.
 fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
@@ -1099,6 +1115,10 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let saved = if let Some(previous) = matches.into_iter().next() {
         previous
     } else {
+        // Only a new ask: one saved earlier stays readable and repeatable.
+        if !ask_is_complete(&text, &opts, &pick) && !ask_is_unchecked() {
+            return Some(cli_error(ctx, "work.session", "valueerror", BARE_ASK));
+        }
         if store.prepare_write_key().is_err() {
             return Some(day_write_recovery());
         }

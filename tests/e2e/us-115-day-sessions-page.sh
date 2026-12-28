@@ -10,7 +10,7 @@ cb init >/dev/null
 sid=sess-alpha
 cb work project add zq-alpha >/dev/null
 cb work session open zq-alpha --id "$sid" >/dev/null
-cb work session ask "$sid" "CANARYASK pick a name?" --recheck https://example.com/decision >/dev/null
+cb work session ask "$sid" "CANARYASK pick a name: the synthetic project still needs one before release?" --option yes --option no --pick no --recheck https://example.com/decision >/dev/null
 doc=$(cat <<JSON
 {"sessions":[
  {"id":"$sid","title":"zq-alpha","cwd":"/w/zq-alpha","branch":"feat/a","pr":"https://github.com/example/zq-alpha/pull/3","ci":"pending","running":true,"last":"CANARYDOING building","waits":"CI","deadline":"14:00"},
@@ -30,7 +30,7 @@ html="$(cat "$CAREERBREW_HOME/out/reports/latest.html")"
 expect "$html" "Session messages" "the page includes host message receipts"
 expect "$html" "10:05" "the page shows when the recipient read the handoff"
 expect "$html" "Needed from you" "the page lists the asks"
-expect "$html" "CANARYASK pick a name?" "the ask text is on the page"
+expect "$html" "CANARYASK pick a name" "the ask text is on the page"
 expect "$html" "Done today" "the page lists merged PRs"
 at() { local before="${html%%"$1"*}"; echo "${#before}"; }
 [ "$(at "🔴 zq-alpha")" -lt "$(at "🟡 zq-gamma")" ] && [ "$(at "🟡 zq-gamma")" -lt "$(at "🟢 zq-beta")" ] || { echo "FAIL sessions are not sorted now, soon, working"; exit 1; }

@@ -16483,3 +16483,10 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## A new session ask must be complete (#124)
+
+- Intentional difference: Python saved a bare `work session ask`; Rust refuses a new one without 8 words of context, two options and a pick, and prints an example.
+- An ask saved earlier stays readable, and asking it again still works.
+- The recorded answers stay as they are: the test harnesses set `CAREERBREW_TEST_ASK_UNCHECKED`, which only debug builds read.
+- `session_ask_complete.rs` removes it and tests the refusal.
