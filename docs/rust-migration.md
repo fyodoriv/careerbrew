@@ -17019,3 +17019,8 @@ These answers differ on purpose:
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+
+### Intentional difference: `day send --sources` (#103)
+
+`day send` has a new `--sources` flag that the retired Python program never had.
+The saved Python help and action list leave it out, and the tests remove it from the native answer before they compare.

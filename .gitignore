@@ -153,6 +153,7 @@ __pycache__/
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
+!/crates/day/src/pm_shape.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
 !/crates/day/src/saved_inputs.rs
@@ -334,6 +335,7 @@ __pycache__/
 !/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/pm_sessions.rs
 !/crates/cbcli/tests/session_ids.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs

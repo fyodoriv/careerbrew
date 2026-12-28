@@ -797,6 +797,14 @@ fn recorded_answers_map_only_the_web_server_row() {
     assert_eq!(before_1952(saved), saved);
 }
 
+// `day send --sources` (#103) is newer than the recorded help.
+fn before_103(stdout: &str) -> String {
+    stdout.replace(" [--sources]", "").replace(
+        "\n  --sources            print what to write the update from; sends nothing",
+        "",
+    )
+}
+
 /// Only answers of an older pin predate US-133. A current one is compared whole.
 fn older_than_us133() -> bool {
     static OLDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -814,7 +822,7 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
-        json!(before_1952(&stdout))
+        json!(before_103(&before_1952(&stdout)))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }

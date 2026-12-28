@@ -32,3 +32,5 @@ mod handovers;
 mod indie_rows;
 #[path = "../interview_focus.rs"]
 mod interview_focus;
+#[path = "../pm_sessions.rs"]
+mod pm_sessions;

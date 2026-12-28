@@ -1115,6 +1115,16 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
     json!({"status": status, "body": body})
 }
 
+/// `day send --sources` (#103) is newer than the recorded catalog.
+fn without_day_sources(answer: &mut Value) {
+    for row in answer["body"]["actions"].as_array_mut().unwrap() {
+        if row["name"] == "day.send" {
+            let args = row["args"].as_array_mut().unwrap();
+            args.retain(|arg| arg["name"] != "sources");
+        }
+    }
+}
+
 /// The `draft` rows without the arguments and the judge help of issue #223.
 fn without_the_draft_judge(answer: &mut Value) {
     let rows = answer["body"]["actions"].as_array_mut().unwrap();
@@ -1177,7 +1187,9 @@ fn a_team_home_view_answers_as_python() {
         // Intentional difference #223. The draft judge is new in Rust.
         if *path == "/api/actions" {
             without_the_draft_judge(&mut got);
+            without_day_sources(&mut got);
             without_the_draft_judge(&mut expected);
+            without_day_sources(&mut expected);
         }
         if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));
