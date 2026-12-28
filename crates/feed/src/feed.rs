@@ -896,7 +896,7 @@ fn edit_batch<T>(root: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Res
     named.retain(|_, batch| {
         batch["updated"]
             .as_str()
-            .and_then(|stamp| DateTime::parse_from_rfc3339(stamp).ok())
+            .and_then(careerbrew_vault::clock::aware_at)
             .is_some_and(|stamp| stamp > cutoff)
     });
     let result = if id.is_empty() {
