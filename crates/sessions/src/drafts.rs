@@ -1,6 +1,8 @@
 //! Newest-thread reply decisions and clear-save-read-back draft transactions.
 
 use crate::{digest, error, field, read_text, sessions, text, write_text, Result};
+use careerbrew_vault::store::Store;
+use chrono::{DateTime, FixedOffset};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
@@ -194,7 +196,11 @@ pub fn replace_at(
             return Err(error("DraftMismatch", format!("the old draft is still there after clearing it; nothing was saved (fix: check the {location} before retrying)")));
         }
         backend.save(&target, text)?;
-        compare(text, backend.read(&target)?.as_deref())
+        let checked = compare(text, backend.read(&target)?.as_deref());
+        if checked["same"] == true && backend.root() == root.join("drafts") {
+            remember(&crate::context()?.store(), root, &target, crate::now())?;
+        }
+        checked
     };
     if result["same"] != true {
         return Err(error("DraftMismatch", format!("the saved draft differs from the text you wrote at line {} ({} vs {} characters); check the {location} before anyone sends it", result["line"], result["read_chars"], result["sent_chars"])));
@@ -202,6 +208,144 @@ pub fn replace_at(
     Ok(
         json!({"target": target, "kept": false, "same": true, "line": result["line"], "sent_chars": result["sent_chars"], "read_chars": result["read_chars"]}),
     )
+}
+
+/// Called under the target lock only after read-back. No copy of the reply.
+pub fn remember(
+    store: &Store<'_>,
+    root: &Path,
+    target: &str,
+    at: DateTime<FixedOffset>,
+) -> Result<()> {
+    let path = root
+        .join("drafts/waiting")
+        .join(format!("{}.json", target_digest(target)));
+    store.write_text(
+        &path,
+        &json!({"target":target,"saved":at.to_rfc3339()}).to_string(),
+    )?;
+    Ok(())
+}
+
+pub fn send_only(question: &str) -> bool {
+    regex(r"(?ix)^\s*(?:please\s+|(?:should|can|could|may|shall|would)\s+(?:i|we|you)\s+|(?:do\s+you\s+)?want\s+me\s+to\s+)?send\s+(?:(?:this|that|the|my|your)\s+)?(?:saved\s+)?draft(?:\s+now)?[?!.]*\s*$").is_match(question)
+}
+
+/// Both owner surfaces use this projection. A positive match retires only
+/// the receipt. The saved text remains under the owner's control.
+pub fn waiting(
+    store: &Store<'_>,
+    root: &Path,
+    now: DateTime<FixedOffset>,
+    redact: impl Fn(&str) -> String,
+) -> Result<Vec<Value>> {
+    let backend = LocalBackend::new(root);
+    let files = match std::fs::read_dir(backend.root().join("waiting")) {
+        Ok(files) => files,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.into()),
+    };
+    let events = store
+        .read_jsonl(&root.join("work/feed/events.jsonl"), false)
+        .unwrap_or_default();
+    let feed: Vec<_> = events
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect();
+    let mut rows = Vec::new();
+    for file in files {
+        let file = file?;
+        let path = file.path();
+        if !file.file_type()?.is_file() || path.extension().is_none_or(|ext| ext != "json") {
+            continue;
+        }
+        let Some(raw) = store.read_text(&path, None, false)? else {
+            continue;
+        };
+        let receipt: Value = serde_json::from_str(&raw)
+            .map_err(|_| error("DraftError", "invalid waiting draft receipt"))?;
+        let target = check_target(&text(receipt.get("target")))?;
+        if path.file_stem().and_then(|s| s.to_str()) != Some(target_digest(&target).as_str()) {
+            continue;
+        }
+        let saved = DateTime::parse_from_rfc3339(&text(receipt.get("saved")))
+            .map_err(|_| error("DraftError", "invalid draft time"))?;
+        let lock = locked(&target, Duration::ZERO, backend.root());
+        let mut topic = String::from("Saved reply");
+        let mut link = target.clone();
+        let mut recipient = redact(&target);
+        if lock.is_ok() {
+            // A new save may have replaced this receipt before we got the lock.
+            if store.read_text(&path, None, false)?.as_ref() != Some(&raw) {
+                continue;
+            }
+            let draft = store.read_text(&backend.path(&target), None, false);
+            let deleted = matches!(&draft,Ok(body) if normalize(body.as_deref()).is_empty());
+            let mut sent = false;
+            for event in &feed {
+                if !["thread", "url", "id"]
+                    .iter()
+                    .any(|key| event[*key].as_str() == Some(target.as_str()))
+                {
+                    continue;
+                }
+                if let Some(actor) = event["actor"]
+                    .as_str()
+                    .filter(|s| !s.is_empty() && *s != "me")
+                {
+                    recipient = careerbrew_projects::chars(&crate::one_line(&redact(actor)), 60);
+                }
+                if let Some(url) = event["url"].as_str().filter(|s| s.starts_with("https://")) {
+                    link = url.to_owned();
+                }
+                if event["actor"] == "me"
+                    && event["at"]
+                        .as_str()
+                        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                        .is_some_and(|at| at > saved && at <= now)
+                {
+                    sent = true;
+                }
+            }
+            if deleted || sent {
+                std::fs::remove_file(path)?;
+                continue;
+            }
+            if let Ok(Some(body)) = draft {
+                topic = careerbrew_projects::chars(
+                    redact(&body).trim().lines().next().unwrap_or("Saved reply"),
+                    80,
+                );
+            }
+        }
+        let minutes = (now - saved).num_minutes().max(0);
+        let age = match minutes {
+            0..=59 => format!("{minutes}m"),
+            60..=1439 => format!("{}h", minutes / 60),
+            _ => format!("{}d", minutes / 1440),
+        };
+        let url = if link.starts_with("https://") && redact(&link) == link {
+            link
+        } else {
+            String::new()
+        };
+        rows.push((
+            saved,
+            json!({
+                "target":redact(&target),
+                "recipient":recipient,
+                "topic":topic,
+                "age":age,
+                "url":url,
+                "status":"not checked"
+            }),
+        ));
+    }
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1["target"].as_str().cmp(&b.1["target"].as_str()))
+    });
+    Ok(rows.into_iter().map(|(_, row)| row).collect())
 }
 
 pub fn replace(

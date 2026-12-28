@@ -154,6 +154,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
+    ("operator_sends_drafts", D::Bool(false), P::Bool, "refuse send-only questions and show saved replies in Drafts waiting for you"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
 ];
 
@@ -1374,6 +1375,8 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
+                // Keep the legacy settings listing until the owner opts in.
+                .filter(|r| r.key != "operator_sends_drafts" || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {
@@ -1417,7 +1420,11 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
             let key = key()?;
             let raw = input["raw"].as_str().ok_or("no raw value")?;
             let Some(r) = known(key) else {
-                let names: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+                let names: Vec<&str> = rows
+                    .iter()
+                    .filter(|r| r.key != "operator_sends_drafts" || lookup(&map, &r.key).is_some())
+                    .map(|r| r.key.as_str())
+                    .collect();
                 return Ok(raised(
                     "KeyError",
                     format!("unknown setting {key}; known: {}", names.join(", ")),

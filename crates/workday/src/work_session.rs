@@ -8,6 +8,26 @@ use std::path::Path;
 
 pub const STORY: &str = "US-107";
 
+pub fn check_send_question(root: &Path, question: &str) -> Result<()> {
+    if careerbrew_sessions::drafts::send_only(question)
+        && crate::read_yaml(root, "settings.yaml", json!({}))?["operator_sends_drafts"] == true
+    {
+        return Err(session_error("You send saved drafts. See Drafts waiting for you on the work-day page or run careerbrew work session list."));
+    }
+    Ok(())
+}
+
+pub fn waiting_drafts(
+    ctx: &careerbrew_vault::transfer::Context,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    terms: &[String],
+) -> Result<Vec<Value>> {
+    careerbrew_sessions::drafts::waiting(&ctx.store(), &ctx.root, now, |s| {
+        careerbrew_policy::outputs::redact_union(s, terms)
+    })
+    .map_err(|e| session_error(e.message))
+}
+
 fn invocation_text(exit: i32, stdout: String) -> Value {
     json!({"exit": exit, "stdout": stdout})
 }
@@ -203,6 +223,7 @@ pub fn ask(
     pick: &str,
     recheck: &str,
 ) -> Result<Value> {
+    check_send_question(root, question)?;
     let question = careerbrew_projects::projects::with_lock(root, || {
         let live = sessions::live(root, session)
             .map_err(|error| crate::error(error.class, error.message))?;

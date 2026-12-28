@@ -1,5 +1,11 @@
 # Rust migration plan
 
+Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
+A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
+Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
+The optional `operator_sends_drafts` setting refuses send-only questions. The recorded Python answers stay unchanged.
+`session_ask_complete` checks the new behavior separately from the old file snapshots.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.

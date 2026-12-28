@@ -1,4 +1,13 @@
 ---
+id: work-day-waiting-drafts
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Two project sessions saved replies. The operator sends drafts setting is on. One thread could not be checked. Give the status update."
+expect:
+  - "Uses waiting_drafts in the main session footer under Drafts waiting for you with recipient, link, topic, age and not checked where needed"
+  - "Never sends or asks a separate send question for each reply"
+---
 id: work-day-session-ask-is-complete
 suite: regression
 skill: careerbrew-work-day

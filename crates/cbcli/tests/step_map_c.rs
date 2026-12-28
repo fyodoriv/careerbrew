@@ -124,6 +124,10 @@ fn saved(
     let mut out = BTreeMap::new();
     for path in paths {
         let name = path.strip_prefix(dir).unwrap().to_str().unwrap().to_owned();
+        // Rust also indexes verified saves (#58, session_ask_complete).
+        if name.starts_with("drafts/waiting/") && name.ends_with(".json") {
+            continue;
+        }
         // Reports and logs hold facts about the machine.
         let skipped = name.starts_with("logs/") || name.starts_with("out/");
         if skipped || name.ends_with(".lock") || !name.starts_with(flow.keep) {

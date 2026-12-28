@@ -4,6 +4,16 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 
 ## Connectors
 
+### Drafts waiting for you
+
+Run `careerbrew config set operator_sends_drafts true` to stop questions such as “Send this draft?”.
+The default is off. Questions about edits and other decisions still go through.
+Use the HTTPS thread link as the target of `careerbrew draft replace <target> --file <file>`.
+The first line supplies the topic. For a short target, a matching feed event can supply the link and recipient.
+The main session reads `careerbrew work session list --json` and shows one footer. The work-day page refreshes with `careerbrew day render`.
+The list never sends. A missing or cleared local draft, or a later message from you in the same target, removes its row.
+Without confirmation the row says “not checked”. A remote deletion that the local store cannot see stays unverified.
+
 Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts. An owner terminal can show the native review draft.
 
 Mail scans support configured Graph and JMAP accounts, including bounded mailbox pages and the existing interview inbox. Graph paging stops when the next page points to a different origin. Mail and review reads use Python when a proxy is configured. When policy allows Outlook and an installed plugin supplies evidence sources, the scan uses the Python mailbox path.

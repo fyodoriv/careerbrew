@@ -2123,6 +2123,7 @@ pub(crate) mod work {
         let store = vault.store();
         let path = draft_path(&ctx.root, &target);
         let uses = format!("slack-draft:{target}");
+        let saved_at = clock(&read_map_yaml(&store, &ctx.root.join("settings.yaml"))?)?.at;
         // Validate the draft store before taking a claim that may be saved.
         if store.encryption_enabled() {
             store.read_bytes(&path, false).ok()?;
@@ -2181,7 +2182,6 @@ pub(crate) mod work {
         let Ok(back) = store.read_text(&path, None, false) else {
             return draft_fail("could not read the saved draft", 1);
         };
-        drop(lock);
         let row = careerbrew_sessions::drafts::compare(&body, back.as_deref());
         let sent = row["sent_chars"].as_u64()?;
         if !row["same"].as_bool()? {
@@ -2194,6 +2194,13 @@ pub(crate) mod work {
             );
             return draft_fail(&format!("the saved draft differs from the text you wrote at line {line} ({read} vs {sent} characters); check the local draft store before anyone sends it"), 1);
         }
+        if careerbrew_sessions::drafts::remember(&store, &ctx.root, &target, saved_at).is_err() {
+            return draft_fail(
+                "draft saved locally but could not add it to Drafts waiting for you",
+                1,
+            );
+        }
+        drop(lock);
         emit(
             ctx,
             "draft.replace",

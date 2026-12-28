@@ -92,6 +92,9 @@ impl View {
             | Self::Plan(_)
             | Self::Priority
             | Self::Agents => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
+            Self::Work if ctx.root.join("drafts/waiting").exists() => {
+                now.format("%Y-%m-%dT%H:%M%:z").to_string()
+            }
             Self::Projects
             | Self::Work
             | Self::Search
