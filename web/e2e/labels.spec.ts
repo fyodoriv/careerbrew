@@ -9,7 +9,8 @@ import { indieBoard } from "./indie-board";
 
 const VIEWS = ["dashboard", "teach", "today", "standup", "notifications", "goals", "week", "search", "jobs",
   "interviews", "practice", "library", "indie", "work", "work/projects", "review", "reports", "actions", "setup"];
-const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading"]);
+const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading",
+  "origin", "tier", "chosen", "metric", "health", "allowed"]);
 const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no"]);
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
 
@@ -20,7 +21,7 @@ function collect(value: unknown, path: string, ids: Ids) {
   if (value === null || typeof value !== "object") return;
   for (const [key, v] of Object.entries(value)) {
     if (typeof v !== "string") { collect(v, path, ids); continue; }
-    const known = ID_FIELDS.has(key) || key === "key" || (key === "name" && v.includes("."))
+    const known = ID_FIELDS.has(key) || key === "key" || (key === "name" && /[._]/.test(v))
       || (key === "id" && (path === "/api/indie" || /[._]/.test(v)));
     if (known && ID.test(v) && !PLAIN_WORDS.has(v)) ids.words.add(v);
   }
