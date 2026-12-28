@@ -9692,7 +9692,8 @@ not installed, with its command. It installs nothing while
 the owner's `settings.yaml` runs in turn through `/bin/sh`, within
 `work_gate_seconds` (unset: 120). The command and its result go to stderr and to
 the answer (`recommended_installs`). A failed or slow install does not fail the
-start. `work/install-tried.json` keeps the names tried today, so each runs at
+start. The final missing list reflects all installers, even if a later one
+supplied an earlier program. `work/install-tried.json` keeps the names tried today, so each runs at
 most once a day. A command with a comma needs a YAML list in `settings.yaml`,
 because `config set` splits at commas. A crashed session's
 claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
