@@ -2,6 +2,10 @@
 
 #[path = "../session_ask_complete.rs"]
 mod session_ask_complete;
+#[path = "../step_collect_101.rs"]
+mod step_collect_101;
+#[path = "../step_collect_1770.rs"]
+mod step_collect_1770;
 #[path = "../step_team_level.rs"]
 mod step_team_level;
 #[path = "../storage_contracts.rs"]

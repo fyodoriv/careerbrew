@@ -1,4 +1,6 @@
 //! Recorded Python answers for more Part D test cases (#2088).
+#[path = "common/before_784.rs"]
+mod before_784;
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
@@ -36,7 +38,14 @@ fn an_interview_guide_names_its_review_date_only_when_known() {
     let home = home("guide-date");
     for (name, checked) in [("Stripe", true), ("Nobody Inc", false)] {
         let args = ["interview", name, "--show"];
-        oracle::job_case(&home, &args, true, name);
+        if checked {
+            oracle::job_case(&home, &args, true, name);
+        } else {
+            // Intentional difference (#784): the default loop lost team matching.
+            oracle::job_case_undone(&home, &args, true, name, &[], &|got| {
+                before_784::guide(&home, true, "", got)
+            });
+        }
         let got = common::observe(&home, &args, &common::Side::Native);
         assert_eq!(got.code, Some(0));
         assert_eq!(got.stdout.contains("Loop checked:"), checked);
