@@ -961,6 +961,24 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     compare_live(home, args, must_serve, label).1
 }
 
+/// Intentional difference (#99): a wrong session id now also names the live
+/// sessions of today. `live` is that list; the record lacks it.
+#[allow(dead_code)]
+pub fn same_naming_live(home: &Home, args: &[&str], label: &str, live: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let mut case = replay_case(home, args, label);
+    let recorded = case["python"]["stdout"].as_str().unwrap();
+    let end = "shows them) (breaks";
+    assert_eq!(recorded.matches(end).count(), 1, "{label}: {recorded}");
+    let named = format!("shows them); live today: {live} (breaks");
+    case["python"]["stdout"] = json!(recorded.replace(end, &named));
+    let native = common::observe(home, args, &Side::Native);
+    compare(&case, &native, true, label);
+}
+
 /// Apply the same input and usage checks before a platform-specific comparison.
 pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
@@ -1137,6 +1155,20 @@ pub fn job_case_renamed(
     label: &str,
     renamed: &[(&str, &str)],
 ) {
+    job_case_undone(home, args, must_serve, label, renamed, &|_| {});
+}
+
+/// [`job_case_renamed`] with an intended difference that `undo` takes out of
+/// the native answer before the comparison.
+#[allow(dead_code)]
+pub fn job_case_undone(
+    home: &Home,
+    args: &[&str],
+    must_serve: bool,
+    label: &str,
+    renamed: &[(&str, &str)],
+    undo: &dyn Fn(&mut Observed),
+) {
     let key = next_case();
     let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
     let case = answer(&key, json!([start(home, args), label]), || {
@@ -1146,7 +1178,8 @@ pub fn job_case_renamed(
     });
     assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
     if !recording() {
-        let raw = common::observe(home, args, &Side::Native);
+        let mut raw = common::observe(home, args, &Side::Native);
+        undo(&mut raw);
         let mut native = job_output(raw.clone());
         if case["python"] != result(&native) {
             let mut before = raw;

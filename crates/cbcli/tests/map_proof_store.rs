@@ -1312,9 +1312,14 @@ fn the_proof_id_key_is_private_and_never_printed() {
     use std::os::unix::fs::PermissionsExt;
     let fx = granted();
     let saved = fx.save_args(&[proof(json!({}))], &["--verdict", "pass", "--json"]);
-    let key = fx.0.read("work/proofs/id.key").trim().to_owned();
-    assert_eq!(key.len(), 64);
     let path = fx.0.data.join("work/proofs/id.key");
+    // The key file is sealed, so a copy of the data folder does not show it.
+    let sealed = std::fs::read(&path).unwrap();
+    assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    let backup = std::fs::read_to_string(fx.0.base.join("backup.key")).unwrap();
+    let opened = careerbrew_vault::open(Some(backup.trim()), &sealed).unwrap();
+    let key = String::from_utf8(opened).unwrap().trim().to_owned();
+    assert_eq!(key.len(), 64);
     let mode = std::fs::metadata(path).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
     let shown = [
