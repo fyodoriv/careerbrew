@@ -1513,11 +1513,17 @@ fn unsupported_first_grades_forward_without_changing_files() {
                 fs::read_link(after).unwrap()
             );
         } else if kind.is_dir() {
-            assert_eq!(
-                fs::read_dir(before).unwrap().count(),
-                fs::read_dir(after).unwrap().count(),
-                "{after:?}"
-            );
+            // The test mark (#1577) can be newer than the snapshot.
+            let count = |folder: &std::path::Path| {
+                fs::read_dir(folder)
+                    .unwrap()
+                    .filter(|entry| {
+                        let name = entry.as_ref().unwrap().file_name();
+                        !name.to_string_lossy().ends_with(".careerbrew-test-owner")
+                    })
+                    .count()
+            };
+            assert_eq!(count(before), count(after), "{after:?}");
             for entry in fs::read_dir(before).unwrap() {
                 let entry = entry.unwrap();
                 unchanged(&entry.path(), &after.join(entry.file_name()));

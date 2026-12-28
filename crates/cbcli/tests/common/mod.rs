@@ -854,8 +854,18 @@ pub fn keep(home: &Home) {
 
 pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
+    let mark = home.data.file_name().map(|name| {
+        let name = name.to_string_lossy();
+        home.data
+            .with_file_name(format!(".{name}.careerbrew-test-owner"))
+    });
+    let marked = mark.is_some_and(|mark| mark.is_file());
     std::fs::remove_dir_all(live).unwrap();
     copy_tree(&live.with_file_name("snap"), live);
+    // The snapshot can be older than the mark (#1577).
+    if marked {
+        careerbrew_vault::test_home::marked(&home.data);
+    }
 }
 
 #[allow(dead_code)]

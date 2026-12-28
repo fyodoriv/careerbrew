@@ -111,7 +111,7 @@ pub fn snapshot(
                 pending.push(path);
                 continue;
             }
-            if name == common::SOURCE_COUNTS_FILE {
+            if name == common::SOURCE_COUNTS_FILE || name.ends_with(".careerbrew-test-owner") {
                 continue;
             }
             let item = if kind.is_symlink() {
