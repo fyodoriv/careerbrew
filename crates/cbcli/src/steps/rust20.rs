@@ -799,6 +799,10 @@ fn cards_add(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = slug(deck);
     let path = files.root.join(format!("tutor/decks/{name}.yaml"));
+    // The `tutor/` lock that a grade and `tutor refresh apply` take, so no
+    // card of another session is lost (#3142).
+    let _decks =
+        careerbrew_vault::lock::acquire_parent(&files.root.join("tutor/card-meta.json")).ok()?;
     let data = files.yaml_at(&path)?;
     let mut pairs = match &data {
         Canon::Null => vec![(Canon::Str("cards".into()), Canon::List(Vec::new()))],

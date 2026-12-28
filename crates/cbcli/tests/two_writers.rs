@@ -231,3 +231,20 @@ fn confirming_a_warning_keeps_a_new_warning_of_another_company() {
     assert!(saved.get("gitlab").is_some(), "{saved}");
     assert!(saved.get("stripe").is_none(), "{saved}");
 }
+
+#[test]
+fn two_cards_added_at_the_same_time_are_both_kept() {
+    let h = home(&[]);
+    let deck = h.data.join("tutor/decks/mine.yaml");
+    fs::create_dir_all(deck.parent().unwrap()).unwrap();
+    let held = folder_lock(&h.data.join("tutor/card-meta.json"));
+    let argv = ["cards", "add", "Mine?", "Yes."];
+    let out = behind(&h, held, &argv, || {
+        let other = "cards:\n- {id: c1, question: q, answer: a, topic: x, tags: []}\n";
+        fs::write(&deck, other).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&deck);
+    assert!(saved.contains("id: c1"), "{saved}");
+    assert!(saved.contains("Mine?"), "{saved}");
+}
