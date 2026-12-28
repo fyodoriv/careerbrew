@@ -2,6 +2,7 @@
 
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+If `careerbrew day end` claims the day first, the clock pass accepts that end without writing a second report or event (#2661).
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
 
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
