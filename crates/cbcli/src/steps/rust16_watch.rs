@@ -283,6 +283,7 @@ impl Prepared {
         pin: Option<&str>,
         restart: bool,
         archived: &[String],
+        min_seconds: i64,
     ) -> Result<Value> {
         let root = ctx.root.as_path();
         let start = Instant::now();
@@ -336,6 +337,7 @@ impl Prepared {
                         .as_ref()
                         .is_some_and(|reviews| reviews.run(ctx, step, seconds))
                 }),
+                min_seconds,
             },
         )?;
         if !closed.is_empty() {
@@ -590,10 +592,16 @@ pub(super) fn run(
     // status, so their notices wait for a pass that the agent reads.
     prepared.deliver = (action == "pass" || (action == "catch-up" && args.flag("json")))
         && !ctx.owner_in_web_app();
+    // `pass` and `catch-up` wake an agent up; `run` waits by itself (#57).
+    let agent_min = settings
+        .get("work_loop_min_seconds")
+        .and_then(Value::as_i64)
+        .unwrap_or(watch::AGENT_MIN_SECONDS);
+    let own_min = watch::MIN_SECONDS;
     let result = match action {
-        "pass" => prepared.pass(ctx, pin, true, archived),
+        "pass" => prepared.pass(ctx, pin, true, archived, agent_min),
         "catch-up" => watch::catch_up_at(root, schedule(root, pin), || {
-            prepared.pass(ctx, pin, false, archived)
+            prepared.pass(ctx, pin, false, archived, agent_min)
         }),
         "run" => {
             let mut first = Some(prepared);
@@ -603,7 +611,7 @@ pub(super) fn run(
                 |_| {
                     // Keep the first pass's calendar links from the readiness check.
                     if let Some(next) = first.take() {
-                        return next.pass(ctx, pin, false, archived);
+                        return next.pass(ctx, pin, false, archived, own_min);
                     }
                     restore_now(pin);
                     let mut settings = zone_settings(root)
@@ -614,7 +622,7 @@ pub(super) fn run(
                     }
                     add_team_hours(ctx, &mut settings).ok_or_else(unavailable)?;
                     match prepare(ctx, &settings, pin) {
-                        Some(Ok(next)) => next.pass(ctx, pin, false, archived),
+                        Some(Ok(next)) => next.pass(ctx, pin, false, archived, own_min),
                         Some(Err(_)) | None => Err(unavailable()),
                     }
                 },
@@ -793,9 +801,14 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             ),
         });
     }
+    let pace = if pass["floored"] == true {
+        "the lower limit for an agent: work_loop_min_seconds".to_owned()
+    } else {
+        format!("{} x the median pass", watch::FACTOR)
+    };
     push(&format!(
-        "watch pass: {} step cycle(s), {failed} failed, {seconds} s; next pass at {} (every {} s, {} x the median pass)",
-        steps.len(), time(&pass["next_at"]), pass["interval"], watch::FACTOR
+        "watch pass: {} step cycle(s), {failed} failed, {seconds} s; next pass at {} (every {} s, {pace})",
+        steps.len(), time(&pass["next_at"]), pass["interval"]
     ));
     output
 }

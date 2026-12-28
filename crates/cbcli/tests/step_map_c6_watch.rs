@@ -86,6 +86,7 @@ fn measured(home: &Home, seconds: f64, restart: bool) -> Value {
             wall: &mut || chrono::DateTime::parse_from_rfc3339(NOW).unwrap().into(),
             tick: &mut || Ok(json!({})),
             review: None,
+            min_seconds: watch::MIN_SECONDS,
         },
     )
     .unwrap()
@@ -466,4 +467,140 @@ fn an_agent_sees_that_a_step_has_a_cycle_not_its_command() {
 fn column_text(lines: &Value) -> String {
     let lines = lines.as_array().unwrap().iter();
     lines.filter_map(Value::as_str).collect()
+}
+
+// #57: an agent wakes up for each `day loop pass`, so its wait has a floor.
+#[test]
+fn a_pass_asks_an_agent_to_wait_ten_minutes_or_the_setting() {
+    for (settings, want) in [("", 600), ("work_loop_min_seconds: 120\n", 120)] {
+        let settings = format!("timezone: Etc/UTC\nnotify_events: false\n{settings}");
+        let home = home(&[("settings.yaml", &settings)]);
+        let _env = in_process(&home);
+        let (_, got) = pass(&home);
+        assert_eq!(got["interval"], json!(want), "{got}");
+        assert_eq!(status(&home, NOW)["interval"], json!(want));
+        // The bare home has no live feed, so the exit code is not 0.
+        let (_, said) = run(&home, NOW, &["day", "loop", "pass"]);
+        assert!(said.contains("the lower limit for an agent"), "{said}");
+        // A loop that waits by itself keeps the measured time, and its
+        // result keeps the fields of a pass with no lower limit.
+        let own = measured(&home, 1.0, true);
+        assert_eq!(own["interval"], 60);
+        assert!(own.get("floored").is_none(), "{own}");
+    }
+}
+
+#[test]
+fn a_late_catch_up_asks_an_agent_to_wait_ten_minutes() {
+    let home = home(&[
+        ("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n"),
+        ("day/loops.json", r#"{"next_at":"2026-10-29T08:00+00:00"}"#),
+    ]);
+    let (_, out, err) = home.run_with(NOW, &[], &["day", "loop", "catch-up", "--json"]);
+    let got: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
+    assert_eq!(got["pass"]["interval"], 600, "{got}");
+}
+
+// `day loop run` can live past midnight or a sleep: its record stays.
+#[test]
+fn day_start_keeps_the_watch_record_while_the_run_loop_lives() {
+    let home = home(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
+    )]);
+    home.run("2026-10-28T09:00:00+00:00", &["day", "loop", "pass"]);
+    let _env = in_process(&home);
+    watch::run_from(
+        &home.data,
+        None,
+        |_| Ok(json!({"status": "ok", "interval": 5})),
+        |_| {
+            let start = home.json(NOW, &["day", "start", "--json"]);
+            assert!(start.get("earlier_loops").is_none(), "{start}");
+            assert_eq!(column(&status(&home, NOW)["running"], "id"), ["day-loop"]);
+            Ok(())
+        },
+        Some(1),
+    )
+    .unwrap();
+    // The loop is gone now, so the next start closes its record.
+    let start = home.json(NOW, &["day", "start", "--json"]);
+    assert_eq!(start["earlier_loops"]["ended"], json!(["day-loop"]));
+}
+
+#[test]
+fn day_start_keeps_loops_that_still_run() {
+    let rows: Vec<_> = [
+        ("live-feed", "live-feed"),
+        ("day-watcher", "day-watcher"),
+        ("agent", "r-live"),
+    ]
+    .iter()
+    .map(|(kind, id)| {
+        json!({"kind": kind, "id": id, "step": "", "day": "2026-10-28",
+               "started": "2026-10-28T09:00+00:00", "stopped": ""})
+    })
+    .collect();
+    let loops = json!({ "loops": rows }).to_string();
+    let home = home(&[
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
+        ),
+        ("work/live/state.json", r#"{"running": true}"#),
+        ("day/loops.json", &loops),
+    ]);
+    home.ok(
+        "2026-10-28T09:00:00+00:00",
+        &["work", "agent", "event", "bot", "a step", "--run", "r-live"],
+    );
+    // A live day watcher holds this lock.
+    let watcher = fs::File::create(home.data.join("day/watch.lock")).unwrap();
+    watcher.lock().unwrap();
+    let start = home.json(NOW, &["day", "start", "--json"]);
+    assert!(start.get("earlier_loops").is_none(), "{start}");
+    let mut left = column(&status(&home, NOW)["running"], "id");
+    left.sort();
+    assert_eq!(left, ["day-watcher", "live-feed", "r-live"]);
+}
+
+// #57: `day start` closes the loops of earlier days, and keeps what a
+// session or today's caller still owns.
+#[test]
+fn day_start_closes_the_loops_of_earlier_days() {
+    const BEFORE: &str = "2026-10-28T09:00:00+00:00";
+    let home = home(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
+    )]);
+    home.ok(BEFORE, &["work", "project", "add", "alpha"]);
+    home.ok(
+        BEFORE,
+        &["work", "session", "open", "alpha", "--id", "s-alpha"],
+    );
+    // Only a pass makes the watch loop. Its own result is not under test.
+    home.run(BEFORE, &["day", "loop", "pass"]);
+    for (kind, id) in [
+        ("cron", "c-old"),
+        ("monitor", "m-again"),
+        ("session", "s-alpha"),
+    ] {
+        home.ok(BEFORE, &["day", "loop", "add", "--kind", kind, "--id", id]);
+    }
+    for (kind, id) in [("monitor", "m-again"), ("cron", "c-new")] {
+        home.ok(NOW, &["day", "loop", "add", "--kind", kind, "--id", id]);
+    }
+    let start = home.json(NOW, &["day", "start", "--json"]);
+    assert_eq!(
+        start["earlier_loops"]["ended"],
+        json!(["day-loop"]),
+        "{start}"
+    );
+    assert_eq!(start["earlier_loops"]["archived"], json!(["cron:c-old"]));
+    let mut left = column(&status(&home, NOW)["running"], "id");
+    left.sort();
+    assert_eq!(left, ["c-new", "m-again", "s-alpha"]);
+    // A second start finds nothing, so it says nothing about loops.
+    let again = home.json(NOW, &["day", "start", "--json"]);
+    assert!(again.get("earlier_loops").is_none(), "{again}");
 }

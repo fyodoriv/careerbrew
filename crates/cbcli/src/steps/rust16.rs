@@ -1543,7 +1543,13 @@ fn loop_status(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> 
             _ => return None,
         }
     }
-    let interval = careerbrew_workexec::watch::interval(&seconds);
+    // The last pass may have armed a longer wait than the measured one (#57).
+    let armed = match get(&state, "interval") {
+        Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or_default(),
+        _ => 0,
+    };
+    let interval = careerbrew_workexec::watch::interval(&seconds)
+        .max(armed.min(careerbrew_workexec::watch::MAX_SECONDS));
     let next_at = match get(&state, "next_at") {
         None => "",
         Some(Canon::Str(text)) => text.as_str(),
@@ -1655,7 +1661,9 @@ fn loop_add(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
         ));
     }
     loop_store(root)?;
-    if careerbrew_workexec::watch::add(root, kind, id, name, "").is_err() {
+    let added = careerbrew_workexec::watch::add(root, kind, id, name, "")
+        .and_then(|_| careerbrew_workexec::watch::renew(root, id));
+    if added.is_err() {
         return careerbrew_vault::write_mark::started()
             .then(|| fail("could not save the loop update", "US-103"));
     }
