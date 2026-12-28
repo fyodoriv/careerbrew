@@ -94,14 +94,20 @@ impl Outlook {
     }
 }
 
-/// The first instant of the next month, by the offset of that day.
+/// The first instant of the next month, by the offset of that day. Some zones
+/// move their clocks forward at midnight, so that day starts later.
 fn month_end<Z: TimeZone>(now: &DateTime<Z>) -> Option<DateTime<FixedOffset>> {
     let (year, month) = match now.month() {
         12 => (now.year() + 1, 1),
         month => (now.year(), month + 1),
     };
     let first = NaiveDate::from_ymd_opt(year, month, 1)?.and_hms_opt(0, 0, 0)?;
-    let end = now.timezone().from_local_datetime(&first).earliest()?;
+    let zone = now.timezone();
+    // 00:00, then each half hour up to 03:00.
+    let end = (0..=6).find_map(|half| {
+        let start = first + TimeDelta::minutes(30 * half);
+        zone.from_local_datetime(&start).earliest()
+    })?;
     Some(end.fixed_offset())
 }
 
@@ -431,10 +437,23 @@ mod tests {
         // 239 hours at 1 an hour, then 504 hours to April.
         let total = in_toronto(&points, "2026-03-11T09:00:00-04:00");
         assert!((total - 743.0).abs() < 0.001, "{total}");
+        // Asuncion moved forward at the midnight that ends September 2023.
+        let points = [
+            point("2023-09-01T00:00:00-04:00", 0.0, 900.0),
+            point("2023-09-11T00:00:00-04:00", 240.0, 900.0),
+        ];
+        // 240 hours at 1 an hour, then 480 hours to 01:00 on October 1.
+        let zone = chrono_tz::America::Asuncion;
+        let total = in_zone(&points, "2023-09-11T09:00:00-04:00", zone);
+        assert!((total - 720.0).abs() < 0.001, "{total}");
     }
 
     fn in_toronto(points: &[Point], now: &str) -> f64 {
-        let now = at(now).with_timezone(&chrono_tz::America::Toronto);
+        in_zone(points, now, chrono_tz::America::Toronto)
+    }
+
+    fn in_zone(points: &[Point], now: &str, zone: chrono_tz::Tz) -> f64 {
+        let now = at(now).with_timezone(&zone);
         match outlook(points, now) {
             Outlook::Known {
                 projected: Ok(total),
