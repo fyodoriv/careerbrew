@@ -678,8 +678,14 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
     }
     let afternoon = &wrap["pm_draft"];
     if afternoon["ask"] == true {
+        // A wrap time the user chose still ends the day by the clock.
+        let hold = if afternoon["held"] == true {
+            " wrap-up held until careerbrew day end;"
+        } else {
+            ""
+        };
         push(&format!(
-            "  afternoon update since {}: ask the user once, then run careerbrew day send --sources and refresh the draft; wrap-up held until careerbrew day end; nothing is sent",
+            "  afternoon update since {}: ask the user once, then run careerbrew day send --sources and refresh the draft;{hold} nothing is sent",
             time(&afternoon["since"])
         ));
     } else if afternoon.is_object() {
