@@ -1516,6 +1516,7 @@ pub(super) fn day_input(rel: &str) -> bool {
                 .iter()
                 .any(|sub| name.strip_prefix(sub).is_some_and(records))
         }
+        "day" if sync_copy(name) => false,
         "day" => {
             matches!(
                 name,
@@ -1536,6 +1537,30 @@ pub(super) fn day_input(rel: &str) -> bool {
         "tutor" => matches!(name, "exercise-attempts.jsonl" | "synced-solved.json"),
         _ => false,
     }
+}
+
+/// A copy a sync program leaves beside a dated day file, such as
+/// `log-2026-12-27 2.md`: more follows the date. No day command reads it.
+fn sync_copy(name: &str) -> bool {
+    // Only the matching prefix is followed by a date.
+    [
+        "log-",
+        "plan-",
+        "pm-",
+        "pm-sending-",
+        "pm-sent-",
+        "pm-sent-outcome-",
+        "pm-sent-receipt-",
+        "pm-shown-",
+        "work-",
+        "handoff-",
+    ]
+    .iter()
+    .filter_map(|prefix| name.strip_prefix(prefix))
+    .any(|rest| {
+        rest.get(..10).is_some_and(day_form)
+            && !matches!(rest.get(10..), Some(".json" | ".jsonl" | ".md"))
+    })
 }
 
 /// A copy a sync tool leaves beside a handoff, such as

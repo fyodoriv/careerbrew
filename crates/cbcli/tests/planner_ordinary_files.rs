@@ -114,3 +114,23 @@ fn a_damaged_old_report_is_skipped_and_the_new_one_is_written_whole() {
         }
     }
 }
+
+#[test]
+fn a_sync_copy_in_the_day_folder_is_ignored() {
+    let add = |home: &Path| {
+        put(home, "day/log-2026-11-19 2.md", "a copy\n");
+        put(home, "day/log-2026-11-20 (1).md", "a copy\n");
+        put(home, "day/plan-2026-11-20 2.json", "{");
+        put(home, "day/work-2026-11-20.sync-conflict-1.json", "{");
+    };
+    for args in [
+        &["day", "start"][..],
+        &["day", "check"],
+        &["day", "update"],
+        &["day", "run"],
+        &["day", "plan"],
+        &["day", "send"],
+    ] {
+        same_as_control(NO_PAGES, args, &add);
+    }
+}
