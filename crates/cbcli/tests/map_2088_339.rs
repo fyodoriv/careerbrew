@@ -179,6 +179,7 @@ fn a_saved_wrap_ends_by_clock_only_at_the_work_end() {
     clock("17:30:00");
     assert!(end::claim_clock_end(root, now()).unwrap());
     assert_eq!(home.day()["end"]["by"], "clock");
+    assert_eq!(home.day()["end"]["pid"], std::process::id());
 }
 
 #[test]

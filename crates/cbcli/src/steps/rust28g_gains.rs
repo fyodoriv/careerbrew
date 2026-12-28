@@ -708,18 +708,16 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     set(&mut round, "result", text(next));
     let state = if next == "pending" { "pending" } else { next };
     rounds.push(Canon::Map(round));
-    // The judges took a while: another command may have saved the list.
-    // Change only this gain's row, as it is now.
-    let saved = Ledger::change(ctx, |mut ledger| {
+    // The judges took a while: another command may have saved the list. Their
+    // answers are about the row as it was read, so a changed row keeps.
+    Ledger::change(ctx, |mut ledger| {
         let Some((at, mut row)) = find(&ledger.rows, ident) else {
             return Some(Err(missing()));
         };
-        let their_state = word(&row, "state")?.to_owned();
-        let Some(Canon::List(theirs)) = get(&row, "rounds") else {
-            return None;
-        };
-        if their_state != "pending" || theirs.len() != before {
-            return Some(Ok(Some((their_state, theirs.len()))));
+        if row != gain {
+            return Some(Err(Stop::Gain(format!(
+                "gain {ident} changed while the judges answered, so nothing was saved (careerbrew career gain judge {ident})"
+            ))));
         }
         set(&mut row, "state", text(state));
         set(&mut row, "rounds", Canon::List(rounds));
@@ -731,14 +729,9 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         }
         ledger.rows[at] = Canon::Map(row);
         ledger.save()?;
-        Some(Ok(None))
+        Some(Ok(()))
     })
     .ok_or_else(damaged)??;
-    if let Some((their_state, their_rounds)) = saved {
-        // Another judge saved a result first; its result stands.
-        let done = their_state != "pending";
-        return Ok(base(&their_state, done, their_rounds, Some(check)));
-    }
     emit(
         ctx,
         "career.judge",

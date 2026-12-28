@@ -298,7 +298,11 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
     let data = data.as_object().cloned().unwrap_or_default();
-    if only_if_missing && careerbrew_day::truthy(data.get(key)) {
+    // An end whose process is gone is not there: the claim is free again.
+    if only_if_missing
+        && careerbrew_day::truthy(data.get(key))
+        && !(key == "end" && stopped(data.get(key)))
+    {
         return Some(false);
     }
     let mut merged = data
@@ -322,8 +326,8 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
 }
 
 /// The process that claimed `end` and has not finished it yet.
-fn claim_pid(record: &Value) -> Option<libc::pid_t> {
-    let pid = record.get("end")?.get("pid")?.as_u64()?;
+fn claim_pid(end: Option<&Value>) -> Option<libc::pid_t> {
+    let pid = end?.get("pid")?.as_u64()?;
     libc::pid_t::try_from(pid).ok().filter(|pid| *pid > 0)
 }
 
@@ -333,29 +337,16 @@ fn runs(pid: libc::pid_t) -> bool {
     found || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
 }
 
-fn own_pid() -> Option<libc::pid_t> {
-    libc::pid_t::try_from(std::process::id()).ok()
+/// An end claimed the day and its process stopped before it finished.
+fn stopped(end: Option<&Value>) -> bool {
+    claim_pid(end).is_some_and(|pid| !runs(pid))
 }
 
-/// True when an end claimed the day and its process stopped before it
-/// finished. The claim then moves to this process, so one run finishes it.
-pub(super) fn take_over(root: &Path, day: &str) -> bool {
-    let name = format!("work-{day}.json");
-    let rel = format!("day/{name}");
-    let stopped = |record: &Value| claim_pid(record).is_some_and(|pid| !runs(pid));
-    let read = || careerbrew_workday::read_json(root, &rel, json!({})).ok();
-    // Look first: a finished day takes no lock.
-    if !read().is_some_and(|record| stopped(&record)) {
-        return false;
-    }
-    let Some(_lock) = lock_beside(root, "day", &name) else {
-        return false;
-    };
-    let Some(mut record) = read().filter(|record| stopped(record)) else {
-        return false;
-    };
-    record["end"]["pid"] = json!(std::process::id());
-    careerbrew_workday::write_json(root, &rel, &record).is_ok()
+/// True when the day holds such a claim. It writes nothing: the claim step,
+/// after every check, takes the claim over.
+pub(super) fn stopped_claim(root: &Path, day: &str) -> bool {
+    careerbrew_workday::read_json(root, &format!("day/work-{day}.json"), json!({}))
+        .is_ok_and(|record| stopped(record.get("end")))
 }
 
 /// What the checks leave for the rest of the run.
@@ -717,14 +708,6 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
         let claim = json!({"at": at, "by": "owner", "pid": std::process::id()});
         match put(root, &iso, "end", claim, true) {
             Some(true) => {}
-            // `take_over` moved a stopped end's claim to this run.
-            Some(false)
-                if careerbrew_workday::read_json(
-                    root,
-                    &format!("day/work-{iso}.json"),
-                    json!({}),
-                )
-                .is_ok_and(|record| claim_pid(&record) == own_pid()) => {}
             Some(false) => {
                 taken.set(true);
                 return None;
@@ -766,10 +749,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
         // A second pass finds `end` and leaves it.
         if let EndBy::Clock(schedule, _) = by {
             match careerbrew_workexec::end::claim_clock_end(root, schedule) {
-                Ok(true) => {
-                    let claim = json!({"pid": std::process::id()});
-                    put(root, &iso, "end", claim, false)?;
-                }
+                Ok(true) => {}
                 Err(_) => return None,
                 Ok(false) => {
                     // A hold or a moved wrap can also reject the claim.

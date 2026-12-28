@@ -94,3 +94,19 @@ fn the_next_run_finishes_a_day_end_that_stopped_half_way() {
     assert!(done["pid"].is_null(), "{done}");
     assert!(home.ok(NOW, &["day", "end"]).contains("already ended"));
 }
+
+#[test]
+fn a_day_end_that_cannot_start_leaves_the_stopped_claim_as_it_is() {
+    let work = "day/work-2026-12-01.json";
+    // No process has this id, and a file stands where the pages go.
+    let claim = "{\"day\": \"2026-12-01\", \"end\": {\"at\": \"2026-12-01T16:00:00+00:00\", \"by\": \"owner\", \"pid\": 2000000000}}";
+    let home = Home::new(&[SETTINGS, (work, claim), ("out/reports", "")]);
+    let (code, out, err) = home.run(NOW, &["day", "end"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(home.read(work), claim);
+    std::fs::remove_file(home.data.join("out/reports")).unwrap();
+    home.ok(NOW, &["day", "end"]);
+    let day: serde_json::Value = serde_json::from_str(&home.read(work)).unwrap();
+    assert!(day["end"]["handoff"].is_object(), "{day}");
+    assert!(day["end"]["pid"].is_null(), "{day}");
+}
