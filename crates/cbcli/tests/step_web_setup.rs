@@ -120,6 +120,43 @@ fn python_outcome(home: &Home, key: &str, text: Option<&str>) -> Value {
     })
 }
 
+/// `sources: {}` lists no source (#2892): the setup view and the Dashboard
+/// checklist answer as Python does, and do not stop.
+fn empty_maps(home: &Home) {
+    let files = ["work/sources.yaml", "work/connectors.yaml"];
+    let before = files.map(|file| std::fs::read(home.data.join(file)).ok());
+    std::fs::create_dir_all(home.data.join("work")).unwrap();
+    std::fs::write(home.data.join(files[0]), "sources: {}\n").unwrap();
+    std::fs::write(home.data.join(files[1]), "connectors: {}\n").unwrap();
+    let python = python_outcome(home, "empty-map/setup", None);
+    assert_eq!(Some(native().as_str()), python.as_str(), "setup");
+
+    let start = oracle::start(home, &["GET", "/api/checklist"]);
+    let want = oracle::answer("empty-map/checklist", start, || {
+        let code = "from careerbrew import server; print(server._encode(server.checklist_view()).decode())";
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        json!(String::from_utf8(out.stdout).unwrap().trim_end())
+    });
+    let ctx = Context::from_env().unwrap();
+    let got = careerbrew_web::work_views::get(&ctx, "/api/checklist")
+        .expect("/api/checklist stopped")
+        .unwrap();
+    assert_eq!(
+        Some(careerbrew_web::json::dumps(&got).as_str()),
+        want.as_str(),
+        "checklist"
+    );
+    for (file, bytes) in files.iter().zip(before) {
+        match bytes {
+            Some(bytes) => std::fs::write(home.data.join(file), bytes).unwrap(),
+            None => std::fs::remove_file(home.data.join(file)).unwrap(),
+        }
+    }
+}
+
 /// A damaged input gives Python's answer: the native view forwards, or gives
 /// the same body.
 fn damaged(home: &Home, label: &str, file: &std::path::Path, text: Option<&str>) {
@@ -186,6 +223,9 @@ fn setup_answers_as_python_on_every_home() {
         );
         assert_eq!(python.contains(STEP_TERM), filled, "{id}: fixture");
 
+        if id == "setup-init" {
+            empty_maps(&home);
+        }
         if id == "setup-sealed" {
             damaged(&home, "locked-key", std::path::Path::new(&home.key), None);
         }

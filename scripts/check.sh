@@ -255,6 +255,9 @@ if [ -f Cargo.toml ]; then
         cargo nextest run -p careerbrew-xtask --no-fail-fast &&
         cargo test --doc -p careerbrew-xtask
       ;;
+    cli-census)
+      cargo nextest run -p careerbrew-cli --test python_need --no-tests=fail --success-output immediate -E 'test(=census_settings)'
+      ;;
     cli-nextest)
         if [ -n "${NATIVE_SUITES:-}" ]; then
           # A short run (docs/ci.md, "Run only some suites"): the named test programs, nothing else.
@@ -278,7 +281,7 @@ if [ -f Cargo.toml ]; then
           recorded="$(scripts/native-suites.sh replay-only)" || return 1
           [ -n "$recorded" ] || { echo 'check.sh: the list of suites that only the replay job runs is empty' >&2; return 1; }
           for suite in $recorded; do replayed+="${replayed:+ | }binary(=$suite)"; done
-          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed)" || return 1
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed) and not (binary(=python_need) and test(=census_settings))" || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi

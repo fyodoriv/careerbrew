@@ -847,8 +847,8 @@ fn corporate_content_checks_keep_personal_cards_off_limits() {
 
 /// Negative controls: the comparison sees a real difference, and the
 /// refusal rules fire. The corporate and personal homes print different
-/// `machine show` lines; a flag the native handler does not take, and a key
-/// path `pathlib` would fold, are refused, not served.
+/// `machine show` lines; a flag `machine show` does not take prints the usage
+/// error, and a key path `pathlib` would fold is refused, not served.
 #[test]
 fn the_parity_comparison_detects_a_planted_difference() {
     let personal = observe(
@@ -865,8 +865,15 @@ fn the_parity_comparison_detects_a_planted_difference() {
     assert!(personal.stdout.starts_with("role: personal label: desk-1"));
     assert!(corporate.stdout.starts_with("role: corporate"));
     let empty = prepare_recorded(scenario("empty-home"));
-    let extra = observe(&empty, &["machine", "show", "--json"], &Side::Native);
-    assert_eq!(extra.code, Some(64));
+    // The usage error goes to stderr, which `observe` does not keep.
+    restore(&empty);
+    let mut extra = std::process::Command::new(BIN);
+    extra.args(["machine", "show", "--json"]);
+    base(&mut extra, &empty);
+    let extra = extra.output().unwrap();
+    assert_eq!(extra.status.code(), Some(2));
+    let usage = String::from_utf8_lossy(&extra.stderr);
+    assert!(usage.contains("unrecognized arguments: --json"), "{usage}");
     let odd = prepare_recorded(scenario("odd-key-path"));
     assert_eq!(
         observe(&odd, &["data", "status"], &Side::Native).code,

@@ -202,22 +202,6 @@ fn defaults_of(manifests: &[Vec<(Canon, Canon)>], tool: &str) -> Option<Vec<(Str
     Some(out)
 }
 
-/// Python's `repr` of a list of plain strings, or None when a string needs
-/// escapes `repr` would add.
-fn py_list(items: &[String]) -> Option<String> {
-    let mut out = Vec::new();
-    for item in items {
-        if item.contains('\'')
-            || item.contains('\\')
-            || item.chars().any(|c| !(' '..='~').contains(&c))
-        {
-            return None;
-        }
-        out.push(format!("'{item}'"));
-    }
-    Some(format!("[{}]", out.join(", ")))
-}
-
 /// `machine.yaml` as `set_role("corporate")` writes it: `{**info(), "role":
 /// "corporate", "label": info().get("label") or "corporate"}`; None for a
 /// file or label Python could read another way.
@@ -758,17 +742,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
     let plugins = machine_facts::plugins()?;
     let terms = machine_facts::terms_for(ctx, &plugins)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
-    let levels = value::strings(facts.get("active_levels"));
-    let levels_text = py_list(&levels)?;
-    for row in &mut rows {
-        let check = row.get("check").and_then(Value::as_str).unwrap_or("");
-        if check.starts_with("target_level '") && row.get("fix").and_then(Value::as_str) != Some("")
-        {
-            row["fix"] = Value::String(format!(
-                "set target_level with `careerbrew data edit settings.yaml` to one of {levels_text}"
-            ));
-        }
-    }
+    crate::steps::rust28c_ready::python_levels(&mut rows, &facts);
     rows.extend(machine_facts::native_problem());
     let mut checks = Vec::new();
     for row in &rows {

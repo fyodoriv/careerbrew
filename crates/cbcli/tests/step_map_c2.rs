@@ -9,6 +9,8 @@
 //! removes a file, `!stdin <text>` is the input of the next command, and `\n`
 //! in a word is a line break.
 mod common;
+#[path = "common/map_ids.rs"]
+mod map_ids;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -60,44 +62,20 @@ fn flow(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
     }
 }
 
-fn hex_id(word: &str) -> bool {
-    word.len() >= 8
-        && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        && word.bytes().any(|b| b.is_ascii_digit())
-        && word.bytes().any(|b| b.is_ascii_alphabetic())
-}
-
-fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
+fn mask(text: &str, home: &Home, seen: &mut map_ids::Ids) -> String {
     let root = home._dir.path().to_str().unwrap();
     // The secret scan reads a made-up keychain name as a secret.
     let text = text
         .replace(root, "<root>")
         .replace(common::repo().to_str().unwrap(), "<repo>")
         .replace("keychain:careerbrew.", "<chain>careerbrew.");
-    let mut out = String::new();
-    for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
-        let end = part
-            .find(|ch: char| !ch.is_ascii_alphanumeric())
-            .unwrap_or(part.len());
-        let (word, rest) = part.split_at(end);
-        if hex_id(word) {
-            let found = seen.iter().position(|id| id == word).unwrap_or_else(|| {
-                seen.push(word.into());
-                seen.len() - 1
-            });
-            out += &format!("<id{found}>");
-        } else {
-            out += word;
-        }
-        out += rest;
-    }
-    out
+    seen.mask(&text)
 }
 
 /// The files that a flow wrote: the data folder and the folders beside it.
 /// Logs and reports hold facts about the machine. `work/projects.yaml` of a
 /// memory sync keeps another key order (see the map row of #172).
-fn saved(flow: &Flow, home: &Home, seen: &mut Vec<String>) -> BTreeMap<String, String> {
+fn saved(flow: &Flow, home: &Home, seen: &mut map_ids::Ids) -> BTreeMap<String, String> {
     let live = home.data.parent().unwrap();
     let (mut paths, mut open) = (Vec::new(), vec![live.to_path_buf()]);
     let mut repos = BTreeMap::new();
@@ -189,7 +167,7 @@ fn answer(args: &[String], out: &str) -> String {
     }
 }
 
-fn play(flow: &Flow, side: &Side) -> Value {
+fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
     let mut home = oracle::prepare_setup(&Setup {
         id: "map-c2",
         cli: &[],
@@ -215,7 +193,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
     let (mut now, mut last) = (NOW.to_owned(), String::new());
     let input = home.home.join("stdin");
     let mut typed = false;
-    let (mut said, mut events, mut seen) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut said, mut events) = (Vec::new(), Vec::new());
     for line in flow.script.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let step = words(line);
         if let Some(day) = step[0].strip_prefix('@') {
@@ -269,8 +247,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
             rows[1]["status"] = json!("done");
             assert_eq!(ready(steps, &rows), ["/external-checkup"]);
         }
-        let shown = got.stdout.split(|ch: char| !ch.is_ascii_alphanumeric());
-        if let Some(id) = shown.into_iter().find(|word| hex_id(word)) {
+        if let Some(id) = map_ids::first(&got.stdout) {
             last = id.into();
         }
         let out = mask(&answer(&step, &got.stdout), &home, &mut seen);
@@ -339,8 +316,15 @@ fn assert_plugin_summary(home: &Home) {
 fn same(flow: Flow) {
     let inputs = json!([flow.files, flow.script, NOW]);
     let key = format!("flow/{}", flow.name);
-    let want = oracle::answer(&key, inputs, || play(&flow, &Side::Python));
-    assert_eq!(play(&flow, &Side::Native), want, "{}", flow.name);
+    let want = oracle::answer(&key, inputs, || {
+        play(&flow, &Side::Python, map_ids::Ids::default())
+    });
+    assert_eq!(
+        play(&flow, &Side::Native, map_ids::Ids::recorded(&want)),
+        want,
+        "{}",
+        flow.name
+    );
 }
 
 fn run(name: &str, files: &[(&str, &str)], script: &str) {

@@ -1,6 +1,8 @@
 //! `day` commands in an encrypted home as `careerbrew init` leaves it:
 //! empty source lists and the default settings.
 mod common;
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
 #[path = "common/oracle.rs"]
 mod oracle;
 #[path = "common/sealed_day.rs"]
@@ -181,12 +183,15 @@ fn full_page_matches_python() {
     oracle::assert_same(&h, &["day", "render"], true, "full page");
 }
 
-/// A home `day start` serves. The trap rows name this machine's shell
-/// tools. Fake them, so an answer recorded on macOS holds on Linux. The rest
-/// of the path stays the suite's own, which the signature writes as
-/// `<tools>`.
-fn start_home() -> Home {
+fn start_checkout() -> Home {
     let mut h = home(true);
+    day_checkout::isolate(&mut h, &common::repo());
+    h
+}
+
+/// Fake the shell tools so the recorded trap rows hold on Linux and macOS.
+fn start_home() -> Home {
+    let mut h = start_checkout();
     let gnu = "echo 'sed (GNU sed) 4.9'";
     common::fake_tools(
         &mut h,
@@ -219,7 +224,7 @@ fn start_matches_python() {
     assert_sealed_texts(&h, &args, "text-start");
     // Neither the promotion target nor the backup destination determines startup steps.
     for (other, settings, base) in [
-        (home(true), "ladder: other\n", "{}\n"),
+        (start_checkout(), "ladder: other\n", "{}\n"),
         (
             start_home(),
             "target_level: staff\nwork_checkouts: []\n",

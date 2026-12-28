@@ -285,10 +285,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let root_text = ctx.root.to_str()?;
-    if !root_text.starts_with('/') || !plain_path(root_text) {
-        return None;
-    }
+    let root_text = super::pathlib_str(ctx.root.to_str()?);
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
@@ -408,6 +405,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(Some(text)) => text,
         _ => return failed(),
     };
+    let text = super::saved_yaml(&text)?.replace("\r\n", "\n");
     let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
         Canon::Map(items) => items,
         value if !super::rust24::truthy(&value) => Vec::new(),
@@ -716,8 +714,9 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let state = super::plugin_install::read_installed(&ctx.root, &store)?;
     let resources = redaction::plugin_resources(&state.plugins, "evidence_sources")?;
     let terms = super::machine_facts::terms_for(ctx, &state.plugins)?;
+    // Python reads and writes through a linked work folder.
     let work = ctx.root.join("work");
-    if !matches!(kind(&work)?, Kind::Dir | Kind::Absent) {
+    if !work.is_dir() && !matches!(kind(&work)?, Kind::Absent) {
         return None;
     }
     let keys = ["sources", "connectors"];
@@ -1128,11 +1127,8 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         no_plugins(ctx)?;
     }
     let work = ctx.root.join("work");
-    match std::fs::symlink_metadata(&work) {
-        Ok(meta) if meta.is_dir() => {}
-        Ok(_) => return None,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    if !work.is_dir() && !matches!(kind(&work)?, Kind::Absent) {
+        return None;
     }
     let Some(sources) = evidence_count(&store, &work.join("sources.yaml"), "sources") else {
         return failed();

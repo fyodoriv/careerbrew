@@ -417,7 +417,7 @@ fn exercises_dir(dist: &Path) -> Option<PathBuf> {
 /// `sorted(folder.glob("*.yaml")) if folder.is_dir() else []`, or None for
 /// an entry Python could list another way (a hidden name, a non-file, a
 /// name that is not UTF-8).
-fn yaml_files(folder: &Path) -> Option<Vec<PathBuf>> {
+fn yaml_files(folder: &Path, skip_dead_links: bool) -> Option<Vec<PathBuf>> {
     if !folder.is_dir() {
         return Some(Vec::new());
     }
@@ -426,6 +426,12 @@ fn yaml_files(folder: &Path) -> Option<Vec<PathBuf>> {
         let entry = entry.ok()?;
         let name = entry.file_name().into_string().ok()?;
         if !name.ends_with(".yaml") {
+            continue;
+        }
+        // A link to nothing, as an editor's lock: Python reads no card from it.
+        let dead = std::fs::metadata(entry.path())
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        if skip_dead_links && dead {
             continue;
         }
         if name.starts_with('.') || !entry.path().is_file() {
@@ -575,7 +581,7 @@ fn local_day(stamp: &str) -> Option<NaiveDate> {
     if !iso_stamp(stamp) {
         return None;
     }
-    let zone = careerbrew_memory::memory_sync::system_zone();
+    let zone = careerbrew_memory::memory_sync::astimezone_zone();
     Some(
         careerbrew_vault::clock::aware_at(stamp)?
             .with_timezone(&zone)
@@ -913,7 +919,10 @@ fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
         None => J::Null,
     };
     Some(json::obj(vec![
-        ("long_term", cj(&long_term)?),
+        (
+            "long_term",
+            cj(&crate::goals_act::long_term_shown(&long_term))?,
+        ),
         (
             "queue",
             J::List(queue.iter().map(cj).collect::<Option<_>>()?),
@@ -960,7 +969,7 @@ fn growth_j(value: &Canon) -> Option<J> {
 /// sort by a numeric `order`), each a plain map with the view's fields.
 fn exercises(dist: &Path) -> Option<Vec<Canon>> {
     let mut out = Vec::new();
-    for path in yaml_files(&exercises_dir(dist)?)? {
+    for path in yaml_files(&exercises_dir(dist)?, false)? {
         let ex = repo_yaml(&path)?;
         if !plain(&ex) {
             return None;
@@ -1084,7 +1093,7 @@ fn exercises_view(ctx: &Context, dist: &Path) -> Option<J> {
 /// `question`, `answer` and `topic`, and `tags` and `match` lists of text.
 fn public_cards(dist: &Path) -> Option<Vec<Canon>> {
     let mut out = Vec::new();
-    for path in yaml_files(&public_dir(dist)?)? {
+    for path in yaml_files(&public_dir(dist)?, false)? {
         for card in rows_of(&repo_yaml(&path)?, "cards")? {
             for key in ["id", "question", "answer", "topic"] {
                 text(&card, key)?;
@@ -1244,13 +1253,13 @@ fn flag(
     if !known.contains(card_id) {
         return key_error(format!("unknown explanation {card_id}"));
     }
-    let mut note = note
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(500)
-        .collect::<String>();
+    // Read before the write: unread terms stop the save.
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(message) => return Some(Err((500, message))),
+    };
+    let note = note.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut note = careerbrew_policy::outputs::cut(&note, 500, &terms);
     if note.is_empty() {
         note = "unclear or wrong".into();
     }
@@ -1308,10 +1317,15 @@ fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
         by_id: HashMap::new(),
     };
     let decks = sub(&ctx.root, "tutor/decks")?;
-    for path in yaml_files(&decks)? {
+    for path in yaml_files(&decks, true)? {
         let stem = path.file_stem()?.to_str()?.to_owned();
         for card in rows_of(&read_yaml(ctx, &path)?, "cards")? {
-            let id = text(&card, "id")?.to_owned();
+            // `str(c["id"])` keys a number; the card itself keeps the number.
+            let id = match field(&card, "id")? {
+                Canon::Str(id) => id.clone(),
+                Canon::Int(id) => id.to_string(),
+                _ => return None,
+            };
             text(&card, "question")?;
             text(&card, "topic")?;
             texts_or_absent(&card, "tags")?;
@@ -1432,6 +1446,10 @@ fn new_per_day(ctx: &Context) -> Option<i64> {
     }
     match field(&settings, "cards_new_per_day") {
         None => Some(DEFAULT_NEW_PER_DAY),
+        // `int("20")`: text Python cannot read leaves the default.
+        Some(Canon::Str(text)) if text.is_ascii() && text.len() < 19 => {
+            Some(crate::token::py_int(text).map_or(DEFAULT_NEW_PER_DAY, |n| n.max(0)))
+        }
         Some(value) => Some(int(value)?.max(0)),
     }
 }
@@ -1620,7 +1638,7 @@ fn stats(d: &Deck) -> Option<J> {
             text(r, "at").is_some_and(|t| t >= week_since.as_str()) && !is_true(field(r, "first"))
         })
         .collect::<Vec<_>>();
-    let zone = careerbrew_memory::memory_sync::system_zone();
+    let zone = careerbrew_memory::memory_sync::astimezone_zone();
     let now = DateTime::<Utc>::from_timestamp_micros(at)?;
     let local = now.with_timezone(&zone);
     let today = local.date_naive();

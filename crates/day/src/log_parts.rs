@@ -93,6 +93,7 @@ pub fn meeting_notes(
     rows: &[Value],
     events: &[Value],
     originals: &BTreeMap<String, Value>,
+    terms: &[String],
 ) -> Result<BTreeMap<String, String>> {
     let standup = Re::new(r"\b(?:stand-?ups?|daily (?:sync|scrum|huddle))\b", true);
     let mut ids = BTreeSet::new();
@@ -165,7 +166,7 @@ pub fn meeting_notes(
                     return None;
                 }
                 let joined = words(value).join(" ");
-                let short = joined.chars().take(160).collect::<String>();
+                let short = careerbrew_policy::outputs::cut(&joined, 160, terms);
                 Some(format!("{key}: {short}"))
             })
             .collect::<Vec<_>>();

@@ -56,6 +56,312 @@
       "served": true,
       "start": "8efb4e4806bf5e537fa6ab03f647c6dc7d5dfd48f2c109cb088218c367374be0"
     },
+    "a_compact_or_week_quiet_date_is_read_as_python_reads_it#0": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--quiet-until",
+        "2099-12-31"
+      ],
+      "label": "20991201",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 104 d0a6cfcc8b5b8aee",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "alpha: parent none, links none, group none\n"
+      },
+      "served": true,
+      "start": "f18ba7c80bf091b32c2920c549b8f29295f1fada74a22be2cff7a0340bc9f3ed"
+    },
+    "a_compact_or_week_quiet_date_is_read_as_python_reads_it#1": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--quiet-until",
+        "2099-12-31"
+      ],
+      "label": "2099-W10-2",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 104 d0a6cfcc8b5b8aee",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "alpha: parent none, links none, group none\n"
+      },
+      "served": true,
+      "start": "fbbbfd64cc7d3f35c5b44a53c769e2be75d86d868c6c5a6bd1797f9b3f2a6964"
+    },
+    "a_compact_or_week_quiet_date_is_read_as_python_reads_it#2": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--quiet-until",
+        "2099-12-31"
+      ],
+      "label": "2099W10",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 104 d0a6cfcc8b5b8aee",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "alpha: parent none, links none, group none\n"
+      },
+      "served": true,
+      "start": "57b8cbef6634474fafd355ba3ed8ebf9b96f025d0d8972e2d43bef80becc6c2d"
+    },
+    "a_file_path_outside_ascii_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "alpha",
+        "--check",
+        "<root>/nötes/idée.md"
+      ],
+      "label": "explain",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.explain\";problems\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: One-minute version, Context map, Containers, Codemap, Invariants and boundaries, Why it is this way, Current state, Gotchas, Read next, Check yourself, Glossary, Sources (got: none)\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nexplain check: 2 problem(s)\n"
+      },
+      "served": true,
+      "start": "a30800de3d7e56fe27d7e5e4859c66a8a7d9599f1e9a89f2586d1d0c3e976394"
+    },
+    "a_file_path_outside_ascii_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        "<root>/nötes/idée.md"
+      ],
+      "label": "prd",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.prd\";problems\": 3;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: none)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nprd check: 3 problem(s)\n"
+      },
+      "served": true,
+      "start": "3a06d6db8f9a19a27d43ca0150e8ecde6c192ba55087a4ea2cee90d4cc206964"
+    },
+    "a_file_path_outside_ascii_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "gamma",
+        "/nonexistent-synthetic/gámma.md"
+      ],
+      "label": "memory a file",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "nötes/keep.md 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 999 2ae153372ea9dd66",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "memory for gamma set\n"
+      },
+      "served": true,
+      "start": "abfbfdc716599bd811292d0eefc34e00b7a94b84548c990ea83fbd089dadfea1"
+    },
+    "a_file_path_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "gamma",
+        "/nonexistent-synthetic/gámma/MEMORY.md"
+      ],
+      "label": "memory an index",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "nötes/keep.md 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: /nonexistent-synthetic/gámma/MEMORY.md is an agent memory index; notes would bloat it (fix: use /nonexistent-synthetic/gámma/gamma-research-log.md, and add this one line to the index: - [gamma research log](gamma-research-log.md) — dated notes from careerbrew)\n"
+      },
+      "served": true,
+      "start": "8c0b3ab8fe8d2aeab42fb13fd27217bdd1d4e4ca9c1173f236ee6dbe4feab137"
+    },
+    "a_file_path_outside_ascii_matches_python#4": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "gamma",
+        "<root>/live/data/nötes"
+      ],
+      "label": "memory a folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "nötes/gamma-research-log.md 91 bf54efbb6679fd45",
+          "nötes/keep.md 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1012 0de080d9b25616d0",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "memory for gamma set\n"
+      },
+      "served": true,
+      "start": "0b8657284f9b3deedd5eb40132345482ff672395c2b88e94552a471c73362cef"
+    },
+    "a_file_path_outside_ascii_matches_python#5": {
+      "args": [
+        "work",
+        "project",
+        "reference",
+        "alpha",
+        "/nonexistent-synthetic/référence.md"
+      ],
+      "label": "reference no source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "nötes/keep.md 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: alpha has no source /nonexistent-synthetic/référence.md (see `careerbrew work project show alpha`)\n"
+      },
+      "served": true,
+      "start": "c6796c321d625cb9ec07a8d4dadc94b4193373d3a20c8ddca122a50c69cb08cf"
+    },
+    "a_file_path_outside_ascii_matches_python#6": {
+      "args": [
+        "work",
+        "project",
+        "reference",
+        "alpha",
+        "/nonexistent-synthetic/référence.md"
+      ],
+      "label": "reference a saved source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "nötes/keep.md 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1031 fc6af4ba916aea87",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: alpha has no source /nonexistent-synthetic/référence.md (see `careerbrew work project show alpha`)\n"
+      },
+      "served": true,
+      "start": "d3e6a8466982610e67355c5a10b52e6bea147b818f30897d82f35372e01b5338"
+    },
     "a_merged_personal_role_reads_as_python_does#0": {
       "answer": {
         "python": {
@@ -290,6 +596,91 @@
       "served": true,
       "start": "2446aa0bd6bbf8e0a437aebec43c4cd9062dd4c5412a87cd589c39befc07ecd5"
     },
+    "a_source_without_kind_or_reference_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "alpha"
+      ],
+      "label": "source without kind or reference",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: give <kind> <ref> to add a source, or --remove <ref> to remove one\n"
+      },
+      "served": true,
+      "start": "53247293933e4568b66aed44f9b443e92a18da703b6409c1c5abdd5a9148ca7f"
+    },
+    "a_source_without_kind_or_reference_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "alpha",
+        "doc"
+      ],
+      "label": "source without kind or reference",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: give <kind> <ref> to add a source, or --remove <ref> to remove one\n"
+      },
+      "served": true,
+      "start": "3df4e9af06946068521b1c2871f5bee7d8b175cd09a812b7b25520bc431b76e2"
+    },
+    "a_source_without_kind_or_reference_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "nope"
+      ],
+      "label": "source without kind or reference",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: give <kind> <ref> to add a source, or --remove <ref> to remove one\n"
+      },
+      "served": true,
+      "start": "6b4828f6890fe77788b867cb98345b44e0fcfb2badb38ee924eee04d157bdf99"
+    },
     "adding_a_source_also_normalizes_and_merges_saved_aliases#0": {
       "args": [
         "work",
@@ -343,6 +734,546 @@
       },
       "served": true,
       "start": "4bd9f35839d01713fdb05334e00244e6e7bf975e2790587edb496dd537b7cdd1"
+    },
+    "an_invalid_project_name_outside_ascii_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "add",
+        "café"
+      ],
+      "label": "name outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 314 5cf18a14688ef061"
+        ],
+        "stdout": "error: a project name uses lowercase letters, digits, and dashes (max 40)\n"
+      },
+      "served": true,
+      "start": "5acbcbe4a0aecc1b991017af4cd958065439593c13276c80547a82e3efd85d3c"
+    },
+    "an_invalid_project_name_outside_ascii_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "add",
+        "café-beta"
+      ],
+      "label": "name outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 314 5cf18a14688ef061"
+        ],
+        "stdout": "warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\nerror: a project name uses lowercase letters, digits, and dashes (max 40)\n"
+      },
+      "served": true,
+      "start": "7a26bcf43708f0117c3c1ba6bf31b9c48a81473bb48b6aa23eb58c37b5a137b3"
+    },
+    "an_invalid_project_name_outside_ascii_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "add",
+        "Old-beta"
+      ],
+      "label": "name outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 314 5cf18a14688ef061"
+        ],
+        "stdout": "warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\nerror: a project name uses lowercase letters, digits, and dashes (max 40)\n"
+      },
+      "served": true,
+      "start": "746d25257d56bcf7a24f00402ec0f264ec166f6a1a7d2314ffbf1b25a4ca34c4"
+    },
+    "an_invalid_project_name_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "show",
+        "café"
+      ],
+      "label": "name outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 314 5cf18a14688ef061"
+        ],
+        "stdout": "error: unknown project café (fix: `careerbrew work project add café`; have: old-beta)\n"
+      },
+      "served": true,
+      "start": "a494c8abe27d8cf412ef1a7fc4236e721adee75ce3a6e6308476dc212faa2f48"
+    },
+    "an_unusual_data_folder_path_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "gamma"
+      ],
+      "label": "slash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;",
+          "event\": \"work.explain\";problems\": -1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "out/explain-gamma.md 481 41cb84a9e6fe5afa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "wrote <root>/live/data/out/explain-gamma.md: fill it from the sources, then: careerbrew work project explain gamma --check <root>/live/data/out/explain-gamma.md\n"
+      },
+      "served": true,
+      "start": "868664867d759251cbe7278379d7a18fae2044d5a8659337bce78ee4eed31575"
+    },
+    "an_unusual_data_folder_path_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--slot",
+        "2"
+      ],
+      "label": "slash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;",
+          "event\": \"work.prd\";problems\": -1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "out/prd-alpha.md 663 945af0c18375b3a9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "wrote <root>/live/data/out/prd-alpha.md: fill it from the sources, then: careerbrew work project prd alpha --check <root>/live/data/out/prd-alpha.md\n"
+      },
+      "served": true,
+      "start": "016388fe4f0283a2fd40aa18977ef9184be5c62d63133322486e21162ae88572"
+    },
+    "an_unusual_data_folder_path_matches_python#10": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "gamma"
+      ],
+      "label": "outside-ascii",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: unknown project gamma (fix: `careerbrew work project add gamma`; have: none yet)\n"
+      },
+      "served": true,
+      "start": "17983c1e2c900fe7ae9cf3dc222b829837a2f7d09e82c50b0aad5695538120cc"
+    },
+    "an_unusual_data_folder_path_matches_python#11": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--slot",
+        "2"
+      ],
+      "label": "outside-ascii",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: unknown project alpha (fix: `careerbrew work project add alpha`; have: none yet)\n"
+      },
+      "served": true,
+      "start": "38d746a35c95becefcf2674a386c977e4829570a91f9ec1e60f5f8412737aa55"
+    },
+    "an_unusual_data_folder_path_matches_python#12": {
+      "args": [
+        "drill",
+        "progress"
+      ],
+      "label": "outside-ascii",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.progress\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/progress.html 5239 a64a4852a3666830"
+        ],
+        "stdout": "readiness 0% over 0 attempt(s); chart: <root>/live/dàta/out/progress.html\n"
+      },
+      "served": true,
+      "start": "2d315c9779e3f312b9bcdf1c128492e142417f24770283b1f3ea2e749567681d"
+    },
+    "an_unusual_data_folder_path_matches_python#13": {
+      "args": [
+        "metrics",
+        "time-saved"
+      ],
+      "label": "outside-ascii",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.time-saved\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/time-saved.json 1076 e7062e98787dc6a0"
+        ],
+        "stdout": "baseline  pm_update     15 min  (estimate, careerbrew default, no published source)\nbaseline  standup       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_log       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_plan      10 min  (estimate, careerbrew default, no published source)\nbaseline  evidence      20 min  (estimate, careerbrew default, no published source)\nbaseline  promo_doc    120 min  (estimate, careerbrew default, no published source)\nbaseline  job_scan      30 min  (estimate, careerbrew default, no published source)\nbaseline  inbox          3 min  (estimate, careerbrew default, no published source)\ntime-saved: 0 min over 0 run(s); 0/8 baselines measured; wrote <root>/live/dàta/out/time-saved.json\n"
+      },
+      "served": true,
+      "start": "b2bea9dac78636f99cc789ba3bbd3403703aad6dd8ffdd6be6005b99b595fecb"
+    },
+    "an_unusual_data_folder_path_matches_python#14": {
+      "args": [
+        "metrics",
+        "time-saved",
+        "--json"
+      ],
+      "label": "outside-ascii",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.time-saved\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/time-saved.json 1076 e7062e98787dc6a0"
+        ],
+        "stdout": "{\n \"baselines\": {\n  \"day_log\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"day_plan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"evidence\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 20.0\n  },\n  \"inbox\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 3.0\n  },\n  \"job_scan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 30.0\n  },\n  \"pm_update\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 15.0\n  },\n  \"promo_doc\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 120.0\n  },\n  \"standup\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  }\n },\n \"computed\": \"2026-11-20\",\n \"measured_baselines\": 0,\n \"minutes_saved_total\": 0,\n \"runs_total\": 0,\n \"this_week\": \"2026-W47\",\n \"weeks\": []\n}\n"
+      },
+      "served": true,
+      "start": "ef467642e957673f42c6f85b1695cc115e2b9adfd5cf5b522cc8a8a03a9d86e8"
+    },
+    "an_unusual_data_folder_path_matches_python#2": {
+      "args": [
+        "drill",
+        "progress"
+      ],
+      "label": "slash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;",
+          "command\": \"drill.progress\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "out/progress.html 5239 a64a4852a3666830",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "readiness 0% over 0 attempt(s); chart: <root>/live/data/out/progress.html\n"
+      },
+      "served": true,
+      "start": "c31a60663743c60b3bcc404169070ce1a540435c21626418a2b59cb3809c6557"
+    },
+    "an_unusual_data_folder_path_matches_python#3": {
+      "args": [
+        "metrics",
+        "time-saved"
+      ],
+      "label": "slash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;",
+          "command\": \"metrics.time-saved\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "out/time-saved.json 2218 84bd058a3c9c0d94",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "2026-W46      9.5 min saved  1 run(s)\n  day_log    1 run(s)  0.5 min spent (CLI run time, an upper bound of time saved)\n2026-W47     23.3 min saved  2 run(s)\n  pm_update  1 run(s)  1.5 min spent (CLI run time, an upper bound of time saved)\n  standup    1 run(s)  0.2 min spent (your time to copy, send, or accept in the web app)\nbaseline  pm_update     15 min  (estimate, careerbrew default, no published source)\nbaseline  standup       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_log       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_plan      10 min  (estimate, careerbrew default, no published source)\nbaseline  evidence      20 min  (estimate, careerbrew default, no published source)\nbaseline  promo_doc    120 min  (estimate, careerbrew default, no published source)\nbaseline  job_scan      30 min  (estimate, careerbrew default, no published source)\nbaseline  inbox          3 min  (estimate, careerbrew default, no published source)\ntime-saved: 32.8 min over 3 run(s); 0/8 baselines measured; wrote <root>/live/data/out/time-saved.json\n"
+      },
+      "served": true,
+      "start": "37063e8c589683610dc4fe580da5537c874c7399975a587ff6d4c32e56a5e47d"
+    },
+    "an_unusual_data_folder_path_matches_python#4": {
+      "args": [
+        "metrics",
+        "time-saved",
+        "--json"
+      ],
+      "label": "slash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;",
+          "command\": \"metrics.time-saved\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "out/time-saved.json 2218 84bd058a3c9c0d94",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "{\n \"baselines\": {\n  \"day_log\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"day_plan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"evidence\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 20.0\n  },\n  \"inbox\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 3.0\n  },\n  \"job_scan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 30.0\n  },\n  \"pm_update\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 15.0\n  },\n  \"promo_doc\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 120.0\n  },\n  \"standup\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  }\n },\n \"computed\": \"2026-11-20\",\n \"measured_baselines\": 0,\n \"minutes_saved_total\": 32.8,\n \"runs_total\": 3,\n \"this_week\": \"2026-W47\",\n \"weeks\": [\n  {\n   \"actions\": {\n    \"day_log\": {\n     \"minutes_saved\": 9.5,\n     \"minutes_spent\": 0.5,\n     \"opened\": 0,\n     \"runs\": 1,\n     \"runs_cli\": 1,\n     \"runs_web\": 0,\n     \"time\": \"cli\"\n    }\n   },\n   \"minutes_saved\": 9.5,\n   \"runs\": 1,\n   \"start\": \"2026-11-09\",\n   \"week\": \"2026-W46\"\n  },\n  {\n   \"actions\": {\n    \"inbox\": {\n     \"minutes_saved\": 0.0,\n     \"minutes_spent\": 0.0,\n     \"opened\": 1,\n     \"runs\": 0,\n     \"runs_cli\": 0,\n     \"runs_web\": 0,\n     \"time\": \"none\"\n    },\n    \"pm_update\": {\n     \"minutes_saved\": 13.5,\n     \"minutes_spent\": 1.5,\n     \"opened\": 0,\n     \"runs\": 1,\n     \"runs_cli\": 1,\n     \"runs_web\": 0,\n     \"time\": \"cli\"\n    },\n    \"standup\": {\n     \"minutes_saved\": 9.8,\n     \"minutes_spent\": 0.2,\n     \"opened\": 1,\n     \"runs\": 1,\n     \"runs_cli\": 0,\n     \"runs_web\": 1,\n     \"time\": \"web\"\n    }\n   },\n   \"minutes_saved\": 23.3,\n   \"runs\": 2,\n   \"start\": \"2026-11-16\",\n   \"week\": \"2026-W47\"\n  }\n ]\n}\n"
+      },
+      "served": true,
+      "start": "9ea31b4b0c303148ffa7ae5b85ecac5ffc74d93e01cc416f1d95c98ebf07c995"
+    },
+    "an_unusual_data_folder_path_matches_python#5": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "gamma"
+      ],
+      "label": "double",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: unknown project gamma (fix: `careerbrew work project add gamma`; have: none yet)\n"
+      },
+      "served": true,
+      "start": "73a96a5c33d3831bd2a512134579b7d8152f6b61a1a814de743883e27b7b3984"
+    },
+    "an_unusual_data_folder_path_matches_python#6": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--slot",
+        "2"
+      ],
+      "label": "double",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: unknown project alpha (fix: `careerbrew work project add alpha`; have: none yet)\n"
+      },
+      "served": true,
+      "start": "90207d55278e92bc5198f019473a0ff05f5b0f37cec18172cdb437968812dd67"
+    },
+    "an_unusual_data_folder_path_matches_python#7": {
+      "args": [
+        "drill",
+        "progress"
+      ],
+      "label": "double",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "readiness 0% over 0 attempt(s); chart: <root>/data/out/progress.html\n"
+      },
+      "served": true,
+      "start": "00585f958b8cb0f3feed06d21b631bb5081712c322715a37325a4407c7f40402"
+    },
+    "an_unusual_data_folder_path_matches_python#8": {
+      "args": [
+        "metrics",
+        "time-saved"
+      ],
+      "label": "double",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "baseline  pm_update     15 min  (estimate, careerbrew default, no published source)\nbaseline  standup       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_log       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_plan      10 min  (estimate, careerbrew default, no published source)\nbaseline  evidence      20 min  (estimate, careerbrew default, no published source)\nbaseline  promo_doc    120 min  (estimate, careerbrew default, no published source)\nbaseline  job_scan      30 min  (estimate, careerbrew default, no published source)\nbaseline  inbox          3 min  (estimate, careerbrew default, no published source)\ntime-saved: 0 min over 0 run(s); 0/8 baselines measured; wrote <root>/data/out/time-saved.json\n"
+      },
+      "served": true,
+      "start": "33c7b59365d25eb6d68f2e1017a8140d2c943ebb08e919b25c32b17b63821b22"
+    },
+    "an_unusual_data_folder_path_matches_python#9": {
+      "args": [
+        "metrics",
+        "time-saved",
+        "--json"
+      ],
+      "label": "double",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";saves\": \"pm_update\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"open\";seconds\": 0;",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "event\": \"web.timing\";saves\": \"inbox\";step\": \"open\";seconds\": 0;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "{\n \"baselines\": {\n  \"day_log\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"day_plan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"evidence\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 20.0\n  },\n  \"inbox\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 3.0\n  },\n  \"job_scan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 30.0\n  },\n  \"pm_update\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 15.0\n  },\n  \"promo_doc\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 120.0\n  },\n  \"standup\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  }\n },\n \"computed\": \"2026-11-20\",\n \"measured_baselines\": 0,\n \"minutes_saved_total\": 0,\n \"runs_total\": 0,\n \"this_week\": \"2026-W47\",\n \"weeks\": []\n}\n"
+      },
+      "served": true,
+      "start": "0bd5aeb0932c20f6fef663de9b733094dc801eb24cff82aedf59bbb69f456f8c"
     },
     "archive_keeps_the_first_date_and_unarchive_restores_watching#0": {
       "args": [
@@ -826,6 +1757,60 @@
         "alpha",
         "--yes",
         "--text",
+        " Règle — café 🚀　"
+      ],
+      "label": "standing rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"rules\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 95 93895a9cad94813d"
+        ],
+        "stdout": "standing rules saved\n"
+      },
+      "served": true,
+      "start": "1f1b13b2169c652d7e032b5813e26bb851aa727d063b6c57d15b8c4af2469e85"
+    },
+    "confirmed_rules_only_change_the_named_project#1": {
+      "args": [
+        "work",
+        "project",
+        "rules-set",
+        "alpha",
+        "--yes",
+        "--text",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "standing rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"rules\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 2074 b45d36d1ea2f8fcf"
+        ],
+        "stdout": "standing rules saved\n"
+      },
+      "served": true,
+      "start": "8472c54d61d056585285fdd4144399bae64975a8530b04df291003ed118e196b"
+    },
+    "confirmed_rules_only_change_the_named_project#2": {
+      "args": [
+        "work",
+        "project",
+        "rules-set",
+        "alpha",
+        "--yes",
+        "--text",
         "Synthetic rule"
       ],
       "label": "standing rules",
@@ -845,7 +1830,7 @@
       "served": true,
       "start": "c71fe4538a8724f49d503816112a45ea1e0f38f0f4dd809f3e70312bfdc8933a"
     },
-    "confirmed_rules_only_change_the_named_project#1": {
+    "confirmed_rules_only_change_the_named_project#3": {
       "args": [
         "work",
         "project",
@@ -872,7 +1857,7 @@
       "served": true,
       "start": "102bdb38f9c6d7f6ea82a4494abeb65e0cc0452d10cd1cec6416606120348759"
     },
-    "confirmed_rules_only_change_the_named_project#2": {
+    "confirmed_rules_only_change_the_named_project#4": {
       "args": [
         "work",
         "project",
@@ -898,7 +1883,7 @@
       "served": true,
       "start": "5af908c76df9ba87ca98eb28b12982b2859e7c0e8bb02d5319b863e6e5c5cfa0"
     },
-    "confirmed_rules_only_change_the_named_project#3": {
+    "confirmed_rules_only_change_the_named_project#5": {
       "args": [
         "work",
         "project",
@@ -925,7 +1910,7 @@
       "served": true,
       "start": "96af984b2b2bf122800da22e0e0c816ab9392987002d000381e472c12ff94a2d"
     },
-    "confirmed_rules_only_change_the_named_project#4": {
+    "confirmed_rules_only_change_the_named_project#6": {
       "args": [
         "work",
         "project",
@@ -951,7 +1936,7 @@
       "served": false,
       "start": "b8ffea8d4176047a46ec5a68b9e75fdbf146b1b66eba2f6ab9a2eb0529391b05"
     },
-    "confirmed_rules_only_change_the_named_project#5": {
+    "confirmed_rules_only_change_the_named_project#7": {
       "args": [
         "work",
         "project",
@@ -959,7 +1944,7 @@
         "alpha",
         "--yes",
         "--text",
-        "non-ASCII é"
+        "two lines"
       ],
       "label": "unsupported text",
       "python": {
@@ -971,14 +1956,14 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 86 071a229d3d29b442"
+          "work/projects.yaml 93 27523a12f373790a"
         ],
         "stdout": "standing rules saved\n"
       },
       "served": false,
-      "start": "313eb31004a57c3c28be65052f5c6b81a7767523c7b9c799492d002d9d41cde3"
+      "start": "d5e464aae5a239351d30985e9908a94b722c2b2975123442a4944655f5653354"
     },
-    "confirmed_rules_only_change_the_named_project#6": {
+    "confirmed_rules_only_change_the_named_project#8": {
       "args": [
         "work",
         "project",
@@ -1664,6 +2649,70 @@
       },
       "served": true,
       "start": "bb229a23e48087a19e61cce9767c69271f00f49442455456e3fac1dc01c25e73"
+    },
+    "documents_outside_ascii_are_checked_as_python_checks_them#0": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "explain",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.explain\";problems\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "draft.md 191 68d375562c8300df",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: One-minute version, Context map, Containers, Codemap, Invariants and boundaries, Why it is this way, Current state, Gotchas, Read next, Check yourself, Glossary, Sources (got: One-minute version, Sources)\nproblem: Sources S1: Locator must be a URL, ticket key, doc id, repo@sha, or path\nproblem: One-minute version: exactly 3 flat bullets (what, why, status)\nproblem: One-minute version: define QZX inline at first use, as 'Full name (QZX)' or 'QZX (full name)'\nexplain check: 4 problem(s)\n"
+      },
+      "served": true,
+      "start": "bd41de2a1859a235678d0602a51fbc8368ab49b2cd094641c8ce3a9fd8250652"
+    },
+    "documents_outside_ascii_are_checked_as_python_checks_them#1": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "prd",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.prd\";problems\": 3;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "draft.md 180 9809b8e1c4553759",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem, Sources)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources S1: Locator must be a URL, ticket key, doc id, repo@sha, or path\nprd check: 3 problem(s)\n"
+      },
+      "served": true,
+      "start": "ac409aebdd7402f9b1720d1557a26ded80e2ec5ed0c0373486cc0a8323b9404d"
     },
     "drill_progress_matches_python#0": {
       "args": [
@@ -3295,6 +4344,38 @@
       "served": true,
       "start": "fdcfc3e486d7565f8e1240645cdb76ff3611d26008fb3429dbf8a5b684bd0134"
     },
+    "prd_numbers_and_sources_are_checked_as_python_checks_them#0": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "work.project.prd digits and sources",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.prd\";problems\": 7;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "draft.md 368 714b5a80d1426eb6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem, Requirements, Sources)\nproblem: Sources S2: Kind must be primary or lead\nproblem: Sources S1: Kind must be primary or lead\nproblem: Sources S3: Kind must be primary or lead\nproblem: Pushback: the requirements need 5 dev weeks but the plan slot is 2 dev weeks; add a Pushback section that names the gap and what to cut or add\nproblem: Sources S2: unused (cite it or remove it)\nproblem: Sources S3: unused (cite it or remove it)\nprd check: 7 problem(s)\n"
+      },
+      "served": true,
+      "start": "b06f97b585777c1c98f0480e0929822501e3f99a5ebc7815ce55af4002b62278"
+    },
     "project_import_reads_recorded_sheets_with_the_same_merge_path#0": {
       "args": [
         "work",
@@ -4819,6 +5900,258 @@
       ],
       "start": "ee3cbd0ebea0de5b174f701921d3ec24c18b7481c2bf734398d19fed355d478b"
     },
+    "project_text_outside_ascii_matches_python#0": {
+      "answer": [
+        0,
+        "project delta added (stale after 7d)\n",
+        [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: /nonexistent-synthetic/alpha-notes.md\n    stale_after_days: 7\n    sources:\n    - kind: memory\n      ref: /nonexistent-synthetic/alpha-notes.md\n      checked_at: null\n      status: ''\n    - kind: url\n      ref: https://example.com/synthetic\n      checked_at: null\n      status: ''\n    - kind: repo\n      ref: example/synthetic\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks:\n    - t001\n    title: Synthetic beta\n    group: syn-team\n    links:\n    - alpha\n  gamma:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    parent: alpha\n  delta:\n    incarnation_id: <id>\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: Étude — café 🚀\n    group: équipe"
+      ],
+      "start": "e7944e6030852c48beb54bd2b6d13c15c6eb9ffd29238a0b6bacb67f38a6c93b"
+    },
+    "project_text_outside_ascii_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--title",
+        "Über Beta"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 965 c575119e2793976b",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: parent none, links alpha, group syn-team\n"
+      },
+      "served": true,
+      "start": "ae80a13d74b0a2161ce3b72e553bb098f0f197e55eb5c565f03e9af4ca8b01d3"
+    },
+    "project_text_outside_ascii_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--group",
+        "Équipe 東京"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 975 4049a8eea40f96c4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: parent none, links alpha, group Équipe 東京\n"
+      },
+      "served": true,
+      "start": "dbce0333a5a9af87d9435556c502d8bdec6cb8ee00417a0da703bce234497fd9"
+    },
+    "project_text_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--title",
+        "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1355 a261ade2a973300d",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: parent none, links alpha, group syn-team\n"
+      },
+      "served": true,
+      "start": "3bf777f0ff2af8683b3571d97ba38b7974bc2272ec4c7a79e2ed9eff07bd049e"
+    },
+    "project_text_outside_ascii_matches_python#4": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "beta",
+        "--title",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: title is one line of at most 200 characters\n"
+      },
+      "served": true,
+      "start": "28156ddce73ce81f949bf6a88d266d6dc4c531ae22dc3ff0a66efc1a2096aedf"
+    },
+    "project_text_outside_ascii_matches_python#5": {
+      "args": [
+        "work",
+        "project",
+        "update",
+        "beta",
+        "team",
+        "Prêt — relu"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1064 479a1c4c9bd36c7f",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "beta: team update noted at 2026-11-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+      },
+      "served": true,
+      "start": "68e2d18bc3289f202382791ab63571d42c7d57d9ac74cf3221c46a79f9f091a8"
+    },
+    "project_text_outside_ascii_matches_python#6": {
+      "args": [
+        "work",
+        "project",
+        "update",
+        "beta",
+        "team",
+        "Première ligne\nDeuxième ligne 🚀\n"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 969 fbe9c5aa25d6b2f4",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "error: an update is one line of at most 200 characters\n"
+      },
+      "served": true,
+      "start": "8c21422d22b63a9338647e41818cf2f916a8554802538c0442c7b002bed25e88"
+    },
+    "project_text_outside_ascii_matches_python#7": {
+      "args": [
+        "work",
+        "project",
+        "show",
+        "delta"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 108 a591bb481b0deddf",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "delta: stale after 7d\n  group: équipe 東京\n"
+      },
+      "served": true,
+      "start": "102e5d5ce0cf5dc6791715080e3cdca4b07608baa8929a484225a40f70a2dc87"
+    },
+    "project_text_outside_ascii_matches_python#8": {
+      "args": [
+        "work",
+        "project",
+        "list",
+        "--json"
+      ],
+      "label": "project text outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 8fc9f3f07a025afe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 108 a591bb481b0deddf",
+          "work/tasks.yaml 220 d5fbdc5f91a18eb7"
+        ],
+        "stdout": "[\n  {\n    \"name\": \"delta\",\n    \"group\": \"\\u00e9quipe \\u6771\\u4eac\",\n    \"parent\": \"\",\n    \"archived\": false,\n    \"status\": \"active\",\n    \"status_reason\": \"\",\n    \"status_since\": \"\",\n    \"quiet_until\": \"\",\n    \"quiet\": false,\n    \"stale_after_days\": 7,\n    \"stale\": 0,\n    \"last_checked_at\": null,\n    \"latest_update\": null,\n    \"sources\": []\n  }\n]\n"
+      },
+      "served": true,
+      "start": "a6234dbcf936ec1b299230c695f836ae2718fd17bc86a0ce8555e6d3aa8aedc7"
+    },
     "project_update_checks_sealed_and_unsupported_inputs#0": {
       "args": [
         "work",
@@ -4870,7 +6203,7 @@
         ],
         "stdout": "alpha: other update noted at 2026-11-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
       },
-      "served": false,
+      "served": true,
       "start": "b41a720a53f1323503c8fe748cb5dc317f54452a6c4f734d77d01228d76ab0d1"
     },
     "project_update_forwards_a_naive_clock_on_an_offset_change_day#0": {
@@ -7816,6 +9149,55 @@
       "served": true,
       "start": "26163dbf0adc4ed155679a903abdaa9941ce39bb73e7bb59a77570eeb27368c9"
     },
+    "time_baseline_matches_python#10": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "time.baseline with a time zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 145"
+        ],
+        "stdout": "baseline pm_update: 12 min (measured)\n"
+      },
+      "served": true,
+      "start": "29b4315a0dfaed33455476017e7bc0afb49044d2f588b312e41198afc2dd73fb"
+    },
+    "time_baseline_matches_python#11": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "time.baseline redaction input",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "profile.yaml 12 1df1fd05083475ff",
+          "settings.yaml 145",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 913"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "55aa453d7942e858573b7dd218702bab743de5da26122e983f63b3424eb8eae7"
+    },
     "time_baseline_matches_python#2": {
       "args": [
         "time",
@@ -7883,6 +9265,51 @@
       "args": [
         "time",
         "baseline",
+        "pm_update",
+        "١٢"
+      ],
+      "label": "time.baseline digits outside ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 28 af0d49e110dbfed1"
+        ],
+        "stdout": "baseline pm_update: 12 min (measured)\n"
+      },
+      "served": true,
+      "start": "88e87ef870b4cfa6427c2d867ea7d05dd018c426075e9d9e42a8e0426e3ec550"
+    },
+    "time_baseline_matches_python#6": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "７００"
+      ],
+      "label": "time.baseline digits out of range",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"time.baseline\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: time_baseline_pm_update: use a whole number from 0 to 600\n"
+      },
+      "served": true,
+      "start": "7feb9524075050e6af328b00d0a9da528faebe1fe541c10851b348e9145b4bf4"
+    },
+    "time_baseline_matches_python#7": {
+      "args": [
+        "time",
+        "baseline",
         "promo_doc",
         "90"
       ],
@@ -7903,7 +9330,7 @@
       "served": true,
       "start": "a768ca8604f9132ff4b2e262451e80e2b5ba65a51e79c84dcd36d50fb2ba0a84"
     },
-    "time_baseline_matches_python#6": {
+    "time_baseline_matches_python#8": {
       "args": [
         "time",
         "baseline",
@@ -7927,7 +9354,7 @@
       "served": true,
       "start": "f602fdd1a6342dc3bac988d7cdfacf897147b28e26c7d84614149e5563ff4c4b"
     },
-    "time_baseline_matches_python#7": {
+    "time_baseline_matches_python#9": {
       "args": [
         "time",
         "baseline",
@@ -7947,55 +9374,6 @@
       },
       "served": true,
       "start": "aee8cca1bc896231964bbba6e1624b333925376fca70d17b1c0b9ecc51d3cd77"
-    },
-    "time_baseline_matches_python#8": {
-      "args": [
-        "time",
-        "baseline",
-        "pm_update",
-        "12"
-      ],
-      "label": "time.baseline with a time zone",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 145"
-        ],
-        "stdout": "baseline pm_update: 12 min (measured)\n"
-      },
-      "served": true,
-      "start": "29b4315a0dfaed33455476017e7bc0afb49044d2f588b312e41198afc2dd73fb"
-    },
-    "time_baseline_matches_python#9": {
-      "args": [
-        "time",
-        "baseline",
-        "pm_update",
-        "12"
-      ],
-      "label": "time.baseline redaction input",
-      "python": {
-        "code": 1,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"time.baseline\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "profile.yaml 12 1df1fd05083475ff",
-          "settings.yaml 145",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 913"
-        ],
-        "stdout": ""
-      },
-      "served": false,
-      "start": "55aa453d7942e858573b7dd218702bab743de5da26122e983f63b3424eb8eae7"
     },
     "unsupported_documents_and_outlines_reach_python_without_a_native_write#0": {
       "args": [
@@ -8053,35 +9431,6 @@
       "args": [
         "work",
         "project",
-        "prd",
-        "alpha",
-        "--check",
-        "<root>/live/data/draft.md"
-      ],
-      "label": "doc-link",
-      "python": {
-        "code": 1,
-        "events": [
-          "event\": \"work.prd\";problems\": 4;status\": \"fail\";v\": \"0.1.0\";",
-          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "draft.md 18 af4aa4f11d469c1b",
-          "real.md 18 af4aa4f11d469c1b",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 185 ebe2cec7d126c955"
-        ],
-        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nproblem: Problem: no citation on: TODO\nprd check: 4 problem(s)\n"
-      },
-      "served": false,
-      "start": "f4c3fa2d0d9e6d74b9b987d899834b8477b84d0a7f41a3ab8540420de1273273"
-    },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#11": {
-      "args": [
-        "work",
-        "project",
         "explain",
         "alpha",
         "--check",
@@ -8107,7 +9456,7 @@
       "served": false,
       "start": "f93bc74afb63764462193f938e90286ebc12a8830492b64d2f3d8e0978cf8d64"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#12": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#11": {
       "args": [
         "work",
         "project",
@@ -8135,7 +9484,7 @@
       "served": true,
       "start": "763f7206af4ff49c3221d4c75bdbae7a783d44f4c41c3fbe8742c8dd58058ffd"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#13": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#12": {
       "args": [
         "work",
         "project",
@@ -8164,7 +9513,7 @@
       "served": true,
       "start": "33a7b1a8caff7bf2e62e755afa67c4242d7caf2df3036974f1e30143964f20c8"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#14": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#13": {
       "args": [
         "work",
         "project",
@@ -8253,34 +9602,6 @@
         "--check",
         "<root>/live/data/draft.md"
       ],
-      "label": "non-ascii",
-      "python": {
-        "code": 1,
-        "events": [
-          "event\": \"work.prd\";problems\": 3;status\": \"fail\";v\": \"0.1.0\";",
-          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "draft.md 19 adf459b550757ecd",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 185 ebe2cec7d126c955"
-        ],
-        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problemé- TODO)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nprd check: 3 problem(s)\n"
-      },
-      "served": false,
-      "start": "56e33ba1eebece75003a62ccf8d3514caf8a9706880e68ab3cd2710ad1cd858d"
-    },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#5": {
-      "args": [
-        "work",
-        "project",
-        "prd",
-        "alpha",
-        "--check",
-        "<root>/live/data/draft.md"
-      ],
       "label": "cr",
       "python": {
         "code": 1,
@@ -8300,7 +9621,7 @@
       "served": false,
       "start": "ad527630e93dd0d0c4980eaf63b44b5ae3387cc504be361d32a2dd1d33ca9f92"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#6": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#5": {
       "args": [
         "work",
         "project",
@@ -8328,7 +9649,7 @@
       "served": false,
       "start": "ec94ca2e41cc172e86dd5592031dd90b6c8a976687ae8b4212ee221c744fe776"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#7": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#6": {
       "args": [
         "work",
         "project",
@@ -8356,7 +9677,7 @@
       "served": false,
       "start": "d1b48f49943e554e6a9c204aabcc05c767cfab7276e8ed4baeeb5cfd49af197b"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#8": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#7": {
       "args": [
         "work",
         "project",
@@ -8384,7 +9705,7 @@
       "served": false,
       "start": "aa66a2af4aec73e3e2d154c853861b33c01d220b2f277ea5bf0271d223230a93"
     },
-    "unsupported_documents_and_outlines_reach_python_without_a_native_write#9": {
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#8": {
       "args": [
         "work",
         "project",
@@ -8411,6 +9732,35 @@
       },
       "served": false,
       "start": "5b6b27bace3d28fdd3a9c325cfe7ea626d18e7ba8640b01cc028ddf191a4fc14"
+    },
+    "unsupported_documents_and_outlines_reach_python_without_a_native_write#9": {
+      "args": [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        "<root>/live/data/draft.md"
+      ],
+      "label": "doc-link",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.prd\";problems\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "draft.md 18 af4aa4f11d469c1b",
+          "real.md 18 af4aa4f11d469c1b",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 185 ebe2cec7d126c955"
+        ],
+        "stdout": "problem: headings must be exactly, in order: Problem, Requirements, Decisions, Open questions, Sources, with an optional Pushback after Decisions (got: Problem)\nproblem: Plan slot: add a 'Plan slot: N dev weeks' line above the first section\nproblem: Sources: a table with Id, Kind, Locator, Read columns is required\nproblem: Problem: no citation on: TODO\nprd check: 4 problem(s)\n"
+      },
+      "served": false,
+      "start": "f4c3fa2d0d9e6d74b9b987d899834b8477b84d0a7f41a3ab8540420de1273273"
     },
     "web_rotate_token_reads_the_token_age_as_python_does#0": {
       "answer": [

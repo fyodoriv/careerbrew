@@ -117,6 +117,12 @@ step_modules!(declare_steps);
 
 pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
+/// PyYAML ignores one leading mark. Keep embedded marks out of editable keys.
+fn saved_yaml(text: &str) -> Option<&str> {
+    (!careerbrew_vault::json_yaml::stray_mark(text))
+        .then(|| text.strip_prefix('\u{feff}').unwrap_or(text))
+}
+
 /// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
 fn pathlib_str(name: &str) -> String {
     let lead = if name.starts_with("//") && !name.starts_with("///") {

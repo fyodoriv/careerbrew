@@ -993,6 +993,169 @@ fn work_comparison_detects_a_planted_difference() {
     assert_eq!(taken.code, Some(0));
 }
 
+/// Two plain ids and one outside ASCII, on a project outside ASCII, with a
+/// made-up private term.
+const FOREIGN_SESSIONS: &str = r#"{"claims": [{"at": "2026-11-20T08:00:00+00:00", "resource": "slack-draft:C999/1", "session": "sess-1", "until": "2026-11-20T23:00:00+00:00"}, {"at": "2026-11-20T08:00:00+00:00", "resource": "file:held.md", "session": "séance-1", "until": "2026-11-20T23:00:00+00:00"}], "sessions": [{"day": "2026-11-20", "ended": "", "id": "sess-1", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}, {"day": "2026-11-20", "ended": "", "id": "séance-1", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}, {"day": "2026-11-20", "ended": "", "id": "sess-4", "project": "café", "started": "2026-11-20T08:00:00+00:00"}]}"#;
+
+#[test]
+fn names_outside_ascii_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-foreign-names",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("in/draft.txt", "Thanks, merged it.\n"),
+            ("work/sessions.json", FOREIGN_SESSIONS),
+            ("work/projects.yaml", "projects:\n  synth: {}\n  café: {}\n"),
+            ("sensitive-terms.txt", "zebrafinch\n"),
+        ],
+    });
+    let draft = path(&home, "in/draft.txt");
+    let long = "é".repeat(70);
+    let term = "é zebrafinch";
+    let claim = |resource, session| vec!["work", "claim", "take", resource, "--session", session];
+    let event = |agent, rest: &[_]| {
+        let mut words = vec!["work", "agent", "event", agent, "x"];
+        words.extend_from_slice(rest);
+        words
+    };
+    let replace = |target, rest: &[_]| {
+        let mut words = vec!["draft", "replace", target, "--file", &draft];
+        words.extend_from_slice(rest);
+        words
+    };
+    let cases: Vec<(Vec<&str>, &str)> = vec![
+        (claim("file:café.md", "sess-1"), "claim: a resource"),
+        (claim("file:a.md", "séance-1"), "claim: a session"),
+        (claim("file:held.md", "sess-1"), "claim: an owner"),
+        (claim("file:a.md", "sess-4"), "claim: a project"),
+        (claim("file:a.md", "nöpe"), "claim: no such session"),
+        (claim("file:a.md", &long), "claim: a long unknown session"),
+        (claim("file:a.md", term), "claim: a private term"),
+        (event("bót", &[]), "event: an agent"),
+        (event(&long, &[]), "event: a long agent"),
+        (event(term, &[]), "event: a private term"),
+        (event("bot", &["--run", "rún"]), "event: a run"),
+        (
+            event("bót", &["--session", "sess-1"]),
+            "event: in a session",
+        ),
+        (event("bót", &["--session", "nöpe"]), "event: no session"),
+        (event("bot", &["--session", "séance-1"]), "event: a session"),
+        (event("bot", &["--session", "café"]), "event: by project"),
+        (
+            event("bot", &["--session", "café", "--run", "r-2"]),
+            "event: a project and a run",
+        ),
+        (vec!["draft", "show", "chat:é"], "draft.show: a target"),
+        (vec!["draft", "show", " é'x "], "draft.show: quoted"),
+        (vec!["draft", "show", &long], "draft.show: long"),
+        (vec!["draft", "show", term], "draft.show: a private term"),
+        (replace("é/1", &[]), "draft.replace: a target"),
+        (
+            replace("C555/1", &["--session", "séance-1"]),
+            "draft.replace: a session",
+        ),
+        (
+            replace("C999/1", &["--session", "séance-1"]),
+            "draft.replace: claimed by another",
+        ),
+        (
+            replace("C555/1", &["--session", "nöpe"]),
+            "draft.replace: no such session",
+        ),
+    ];
+    for (words, label) in cases {
+        check(&home, &words, true, label);
+    }
+    // Every Unicode space around a name goes, and the event is stored.
+    let spaced = [
+        (event("\u{a0}bot\u{3000}", &[]), "event: a spaced agent"),
+        (
+            event("bot", &["--run", "\u{3000}r-1\u{a0}"]),
+            "event: a spaced run",
+        ),
+    ];
+    for (words, label) in spaced {
+        check(&home, &words, true, label);
+    }
+    // One difference from Python (docs/rust-migration.md): the term is hidden
+    // before the cut, so the shown part is always 60 characters. "quokka" is
+    // shorter than "[REDACTED]".
+    std::fs::write(home.data.join("sensitive-terms.txt"), "quokka\n").unwrap();
+    let cut = format!("é quokka{}", "a".repeat(70));
+    let mut cmd = std::process::Command::new(common::BIN);
+    base(&mut cmd, &home);
+    let out = cmd.args(event(&cut, &[])).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let shown = format!("é [REDACTED]{}", "a".repeat(48));
+    let printed = [out.stdout, out.stderr].concat();
+    let printed = String::from_utf8_lossy(&printed);
+    assert!(
+        printed.contains(&format!("bad agent name '{shown}':")),
+        "{printed}"
+    );
+}
+
+const QUOTED_LOG: &str = concat!(
+    "{\"agent\": \"a\", \"at\": \"2026-11-20T08:00:00+00:00\", \"project\": \"\", \"run\": \"a\", \"status\": \"running\", \"title\": \"t\", \"url\": \"\"}\n",
+    "{\"agent\": \"b\", \"at\": \"2026-11-18T10:00:00+00:00\", \"project\": \"\", \"run\": \"b\", \"status\": \"running\", \"title\": \"t\", \"url\": \"\"}\n",
+    "{\"agent\": \"c\", \"at\": \"2026-11-10T10:00:00+00:00\", \"project\": \"\", \"run\": \"c\", \"status\": \"running\", \"title\": \"t\", \"url\": \"\"}\n",
+);
+
+/// `GET /api/agents` with both agent settings written as quoted numbers. The
+/// case is here because Linux records this suite.
+#[test]
+fn quoted_agent_settings_answer_in_the_web_view() {
+    use careerbrew_web::http::Request;
+    use careerbrew_web::server::{Outcome, State};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "agents-quoted",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nagent_quiet_minutes: '30'\nagent_keep_days: ' 3 '\n",
+            ),
+            ("work/agents/events.jsonl", QUOTED_LOG),
+        ],
+    });
+    let start = oracle::start(&home, &["GET", "/api/agents"]);
+    let python = oracle::answer("agents-quoted/agents", start, || {
+        let code =
+            "from careerbrew import server; print(server._encode(server.agents_view()).decode())";
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, &home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::json!(String::from_utf8(out.stdout).unwrap().trim_end())
+    });
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    std::env::set_var("CAREERBREW_NOW", NOW);
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let token = "synthetic-token-synthetic-token";
+    let state = State::new(ctx, 8765, Some(token.to_owned()), home.home.join("dist"));
+    let request = Request {
+        method: "GET".to_owned(),
+        target: "/api/agents".to_owned(),
+        headers: vec![
+            ("Host".to_owned(), "127.0.0.1:8765".to_owned()),
+            ("X-Careerbrew-Token".to_owned(), token.to_owned()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(response) = state.handle(&request, b"") else {
+        panic!("/api/agents was forwarded");
+    };
+    assert_eq!(response.status, 200);
+    let native = String::from_utf8(response.body).unwrap();
+    assert_eq!(native, python.as_str().unwrap());
+}
+
 // ---------- wave 4: claim list, agent show, draft show, draft replace ----------
 
 #[test]
@@ -1598,4 +1761,153 @@ fn draft_check_is_independent_of_a_plugin_business_grant() {
         true,
         "draft check with a plugin grant",
     ));
+}
+
+/// #2767: a no-break space at a line end is trailing space, as in Python.
+#[test]
+fn draft_check_strips_the_spaces_python_strips() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "draft-check-spaces",
+        cli: &[],
+        files: &[
+            ("in/sent.txt", "Merci — café.\nDone 🚀\n"),
+            (
+                "in/spaces.txt",
+                "Merci — café.\u{a0}\u{3000}\nDone 🚀\u{2003}\n\u{a0}\n",
+            ),
+            ("in/other.txt", "Merci — cafe.\nDone 🚀\n"),
+        ],
+    });
+    let sent = path(&home, "in/sent.txt");
+    for name in ["in/spaces.txt", "in/other.txt"] {
+        let read = path(&home, name);
+        check(
+            &home,
+            &["draft", "check", "--sent", &sent, "--read-back", &read],
+            true,
+            name,
+        );
+    }
+}
+
+/// #2767: a project name and a link outside ASCII; the limit counts characters.
+#[test]
+fn work_agent_event_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = work_setup();
+    let (fits, long) = ("é".repeat(80), "é".repeat(81));
+    for (project, url) in [
+        ("Éditeur\u{a0}\u{3000} café 🚀", "https://example.com/é?q=ü"),
+        (fits.as_str(), "https://bücher.example/pull/7"),
+        (long.as_str(), ""),
+        ("", "\u{a0}https://example.com/x\u{a0}"),
+    ] {
+        check(
+            &home,
+            &[
+                "work",
+                "agent",
+                "event",
+                "bot",
+                "x",
+                "--project",
+                project,
+                "--url",
+                url,
+            ],
+            true,
+            "work.agent.event: outside ASCII",
+        );
+    }
+    // `urlsplit` normalizes this sign into two characters: Python decides.
+    check(
+        &home,
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "x",
+            "--url",
+            "https://a\u{2100}b.example/",
+        ],
+        false,
+        "a host Python normalizes",
+    );
+}
+
+/// #2767: a saved row with a literal nonbreaking space is read natively, and a
+/// log only Python reads hands over before the lock file is made.
+#[test]
+fn a_saved_agent_log_is_checked_before_the_lock() {
+    strict(NOW);
+    const ACCENTED: &str = "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"Éditeur\u{a0}café 🚀\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"relu\u{a0}: prêt\", \"url\": \"\"}\n";
+    let home = prepare_setup(&Setup {
+        id: "agent-nbsp",
+        cli: &[&["config", "set", "timezone", "America/New_York"]],
+        files: &[("work/agents/events.jsonl", ACCENTED)],
+    });
+    for words in [
+        &["work", "agent", "show"][..],
+        &["work", "agent", "show", "--json"],
+        &["work", "agent", "event", "bot", "next"],
+    ] {
+        check(&home, words, true, "a nonbreaking space in the log");
+    }
+    let float = prepare_setup(&Setup {
+        id: "agent-float",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/agents/events.jsonl",
+                "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"n\": 1.5}\n",
+            ),
+        ],
+    });
+    restore(&float);
+    let seen = observe_current(
+        &float,
+        &["work", "agent", "event", "bot", "next"],
+        &Side::Native,
+    );
+    assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert!(!float.data.join("work/agents/.lock").exists());
+}
+
+/// `OLD_AGENTS`, then an event of the live session.
+const AGENTS_AND_QUIET: &str = "{\"agent\": \"bot\", \"at\": \"2026-11-01T00:00:00+00:00\", \"project\": \"\", \"run\": \"bot\", \"status\": \"done\", \"title\": \"old\", \"url\": \"\"}\n\n{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"synth\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"recent\", \"url\": \"\"}\n{\"agent\": \"bot\", \"at\": \"2026-11-20T08:50:00+00:00\", \"project\": \"synth\", \"run\": \"sess-live\", \"status\": \"running\", \"title\": \"waiting\", \"url\": \"\"}\n";
+const LIVE_SESSION: &str = "{\"sessions\": [{\"id\": \"sess-live\", \"project\": \"synth\", \"day\": \"2026-11-20\", \"started\": \"2026-11-20T08:00:00+00:00\", \"ended\": \"\", \"handoff\": \"\", \"handoff_link\": \"\", \"handoff_id\": \"\"}], \"claims\": []}\n";
+
+/// #2767: a number a person quoted in settings.yaml is a number to Python.
+#[test]
+fn quoted_agent_settings_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "quoted-agent-settings",
+        cli: &[],
+        files: &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nagent_keep_days: \"3\"\nagent_quiet_minutes: \" 7 \"\nwork_session_cap: \" 2 \"\n",
+            ),
+            // The live session's last event is 10 minutes old.
+            ("work/agents/events.jsonl", AGENTS_AND_QUIET),
+            ("work/sessions.json", LIVE_SESSION),
+        ],
+    });
+    for words in [
+        &["work", "agent", "show"][..],
+        &["work", "agent", "show", "--json"],
+        &["work", "agent", "event", "bot", "next"],
+        &["work", "session", "list"],
+        &["work", "session", "list", "--json"],
+    ] {
+        check(&home, words, true, "quoted settings");
+    }
+    restore(&home);
+    let seen = observe(&home, &["work", "session", "list"], &Side::Native);
+    assert!(seen.stdout.contains("last event quiet"), "{seen:?}");
+    assert!(seen.stdout.contains("of  2  live"), "{seen:?}");
 }

@@ -105,6 +105,8 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
     let context = Context::from_env().ok()?;
     let store = context.store();
     let path = ctx.root.join("day/inbox.json");
+    // A list that cannot be read stops here, before any write.
+    let (terms, _) = ctx.scan_terms()?;
     std::fs::create_dir_all(ctx.root.join("day")).ok()?;
     // Inbox decisions take the inbox lock first, then the task lock.
     let _lock = careerbrew_vault::lock::acquire_exact(&ctx.root.join("day/inbox.lock")).ok()?;
@@ -115,7 +117,7 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
     let mut offer = |task: &Value| -> Option<(String, String, &'static str)> {
         let word = |key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default();
         let (id, title) = (word("id").to_owned(), word("title").to_owned());
-        let (iid, item) = inbox::agent_task_item(&id, &title, word("why")).ok()?;
+        let (iid, item) = inbox::agent_task_item(&id, &title, word("why"), &terms).ok()?;
         let at = word("added_at").to_owned();
         let (items, status) = inbox::offer(&stored, &item, &iid, at).ok()?;
         if status == "new" {

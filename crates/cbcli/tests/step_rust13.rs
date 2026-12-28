@@ -247,18 +247,13 @@ fn configured_rules_and_plugin_roster_stay_native() {
         .unwrap()
         .contains("to_me=True, kind=['dm', 'mention'] -> triage=fyi"));
 
-    let args = ["work", "team", "list"];
-    if std::env::var_os("CB_REPLAY_USED").is_some() {
-        let team = observe(&home, &args, &Side::Native);
-        assert_eq!(team.code, Some(0), "{team:?}");
-    } else {
-        common::compare_live(
-            &home,
-            &args,
-            true,
-            "local roster in a plaintext plugin home",
-        );
-    }
+    // Recorded: the `native-cli` part has no Python.
+    oracle::compare_live(
+        &home,
+        &["work", "team", "list"],
+        true,
+        "local roster in a plaintext plugin home",
+    );
 
     let added = observe(
         &home,

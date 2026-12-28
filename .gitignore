@@ -580,6 +580,7 @@ __pycache__/
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/project_identity.rs
+!/xtask/tests/direct_cuts.rs
 !/xtask/tests/web_answers.rs
 !/xtask/tests/policy_vectors.rs
 !/xtask/tests/activation_manifest.rs

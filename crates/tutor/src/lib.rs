@@ -222,6 +222,10 @@ pub fn system_zone() -> chrono_tz::Tz {
     careerbrew_memory::memory_sync::system_zone()
 }
 
+pub fn astimezone_zone() -> chrono_tz::Tz {
+    careerbrew_memory::memory_sync::astimezone_zone()
+}
+
 pub fn read_json(root: &Path, relative: &str, default: Value) -> Result<Value> {
     read_json_abs(&root.join(relative), default)
 }

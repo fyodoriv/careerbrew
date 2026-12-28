@@ -212,7 +212,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     })
                 })?,
                 &terms,
-                Said::Lines,
+                Said::One,
             )
         }
         _ => None,
@@ -1042,9 +1042,7 @@ fn simple_repr(text: &str) -> Option<String> {
         .then(|| format!("'{text}'"))
 }
 
-fn first_chars(text: &str, n: usize) -> String {
-    text.chars().take(n).collect()
-}
+use careerbrew_policy::outputs::cut;
 
 /// A `YYYY-MM-DD` day that `date.fromisoformat` and the components accept.
 fn real_day(text: &str) -> bool {
@@ -1241,8 +1239,8 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let (outcome, how) = match action {
         "status" => return loop_status(args, root, terms),
-        "add" => (loop_add(args, root)?, Said::One),
-        "stop" => (loop_stop(args, root)?, Said::One),
+        "add" => (loop_add(args, root, terms)?, Said::One),
+        "stop" => (loop_stop(args, root, terms)?, Said::One),
         // Redacted inside: it prints more than one text after its write.
         "end" => return loop_end(args, root, &settings, terms),
         _ => return None,
@@ -1620,7 +1618,7 @@ fn loop_lock_blocked(root: &Path) -> bool {
     std::fs::symlink_metadata(root.join("day/.loops.json.lock")).is_ok_and(|meta| !meta.is_file())
 }
 
-fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
+fn loop_add(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
     let kind = args.text("kind").unwrap_or("");
     let id = args.text("id").unwrap_or("");
     if kind.is_empty() || id.is_empty() {
@@ -1630,7 +1628,7 @@ fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
         ));
     }
     if !careerbrew_workexec::watch::loop_id_ok(id) {
-        let shown = careerbrew_policy::approvals::py_repr(&first_chars(id, 40));
+        let shown = careerbrew_policy::approvals::py_repr(&cut(id, 40, terms));
         return Some(fail(
             &format!(
                 "loop id {shown}: use the tool's own id, 1 to 64 letters, digits, . _ : - (no spaces)"
@@ -1641,7 +1639,7 @@ fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
     let step = args.text("step").unwrap_or("");
     let name = step.trim_matches(py_space);
     if !step.is_empty() && careerbrew_workday::steps::normalize(name).is_err() {
-        let shown = careerbrew_policy::approvals::py_repr(&first_chars(name, 40));
+        let shown = careerbrew_policy::approvals::py_repr(&cut(name, 40, terms));
         return Some(fail(
             &format!(
                 "step {shown}: use a command or skill name such as /standup (letters, digits, . _ : -)"
@@ -1666,7 +1664,7 @@ fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
     ))
 }
 
-fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
+fn loop_stop(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
     let id = args.text("id").unwrap_or("");
     if id.is_empty() {
         return Some(fail(
@@ -1680,7 +1678,7 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
             "US-103",
         ));
     }
-    let shown = careerbrew_policy::approvals::py_repr(&first_chars(id, 40));
+    let shown = careerbrew_policy::approvals::py_repr(&cut(id, 40, terms));
     loop_store(root)?;
     match careerbrew_workexec::watch::stop(root, id, "", true) {
         Ok(stopped) if stopped["stopped"] != 0 => Some(out(format!("stopped {id}\n"), 0)),
@@ -2576,6 +2574,7 @@ fn promise_candidate(row: &Value) -> bool {
 
 /// Scan the saved originals of the owner's own, non-personal events.
 fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
     use careerbrew_projects::{project_priority, promises};
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -2614,7 +2613,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             let local = at
                 .with_timezone(&careerbrew_tutor::local_zone(root))
                 .date_naive();
-            if let Some(found) = promises::detect(source, local) {
+            if let Some(found) = promises::detect_hidden(source, local, &terms) {
                 pending.push((name, row, found));
             }
         }
@@ -2638,7 +2637,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 if pget(&projects, &name).ok()?.is_some() {
                     continue;
                 }
-                let record = scanned_promise(row, &found, &rows, &entries, &projects)?;
+                let record = scanned_promise(row, &found, &rows, &entries, &projects, &terms)?;
                 projects.push((ckey(&name), record));
                 made += 1;
             }
@@ -2678,6 +2677,7 @@ fn scanned_promise(
     rows: &[Value],
     ranked: &[Value],
     projects: &[(Canon, Canon)],
+    terms: &[String],
 ) -> Option<Canon> {
     let optional = |value: &Value| {
         if value.is_null() {
@@ -2713,8 +2713,8 @@ fn scanned_promise(
     }
     let channel = optional(&row["channel"])?;
     let to = match recipient {
-        Some((_, from)) => first_chars(&from, 80),
-        None if !channel.is_empty() => first_chars(&format!("#{channel}"), 80),
+        Some((_, from)) => cut(&from, 80, terms),
+        None if !channel.is_empty() => cut(&format!("#{channel}"), 80, terms),
         None => String::new(),
     };
     let project = optional(&row["project"])?;
@@ -2735,7 +2735,7 @@ fn scanned_promise(
             }
         }
     }
-    let title = first_chars(&py_words(found["what"].as_str()?), TITLE_MAX);
+    let title = cut(&py_words(found["what"].as_str()?), TITLE_MAX, terms);
     let url = optional(&row["url"])?;
     let kind = if row["source"] == "slack" {
         "chat"
@@ -2866,9 +2866,10 @@ fn promise_add_record(
             "US-99",
         ));
     }
-    let title: String = words.chars().take(TITLE_MAX).collect();
+    let terms = ctx.say_terms().unwrap_or_default();
+    let title = careerbrew_policy::outputs::cut(&words, TITLE_MAX, &terms);
     // Python stores the cut recipient in the promise payload as given.
-    let to: String = py_words(to).chars().take(80).collect();
+    let to = careerbrew_policy::outputs::cut(&py_words(to), 80, &terms);
     let source = (!link.is_empty()).then_some(("url", link));
     let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
     let mut every = projects;
@@ -3636,6 +3637,14 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
         "show" => {
+            // `--today` reads one dated file; the list reads every name.
+            if !args.flag("today") {
+                if let Some(stop) =
+                    super::rust28b::day::handoff_copy_stop(&ctx.root, terms, "US-85")
+                {
+                    return Some(stop);
+                }
+            }
             let outcome = printed(
                 handoff_show(args, ctx, show)?,
                 terms,

@@ -2,8 +2,8 @@
 
 use crate::fsrs::{self, CardState, Phase};
 use crate::{
-    append_jsonl, casefold, digest, emit, field, read_json, read_jsonl, read_yaml, stamp_at,
-    strings, system_zone, text, truthy, write_json, Result, TutorError,
+    append_jsonl, astimezone_zone, casefold, digest, emit, field, read_json, read_jsonl, read_yaml,
+    stamp_at, strings, text, truthy, write_json, Result, TutorError,
 };
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
@@ -489,7 +489,7 @@ fn interleave(rows: &[Value]) -> Vec<Value> {
 }
 
 fn day(_root: &Path, at: DateTime<FixedOffset>) -> NaiveDate {
-    at.with_timezone(&system_zone()).date_naive()
+    at.with_timezone(&astimezone_zone()).date_naive()
 }
 
 fn review_day(root: &Path, value: &Value) -> Option<NaiveDate> {
@@ -822,7 +822,7 @@ fn end_of_day_in(at: DateTime<FixedOffset>, zone: chrono_tz::Tz) -> DateTime<Fix
 }
 
 fn end_of_day(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
-    end_of_day_in(at, system_zone())
+    end_of_day_in(at, astimezone_zone())
 }
 
 pub fn stats(root: &Path, public_dir: &Path, at: DateTime<FixedOffset>) -> Result<Value> {

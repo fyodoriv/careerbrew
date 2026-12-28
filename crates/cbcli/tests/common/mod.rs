@@ -80,6 +80,8 @@ pub struct Home {
     /// (`fake_tools`).
     pub path: String,
     pub console_bin: PathBuf,
+    /// A test may run day start from a checkout with no upstream.
+    pub day_start_bin: PathBuf,
     /// Synthetic inputs before the setup commands change the home.
     pub fixture: String,
     /// Temporary values specific to this synthetic home, for portable records.
@@ -631,6 +633,7 @@ fn prepare_with(
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
         console_bin: BIN.into(),
+        day_start_bin: BIN.into(),
         fixture: serde_json::to_string(&(scenario.id, scenario.files, scenario.cli)).unwrap(),
         aliases: Vec::new(),
         env: Vec::new(),
@@ -877,6 +880,17 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
     observe_configured(home, args, side, |_| {})
 }
 
+pub fn native_command(home: &Home, args: &[&str]) -> Command {
+    let mut cmd = if args.starts_with(&["day", "start"]) {
+        Command::new(&home.day_start_bin)
+    } else {
+        Command::new(BIN)
+    };
+    cmd.args(args);
+    base(&mut cmd, home);
+    cmd
+}
+
 /// Configure a single child process after applying the shared test environment.
 pub fn observe_configured(
     home: &Home,
@@ -905,12 +919,7 @@ pub fn observe_configured(
             }
             cmd
         }
-        Side::Native => {
-            let mut cmd = Command::new(BIN);
-            cmd.args(args);
-            base(&mut cmd, home);
-            cmd
-        }
+        Side::Native => native_command(home, args),
     };
     configure(&mut cmd);
     observation(home, cmd.output().unwrap())
@@ -991,7 +1000,7 @@ pub fn argv(name: &str) -> Vec<&str> {
 
 /// Runs `argv` under a pseudo-terminal and prints what it wrote (with
 /// `\r\n` as `\n`); exits with its exit code.
-pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if typed is not None and sent == 0 and out.endswith(b'(hidden): '):\n        os.write(fd, replies[0].encode() + b'\\n')\n        sent = 1\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     use std::{fs::File, os::fd::FromRawFd, ptr};
@@ -1353,6 +1362,19 @@ pub fn parser_output(
             "{args:?}"
         );
         assert_eq!(after, expected, "{args:?}");
+    }
+    out
+}
+
+/// The draft's save time comes from the file clock, so no record holds it.
+#[allow(dead_code)]
+pub fn still(body: &str) -> String {
+    const KEY: &str = "\"updated_at\": \"";
+    let mut parts = body.split(KEY);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.find('"').map_or("", |at| &part[at..]);
+        out = format!("{out}{KEY}<saved>{rest}");
     }
     out
 }

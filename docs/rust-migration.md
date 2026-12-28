@@ -401,6 +401,13 @@ policy decisions and keep the brackets and port in the request.
 
 ### Adding a recorded suite
 
+The saved file suite (`step_saved_files`, #2903) compares task edits, priority display,
+machine settings, profile updates, init paths and live feed inputs with Python.
+Task and machine edits rewrite YAML. Profile edits keep the original mark, spacing and comments.
+An ambiguous task file must leave no lock before handover.
+Priority reads follow task file and folder links. Impact replaces a linked file while leaving its target alone.
+Task-set and done still reject both kinds of link.
+
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
 from `common/oracle.rs`. Pin the clock with `strict`. For a fallback case
 call `assert_same` with `must_serve = false` and allow either outcome.
@@ -9318,9 +9325,17 @@ since #1356).
 engine and voice grader that the CLI uses. A confirmed attempt is recorded
 once: after the first write or speech-to-text run the request never goes to
 Python. The body is Python's, byte for byte. Python does not redact these
-routes, so the native front does not either. A drill item that holds a
-nested map goes to Python, which keeps its key order. Cases: `drill-*` in
+routes, so the native front does not either. A nested map in a drill item
+keeps the key order of its file (#2905). Cases: `drill-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
+
+**Hand-made inputs of cards and drill (#2905):** these answer natively: a
+`target_level` with accents, a linked `data/tutor` folder, a `TZ` that names
+`/etc/localtime` (the card's day comes from that file, the clock stays in
+UTC, as in Python), an editor's lock link in `tutor/decks`, and, in the web
+views, a daily card limit written as text and a number as a card id. A saved
+time zone in another case than its file answers natively where the disk
+ignores case (a Mac); on Linux Python fails on it, and the command goes there.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
@@ -12943,7 +12958,11 @@ With no key and no terminal, the binary reads one line from stdin.
 A line cannot be read twice, so every check that hands over to Python comes before the read.
 The binary then decides the line as Python's `Fernet(key.encode())` does, and writes the same key.
 It never prints the key.
-A terminal with no key still goes to Python, which shows a hidden prompt.
+At a terminal with no key, the binary shows Python's hidden prompt, `pairing key (hidden): ` (#2901).
+It keeps the spaces of a typed key, as `getpass` does.
+Ctrl-C at the prompt turns the echo on again and ends with code 130.
+Ctrl-D on an empty line ends with code 1 and records `eoferror`, as Python does; the native command prints one error line, not a traceback.
+One difference remains: with a terminal on stdin and no `/dev/tty`, Python reads stdin with its echo off, and the native command stops with `could not read the hidden input`.
 
 Stdin text that is not UTF-8 gets Python's answer for the locale.
 In the C and POSIX locales and in UTF-8 mode, the key is not valid.
@@ -12951,6 +12970,17 @@ In another UTF-8 locale, the line is the codec error, with class `unicodedecodee
 The binary refuses before the read when `PYTHONIOENCODING` is set or the locale has another codeset.
 It also refuses before the read when this user cannot write the key file or its folder, or does not own an older key file.
 The key file has mode 600 before it holds the key.
+
+#### Normal path and name inputs (#2901)
+
+These inputs are native now.
+This replaces the older hand-over notes for them.
+
+- `work project explain`, `prd`, `memory` and `reference` take a file path outside ASCII.
+- `work project explain`, `prd`, `drill progress` and `metrics time-saved` take a data folder path outside ASCII, with a slash at the end or with doubled slashes.
+- `pair init` takes a `HOME` that ends in a slash.
+- `work project add` and `show` refuse an invalid name outside ASCII with Python's error.
+- `work project source <name>` with no kind or reference prints Python's error.
 
 #### Day review points
 
@@ -15316,6 +15346,10 @@ Python drops the `#fragment` before it sends, and so does native.
 A space before the `#` is refused unsent, as Python does.
 A letter outside ASCII there is refused unsent too (`UnicodeEncodeError`); a chat link is encoded and read.
 A name that starts with a dot, such as `.github`, is read.
+
+One difference stays (#2893).
+An error that cuts a long name hides the private terms first and cuts after.
+Python cuts first, so with a term in the name the two show a different number of characters.
 Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
 Every source is decided before the first request, so a link that only Python reads hands over before anything is sent.
 A reply of an unexpected shape still hands over after its request, and Python then sends it again.
@@ -16351,6 +16385,25 @@ Save `work_checkouts` as a list with `careerbrew config set work_checkouts caree
 A single YAML string would treat each character as a checkout path, so the day runner stops before looking up repositories.
 A watcher can rebuild an empty inbox when the connector file has only extra keys.
 
+## Daily inputs that started Python (#2902)
+
+These normal inputs now answer natively.
+
+- `work collect` in a new home with no key.
+- `work team feed` before the first feed event.
+- A linked `work` or `day` folder in `GET /api/daylog` and `machine split-plugin-evidence`.
+- A ladder level with an accent or an apostrophe, a profile `name` that is not text, and an accented `target_level` in `machine ready`.
+- `ops coverage --checkout` with a missing folder.
+- `machine show --json`, which prints the usage error.
+- An accented `--recheck` command in `day question add`.
+- An empty `sources` map in the Slack lookup of the PM send.
+
+A sync tool can leave a copy of a handoff file, such as `handoff-2026-11-19 2.json`.
+Python stops with a traceback where it lists the handoffs by name.
+`work focus`, `day next`, `day log`, `day send` and `watch --once` skip such a copy, as Python never opens it there.
+The commands that list the handoffs by name (`day start`, `day handoff show` without `--today` and a bare `careerbrew`) stop and name the copy.
+The `step_daily_inputs` suite compares these inputs with recorded Python answers.
+
 ## Command group usage (#2876)
 
 An unknown command, missing required subcommand or unknown group option prints the parser diagnostic on stderr and exits 2.
@@ -16374,3 +16427,69 @@ The parser hides unknown option values for `data set` even before the last comma
 The `day history` and `telemetry users` diagnostics also omit an invalid `--days` value.
 With the fallback retired, a usage error still exits 2 and counts as a native call.
 An unsupported input prints the repair and exits 64 without a Python launch or a hand-over row.
+
+## Private terms are hidden before a cut or a split (#2895)
+
+Native differs from Python on purpose here, and only when a saved term is hit.
+
+- Python cuts a value, or splits it into lines, and hides the terms after that.
+  A part of a term can stay: its first word at a cut, or both halves around a line break.
+- Native hides the terms in the complete text first (`careerbrew_policy::outputs::cut` and `cut_at_word`).
+  The command then prints or saves that text.
+- A saved standup row, note or day log changes only when a term lies on the cut.
+- Line output is hidden as one text, not line by line.
+- For all other text the bytes are the same as Python's.
+
+## An empty sources map (#2892)
+
+`sources: {}` in `work/sources.yaml` lists no source, and Python accepts it.
+`careerbrew start` and the web setup view now serve it natively.
+So does the Dashboard checklist, for `sources: {}` and `connectors: {}`.
+A plugin's evidence file with an empty map still stops, because Python fails there.
+
+- **Hypothesis**: an empty map is served natively with the same result as Python.
+- **Measurement**: recorded answers in `step_start_day_records` and `step_web_setup` on hosted CI.
+- **Success**: 3 of 3 places served, with 0 differences from Python.
+- **Pivot**: if 1 or more places cannot match Python, that place gets a clear stop.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Five inputs that still reached Python (#2915)
+
+None of the inputs below reaches Python now.
+
+| Input | Native answer |
+|---|---|
+| `work project source NAME KIND REF` with a ref outside ASCII | The same as Python. |
+| `goals remove` and the Goals page with a long-term goal dated in YAML (`by: 2027-06-01`) | The same as Python. The file keeps the date, and JSON shows it as text. |
+| `work agent event --status VALUE` with a wrong value outside ASCII | Native before this change. A test now pins it. |
+| `learn start` with a source path that starts with `~name` | Native differs on purpose: one clear refusal, before any write. |
+
+Why `~name` is refused:
+
+- Python asks the password database for that home folder, or stops with a traceback.
+- The two native readers of a source would treat `~name` in two ways.
+- Give the full path, or a path that starts with `~/`.
+
+The inbox and `goals add-long-term` read such a file natively since #2921 (below).
+
+- **Hypothesis**: these five inputs can be answered without Python.
+- **Measurement**: `step_inputs_2915` in the hosted part `native-cli`.
+- **Success**: 5 of 5 inputs have Python's answer or one clear refusal.
+- **Pivot**: if 1 or more cases of an input cannot match Python, that case gets a clear refusal.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Dated long-term goals in the inbox and add-long-term (#2921)
+
+| Saved `by` in `goals.yaml` | Native answer |
+|---|---|
+| A day, with `goals add-long-term` | The same as Python: the goal is added and the day is saved as text. |
+| A time, with `goals add-long-term` | Python refuses it too: `error: by must be a date like 2026-11-05`, exit 2, nothing saved. A goal without text is dropped first, so its time does not count. |
+| A day or a time, when an inbox goal is accepted | The same as Python: the long-term goals stay as they are. |
+
+Both reads of `goals add-long-term`, before and after the lock, make the same check.
+
+- **Hypothesis**: both paths can keep the date and answer as Python does.
+- **Measurement**: `step_inputs_2915` in the hosted part `native-cli`.
+- **Success**: 2 of 2 paths have Python's answer or one clear refusal.
+- **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

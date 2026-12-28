@@ -131,6 +131,8 @@ pub(super) struct Conn {
     /// A watcher turn: it has written when the source runs, so a real
     /// request is read as `urllib` reads it and nothing hands over.
     pub(super) turn: bool,
+    /// The terms a saved cut hides.
+    pub(super) terms: Vec<String>,
 }
 
 impl Conn {
@@ -161,6 +163,7 @@ impl Conn {
             origin: "user".to_owned(),
             events: Vec::new(),
             turn: false,
+            terms: Vec::new(),
         })
     }
 
@@ -356,7 +359,7 @@ impl Conn {
                 return Err(Fail::Refuse);
             };
             let url = scalar(pr.get("html_url").unwrap_or(&Value::String(String::new())))?;
-            let mut row = item("github", &id, title, at, url, tags);
+            let mut row = item("github", &id, title, at, url, tags, &self.terms);
             row.push(pair(
                 "draft",
                 Canon::Bool(pr.get("draft") == Some(&Value::Bool(true))),
@@ -424,6 +427,7 @@ impl Conn {
                 Canon::Str(at),
                 Canon::Str(String::new()),
                 &["collaboration"],
+                &self.terms,
             )));
         }
         Ok(out)
@@ -522,6 +526,7 @@ impl Conn {
                 at,
                 Canon::Str(format!("{base}/browse/{key}")),
                 tags,
+                &self.terms,
             )));
         }
         Ok(out)
@@ -597,6 +602,7 @@ impl Conn {
                 Canon::Str(when),
                 url,
                 &["collaboration"],
+                &self.terms,
             )));
         }
         Ok(out)
@@ -643,7 +649,15 @@ impl Conn {
                 file.get("webViewLink")
                     .unwrap_or(&Value::String(String::new())),
             )?;
-            out.push(Canon::Map(item("gdocs", &id, name, at, url, tags)));
+            out.push(Canon::Map(item(
+                "gdocs",
+                &id,
+                name,
+                at,
+                url,
+                tags,
+                &self.terms,
+            )));
         }
         Ok(out)
     }
@@ -679,6 +693,7 @@ impl Conn {
                 at,
                 Canon::Str(String::new()),
                 meeting_tags(&topic),
+                &self.terms,
             )));
         }
         Ok(out)
@@ -775,6 +790,7 @@ impl Conn {
                 Canon::Str(at),
                 Canon::Str(String::new()),
                 meeting_tags(&subject),
+                &self.terms,
             )));
         }
         Ok(out)
@@ -916,7 +932,8 @@ impl Conn {
                 }
             }
             let at = utc(&at).ok_or(Fail::Refuse)?;
-            let title = short(&title, 200);
+            let title =
+                careerbrew_policy::outputs::cut(&short(&title, usize::MAX), 200, &self.terms);
             let mut tags = tags_for(&title);
             tags.push("ownership".to_owned());
             tags.sort();
@@ -926,7 +943,10 @@ impl Conn {
                 pair("kind", Canon::Str("pagerduty".to_owned())),
                 pair("title", Canon::Str(title)),
                 pair("at", Canon::Str(at)),
-                pair("url", Canon::Str(url.chars().take(500).collect())),
+                pair(
+                    "url",
+                    Canon::Str(careerbrew_policy::outputs::cut(&url, 500, &self.terms)),
+                ),
                 pair(
                     "tags",
                     Canon::List(tags.into_iter().map(Canon::Str).collect()),
@@ -1414,6 +1434,7 @@ fn item(
     at: Canon,
     url: Canon,
     tags: &[&str],
+    terms: &[String],
 ) -> Vec<(Canon, Canon)> {
     let mut all = tags_for(title);
     all.extend(tags.iter().map(|tag| (*tag).to_owned()));
@@ -1422,7 +1443,10 @@ fn item(
     vec![
         pair("id", Canon::Str(format!("{kind}:{iid}"))),
         pair("kind", Canon::Str(kind.to_owned())),
-        pair("title", Canon::Str(title.chars().take(200).collect())),
+        pair(
+            "title",
+            Canon::Str(careerbrew_policy::outputs::cut(title, 200, terms)),
+        ),
         pair("at", at),
         pair("url", url),
         pair(

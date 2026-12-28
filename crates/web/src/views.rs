@@ -351,6 +351,19 @@ fn int_of(values: &[(String, Value)], key: &str) -> Option<i64> {
     value_of(values, key)?.as_i64()
 }
 
+/// `int(v)` for an agent setting, also one written as a quoted number up to
+/// `max`; None for any other value.
+fn agent_int(values: &[(String, Value)], key: &str, max: i64) -> Option<i64> {
+    match value_of(values, key)?.as_str() {
+        Some(text) => {
+            let digits = text.trim();
+            let plain = digits.bytes().all(|b| b.is_ascii_digit());
+            digits.parse().ok().filter(|n| plain && *n <= max)
+        }
+        None => int_of(values, key),
+    }
+}
+
 /// A path the view reads must be absent for the native answer: present data
 /// keeps Python's own view.
 fn absent(ctx: &Context, rel: &str) -> bool {
@@ -523,8 +536,8 @@ pub fn agents_get(ctx: &Context) -> Option<J> {
     let stored = read_rows(ctx, "work/agents/events.jsonl")?;
     let rows = stored.iter().map(agent_row).collect::<Option<Vec<_>>>()?;
     let values = effective_values(ctx)?;
-    let quiet = int_of(&values, "agent_quiet_minutes")?;
-    let keep = int_of(&values, "agent_keep_days")?;
+    let quiet = agent_int(&values, "agent_quiet_minutes", 1_000_000)?;
+    let keep = agent_int(&values, "agent_keep_days", 36_500)?;
     let now = crate::token::now(ctx).with_timezone(&chrono::Utc);
     let cutoff = iso_seconds_utc(now - chrono::Duration::days(keep));
     let quiet_at = iso_seconds_utc(now - chrono::Duration::minutes(quiet));

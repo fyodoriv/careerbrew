@@ -67,6 +67,11 @@ impl Ticket {
 /// `_plain(title, limit, ticket)`: no commit prefix, task id, ticket key or
 /// PR number; a lower-case start.
 pub fn plain(title: &str, limit: usize, ticket: &Ticket) -> String {
+    plain_hiding(title, limit, ticket, &[])
+}
+
+/// `plain`, with a saved term on the cut hidden whole.
+pub fn plain_hiding(title: &str, limit: usize, ticket: &Ticket, terms: &[String]) -> String {
     const EDGE: &str = " :-,;.";
     let key = format!(r"(?:#\d+|{})", ticket.source);
     let commit = Re::new(
@@ -89,9 +94,7 @@ pub fn plain(title: &str, limit: usize, ticket: &Ticket) -> String {
         t = py::strip_chars(&tail.sub(&t, ""), EDGE).to_owned();
     }
     if py::len(&t) > limit {
-        let cut = py::take(&t, limit);
-        let cut = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
-        t = format!("{}…", cut.trim_end_matches(|c| EDGE.contains(c)));
+        t = careerbrew_policy::outputs::cut_at_word(&t, limit, EDGE, terms);
     }
     let mut chars = t.chars();
     match (chars.next(), chars.next()) {
@@ -212,7 +215,12 @@ fn shown(value: &Value) -> Result<String> {
 
 /// `_done_phrase(items, label, ticket)`: the done work of one line. An error
 /// means Python raises for this input, or only Python can print it.
-pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> Result<String> {
+pub fn done_phrase(
+    items: &[Value],
+    line_label: &str,
+    ticket: &Ticket,
+    terms: &[String],
+) -> Result<String> {
     let nouns = items
         .iter()
         .map(|item| Ok((need(item, "noun")?.as_str().unwrap_or_default(), item)))
@@ -267,7 +275,7 @@ pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> Result
     };
     let named = once(
         work.iter()
-            .map(|(_, _, title, _)| plain(title, 70, ticket))
+            .map(|(_, _, title, _)| plain_hiding(title, 70, ticket, terms))
             .filter(|p| !p.is_empty()),
     );
     let mut parts = of("launch")
@@ -278,7 +286,7 @@ pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> Result
         })
         .collect::<Result<Vec<_>>>()?;
     for item in of("led meeting") {
-        let name = plain(need_str(item, "title")?, 70, ticket);
+        let name = plain_hiding(need_str(item, "title")?, 70, ticket, terms);
         if name.is_empty() {
             continue;
         }

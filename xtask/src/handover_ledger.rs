@@ -111,9 +111,12 @@ fn open(rows: &[Row]) -> usize {
         .count()
 }
 
-// The sentence is part of the primary key. Step 12 replaces these six
-// obsolete installation instructions. Only the exact successor counts.
+// The sentence is part of the primary key. Accept only the exact replacement
+// for a retired repair instruction, and only once.
 const REPAIR_KEYS: &[(&str, &str, &str)] = &[
+    ("connect;mail.scan;work.collect;work.feed.pull;work.review-ask",
+      "The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy or use the Python command.",
+      "The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy."),
     ("checkup",
       "The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.",
       "The Python in .venv is built for another CPU, so move the old .venv out of the checkout and run `careerbrew checkup` again."),
@@ -395,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn an_install_repair_may_only_move_to_its_exact_successor_once() {
+    fn a_repair_may_only_move_to_its_exact_successor_once() {
         for &(command, old, new) in REPAIR_KEYS {
             let row = |input: &str| Row {
                 command: command.to_owned(),

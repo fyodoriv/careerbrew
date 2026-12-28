@@ -239,8 +239,14 @@ pub fn report(
             feed: &jsonl(&root.join("work/feed/events.jsonl"))?,
             ranked: &cfg.ranked,
             me: &cfg.me,
+            terms: &saved_terms(root)?,
         },
     )
+}
+
+/// Every command that prints a report loads this list and stops without it.
+fn saved_terms(root: &Path) -> Option<Vec<String>> {
+    careerbrew_setup::redaction::terms_for_print(root).ok()
 }
 
 /// `standup.load_rows()`: the stored rows, normalized again as Python does.
@@ -253,7 +259,7 @@ pub fn load_rows(root: &Path) -> Option<Value> {
         None | Some(Value::Null) => "",
         Some(value) => value.as_str()?,
     };
-    standup::parse_rows(&data, saved_at)
+    standup::parse_rows(&data, saved_at, &saved_terms(root)?)
 }
 
 /// `standup.due` for a live cycle with saved rows.

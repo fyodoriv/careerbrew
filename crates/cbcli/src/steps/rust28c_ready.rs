@@ -11,8 +11,7 @@
 //! The readiness checks read the installed plugins and their terms.
 //! Rust refuses (exit 64, Python runs it) when:
 //! - a value could print or compare differently (a non-text `ladder` or
-//!   `target_level`, a non-text level, a level Python's `repr` quotes
-//!   differently, a settings file that is not a map);
+//!   `target_level`, a non-text level, a settings file that is not a map);
 //! - a symlink sits in a job-hunt folder (Python's `rglob` walk differs);
 //! - an earlier run page reads differently natively (`unowned::summaries`),
 //!   or the clock or zone could differ from Python's;
@@ -75,20 +74,29 @@ fn say_all(texts: &[String], terms: &[String]) -> String {
 const AGAIN: &str = "careerbrew machine ready";
 const TITLE: &str = "Corporate readiness";
 
-/// Python's `repr` of a list of plain strings, or None when a string needs
-/// escapes `repr` would add.
-fn py_list(items: &[String]) -> Option<String> {
-    let mut out = Vec::new();
-    for item in items {
-        if item.contains('\'')
-            || item.contains('\\')
-            || item.chars().any(|c| !(' '..='~').contains(&c))
-        {
-            return None;
+/// The level row as Python prints it: `{level!r}` in the check and the
+/// list `repr` of the ladder's levels in its fix.
+pub(super) fn python_levels(rows: &mut [Value], facts: &Value) {
+    use careerbrew_policy::approvals::py_repr;
+    let level = value::text(value::get(facts, "target_level"));
+    let levels = value::strings(value::get(facts, "active_levels"));
+    let levels: Vec<String> = levels.iter().map(|item| py_repr(item)).collect();
+    for row in rows {
+        let check = row.get("check").and_then(Value::as_str).unwrap_or("");
+        if !check.starts_with("target_level '") {
+            continue;
         }
-        out.push(format!("'{item}'"));
+        row["check"] = Value::String(format!(
+            "target_level {} is a level of the active ladder",
+            py_repr(&level)
+        ));
+        if row.get("fix").and_then(Value::as_str) != Some("") {
+            row["fix"] = Value::String(format!(
+                "set target_level with `careerbrew data edit settings.yaml` to one of [{}]",
+                levels.join(", ")
+            ));
+        }
     }
-    Some(format!("[{}]", out.join(", ")))
 }
 
 /// `settings.yaml`'s `run_pages` (default on) and a `timezone` Python and
@@ -318,19 +326,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     let plugins = machine_facts::plugins()?;
     let terms = machine_facts::terms_for(ctx, &plugins)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
-    // The level row's fix prints the levels as Python's list `repr`.
-    let levels = value::strings(facts.get("active_levels"));
-    let levels_text = py_list(&levels)?;
-    for row in &mut rows {
-        let check = row.get("check").and_then(Value::as_str).unwrap_or("");
-        if check.starts_with("target_level '") && row.get("fix").and_then(Value::as_str) != Some("")
-        {
-            row["fix"] = Value::String(format!(
-                "set target_level with `careerbrew data edit settings.yaml` to one of {levels_text}"
-            ));
-        }
-    }
-
+    python_levels(&mut rows, &facts);
     rows.extend(machine_facts::native_problem());
 
     let mut checks_rows = Vec::new();

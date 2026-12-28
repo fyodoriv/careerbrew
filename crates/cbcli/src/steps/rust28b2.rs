@@ -102,7 +102,7 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let result = match name {
-        "learn.replay.measure" => replay_measure(args, ctx),
+        "learn.replay.measure" => replay_measure(args, ctx, &terms),
         "peer.status" => peer_status(args, ctx),
         "day.run" => day_run(ctx)
             .or_else(|| super::rust28b::day::run::day_run(args, ctx))
@@ -128,12 +128,8 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return Some(result);
     }
-    let how = if result.code != 0 || args.flag("json") {
-        super::Said::One
-    } else {
-        super::Said::Lines
-    };
-    super::said(result, &terms, how)
+    // The whole text at once: a term can span lines.
+    super::said(result, &terms, super::Said::One)
 }
 
 pub(super) fn absent(path: &Path) -> bool {
@@ -269,7 +265,7 @@ fn resolve(repo: &str) -> Option<std::path::PathBuf> {
 
 /// The `RuntimeError` text of `replay._git` when the first `git log` fails,
 /// or `Some(None)` when it works.
-fn log_failure(repo: &str) -> Option<Option<String>> {
+fn log_failure(repo: &str, terms: &[String]) -> Option<Option<String>> {
     let out = Command::new("git")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .args([
@@ -288,11 +284,11 @@ fn log_failure(repo: &str) -> Option<Option<String>> {
     let name = Path::new(repo).file_name()?.to_str()?;
     let stderr = String::from_utf8(out.stderr).ok()?;
     let stderr = stderr.replace("\r\n", "\n").replace('\r', "\n");
-    let stderr: String = stderr
-        .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-        .chars()
-        .take(200)
-        .collect();
+    let stderr = careerbrew_policy::outputs::cut(
+        stderr.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)),
+        200,
+        terms,
+    );
     Some(Some(format!(
         "git log --first-parent failed in {name}: {stderr}"
     )))
@@ -435,11 +431,16 @@ const TEST_TIMEOUT: u64 = 300;
 
 /// `replay._run(folder, cmd)`. None when the run cannot start or its output
 /// is not UTF-8 (Python raises there).
-fn run_tests(folder: &Path, cmd: &[String]) -> Option<(bool, String)> {
-    run_tests_with_limit(folder, cmd, TEST_TIMEOUT)
+fn run_tests(folder: &Path, cmd: &[String], terms: &[String]) -> Option<(bool, String)> {
+    run_tests_with_limit(folder, cmd, TEST_TIMEOUT, terms)
 }
 
-fn run_tests_with_limit(folder: &Path, cmd: &[String], seconds: u64) -> Option<(bool, String)> {
+fn run_tests_with_limit(
+    folder: &Path,
+    cmd: &[String],
+    seconds: u64,
+    terms: &[String],
+) -> Option<(bool, String)> {
     use std::process::Stdio;
     use std::time::{Duration, Instant};
     let mut command = Command::new(&cmd[0]);
@@ -463,7 +464,10 @@ fn run_tests_with_limit(folder: &Path, cmd: &[String], seconds: u64) -> Option<(
         Ok(Some(status)) => {
             let [stdout, stderr] = output;
             let text = decode(stdout)? + &decode(stderr)?;
-            Some((status.success(), last_line(&text)))
+            Some((
+                status.success(),
+                last_line(&careerbrew_policy::outputs::redact_union(&text, terms)),
+            ))
         }
         result => {
             // A descendant may still hold a pipe after this child exits.
@@ -584,7 +588,7 @@ fn runs_tests(c: &Candidate) -> bool {
 }
 
 /// `replay.runnable`: (runnable, why). None refuses (a git step failed).
-fn runnable(repo: &str, c: &Candidate, python: &str) -> Option<(bool, String)> {
+fn runnable(repo: &str, c: &Candidate, python: &str, terms: &[String]) -> Option<(bool, String)> {
     if c.tests.is_empty() {
         return Some((false, "no Python test file".into()));
     }
@@ -611,16 +615,16 @@ fn runnable(repo: &str, c: &Candidate, python: &str) -> Option<(bool, String)> {
     .map(|s| (*s).to_owned())
     .collect();
     cmd.extend(c.tests.iter().cloned());
-    let (before, _) = run_tests(&dest, &cmd)?;
+    let (before, _) = run_tests(&dest, &cmd, terms)?;
     if before {
         return Some((false, "the tests already pass before the PR".into()));
     }
     repo_git(dest.to_str()?, &["checkout", "-q", "--detach", &c.sha])?;
-    let (after, last) = run_tests(&dest, &cmd)?;
+    let (after, last) = run_tests(&dest, &cmd, terms)?;
     Some(if after {
         (true, "fails before, passes after".into())
     } else {
-        let cut: String = last.chars().take(80).collect();
+        let cut = careerbrew_policy::outputs::cut(&last, 80, terms);
         (false, format!("the tests fail on the PR itself: {cut}"))
     })
 }
@@ -642,7 +646,7 @@ fn share_repr(x: f64) -> Option<String> {
 /// test run done here. The first git log error is printed with plugin terms
 /// redacted. A `~user` repo, later git failure or invalid
 /// UTF-8 in test output is refused before any event.
-fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn replay_measure(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let repo = args.text("repo")?;
     // `Path(repo).expanduser()`; another user's folder stays refused.
     let repo = match repo.strip_prefix('~') {
@@ -654,7 +658,7 @@ fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let resolved = resolve(&repo)?;
     let resolved = resolved.to_str()?;
-    if let Some(message) = log_failure(resolved)? {
+    if let Some(message) = log_failure(resolved, terms)? {
         return Some(cli_error(ctx, "learn.replay", "runtimeerror", &message));
     }
     let limit = args.int("limit").unwrap_or(50);
@@ -671,7 +675,7 @@ fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let mut rows: Vec<(u64, bool, String)> = Vec::new();
     for c in &found {
-        let (ok, why) = runnable(resolved, c, &python)?;
+        let (ok, why) = runnable(resolved, c, &python, terms)?;
         rows.push((c.pr, ok, why));
     }
     let good = rows.iter().filter(|r| r.1).count();
@@ -1564,7 +1568,7 @@ mod replay_tests {
         ] {
             let cmd = ["/bin/sh".into(), "-c".into(), script.into()];
             let start = Instant::now();
-            let got = run_tests_with_limit(dir.path(), &cmd, 1);
+            let got = run_tests_with_limit(dir.path(), &cmd, 1, &[]);
             assert_eq!(got, Some((false, "timed out after 1 s".into())), "{script}");
             assert!(start.elapsed() < Duration::from_secs(3), "{script}");
         }
@@ -1579,7 +1583,7 @@ mod replay_tests {
             "echo last >&2; head -c 262144 /dev/zero; echo first; exit 7".into(),
         ];
         assert_eq!(
-            run_tests_with_limit(dir.path(), &cmd, 3),
+            run_tests_with_limit(dir.path(), &cmd, 3, &[]),
             Some((false, "last".into()))
         );
     }

@@ -61,13 +61,13 @@ fn reference_explanations_pass_at_full_and_deep_depths() {
         root.join("skills/careerbrew-project-explainer/references/example-careerbrew.md"),
     )
     .unwrap();
-    assert!(explain::check(&example, false, false).is_empty());
-    assert!(!explain::check(&example, false, true).is_empty());
+    assert!(explain::check(&example, false, false, &[]).is_empty());
+    assert!(!explain::check(&example, false, true, &[]).is_empty());
     let deep = example.replace(
         "## Invariants and boundaries",
         "## How it runs\n\n- Start with `uv run careerbrew` [S1].\n\n## Invariants and boundaries",
     );
-    assert!(explain::check(&deep, false, true).is_empty());
+    assert!(explain::check(&deep, false, true, &[]).is_empty());
 }
 
 #[test]
@@ -91,9 +91,9 @@ fn short_explanation_keeps_every_cited_source_registered() {
             short.push_str(section);
         }
     }
-    assert!(explain::check(&short, true, false).is_empty());
+    assert!(explain::check(&short, true, false, &[]).is_empty());
     let without = short.replace("| S2 | primary | docs/VISION.md@c334531 | c334531 |\n", "");
-    let problems = explain::check(&without, true, false);
+    let problems = explain::check(&without, true, false, &[]);
     assert!(
         !problems.iter().any(|p| p.contains("headings")),
         "{problems:?}"
@@ -116,12 +116,15 @@ fn any_has(problems: &[String], part: &str) -> bool {
 #[test]
 fn missing_citation_wrong_order_and_trailing_subbullet_fail() {
     let bad = example().replace("flags) [S5].", "flags).\n  - see [S5]");
-    assert!(any_has(&explain::check(&bad, false, false), "no citation"));
+    assert!(any_has(
+        &explain::check(&bad, false, false, &[]),
+        "no citation"
+    ));
     let swapped = example()
         .replace("## Gotchas", "## Tmp")
         .replace("## Read next", "## Gotchas")
         .replace("## Tmp", "## Read next");
-    let problems = explain::check(&swapped, false, false);
+    let problems = explain::check(&swapped, false, false, &[]);
     assert!(any_has(&problems, "headings must be exactly"));
 }
 
@@ -131,7 +134,7 @@ fn sources_rules_kind_locator_unused_and_leads_only() {
         "| S5 | primary | crates/projects/src/projects.rs | 2026-12-26 |",
         "| S5 | lead | crates/projects/src/projects.rs | 2026-12-26 |\n| S9 | maybe | ??? | |",
     );
-    let problems = explain::check(&text, false, false);
+    let problems = explain::check(&text, false, false, &[]);
     for part in [
         "backed only by leads",
         "S9: Kind",
@@ -156,7 +159,7 @@ fn containers_why_and_one_minute_rules() {
             "| considering local-first | decided",
         )
         .replace("- Status:", "  - Status:");
-    let problems = explain::check(&text, false, false);
+    let problems = explain::check(&text, false, false, &[]);
     for part in ["Deploys as", "considering", "exactly 3 flat bullets"] {
         assert!(any_has(&problems, part), "{part}: {problems:?}");
     }
@@ -165,7 +168,10 @@ fn containers_why_and_one_minute_rules() {
 #[test]
 fn an_acronym_is_defined_inline_and_the_glossary_does_not_count() {
     let text = example().replace("KEEP (met its target) state", "KEEP state");
-    assert!(any_has(&explain::check(&text, false, false), "define KEEP"));
+    assert!(any_has(
+        &explain::check(&text, false, false, &[]),
+        "define KEEP"
+    ));
 }
 
 /// A synthetic data root with its key outside it.
@@ -192,7 +198,7 @@ fn scaffold_lists_the_project_sources_and_fails_until_filled() {
     projects::add_source(&root, "billing", "tracker", "PROJ-1").unwrap();
     let doc = explain::scaffold(&root, "billing", false, false).unwrap();
     assert!(doc.contains("| S1 | primary | PROJ-1 | TODO |"), "{doc}");
-    assert!(!explain::check(&doc, false, false).is_empty());
+    assert!(!explain::check(&doc, false, false, &[]).is_empty());
 }
 
 #[test]

@@ -10,6 +10,10 @@
 //! file and `!unchanged` says whether none changed since; `!business` lets an
 //! agent read business text.
 mod common;
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
+#[path = "common/map_ids.rs"]
+mod map_ids;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -110,13 +114,6 @@ impl Flow {
     }
 }
 
-fn hex_id(word: &str) -> bool {
-    word.len() >= 8
-        && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        && word.bytes().any(|b| b.is_ascii_digit())
-        && word.bytes().any(|b| b.is_ascii_alphabetic())
-}
-
 /// Folder names become marks, and random ids become `<idN>` in order.
 /// FSRS names a card state by the wall clock in milliseconds.
 fn without_card_clock(text: &str) -> String {
@@ -130,7 +127,7 @@ fn without_card_clock(text: &str) -> String {
     out
 }
 
-fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
+fn mask(text: &str, home: &Home, seen: &mut map_ids::Ids) -> String {
     let root = home._dir.path().to_str().unwrap();
     let text = text
         .replace(home.home.to_str().unwrap(), "<home>")
@@ -139,28 +136,7 @@ fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
         // The made-up path that the LinkedIn scrub case types into a note.
         .replace(concat!("/", "Users/me/x"), "<typed path>");
     let text = without_card_clock(&text);
-    let mut out = String::new();
-    for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
-        let end = part
-            .find(|ch: char| !ch.is_ascii_alphanumeric())
-            .unwrap_or(part.len());
-        let (word, rest) = part.split_at(end);
-        // All 16 random hex digits can fall in the same character class.
-        let machine_id = word.len() == 16
-            && out.ends_with(r#""machine_id": ""#)
-            && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        if machine_id || hex_id(word) {
-            let found = seen.iter().position(|id| id == word).unwrap_or_else(|| {
-                seen.push(word.into());
-                seen.len() - 1
-            });
-            out += &format!("<id{found}>");
-        } else {
-            out += word;
-        }
-        out += rest;
-    }
-    out
+    seen.mask(&text)
 }
 
 /// A page without its fixed style and script.
@@ -212,7 +188,7 @@ fn stamps(data: &Path) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)> {
         .collect()
 }
 
-fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, String> {
+fn saved(home: &Home, flow: &Flow, seen: &mut map_ids::Ids) -> BTreeMap<String, String> {
     let root = home.data.parent().unwrap();
     let mut paths = Vec::new();
     walk_files(&home.data, &mut paths);
@@ -334,12 +310,20 @@ fn let_business(home: &Home) {
     fs::write(home.data.join("plugins.lock.json"), lock.to_string()).unwrap();
 }
 
-fn play(flow: &Flow, side: &Side) -> Value {
+fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
     let mut home = oracle::prepare_setup(&Setup {
         id: "map-b",
         cli: &[],
         files: &[],
     });
+    if matches!(side, Side::Native)
+        && flow
+            .steps
+            .iter()
+            .any(|step| step.starts_with(&words("day start")))
+    {
+        day_checkout::isolate(&mut home, &common::repo());
+    }
     if flow.steps.iter().any(|step| step[0] == "checkup") {
         synthetic_index(&mut home);
         fake_tools(&mut home, &[("sysctl", "echo 0")]);
@@ -379,7 +363,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
     }
     let mut now = flow.now.to_owned();
     let mut stamp = Vec::new();
-    let (mut said, mut seen, mut last) = (Vec::new(), Vec::new(), String::new());
+    let (mut said, mut last) = (Vec::new(), String::new());
     for step in &flow.steps {
         if let Some(day) = step[0].strip_prefix('@') {
             now = format!("2026-{day}:00+00:00");
@@ -429,12 +413,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
             .collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let mut cmd = match side {
-            Side::Native => {
-                let mut cmd = Command::new(BIN);
-                cmd.args(&args);
-                base(&mut cmd, &home);
-                cmd
-            }
+            Side::Native => native_command(&home, &args),
             _ => {
                 let mut cmd = python(&home, &args);
                 cmd.env("CAREERBREW_NATIVE", "off");
@@ -460,10 +439,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 );
             }
         }
-        if let Some(id) = out
-            .split(|ch: char| !ch.is_ascii_alphanumeric())
-            .find(|word| hex_id(word))
-        {
+        if let Some(id) = map_ids::first(&out) {
             last = id.into();
         }
         let kept = shown(&args, &out, &home);
@@ -524,8 +500,10 @@ fn same(flow: Flow) {
         flow.beside
     ]);
     let key = format!("flow/{}", flow.name);
-    let want = oracle::answer(&key, inputs, || play(&flow, &Side::Python));
-    let got = play(&flow, &Side::Native);
+    let want = oracle::answer(&key, inputs, || {
+        play(&flow, &Side::Python, map_ids::Ids::default())
+    });
+    let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
     assert_eq!(got, want, "{}", flow.name);
 }
 
@@ -624,7 +602,7 @@ const PACK: &str = "work linkedin --pack --role 'Staff Software Engineer'";
 fn blocked_packs_never_write_a_report() {
     let rejected = |mut case: Flow| {
         case.errors = true;
-        let got = play(&case.pages(), &Side::Native);
+        let got = play(&case.pages(), &Side::Native, map_ids::Ids::default());
         assert_eq!(got["said"][0][0], 2, "{got}");
         assert!(
             !got["files"]
@@ -1442,7 +1420,7 @@ fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
 #[test]
 fn machine_ids_can_be_all_digits_or_all_letters() {
     let home = made_up_home();
-    let mut seen = Vec::new();
+    let mut seen = map_ids::Ids::default();
     for id in ["1234567890123456", "abcdefabcdefabcd", "1234567890123456"] {
         let text = format!(r#""machine_id": "{id}", "value": 1234567890123456"#);
         let token = if id.starts_with('a') {
@@ -1455,6 +1433,35 @@ fn machine_ids_can_be_all_digits_or_all_letters() {
             format!(r#""machine_id": "{token}", "value": 1234567890123456"#)
         );
     }
+}
+
+#[test]
+fn numeric_ids_keep_their_slots_without_hiding_dates() {
+    let home = oracle::prepare_setup(&Setup {
+        id: "numeric-ids",
+        cli: &[],
+        files: &[],
+    });
+    let mut seen = map_ids::Ids::default();
+    let text = r#"{"machine_id": "9424124653285668", "id":"agent-task-20261020", "date":20261020}"#;
+    assert_eq!(
+        mask(text, &home, &mut seen),
+        r#"{"machine_id": "<id0>", "id":"agent-task-<id1>", "date":20261020}"#
+    );
+    assert_eq!(
+        mask("agent-task-20261020", &home, &mut seen),
+        "agent-task-<id1>"
+    );
+    assert_eq!(
+        map_ids::first("20261020 feed-task-12345678"),
+        Some("12345678")
+    );
+    assert_eq!(map_ids::first("proof-pack-20261020 9424124653285668"), None);
+    let mut recorded = map_ids::Ids::recorded(&json!("agent-task-12345678"));
+    assert_eq!(
+        recorded.mask("agent-task-12345678 agent-task-87654321"),
+        "agent-task-12345678 agent-task-<id0>"
+    );
 }
 
 #[test]

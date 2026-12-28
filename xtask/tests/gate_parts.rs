@@ -22,7 +22,7 @@ const PR_PATH: [&str; 3] = ["pull_request", "push", "merge_group"];
 // dotfiles 09.
 const MACOS_START_HOUR: &str = "7";
 const MACOS_MAX_SLOTS: i64 = 2;
-const HEAVY: [&str; 8] = [
+const HEAVY: [&str; 9] = [
     "checks",
     "e2e-1",
     "e2e-2",
@@ -30,10 +30,16 @@ const HEAVY: [&str; 8] = [
     "native-cli-1",
     "native-cli-2",
     "native-cli-replay",
+    "native-cli-census",
     "xtask",
 ];
 /// The jobs that one `part=native-cli` dispatch starts without `suites`.
-const NATIVE_CLI: [&str; 3] = ["native-cli-1", "native-cli-2", "native-cli-replay"];
+const NATIVE_CLI: [&str; 4] = [
+    "native-cli-1",
+    "native-cli-2",
+    "native-cli-replay",
+    "native-cli-census",
+];
 /// The full damaged-file suite: the schedule of `main` and `part=broken-inputs` only.
 const BROKEN_INPUTS: [&str; 6] = [
     "broken-inputs-1",
@@ -689,6 +695,7 @@ fn only_workspace_test_parts_skip_the_release_build() {
             "native",
             "native-cli-1",
             "native-cli-2",
+            "native-cli-census",
             "xtask",
             "broken-inputs-1",
             "broken-inputs-2",
@@ -1549,7 +1556,12 @@ fn a_short_native_cli_run_starts_one_job() {
     for whole in ["", "all"] {
         assert_eq!(
             started(whole),
-            ["native-cli-replay", "native-cli-1", "native-cli-2"],
+            [
+                "native-cli-replay",
+                "native-cli-1",
+                "native-cli-2",
+                "native-cli-census"
+            ],
             "{whole}"
         );
     }
@@ -1707,7 +1719,7 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     assert!(share(&repo).success());
     assert_eq!(
         lines(&repo.join("ran")),
-        ["nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a) | binary(=step_b))"]
+        ["nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a) | binary(=step_b)) and not (binary(=python_need) and test(=census_settings))"]
     );
     // The replay takes its list from the same place, and keeps no rule of its own.
     let replay = fs::read_to_string(root().join("scripts/step-oracle.sh")).unwrap();
@@ -2017,11 +2029,12 @@ fn a_gate_that_runs_a_cli_share_also_runs_the_replay_job() {
                 &json!({"inputs": inputs, "matrix": {"part": named(name)}}),
             ))
         };
-        for share in ["native-cli-1", "native-cli-2"] {
+        for share in ["native-cli-1", "native-cli-2", "native-cli-census"] {
             assert_eq!(runs(share), runs("native-cli-replay"), "{inputs}");
         }
     }
     assert_eq!(named("native-cli-replay")["rust_group"], "cli-replay");
+    assert_eq!(named("native-cli-census")["rust_group"], "cli-census");
 }
 
 #[test]
@@ -2293,7 +2306,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             .into_iter()
             .filter(|p| part_steps(p).contains(&"rust-test"))
             .collect();
-        assert_eq!(rust.len(), if os == "linux" { 10 } else { 2 });
+        assert_eq!(rust.len(), if os == "linux" { 11 } else { 2 });
         for part in rust {
             let status = gate_command(&repo)
                 .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
@@ -2309,8 +2322,9 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             vec![
                 "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a))",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a))",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a)) and not (binary(=python_need) and test(=census_settings))",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a)) and not (binary(=python_need) and test(=census_settings))",
+                "nextest run -p careerbrew-cli --test python_need --no-tests=fail --success-output immediate -E test(=census_settings)",
                 "test --doc -p careerbrew-cli",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",

@@ -62,8 +62,9 @@ fn to_j(value: &Value) -> Option<J> {
 }
 
 /// The rows of `key` in one data or plugin file; a file that is not there or
-/// is empty has none.
-fn rows(ctx: &Context, path: &Path, key: &str) -> Option<Vec<Value>> {
+/// is empty has none. `mine` is the owner's file: there Python iterates an
+/// empty mapping as no rows. A plugin file's mapping stops Python.
+fn rows(ctx: &Context, path: &Path, key: &str, mine: bool) -> Option<Vec<Value>> {
     if path.symlink_metadata().is_err() {
         return Some(Vec::new());
     }
@@ -73,6 +74,7 @@ fn rows(ctx: &Context, path: &Path, key: &str) -> Option<Vec<Value>> {
         Value::Object(map) => match map.get(key) {
             None => Some(Vec::new()),
             Some(Value::Array(items)) if items.iter().all(Value::is_object) => Some(items.clone()),
+            Some(Value::Object(empty)) if mine && empty.is_empty() => Some(Vec::new()),
             Some(_) => None,
         },
         _ => None,
@@ -91,7 +93,7 @@ fn sources(ctx: &Context, repo: &Path) -> Option<Vec<Value>> {
         ("work/connectors.yaml", "connectors"),
     ] {
         out.extend(
-            rows(ctx, &ctx.root.join(file), key)?
+            rows(ctx, &ctx.root.join(file), key, true)?
                 .into_iter()
                 .map(|row| mine(row, "user")),
         );
@@ -101,7 +103,7 @@ fn sources(ctx: &Context, repo: &Path) -> Option<Vec<Value>> {
     for (origin, path) in files {
         for key in ["sources", "connectors"] {
             out.extend(
-                rows(ctx, &path, key)?
+                rows(ctx, &path, key, false)?
                     .into_iter()
                     .map(|row| mine(row, &origin)),
             );

@@ -263,12 +263,8 @@ pub fn fix(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if out.code == 0 && args.flag("json") {
         return Some(out);
     }
-    let how = if out.code == 0 {
-        Said::Lines
-    } else {
-        Said::One
-    };
-    said(out, &terms, how)
+    // The whole text at once: a term can span lines.
+    said(out, &terms, Said::One)
 }
 
 fn repair(args: &Parsed) -> Option<Outcome> {

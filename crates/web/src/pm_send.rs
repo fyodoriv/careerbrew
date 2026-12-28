@@ -144,6 +144,8 @@ fn slack_token(ctx: &Context) -> Option<Option<String>> {
             .find(|(key, _)| *key == Canon::Str(list.into()))
         {
             None => {}
+            // Python iterates an empty map as no rows.
+            Some((_, Canon::Map(found))) if found.is_empty() => {}
             Some((_, Canon::List(found))) => {
                 for row in found {
                     let Canon::Map(row) = row else {

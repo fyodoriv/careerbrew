@@ -72,6 +72,18 @@ fn exercises_list_matches_python() {
     };
     let h = prepare_setup(&terms);
     assert_same(&h, &["exercises", "list"], true, "exercises.list redaction");
+    // `exercises list` reads no machine role (#2900).
+    let h = prepare_setup(&Setup {
+        id: "exercises-list-work",
+        cli: &[],
+        files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
+    });
+    assert_same(
+        &h,
+        &["exercises", "list"],
+        true,
+        "exercises.list work machine",
+    );
 }
 
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -159,15 +171,12 @@ fn exercises_check_matches_python() {
         !assert_same(&home, &["exercises", "check", &scalar], false, "scalar"),
         "exercises.check scalar served"
     );
-    // A path pathlib would print another way.
-    assert!(
-        !assert_same(
-            &home,
-            &["exercises", "check", "./no-such-exercise-file.yaml"],
-            false,
-            "dot path"
-        ),
-        "exercises.check dot path served"
+    // A path pathlib prints another way: Python's form of it is served.
+    assert_same(
+        &home,
+        &["exercises", "check", "./no-such-exercise-file.yaml"],
+        true,
+        "exercises.check dot path",
     );
 }
 
@@ -277,15 +286,16 @@ fn exercises_sync_matches_python() {
         true,
         "sync sealed",
     );
-    // Negative control: a corporate machine refuses (RoleError in Python).
+    // A work machine answers with the role refusal (RoleError in Python).
     let corporate = Setup {
         id: "exercises-sync-corporate",
         cli: &[],
         files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
     };
-    refuses(
-        &corporate,
+    assert_same(
+        &prepare_setup(&corporate),
         &["exercises", "sync", "two-sum"],
+        true,
         "sync corporate",
     );
     let bad = Setup {
@@ -338,6 +348,23 @@ fn exercises_submit_matches_python() {
         true,
         "exercises.submit unknown id with seconds",
     );
+    // pathlib drops `.` parts and doubled slashes before the read (#2900).
+    for path in ["./gone.py", ".//no-such-folder/./gone.py/"] {
+        assert_same(
+            &home,
+            &["exercises", "submit", "two-sum", path],
+            true,
+            "exercises.submit dotted path",
+        );
+    }
+    for id in ["na\u{ef}ve-sum", "cafe\u{301}"] {
+        assert_same(
+            &home,
+            &["exercises", "submit", id, &answer],
+            true,
+            "exercises.submit id outside ASCII",
+        );
+    }
     // An id with a quote: KeyError's repr quotes it another way.
     assert!(
         !assert_same(
@@ -370,14 +397,15 @@ fn exercises_submit_matches_python() {
         cli: &[],
         files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
     };
-    refuses(
-        &corporate,
+    assert_same(
+        &prepare_setup(&corporate),
         &[
             "exercises",
             "submit",
             "no-such-exercise",
             "no-such-answer.py",
         ],
+        true,
         "submit corporate",
     );
 }
