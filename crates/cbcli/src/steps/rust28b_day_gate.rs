@@ -8,7 +8,7 @@
 use super::super::start::{git, shown};
 use super::{Ctx, Outcome, Parsed};
 use crate::steps::say_text;
-use chrono::{DateTime, Local, NaiveDate};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -217,8 +217,13 @@ fn handoff(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
 }
 
 /// The agent memory files changed on `day` or later.
-fn memory_since(home: &Path, day: NaiveDate) -> Vec<String> {
-    let changed = |time: SystemTime| DateTime::<Local>::from(time).date_naive() >= day;
+fn memory_since(home: &Path, day: NaiveDate, zone: chrono_tz::Tz) -> Vec<String> {
+    let changed = |time: SystemTime| {
+        DateTime::<Utc>::from(time)
+            .with_timezone(&zone)
+            .date_naive()
+            >= day
+    };
     let mut out = Vec::new();
     let projects = std::fs::read_dir(home.join(".claude/projects"));
     for project in projects.into_iter().flatten().flatten() {
@@ -299,7 +304,7 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Some(found) => items = found,
                 None => problems.push(format!("recall: the handoff of {last} does not read")),
             }
-            memory = memory_since(&home, last);
+            memory = memory_since(&home, last, careerbrew_tutor::local_zone(root));
             lines.push(format!(
                 "  last work day {last}: {} handoff item(s), {} memory file(s) changed since",
                 items.len(),
