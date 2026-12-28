@@ -125,7 +125,7 @@ const DETERMINERS: &[&str] = &[
 const PAST: &[&str] = &[
     "built", "found", "wrote", "made", "cut", "ran", "led", "set", "got", "drew", "took", "gave",
     "put", "split", "broke", "began", "chose", "sped", "kept", "held", "met", "taught", "rewrote",
-    "rebuilt",
+    "rebuilt", "won", "drove", "grew", "brought",
 ];
 
 /// True when the line's only action is that something was shared, posted or
@@ -397,6 +397,7 @@ mod tests {
         for line in [
             "billing: fixed the export and shared the notes",
             "Shared the notes after testing the fix",
+            "Shared the proposal and won approval",
             "Posted the RFC, merged the parser change",
             "Built the retry queue and posted the results",
             "Found the leak, wrote it up, shared it with the team",

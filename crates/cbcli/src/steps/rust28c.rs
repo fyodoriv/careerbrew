@@ -439,7 +439,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The short draft below prints no impact record and grades only the
     // built-in ladder at `senior`; the saved day's does both.
-    if impact || (sender && other_target) {
+    // Only the saved day's draft follows the standup board.
+    if impact
+        || (sender && (other_target || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
+    {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();

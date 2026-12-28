@@ -5,6 +5,7 @@
 //! No state: every call reads the files under its data root.
 use crate::clock::read_map_yaml;
 use crate::pm_checks::Check;
+use crate::pm_text::{plain_hiding, Ticket};
 use crate::{casefold_full, splitlines, standup, strip};
 use serde_json::Value;
 use std::path::{Component, Path};
@@ -53,10 +54,8 @@ fn own_items(root: &Path, day: &str) -> Vec<Item> {
         .into_iter()
         .flatten()
         .filter(|row| {
-            let owner = casefold_full(&text_of(row, "owner"));
             row["mine"] == true
-                || owner == "me"
-                || (!owner.is_empty() && me.iter().any(|name| casefold_full(name) == owner))
+                || careerbrew_career::standup::owner_is_me(&text_of(row, "owner"), &me)
         })
         .map(|row| {
             let project = text_of(row, "project");
@@ -209,7 +208,7 @@ fn differences(format: &Format, text: &str) -> Vec<Check> {
         .collect::<Vec<_>>();
     let mut out = Vec::new();
     let mut found = vec![false; wanted.len()];
-    let (mut furthest, mut filled) = (0, 0);
+    let (mut furthest, mut filled) = (0, 0_u64);
     for (at, raw) in splitlines(text).into_iter().enumerate() {
         let line = strip(&raw);
         if line.is_empty() {
@@ -217,7 +216,10 @@ fn differences(format: &Format, text: &str) -> Vec<Check> {
         }
         let shown = || format!("line {}: {line}", at + 1);
         filled += 1;
-        if format.max_lines.is_some_and(|limit| filled == limit + 1) {
+        if format
+            .max_lines
+            .is_some_and(|limit| filled.checked_sub(limit) == Some(1))
+        {
             out.push(format_check("format-too-long", shown()));
         }
         if format
@@ -273,17 +275,28 @@ fn format_checks(text: &str) -> Vec<Check> {
     }
 }
 
+/// The `pm_standup_draft` setting.
+pub fn draft_follows_standup(root: &Path) -> bool {
+    read_map_yaml(&root.join("settings.yaml"))
+        .is_some_and(|settings| settings.get("pm_standup_draft") == Some(&Value::Bool(true)))
+}
+
 /// With `pm_standup_draft` on, the draft follows the standup board: one line
 /// per own project or item, by `project_priority` (`ranked`) and then board
 /// order, then the other recorded work.
 /// A recorded line is kept as it is. A first-person line with the board
 /// status stands in for an item with no recorded work.
 pub fn arrange(root: &Path, day: &str, ranked: &[Value], lines: Vec<String>) -> Vec<String> {
-    let on = read_map_yaml(&root.join("settings.yaml"))
-        .is_some_and(|settings| settings.get("pm_standup_draft") == Some(&Value::Bool(true)));
-    if !on {
+    if !draft_follows_standup(root) {
         return lines;
     }
+    // A board title gets the cleanup of the other made lines, so that
+    // `day send` finds no reference without a link in it.
+    let Ok(terms) = careerbrew_setup::redaction::terms_for_print(root) else {
+        return lines;
+    };
+    let ticket = Ticket::new(ranked, &[]);
+    let clean = |text: &str| plain_hiding(text, 70, &ticket, &terms);
     let mut items = own_items(root, day);
     items.sort_by_key(|item| {
         let project = casefold_full(&item.project);
@@ -304,32 +317,46 @@ pub fn arrange(root: &Path, day: &str, ranked: &[Value], lines: Vec<String>) -> 
         if out[first..].iter().any(|line| covers(item, line)) {
             continue;
         }
-        let label = if item.project.is_empty() {
-            &item.title
-        } else {
-            &item.project
-        };
+        let (project, title) = (clean(&item.project), clean(&item.title));
+        let label = if project.is_empty() { &title } else { &project };
         let at = rest.iter().position(|line| {
             line.split_once(':')
                 .is_some_and(|(head, _)| casefold_full(head) == casefold_full(label))
                 || covers(item, line)
         });
-        out.push(match at {
-            Some(at) => rest.remove(at),
-            None => {
-                let what = if item.project.is_empty() {
-                    "this".to_owned()
-                } else {
-                    item.title.clone()
-                };
-                if item.status.is_empty() || item.status == "not given" {
-                    format!("{label}: I have {what} on my standup list.")
-                } else {
-                    format!("{label}: I have {what} at {}.", item.status)
-                }
-            }
+        if let Some(at) = at {
+            out.push(rest.remove(at));
+            continue;
+        }
+        if label.is_empty() {
+            continue; // Nothing is left of the title to say.
+        }
+        let what = if project.is_empty() || title.is_empty() {
+            "this"
+        } else {
+            &title
+        };
+        let status = clean(&item.status);
+        out.push(if status.is_empty() || status == "not given" {
+            format!("{label}: I have {what} on my standup list.")
+        } else {
+            format!("{label}: I have {what} at {status}.")
         });
     }
     out.extend(rest);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_largest_line_limit_does_not_overflow() {
+        let format = Format {
+            max_lines: Some(u64::MAX),
+            ..Format::default()
+        };
+        assert!(differences(&format, "one\ntwo").is_empty());
+    }
 }
