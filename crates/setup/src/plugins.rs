@@ -42,7 +42,7 @@ const BOOL_POLICY: &[&str] = &[
 const EXPORT_LEVELS: &[&str] = &["none", "aggregates", "redacted", "full"];
 /// `policy.telemetry_sink` (issue #282): a plugin may send usage counts to its own log
 /// system instead of PostHog. The base repository never holds a company host or token.
-const SINK_KINDS: &[&str] = &["posthog", "splunk-hec", "off"];
+const SINK_KINDS: &[&str] = &["posthog", "splunk-hec", "file", "off"];
 const SINK_CONSENT: &[&str] = &["ask", "managed"];
 const SINK_FIELDS: &[&str] = &[
     "kind",
@@ -52,6 +52,7 @@ const SINK_FIELDS: &[&str] = &[
     "sourcetype",
     "consent",
     "error_logs",
+    "path",
 ];
 const SINK_TARGET_FIELDS: &[&str] = &["url", "token", "index", "sourcetype"];
 
@@ -146,10 +147,10 @@ pub fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
         .unwrap_or_default();
     if !SINK_KINDS.contains(&kind) {
         return Err(error(
-            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec, file or off",
         ));
     }
-    for field in ["url", "token", "index", "sourcetype", "consent"] {
+    for field in ["url", "token", "index", "sourcetype", "consent", "path"] {
         if block.contains_key(field) && !block[field].is_string() {
             return Err(error(format!(
                 "policy.telemetry_sink.{field} must be a string"
@@ -180,10 +181,27 @@ pub fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
             }
         }
     }
-    if consent == "managed" && !targeted {
+    if consent == "managed" && !targeted && kind != "file" {
         return Err(error(
-            "policy.telemetry_sink.consent managed is allowed only for splunk-hec",
+            "policy.telemetry_sink.consent managed is allowed only for splunk-hec and file",
         ));
+    }
+    if kind == "file" {
+        let path = block
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let named = (path.starts_with('/') || path.starts_with("~/"))
+            && path.ends_with(".jsonl")
+            && !path.ends_with("/.jsonl")
+            && !has_parent(Path::new(path));
+        if !named {
+            return Err(error(
+                "policy.telemetry_sink.path must be a .jsonl file, absolute or under ~/, without ..",
+            ));
+        }
+    } else if block.contains_key("path") {
+        return Err(error("policy.telemetry_sink.path is allowed only for file"));
     }
     if block.get("error_logs") == Some(&Value::Bool(true)) && !targeted {
         return Err(error(
@@ -1132,6 +1150,7 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
                     "sourcetype",
                     "consent",
                     "error_logs",
+                    "path",
                 ] {
                     if let Some(v) = sink.get(field) {
                         canonical.insert(field.to_owned(), v.clone());

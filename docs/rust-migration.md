@@ -16483,3 +16483,13 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Local file telemetry sink (#1823)
+
+The `file` sink is new in Rust. Python has no such sink and still refuses it, so PostHog stays off.
+The recorded Python answers are unchanged.
+
+| Input | Native differs on purpose |
+|---|---|
+| A sink kind careerbrew does not know | The message lists `posthog, splunk-hec, file or off`. |
+| `consent: managed` on a kind that does not take it | The message says `allowed only for splunk-hec and file`. |

@@ -85,8 +85,9 @@ reference. The URL must have no user information, query, or fragment.
 Plain HTTP is allowed for `127.0.0.1` and `localhost`.
 Set `index` and `sourcetype` if your collector needs them. The default
 sourcetype is `careerbrew:event`. Only `splunk-hec` accepts collector
-settings, `consent: managed` or `error_logs: true`. Use `kind: posthog`
-for the default service and `kind: 'off'` to stop sends. Quote `off` so YAML
+settings or `error_logs: true`. Only `splunk-hec` and `file` accept
+`consent: managed`. Use `kind: file` for a local file (below),
+`kind: posthog` for the default service and `kind: 'off'` to stop sends. Quote `off` so YAML
 reads it as a string. A plugin with
 `telemetry: false` also stops sends. If two plugins name different sinks,
 careerbrew stops sends and names the conflict.
@@ -109,7 +110,7 @@ random install ID. The envelope includes the event time in epoch seconds,
 `error_logs: true` includes the exception class of a failed web control.
 
 Use the native CLI for `plugin add` and `plugin refresh` with a company
-sink. The legacy Python CLI refuses `splunk-hec` and `off` (#2202).
+sink. The legacy Python CLI refuses `splunk-hec`, `file` and `off` (#2202).
 
 On a corporate machine, list the collector by its exact host in
 `allowed_hosts`, including loopback. The sender checks policy and consent before
@@ -129,6 +130,42 @@ the last such command, or with no command between your two edits, can be sent.
 Events logged while the refused collector is named stay queued. They go to the
 previous collector when the policy names it again, within the limits of 30 days
 and the newest 2,000 events.
+
+### Local file sink
+
+A plugin can have the counts written to one file on the machine instead.
+Nothing is sent over the network, and PostHog stays off.
+The sink is off until a plugin sets it.
+
+```yaml
+policy:
+  telemetry_sink:
+    kind: file
+    path: '~/telemetry/careerbrew.jsonl'
+    consent: ask
+```
+
+`path` is absolute or starts with `~/`. It ends in `.jsonl` and has no `..`.
+Consent, the starting point, the batches, the limits and `telemetry off`
+work as for a collector. `telemetry send --dry-run --json` prints the first
+batch and writes nothing.
+
+Each event is one JSON line. The line starts with `{"careerbrew":1,` and
+holds the event name, the allowlisted properties, the random install ID and
+`time` in epoch seconds. No free text is written.
+
+- The file has mode 0600. Missing folders get mode 0700.
+- careerbrew opens each parent folder without following links. It refuses a
+  link, a file with a second hard link, another owner's file and a file that
+  does not start as a careerbrew telemetry file.
+- It refuses a cloud-synced folder and the careerbrew data folder.
+- One writer appends at a time, under a lock on the parent folder.
+- At 4 MiB the file is renamed to `<name>.1`. An existing `<name>.1` is never
+  replaced: the events stay queued until your collector moves it away.
+- A failed write is cut back. A partial last line from an interrupted write
+  is removed before the next append.
+- The cursor moves only after the whole batch is on disk. A crash in between
+  can write some events twice, so count them as delivered at least once.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.

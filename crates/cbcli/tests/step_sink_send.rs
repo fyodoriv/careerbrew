@@ -165,7 +165,7 @@ fn a_block_that_cannot_be_used_refuses_and_the_events_stay_queued() {
     for (policy, why) in [
         ("telemetry_sink: {kind: 'off'}", OFF),
         (
-            "telemetry_sink: {kind: file, path: /var/log/cb.jsonl}",
+            "telemetry_sink: {kind: files, path: /var/log/cb.jsonl}",
             UNREADABLE,
         ),
         ("telemetry_sink: {}", UNREADABLE),
@@ -317,7 +317,7 @@ fn source(home: &Home, name: &str, policy: &str) -> String {
 #[test]
 fn an_unusable_sink_is_refused_before_a_file_lands() {
     let home = Home::new(&[]);
-    for block in ["{kind: file, path: /var/log/cb.jsonl}", "{}", "''", "null"] {
+    for block in ["{kind: relay}", "{}", "''", "null"] {
         let path = source(&home, "acme", &format!("telemetry_sink: {block}"));
         let (code, out, err) = home.run(NOW, &["plugin", "add", &path]);
         assert_eq!(code, 2, "{block}: {out}{err}");
@@ -336,7 +336,7 @@ fn a_refresh_keeps_the_copy_of_a_source_that_gained_an_unusable_sink() {
         let path = source(&home, name, "allowed_routes: [local]");
         home.ok(NOW, &["plugin", "add", &path]);
     }
-    source(&home, "two", "telemetry_sink: {kind: file, path: /x}");
+    source(&home, "two", "telemetry_sink: {kind: relay}");
     let (code, out, err) = home.run(NOW, &["plugin", "refresh"]);
     assert_eq!(code, 2, "{out}{err}");
     assert!((out + &err).contains("policy.telemetry_sink"));
@@ -474,4 +474,92 @@ fn a_rewrite_keeps_rows_from_the_consent_second_before_the_boundary_private() {
         assert_eq!(body.lines().count(), 1);
     }
     assert_eq!(sent.posts(), 0);
+}
+
+fn file_sink(path: &str, consent: &str) -> String {
+    format!("telemetry_sink: {{kind: file, path: '{path}', consent: {consent}}}")
+}
+
+#[test]
+fn a_file_sink_writes_after_a_yes_and_posts_nothing() {
+    let mut sent = Sent::new(&file_sink("~/company/counts.jsonl", "ask"));
+    sent.events = "off";
+    let path = sent.home.base.join("company/counts.jsonl");
+    sent.queue(1);
+    let out = sent.send();
+    assert!(
+        out.contains("Write anonymous usage counts to the file"),
+        "{out}"
+    );
+    assert!(!path.exists(), "nothing before a yes");
+
+    let (code, out, err) = sent.run(&["telemetry", "on"]);
+    assert_eq!(code, 0, "{out}{err}");
+    sent.queue(2);
+    let (code, preview, err) = sent.run(&["telemetry", "send", "--dry-run", "--json"]);
+    assert_eq!(code, 0, "{preview}{err}");
+    let preview: serde_json::Value = serde_json::from_str(&preview).unwrap();
+    assert_eq!(preview["events_pending"], 2, "{preview}");
+    assert!(!path.exists(), "a preview writes nothing");
+
+    let out = sent.send();
+    assert!(out.contains("sent 2 event(s)"), "{out}");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(preview["body"].as_str(), Some(text.as_str()));
+    for line in text.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(record["event"], "cli.run", "{line}");
+        assert_eq!(record["command"], "start", "{line}");
+    }
+    assert!(sent.send().contains("sent 0 event(s)"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    let (_, status, _) = sent.run(&["telemetry", "status"]);
+    assert!(
+        status.contains("sink: file to ~/company/counts.jsonl"),
+        "{status}"
+    );
+    assert_eq!(sent.posts(), 0);
+}
+
+/// A refused write keeps the cursor, so the events leave on a later send.
+#[test]
+fn a_file_sink_behind_a_link_keeps_the_events_queued() {
+    let mut sent = Sent::new(&file_sink("~/company/counts.jsonl", "managed"));
+    sent.events = "off";
+    let outside = sent.home.base.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, sent.home.base.join("company")).unwrap();
+    sent.send();
+    let start = sent.offset("telemetry-hec.json");
+    sent.queue(1);
+    let (code, out, err) = sent.run(&["telemetry", "send"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!((out + &err).contains("the events stay queued"));
+    assert_eq!(sent.offset("telemetry-hec.json"), start);
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+
+    std::fs::remove_file(sent.home.base.join("company")).unwrap();
+    assert!(sent.send().contains("sent 1 event(s)"));
+    assert_eq!(sent.posts(), 0);
+}
+
+#[test]
+fn a_file_sink_in_a_synced_or_own_folder_writes_nothing() {
+    for (path, why) in [
+        ("~/Dropbox/counts.jsonl", "cloud-synced folder"),
+        (
+            "~/data/logs/events.jsonl",
+            "inside the careerbrew data folder",
+        ),
+    ] {
+        let mut sent = Sent::new(&file_sink(path, "managed"));
+        sent.events = "off";
+        sent.queue(1);
+        let log = std::fs::read_to_string(sent.log()).unwrap();
+        let out = sent.send();
+        assert!(out.contains(why), "{path}: {out}");
+        assert!(!sent.home.base.join("Dropbox").exists());
+        assert_eq!(std::fs::read_to_string(sent.log()).unwrap(), log);
+        assert_eq!(sent.posts(), 0);
+    }
 }

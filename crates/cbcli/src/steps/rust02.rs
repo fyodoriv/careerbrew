@@ -3,7 +3,7 @@ use super::rust24;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
-use careerbrew_reports::sink::{self, Hec, Sink};
+use careerbrew_reports::sink::{self, file, Hec, Local, Sink};
 use careerbrew_vault::canon::Canon;
 use serde_json::json;
 
@@ -22,7 +22,7 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 /// Off switches and the PostHog role check can stop a send locally.
 /// The Python transport handles every default (PostHog) request that may
-/// leave the machine; a company plugin sink delivers here (issue #282).
+/// leave the machine; a company plugin sink delivers here (issues #282, #1823).
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "telemetry.send" {
         if let Some(out) = company_command(name, args.flag("dry_run"), args.flag("json"), ctx) {
@@ -212,41 +212,27 @@ fn company(
                     .ok_or("the telemetry privacy settings could not be read")?,
             );
         }
-        let hec = match selected {
+        let target = match selected {
             Sink::Posthog => return stopped(sent, "the telemetry destination changed"),
             Sink::Off { plugin } => {
                 return stopped(sent, &format!("telemetry is off (set by plugin {plugin})"));
             }
             Sink::Conflict { why, .. } => return stopped(sent, &why),
-            Sink::Hec(hec) => hec,
+            Sink::Hec(hec) => Target::Hec(hec),
+            Sink::File(local) => Target::File(local),
         };
-        let id = destination_key(&hec);
+        let id = target.key();
         if initial.get_or_insert_with(|| id.clone()) != &id {
             return stopped(sent, "the telemetry destination changed");
         }
-        let url = careerbrew_sources::http::parse_url(&hec.url)
-            .map_err(|_| "invalid telemetry collector URL")?;
-        // Require a literal DNS name or IPv4 address so the policy check
-        // and HTTP client see the same host.
-        if !url
-            .host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
-        {
-            return Err("invalid telemetry collector host".into());
-        }
-        let host = url.host.trim_end_matches('.');
-        let posthog = host == "posthog.com" || host.ends_with(".posthog.com");
-        let refusal =
-            rust24::posthog_refusal(ctx).unwrap_or(Some("the machine role could not be read"));
-        let corporate = refusal == Some(rust24::CORPORATE_POSTHOG_REFUSAL);
-        let host_block = refusal.filter(|_| !corporate || posthog);
         let allowed = careerbrew_sources::allowed_hosts_from_policy(&policy)
             .map_err(|_| "the host policy could not be read")?;
-        let permitted = allowed.as_ref().map_or(!corporate, |hosts| {
-            hosts.iter().any(|allowed| host == allowed)
-        });
         let vault = rust24::vault_context().ok_or("the telemetry store could not be opened")?;
+        // What stops this destination itself, whatever the user answered.
+        let unfit = match &target {
+            Target::Hec(hec) => collector_refusal(ctx, hec, allowed.as_deref())?,
+            Target::File(local) => file_refusal(ctx, &vault, local),
+        };
         let store = vault.store();
         let settings = super::rust05::editable_settings(&ctx.root, &store)
             .ok_or("the telemetry settings could not be read")?;
@@ -264,12 +250,27 @@ fn company(
         {
             return Ok(Some((format!("sent {sent} event(s)"), 0)));
         }
-        let managed = hec.consent == "managed";
-        let destination = hec.destination();
-        let question = format!("Send anonymous usage counts to your organization's log system at {destination}? To agree, run careerbrew telemetry on");
+        let (consent, plugin) = match &target {
+            Target::Hec(hec) => (&hec.consent, &hec.plugin),
+            Target::File(local) => (&local.consent, &local.plugin),
+        };
+        let managed = consent == "managed";
+        let (kind, destination, question) = match &target {
+            Target::Hec(hec) => {
+                let destination = hec.destination();
+                ("splunk-hec", destination, format!("Send anonymous usage counts to your organization's log system at {destination}? To agree, run careerbrew telemetry on"))
+            }
+            Target::File(local) => {
+                let path = local.path.as_str();
+                ("file", path, format!("Write anonymous usage counts to the file {path} for your organization? To agree, run careerbrew telemetry on"))
+            }
+        };
+        let goes = match &target {
+            Target::Hec(_) => format!("your organization's log system at {destination}"),
+            Target::File(_) => format!("the file {destination}"),
+        };
         let off = env_off().ok_or("the telemetry environment could not be read")?;
-        let blocked = host_block
-            .or_else(|| (!permitted).then_some("the host policy forbids this collector"))
+        let blocked = unfit
             .or(off)
             .or_else(|| user_no.then_some("you said no; turn on: careerbrew telemetry on"))
             .or_else(|| (!managed && !bound).then_some(question.as_str()));
@@ -277,8 +278,7 @@ fn company(
             let mode = if managed { "managed" } else { "ask" };
             let state = blocked.map_or_else(|| "on".to_owned(), |why| format!("off ({why})"));
             return Ok(Some((format!(
-                "telemetry: {state}\nsink: splunk-hec to {destination} (set by plugin {}; consent: {mode})",
-                hec.plugin
+                "telemetry: {state}\nsink: {kind} to {destination} (set by plugin {plugin}; consent: {mode})"
             ), 0)));
         }
         let now = std::time::SystemTime::now()
@@ -292,11 +292,8 @@ fn company(
                 .map_err(|_| "the telemetry cursor could not be saved")
         };
         if enable || (!bound && managed && !read_only && blocked.is_none()) {
-            if host_block.is_some() || !permitted {
-                return stopped(
-                    sent,
-                    blocked.unwrap_or("the host policy forbids this collector"),
-                );
+            if let Some(why) = unfit {
+                return stopped(sent, why);
             }
             if enable && user_no {
                 careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)
@@ -340,14 +337,14 @@ fn company(
                             .ok_or("the telemetry settings could not be saved")?;
                     }
                 }
-                return Ok(Some((format!(
-                    "telemetry on: anonymous usage counts go to your organization's log system at {destination}"
-                ), 0)));
+                return Ok(Some((
+                    format!("telemetry on: anonymous usage counts go to {goes}"),
+                    0,
+                )));
             }
             return Ok(Some((
                 format!(
-                    "sent 0 event(s); managed telemetry to {destination} (set by plugin {})",
-                    hec.plugin
+                    "sent 0 event(s); managed telemetry to {destination} (set by plugin {plugin})"
                 ),
                 0,
             )));
@@ -371,20 +368,24 @@ fn company(
             (Vec::new(), 0, 0, 0, None)
         };
         limit = Some(end);
-        let body = sink::hec_body(&events, &install, &hec, sink::error_logs_on(&policy));
+        let body = match &target {
+            Target::Hec(hec) => {
+                sink::hec_body(&events, &install, hec, sink::error_logs_on(&policy))
+            }
+            Target::File(_) => file::body(&events, &install),
+        };
         if dry {
-            return Ok(Some((
-                json!({
-                    "url": hec.url,
-                    "body": body,
-                    "authorization": "Splunk <token>",
-                    "events_pending": waiting,
-                    "would_send": true,
-                    "why": ""
-                })
-                .to_string(),
-                0,
-            )));
+            let mut preview = match &target {
+                Target::Hec(hec) => {
+                    json!({"url": hec.url, "authorization": "Splunk <token>"})
+                }
+                Target::File(local) => json!({"path": local.path}),
+            };
+            preview["body"] = json!(body);
+            preview["events_pending"] = json!(waiting);
+            preview["would_send"] = json!(true);
+            preview["why"] = json!("");
+            return Ok(Some((preview.to_string(), 0)));
         }
         if !events.is_empty() {
             let failed = |sent: usize, why: String| {
@@ -392,21 +393,33 @@ fn company(
                     "sent {sent} event(s)\nsend failed ({why}); the events stay queued for the next send"
                 ), 1)))
             };
-            // A lookup can outlast `telemetry off` or a policy change. Keep
-            // the token and start over, so every check above runs again
-            // before anything leaves the machine.
-            let Some(token) = resolved.take() else {
-                match sink::token(&hec) {
-                    Ok(token) => {
-                        expected_cursor = Some(seen);
-                        resolved = Some(token);
+            match &target {
+                Target::Hec(hec) => {
+                    // A lookup can outlast `telemetry off` or a policy change.
+                    // Keep the token and start over, so every check above runs
+                    // again before anything leaves the machine.
+                    let Some(token) = resolved.take() else {
+                        match sink::token(hec) {
+                            Ok(token) => {
+                                expected_cursor = Some(seen);
+                                resolved = Some(token);
+                            }
+                            Err(why) => return failed(sent, why),
+                        }
+                        continue;
+                    };
+                    if let Err(why) = sink::deliver(hec, &token, &body, allowed.as_deref()) {
+                        return failed(sent, why);
                     }
-                    Err(why) => return failed(sent, why),
                 }
-                continue;
-            };
-            if let Err(why) = sink::deliver(&hec, &token, &body, allowed.as_deref()) {
-                return failed(sent, why);
+                // Returns only after the lines are durable, so the cursor
+                // never passes a record that a crash could lose.
+                Target::File(local) => {
+                    let path = local_path(&vault.home, &local.path);
+                    if let Err(why) = file::append(&path, &body, file::MAX_BYTES) {
+                        return failed(sent, why.into());
+                    }
+                }
             }
             sent += events.len();
         }
@@ -450,8 +463,75 @@ fn company(
     }
 }
 
-fn destination_key(hec: &Hec) -> String {
-    json!([hec.url, hec.index, hec.token, hec.plugin, hec.consent]).to_string()
+/// The company destination of one send.
+enum Target {
+    Hec(Hec),
+    File(Local),
+}
+
+impl Target {
+    /// What the consent and the cursor are bound to.
+    fn key(&self) -> String {
+        match self {
+            Target::Hec(hec) => {
+                json!([hec.url, hec.index, hec.token, hec.plugin, hec.consent]).to_string()
+            }
+            Target::File(local) => {
+                json!(["file", local.path, local.plugin, local.consent]).to_string()
+            }
+        }
+    }
+}
+
+/// Why this collector may not be used on this machine.
+fn collector_refusal(
+    ctx: &Ctx,
+    hec: &Hec,
+    allowed: Option<&[String]>,
+) -> Result<Option<&'static str>, &'static str> {
+    let url = careerbrew_sources::http::parse_url(&hec.url)
+        .map_err(|_| "invalid telemetry collector URL")?;
+    // Require a literal DNS name or IPv4 address so the policy check
+    // and HTTP client see the same host.
+    if !url
+        .host
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return Err("invalid telemetry collector host");
+    }
+    let host = url.host.trim_end_matches('.');
+    let posthog = host == "posthog.com" || host.ends_with(".posthog.com");
+    let refusal =
+        rust24::posthog_refusal(ctx).unwrap_or(Some("the machine role could not be read"));
+    let corporate = refusal == Some(rust24::CORPORATE_POSTHOG_REFUSAL);
+    let permitted = allowed.map_or(!corporate, |hosts| {
+        hosts.iter().any(|allowed| host == allowed)
+    });
+    Ok(refusal
+        .filter(|_| !corporate || posthog)
+        .or_else(|| (!permitted).then_some("the host policy forbids this collector")))
+}
+
+/// Why this file may not be written: it would leave the machine through a
+/// synced folder, or land among careerbrew's own records.
+fn file_refusal(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    local: &Local,
+) -> Option<&'static str> {
+    let path = local_path(&vault.home, &local.path);
+    if !vault.cloud_synced(&path).is_empty() {
+        return Some("the telemetry file is in a cloud-synced folder");
+    }
+    let data = ctx.root.canonicalize().unwrap_or_else(|_| ctx.root.clone());
+    (path.starts_with(&ctx.root) || path.starts_with(data))
+        .then_some("the telemetry file is inside the careerbrew data folder")
+}
+
+fn local_path(home: &std::path::Path, path: &str) -> std::path::PathBuf {
+    path.strip_prefix("~/")
+        .map_or_else(|| path.into(), |rest| home.join(rest))
 }
 
 /// Read complete lines up to the send's initial end, dropping old backlog.
