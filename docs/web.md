@@ -151,7 +151,7 @@ Every view is built to a measured comfort budget (goal 2026-10-22, the `ui-ux-ra
 |---|---|
 | Serious or critical axe problems (WCAG 2.2 AA) | 0 |
 | Text under 14 px | 0 (body 15 px, card headings 16 px) |
-| Touch targets under 44 px, on a phone | 0 (an inline link gets an invisible 44 px tap area that does not move the text; a link inside a sentence needs the height only, as WCAG 2.5.8 exempts it) |
+| Click and touch targets under 44 px, on a phone and a desktop | 0 (an inline link gets an invisible 44 px tap area that does not move the text; a link inside a sentence needs the height only, as WCAG 2.5.8 exempts it) |
 | Text that spills out of its box (an id over a Week column, a number broken over two lines) | 0 |
 | Raw ISO dates in app text (code, typed values, and imported notes excepted) | 0: a day reads "Wed Oct 21", another year's "Sun Jan 17, 2027" (`keepDates` in `web/src/text.tsx`, `friendlyDay` in `web/src/dates.ts`; a run page's heading too, `report._words`) |
 | Pages that scroll sideways | 0 |

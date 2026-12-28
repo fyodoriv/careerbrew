@@ -71,14 +71,14 @@ p a:hover, li > a:not(.tree a):not(.report-list a):hover, dd a:hover { text-deco
 .app { background: linear-gradient(to right, var(--side) 215px, var(--line) 215px 216px, transparent 216px); }
 /* the sidebar scrolls on a short screen (its links pass 720 px); no scrollbar, so the layout keeps its width */
 .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-3); background: var(--side); border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-half) var(--space-2); font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
+.brand { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-half) var(--space-2); font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 .brand:hover { text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-control); background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
 .menu-toggle { display: none; }
 nav { display: flex; flex-direction: column; gap: var(--space-4); }
 .nav-group { display: flex; flex-direction: column; gap: var(--space-half); }
 .nav-label { padding: 0 var(--space-2) var(--space-1); font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-nav a { padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--text); }
+nav a { display: flex; align-items: center; min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--text); }
 nav a:hover { background: var(--hover); text-decoration: none; }
 nav a:active { background: var(--press); }
 nav a[aria-current="page"] { background: var(--active); font-weight: 600; }
@@ -392,18 +392,21 @@ input.filter { width: 100%; margin-bottom: var(--space-2); }
   .reader { padding: var(--space-4); }
   .hero { padding: var(--space-4); }
   .study { padding: var(--space-4); }
-  /* every control is at least 44 px to tap; an inline link gets an invisible tap area that does not move the text */
-  button, input, select, a.button { min-height: 44px; }
-  button { min-width: 44px; }
-  input[type="checkbox"], input[type="radio"] { min-height: 0; }
-  label:has(> input[type="checkbox"], > input[type="radio"]) { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; min-width: 44px; }
   summary { padding: var(--space-3) 0; }
-  main a:not(.button):not(.brand) { display: inline-block; min-width: 44px; min-height: 44px; padding: var(--space-3) 0; margin: calc(-1 * var(--space-3)) 0; vertical-align: top; }
-  /* a link inside a sentence keeps its 44 px height but not the width: a wide box pushed "Goals" away from its comma
-     (WCAG 2.5.8 exempts targets in a sentence) */
-  main p a:not(.button), main dd a:not(.button), main .callout a:not(.button) { min-width: 0; }
-  main .tree a:not(.button), main .report-list a:not(.button) { display: flex; align-items: center; min-height: 44px; padding: var(--space-2); margin: 0; }
 }
+/* Every control is at least 44 px to click or tap, on every screen (issue #284); an inline link gets an invisible
+   area that does not move the text. */
+a.button { min-height: 44px; }
+button { min-width: 44px; }
+input[type="checkbox"], input[type="radio"] { min-height: 0; }
+label:has(> input[type="checkbox"], > input[type="radio"]) { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; min-width: 44px; }
+main a:not(.button):not(.brand) { display: inline-block; min-width: 44px; min-height: 44px; padding: var(--space-3) 0; margin: calc(-1 * var(--space-3)) 0; vertical-align: top; }
+/* a link inside a sentence keeps its 44 px height but not the width: a wide box pushed "Goals" away from its comma
+   (WCAG 2.5.8 exempts targets in a sentence) */
+main p a:not(.button), main dd a:not(.button), main .callout a:not(.button) { min-width: 0; }
+main .tree a:not(.button), main .report-list a:not(.button) { display: flex; align-items: center; min-height: 44px; padding: var(--space-2); margin: 0; }
+/* the job switch and guide links have 44 px rows of their own on a wide screen */
+@media (min-width: 761px) { main .switch :is(td, li) a, main .guides a { margin: 0; padding: 0; } }
 .explain { margin-top: 0; }
 .report { margin-top: var(--space-4); }
 .report .search { margin-top: var(--space-2); }
@@ -495,7 +498,7 @@ dl.explain dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- folds and compact rows (blind design judge, goal 2026-10-22) ---------- */
 /* Library: a long section folds to its heading and count */
-.tree > summary { list-style-position: inside; min-height: 32px; padding: var(--space-1) 0; }
+.tree > summary { list-style-position: inside; }
 .tree > summary h3 { display: inline; margin: 0; }
 /* Setup: settings fold by topic; in a narrow box a setting is one row of name and value, its help and source under it */
 .settings-group { margin-top: 0; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
@@ -517,9 +520,6 @@ dl.explain dd { margin: 0; overflow-wrap: anywhere; }
 /* Notifications: the actions stay one row of equal buttons, wrapping as a group */
 li[data-notification] > .quick-add { gap: var(--space-2); }
 li[data-notification] > .quick-add > * { flex: 0 0 auto; }
-@media (max-width: 760px) {
-  .tree > summary, .settings-group > summary { min-height: 44px; padding: var(--space-3) 0; }
-}
 /* a block says what it is (issue #147): a quiet "What is this?" line under its title */
 .about { margin: 0 0 var(--space-2); }
 .about > summary { display: inline-block; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
@@ -548,8 +548,8 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .report-reader > .about { padding: var(--space-3) var(--space-4) 0; }
 
 /* Actions: the name on its own line, the help under it, so a tall button never stretches the help's line spacing */
-.rows li > button.link { display: block; min-height: 0; padding: var(--space-half) 0; }
-@media (max-width: 760px) { .rows li > button.link { min-height: 44px; width: 100%; } }
+.rows li > button.link { display: block; margin: calc(-1 * var(--space-2)) 0; padding: var(--space-half) 0; }
+@media (max-width: 760px) { .rows li > button.link { margin: 0; width: 100%; } }
 
 /* a block with no card of its own (Standup's rows and groups): its title, then its "What is this?" line */
 .block-head { display: grid; gap: var(--space-1); }
