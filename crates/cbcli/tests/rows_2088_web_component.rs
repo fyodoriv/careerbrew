@@ -1524,9 +1524,7 @@ fn prep_counts_and_ranked_draft_saves_are_native() {
 }
 
 #[test]
-fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
-    use std::net::TcpListener;
-    use std::time::Duration;
+fn the_front_rejects_invalid_goals_even_with_a_short_body() {
     let _held = env();
     let home = Home::new(&[]);
     let state = home.front(NOW);
@@ -1545,29 +1543,10 @@ fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
             ],
             http09: false,
         };
-        // The server answers these itself. The relay below stays for the rest.
         let Outcome::Answer(direct) = state.handle(&request, body.as_bytes()) else {
             panic!("{method} {declared} was handed over");
         };
         assert_eq!(direct.status, status, "{method} {declared}");
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let answer = format!("HTTP/1.0 {status} Error\r\nContent-Length: 0\r\n\r\n");
-        std::thread::scope(|s| {
-            let handler=s.spawn(||{
-                let (mut stream,_)=listener.accept().unwrap();
-                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-                let expected=format!("{method} /api/goals HTTP/1.0\r\nX-Careerbrew-Token: synthetic-token\r\nContent-Length: {declared}\r\nHost: 127.0.0.1:{port}\r\n\r\n{body}");
-                let mut received=vec![0;expected.len()];
-                stream.read_exact(&mut received).unwrap();
-                assert_eq!(received,expected.as_bytes());
-                if declared>body.len(){assert_eq!(stream.read(&mut [0]).unwrap(),0);}
-                stream.write_all(answer.as_bytes()).unwrap();
-            });
-            let reply = careerbrew_web::server::forward(port, &request, body.as_bytes()).unwrap();
-            handler.join().unwrap();
-            assert_eq!(reply, answer.as_bytes());
-        });
         assert!(!home.data.join("goals.yaml").exists());
     }
 }

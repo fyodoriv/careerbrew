@@ -422,6 +422,12 @@ pub fn checkup_fixture(h: &mut Home) {
         "aarch64" if cfg!(target_os = "macos") => "arm64",
         arch => arch,
     };
+    // Intentional difference: checkup now names the Rust binary. Only
+    // normalize a matching CPU pair to the recorded label.
+    h.aliases.push((
+        format!("Rust architecture {cpu} on {cpu} hardware"),
+        "venv architecture on matching hardware",
+    ));
     h.aliases.push((
         format!("venv architecture {cpu} on {cpu} hardware"),
         "venv architecture on matching hardware",

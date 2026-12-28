@@ -5,8 +5,7 @@
 //! and the rest), the error envelopes, `/api/changes`, `/api/tab-key`, unknown
 //! GET routes and the built web files. A route marked `Ported` is answered by
 //! `views` when its input has a shape the native view serves, and refused
-//! with a JSON repair otherwise. Tests may attach a loopback listener
-//! to verify that a handled request cannot be forwarded twice.
+//! with a JSON repair otherwise.
 
 use crate::backend::PublicFacts;
 use crate::http::{self, Request, Response};
@@ -22,7 +21,6 @@ use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -44,24 +42,20 @@ pub const JOB_PATHS: &[&str] = &[
 pub const VOICE_MAX_BYTES: i64 = 12_000_000;
 pub const POST_MAX_BYTES: i64 = 64_000;
 
-/// The 502 of a view only Python builds, where there is no interpreter.
-pub const NO_PYTHON: &str = "The server could not read this request. Check the input and saved files, then retry. Nothing was changed.";
+/// The repair for an unreadable view.
+pub const READ_REFUSED: &str = "The server could not read this request. Check the input and saved files, then retry. Nothing was changed.";
 
-/// The 502 of a write that this server did not run and cannot hand over.
+/// The repair for a write that did not start.
 pub const WRITE_REFUSED: &str = "The server could not apply this change. Check the submitted values and saved files, then retry. Nothing was changed.";
 
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
 
-/// Who answers a route: this server, or the Python handler until the named
-/// step ports the route's domain.
+/// The native handler responsible for a route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
     Native,
-    /// Answered by `views` once the named step has merged; a shape the view
-    /// does not serve is forwarded to the Python handler.
     Ported(&'static str),
-    Python(&'static str),
 }
 
 pub struct Route {
@@ -88,28 +82,6 @@ impl Route {
 /// A view whose saved records cannot be read ends here, with one sentence.
 fn stopped(message: &str) -> Option<crate::views::Answer> {
     Some(Err((500, message.to_owned())))
-}
-
-fn record_forward(root: &Path, req: &Request) {
-    let (name, reason) = match route(&req.method, req.path()) {
-        Some(r) => (
-            r.handover_name(),
-            if matches!(r.owner, Python(_)) {
-                "webroute"
-            } else {
-                "webguard"
-            },
-        ),
-        None => (String::from("web.other"), "unmapped"),
-    };
-    emit(
-        root,
-        "web.python_handoff",
-        vec![
-            ("command", Canon::Str(name)),
-            ("reason", Canon::Str(reason.into())),
-        ],
-    );
 }
 
 const fn get(path: &'static str, owner: Owner) -> Route {
@@ -145,7 +117,7 @@ const fn post_prefix(path: &'static str, owner: Owner) -> Route {
     }
 }
 
-use Owner::{Native, Ported, Python};
+use Owner::{Native, Ported};
 
 /// Every API route of `server.py`, with its owner. `/api/session*` and the
 /// static files are handled before this table, natively.
@@ -171,7 +143,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/standup", Ported("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Ported("rust-09")),
-    // The blocks of `focus_views`; the planner blocks forward.
+    // Both focus and planner blocks use this prefix.
     get_prefix("/api/focus/", Ported("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
@@ -223,11 +195,8 @@ pub const ROUTES: &[Route] = &[
 ];
 
 /// The owner of `method path`: an exact route first, then the longest prefix.
-/// An unknown POST still goes to Python, which checks the body before its 404.
 pub fn owner(method: &str, path: &str) -> Option<Owner> {
-    route(method, path)
-        .map(|r| r.owner)
-        .or_else(|| (method == "POST").then_some(Python("rust-25")))
+    route(method, path).map(|r| r.owner)
 }
 
 fn route(method: &str, path: &str) -> Option<&'static Route> {
@@ -307,8 +276,6 @@ pub struct State {
     pub tab_key: String,
     pub dist: PathBuf,
     response_cache: crate::response_cache::ResponseCache,
-    /// The Python handler's private port; 0 while none answers.
-    pub backend: Arc<AtomicU16>,
     public_facts: Option<PublicFacts>,
     practice_runner: Option<crate::teach_view::PracticeRunnerFactory>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
@@ -525,7 +492,6 @@ impl State {
             tab_key: new_tab_key(),
             dist,
             response_cache: Default::default(),
-            backend: Arc::new(AtomicU16::new(0)),
             public_facts: None,
             practice_runner: None,
             views_seen: Mutex::new(HashSet::new()),
@@ -773,8 +739,7 @@ impl State {
     fn store_owner_proof(&self) {
         if !self.tokens.pinned.is_empty() {
             self.web_token_at(token::proof_now(&self.ctx));
-            // The token is not the action's own change, and nothing was
-            // written before it: Python may still run a handed-over action.
+            // Saving the proof alone does not mean the action started.
             careerbrew_vault::write_mark::reset();
         }
     }
@@ -1009,7 +974,7 @@ impl State {
     }
 
     /// A ported GET view: `native_get`, or a read-only view of `reads`
-    /// (which may answer an API error). None forwards the request.
+    /// (which may answer an API error). None requests a repair.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
@@ -1146,7 +1111,7 @@ impl State {
         );
     }
 
-    /// One request. `Forward` asks the caller to relay it to the Python handler.
+    /// A declined request gets its repair at the HTTP boundary.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         careerbrew_day::meetings::forget_link();
         let outcome = self.handle_once(req, body);
@@ -1154,7 +1119,7 @@ impl State {
             return Outcome::Answer(send_json(400, &json::error(&error), &[]));
         }
         match outcome {
-            // Python would fetch the calendar link a second time.
+            // A calendar read already happened. Do not suggest repeating it.
             Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => Outcome::Answer(
                 send_json(500, &json::error(careerbrew_day::meetings::LINK_STOP), &[]),
             ),
@@ -1233,7 +1198,6 @@ impl State {
                             None => return Outcome::Forward(step),
                         }
                     }
-                    Some(Python(step)) => return Outcome::Forward(step),
                     None => None,
                 };
                 match native {
@@ -1255,8 +1219,7 @@ impl State {
                     Some(Ported(step)) => self
                         .native_post(req, &path, body)
                         .unwrap_or(Outcome::Forward(step)),
-                    Some(Python(step)) if route("POST", &path).is_some() => Outcome::Forward(step),
-                    // Python checks the body first, then says 404.
+                    // Validate the body before returning 404.
                     _ => self.native_post(req, &path, body).unwrap_or_else(|| {
                         Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[]))
                     }),
@@ -1276,7 +1239,7 @@ impl State {
     /// `Handler.do_POST` for a ported route, after the guard: the length
     /// check, a JSON object body, the view, the cache clear and `web.act`.
     /// Invalid lengths and bodies are refused before a save, in Python's words.
-    /// Other unsupported requests keep the backend answer.
+    /// The HTTP boundary adds the repair for unsupported inputs.
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
         let task_request = path == "/api/tasks"
@@ -1316,7 +1279,7 @@ impl State {
                 }
                 // The profession route has its own reader.
                 Err(_) if path == crate::profession::PATH => return None,
-                // A body that Python reads and serde does not is handed over.
+                // Preserve the parser diagnostic when available.
                 Err(_) => {
                     let error = crate::pyjson::loads(body).err()?;
                     let text = format!("bad request: {error}");
@@ -1400,7 +1363,6 @@ impl State {
         // except for a route that changes no view (`KEEPS_CACHE`).
         if !crate::acts::keeps_cache(path) {
             self.response_cache.clear();
-            self.clear_python_cache(req);
         }
         let status = match &answer {
             Ok(_) => "ok",
@@ -1441,34 +1403,9 @@ impl State {
             );
         }
     }
-
-    /// The owner acted natively: the Python handler's cached views must
-    /// rebuild too. Any POST it answers clears its cache, even one it refuses
-    /// with 404, so send it one to a path it does not know. Best effort: with
-    /// no handler there is no cache.
-    fn clear_python_cache(&self, req: &Request) {
-        let port = self.backend.load(Ordering::SeqCst);
-        if port == 0 {
-            return;
-        }
-        let token = req.header("X-Careerbrew-Token").unwrap_or("");
-        let raw = format!(
-            "POST {CACHE_CLEAR_PATH} HTTP/1.0\r\nX-Careerbrew-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nHost: 127.0.0.1:{port}\r\n\r\n{{}}"
-        );
-        let Ok(mut up) = TcpStream::connect(("127.0.0.1", port)) else {
-            return;
-        };
-        let _ = up.set_read_timeout(Some(Duration::from_secs(30)));
-        if up.write_all(raw.as_bytes()).is_ok() {
-            let mut sink = Vec::new();
-            let _ = up.read_to_end(&mut sink);
-        }
-    }
 }
 
-/// Run a native handler so that a saved change never runs twice. A panic or a "forward this"
-/// (None) before the first data write forwards. After that write both answer
-/// 500: the Python handler would repeat the change.
+/// After the first write, report a partial change instead of a safe refusal.
 pub(crate) fn once<T>(
     run: impl FnOnce() -> Option<Result<T, (u16, String)>>,
 ) -> Option<Result<T, (u16, String)>> {
@@ -1486,10 +1423,6 @@ pub(crate) fn once<T>(
             })
         })
 }
-
-/// The path a native POST sends to clear the Python handler's cache. It is no
-/// route, so Python answers 404 and changes nothing else.
-pub const CACHE_CLEAR_PATH: &str = "/api/rust25/cache-clear";
 
 /// `_act_route`: the fixed name of a data-changing control; an id never leaves.
 pub fn act_route(path: &str) -> String {
@@ -1513,6 +1446,7 @@ pub fn act_route(path: &str) -> String {
 
 pub enum Outcome {
     Answer(Response),
+    /// The handler declined this input before any write. The HTTP layer supplies the repair.
     Forward(&'static str),
 }
 
@@ -1577,9 +1511,7 @@ fn open_with(entry: &str, url: &str, silence_stderr: bool) -> bool {
     }
 }
 
-/// How many request body bytes the front reads before it answers or forwards:
-/// a POST with a valid, allowed Content-Length; nothing otherwise, so the
-/// Python handler refuses a bad length before any body arrives.
+/// Read only a POST body with a valid length. Reject bad lengths immediately.
 fn body_len(req: &Request) -> usize {
     if req.method != "POST" {
         return 0;
@@ -1601,8 +1533,6 @@ fn post_limit(path: &str) -> i64 {
     }
 }
 
-const HOP: &[&str] = &["host", "connection", "keep-alive", "proxy-connection"];
-
 /// The pinned token, taken out of this process's environment, so that no
 /// program the server starts gets it. Call it before the server starts a
 /// thread or a program.
@@ -1612,34 +1542,6 @@ pub fn take_pinned_token() -> Option<String> {
         .filter(|token| !token.is_empty());
     std::env::remove_var("CAREERBREW_SERVE_TOKEN");
     pinned
-}
-
-/// Relay one request to the Python handler on `port` and return its raw answer.
-pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>> {
-    relay(port, req, body, || {})
-}
-
-fn relay(port: u16, req: &Request, body: &[u8], sent: impl FnOnce()) -> std::io::Result<Vec<u8>> {
-    let mut up = TcpStream::connect(("127.0.0.1", port))?;
-    up.set_read_timeout(Some(Duration::from_secs(600)))?;
-    let mut head = format!("{} {} HTTP/1.0\r\n", req.method, req.target);
-    for (name, value) in &req.headers {
-        if !HOP.contains(&name.to_ascii_lowercase().as_str()) {
-            head.push_str(&format!("{name}: {value}\r\n"));
-        }
-    }
-    head.push_str(&format!("Host: 127.0.0.1:{port}\r\n\r\n"));
-    let mut bytes: Vec<u8> = head.chars().map(|c| c as u32 as u8).collect();
-    bytes.extend_from_slice(body);
-    up.write_all(&bytes)?;
-    sent();
-    if body.len() < body_len(req) {
-        // Relay the client's EOF so Python's rfile.read(length) can finish.
-        up.shutdown(Shutdown::Write)?;
-    }
-    let mut out = Vec::new();
-    up.read_to_end(&mut out)?;
-    Ok(out)
 }
 
 /// Serve a single accepted connection through the same dispatch as the listener.
@@ -1678,59 +1580,22 @@ pub fn serve_one(state: &State, stream: TcpStream) {
             let _ = write_answer(&mut stream, &response, req.http09);
         }
         Outcome::Forward(_step) => {
-            let port = state.backend.load(Ordering::SeqCst);
-            let answer = if port == 0 {
-                Err(std::io::Error::other("no backend"))
-            } else {
-                relay(port, &req, &body, || record_forward(&state.ctx.root, &req))
-            };
-            match answer {
-                Ok(raw) => {
-                    if req.method == "POST"
-                        && !crate::acts::keeps_cache(req.path())
-                        && content_length(&req)
-                            .is_ok_and(|n| (0..=post_limit(req.path())).contains(&n))
-                        && (body.is_empty()
-                            || serde_json::from_slice::<serde_json::Value>(&body)
-                                .is_ok_and(|value| value.is_object()))
-                    {
-                        state.response_cache.clear();
-                    }
-                    let raw = if req.http09 {
-                        http::body_of(&raw)
-                    } else {
-                        &raw
-                    };
-                    let _ = stream.write_all(raw);
-                }
-                Err(_) => {
-                    let message = no_python(&req.method, req.path(), port != 0);
-                    // Python's answer for a warmed view that fails (#1995).
-                    let warmed = req.method == "GET" && crate::response_cache::warmed(&req.target);
-                    let status = if warmed { 500 } else { 502 };
-                    let _ = write_answer(
-                        &mut stream,
-                        &send_json(status, &json::error(message), &[]),
-                        req.http09,
-                    );
-                }
-            }
+            let message = refusal_message(&req.method, req.path());
+            let warmed = req.method == "GET" && crate::response_cache::warmed(&req.target);
+            let status = if warmed { 500 } else { 502 };
+            let _ = write_answer(
+                &mut stream,
+                &send_json(status, &json::error(message), &[]),
+                req.http09,
+            );
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
 }
 
-/// The error for a request that only Python could answer, with no Python. A
-/// read also names why this server may have refused the data (#2148). A
-/// write gets its own sentence and no cause: some rows say what an action
-/// did, and none ran. Only a checkout without Python gets the write sentence.
-/// A write that was sent to a handler may have run.
-fn no_python(method: &str, path: &str, sent: bool) -> String {
-    if sent {
-        return "The server did not answer. Check the saved result before retrying.".to_owned();
-    }
+fn refusal_message(method: &str, path: &str) -> String {
     let base = if method == "GET" {
-        NO_PYTHON
+        READ_REFUSED
     } else {
         WRITE_REFUSED
     };
@@ -1765,7 +1630,7 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        // The Python child must not inherit the listener: it would hold the port too.
+        // Child processes must not keep the port open.
         libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
         let one: libc::c_int = 1;
         libc::setsockopt(
@@ -1879,13 +1744,21 @@ mod tests {
     }
 
     #[test]
+    fn an_http09_refusal_is_the_body_alone() {
+        let listener = bind(0).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let response = send_json(502, &json::error(READ_REFUSED), &[]);
+        write_answer(&mut listener.accept().unwrap().0, &response, true).unwrap();
+        let mut body = Vec::new();
+        client.read_to_end(&mut body).unwrap();
+        assert_eq!(body, response.body);
+    }
+
+    #[test]
     fn a_refused_write_has_its_own_sentence() {
-        assert!(no_python("POST", "/api/config", false).starts_with(WRITE_REFUSED));
-        assert!(no_python("PUT", "/api/goals", false).starts_with(WRITE_REFUSED));
-        // A write that reached a handler may have run, so it does not say
-        // that nothing was saved.
-        assert!(!no_python("POST", "/api/config", true).contains("Nothing was changed"));
-        assert!(no_python("GET", "/api/week", false).starts_with(NO_PYTHON));
+        assert!(refusal_message("POST", "/api/config").starts_with(WRITE_REFUSED));
+        assert!(refusal_message("PUT", "/api/goals").starts_with(WRITE_REFUSED));
+        assert!(refusal_message("GET", "/api/week").starts_with(READ_REFUSED));
     }
 
     #[test]
@@ -1902,7 +1775,7 @@ mod tests {
             Some(Ported("rust-21"))
         );
         assert_eq!(owner("GET", "/api/nope"), None);
-        assert_eq!(owner("POST", "/api/nope"), Some(Python("rust-25")));
+        assert_eq!(owner("POST", "/api/nope"), None);
         assert_eq!(owner("POST", "/api/tasks/t1/done"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/config"), Some(Ported("rust-02")));
         assert_eq!(owner("POST", "/api/config"), Some(Ported("rust-02")));
@@ -1929,7 +1802,6 @@ mod tests {
             Some(Ported("rust-20"))
         );
         assert_eq!(owner("GET", "/api/reports/latest"), Some(Ported("rust-24")));
-        assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
         let mut seen = std::collections::HashSet::new();
         for r in ROUTES {
             assert!(
@@ -2013,67 +1885,38 @@ mod tests {
             PathBuf::from("web/dist"),
         );
 
-        // A stand-in Python handler that accepts every forwarded request.
-        let python = TcpListener::bind("127.0.0.1:0").unwrap();
-        state
-            .backend
-            .store(python.local_addr().unwrap().port(), Ordering::SeqCst);
-        let forwarded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let count = Arc::clone(&forwarded);
-        std::thread::spawn(move || {
-            for stream in python.incoming() {
-                let mut stream = stream.unwrap();
-                let mut head = [0u8; 4096];
-                let read = stream.read(&mut head).unwrap_or(0);
-                if !String::from_utf8_lossy(&head[..read]).contains(CACHE_CLEAR_PATH) {
-                    count.fetch_add(1, Ordering::SeqCst);
-                }
-                let _ = stream.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}");
-            }
-        });
         let good = r#"{"rating":"good"}"#;
         let rows = || state.ctx.store().read_jsonl(&reviews, false).unwrap().len();
-        let sent = || forwarded.load(Ordering::SeqCst);
-
         // The server rejects malformed JSON before the review starts.
         let answer = ask(&state, "{");
         assert!(answer.starts_with("HTTP/1.0 400"), "{answer}");
         assert!(answer.ends_with(
             r#"{"error": "bad request: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}"#
         ), "{answer}");
-        assert_eq!(
-            (sent(), reviews.exists(), state_file.exists()),
-            (0, false, false)
-        );
+        assert_eq!((reviews.exists(), state_file.exists()), (false, false));
 
-        // Python handles a list in card-meta.json.
+        // A list in card-meta.json cannot be updated.
         state.ctx.store().write_text(&meta, "[1]").unwrap();
-        ask(&state, good);
-        assert_eq!(
-            (sent(), reviews.exists(), state_file.exists()),
-            (1, false, false)
-        );
+        assert!(ask(&state, good).starts_with("HTTP/1.0 502"));
+        assert_eq!((reviews.exists(), state_file.exists()), (false, false));
         std::fs::remove_file(&meta).unwrap();
 
-        // A panic before the first write forwards.
+        // A panic before the first write is safe to retry.
         PLANT.with(|plant| plant.set(Some(Plant::BeforeWrite)));
-        ask(&state, good);
-        assert_eq!(
-            (sent(), reviews.exists(), state_file.exists()),
-            (2, false, false)
-        );
+        assert!(ask(&state, good).starts_with("HTTP/1.0 502"));
+        assert_eq!((reviews.exists(), state_file.exists()), (false, false));
 
-        // A panic after it answers 500, forwards nothing and keeps one row.
+        // After the first write a panic answers 500 and keeps one row.
         PLANT.with(|plant| plant.set(Some(Plant::AfterWrite)));
         let answer = ask(&state, good);
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
-        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(rows(), 1);
 
         // The same request again is a second review, not a first one.
         PLANT.with(|plant| plant.set(None));
         let answer = ask(&state, good);
         assert!(answer.contains(r#""first": false"#), "{answer}");
-        assert_eq!((sent(), rows()), (2, 2));
+        assert_eq!(rows(), 2);
 
         // A sealed store without its key writes nothing.
         let before = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
@@ -2081,9 +1924,9 @@ mod tests {
             .iter()
             .all(|bytes| bytes.starts_with(careerbrew_vault::MAGIC)));
         std::fs::remove_file(std::env::var_os("CAREERBREW_KEY_FILE").unwrap()).unwrap();
-        ask(&state, good);
+        assert!(ask(&state, good).starts_with("HTTP/1.0 502"));
         let after = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
-        assert_eq!((sent(), before == after), (3, true));
+        assert_eq!(before, after);
     }
 
     #[test]
@@ -2122,7 +1965,10 @@ mod tests {
         let clock = Clock::now(&ctx.root).unwrap();
         let rows = || reader.rows(&reader.path("review.jsonl")).unwrap().len();
         let early = once(|| -> Option<crate::views::Answer> { panic!("before the write") });
-        assert!(early.is_none(), "a panic before the write forwards");
+        assert!(
+            early.is_none(),
+            "a panic before the write permits a safe refusal"
+        );
         assert_eq!(rows(), 0);
         let review = Review {
             values: Vec::new(),
@@ -2175,10 +2021,10 @@ mod tests {
         client.join().unwrap()
     }
 
-    /// The body of `the_day_log_route_caches_and_forwards`, run from a folder
+    /// The body of `the_day_log_route_caches_and_refuses`, run from a folder
     /// whose `careerbrew-native` is a stand-in.
     #[test]
-    #[ignore = "run by the_day_log_route_caches_and_forwards beside a stand-in binary"]
+    #[ignore = "run by the_day_log_route_caches_and_refuses beside a stand-in binary"]
     fn daylog_route_child() {
         let ctx = Context::from_env().unwrap();
         let root = ctx.root.clone();
@@ -2188,21 +2034,6 @@ mod tests {
             Some("synthetic".into()),
             PathBuf::from("web/dist"),
         );
-        let python = TcpListener::bind("127.0.0.1:0").unwrap();
-        state
-            .backend
-            .store(python.local_addr().unwrap().port(), Ordering::SeqCst);
-        let forwarded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let count = Arc::clone(&forwarded);
-        std::thread::spawn(move || {
-            for stream in python.incoming() {
-                let mut stream = stream.unwrap();
-                let mut head = [0u8; 4096];
-                let _ = stream.read(&mut head);
-                count.fetch_add(1, Ordering::SeqCst);
-                let _ = stream.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 6\r\n\r\npython");
-            }
-        });
         // An empty query is no query; any other is its own cache entry.
         for (query, cache) in [
             ("?", "miss"),
@@ -2218,7 +2049,6 @@ mod tests {
             assert!(answer.contains(&header), "{query}: {answer}");
             assert!(answer.contains("Cache-Control: no-store\r\n"), "{answer}");
         }
-        assert_eq!(forwarded.load(Ordering::SeqCst), 0);
         std::fs::write(root.join("started"), "").unwrap();
         let answer = read_daylog(&state, "?x=failed");
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
@@ -2226,27 +2056,21 @@ mod tests {
             answer.contains("check the day log before you retry"),
             "{answer}"
         );
-        assert_eq!(forwarded.load(Ordering::SeqCst), 0);
         std::fs::remove_file(root.join("started")).unwrap();
 
         std::fs::write(root.join("refuse"), "").unwrap();
         let answer = read_daylog(&state, "?x=3");
-        assert!(answer.ends_with("python"), "{answer}");
-        assert_eq!(forwarded.load(Ordering::SeqCst), 1);
-        // An installed server has no relay. A refused read still gets JSON.
-        state.backend.store(0, Ordering::SeqCst);
-        let answer = read_daylog(&state, "?x=4");
+        assert!(answer.starts_with("HTTP/1.0 5"), "{answer}");
         let (_, body) = answer.split_once("\r\n\r\n").unwrap();
         let repair: serde_json::Value = serde_json::from_str(body).unwrap();
         assert!(
-            repair["error"].as_str().unwrap().starts_with(NO_PYTHON),
+            repair["error"].as_str().unwrap().starts_with(READ_REFUSED),
             "{answer}"
         );
-        assert_eq!(forwarded.load(Ordering::SeqCst), 1);
     }
 
     #[test]
-    fn the_day_log_route_caches_and_forwards() {
+    fn the_day_log_route_caches_and_refuses() {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path().join("data")).unwrap();

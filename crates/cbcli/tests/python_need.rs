@@ -341,7 +341,6 @@ fn measure(cases: &Cases, kind: &str) -> String {
             if route.prefix { "*" } else { "" }
         );
         let reason = match route.owner {
-            Owner::Python(_) => "forwarded",
             Owner::Ported(_) => "ported",
             Owner::Native => "native-route",
         };

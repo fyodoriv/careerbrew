@@ -75,31 +75,7 @@ fn own_arch() -> Option<&'static str> {
     }
 }
 
-/// The CPU a thin Mach-O or ELF executable is built for, in `platform.machine()`
-/// names; None for any other file (a fat binary, a script).
-fn file_arch(path: &Path) -> Option<&'static str> {
-    use std::io::Read;
-    let mut head = [0u8; 20];
-    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
-    if head[..4] == [0xcf, 0xfa, 0xed, 0xfe] {
-        return match u32::from_le_bytes([head[4], head[5], head[6], head[7]]) {
-            0x0100_000c => Some("arm64"),
-            0x0100_0007 => Some("x86_64"),
-            _ => None,
-        };
-    }
-    if head[..4] == [0x7f, b'E', b'L', b'F'] && head[5] == 1 {
-        return match u16::from_le_bytes([head[18], head[19]]) {
-            0x3e => Some("x86_64"),
-            0xb7 => Some("aarch64"),
-            _ => None,
-        };
-    }
-    None
-}
-
 const NO_KEY: &str = "The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.";
-const OTHER_CPU: &str = "The Python in .venv is built for another CPU, so move the old .venv out of the checkout and run `careerbrew checkup` again.";
 const NO_TOOL: &str = "A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.";
 
 /// A machine state the checkup cannot work in: say what to do, write nothing.
@@ -112,29 +88,16 @@ fn blocked(why: &str) -> Option<Outcome> {
     })
 }
 
-/// The checkout's venv Python is known to be built for another CPU.
-fn other_cpu() -> Option<bool> {
-    let py = own_arch()?;
-    Some(
-        super::checkout_python()
-            .as_deref()
-            .and_then(file_arch)
-            .is_some_and(|found| found != py),
-    )
-}
-
-/// `arch_step()`: the venv Python's CPU on this hardware. The venv Python
-/// is this binary's CPU; a venv Python known to be built for another CPU
-/// refuses.
+/// Check the architecture of the running program against the hardware.
 fn arch_row() -> Option<CheckRow> {
-    let py = own_arch()?;
+    let cpu = own_arch()?;
     let hw = if cfg!(target_os = "macos") {
         match std::process::Command::new("sysctl")
             .args(["-n", "hw.optional.arm64"])
             .output()
         {
             Ok(out) if String::from_utf8_lossy(&out.stdout).trim() == "1" => "arm64",
-            Ok(_) => py,
+            Ok(_) => cpu,
             // No `sysctl` on `PATH`: `arch_step` raises, and `checkup.run`
             // keeps the error's class name as the fix.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -143,17 +106,17 @@ fn arch_row() -> Option<CheckRow> {
             Err(_) => return None,
         }
     } else {
-        py
+        cpu
     };
-    Some(arch_result(hw, py))
+    Some(arch_result(hw, cpu))
 }
 
-/// The arch check for a venv of CPU `py` on `hw`.
-fn arch_result(hw: &str, py: &str) -> CheckRow {
+/// Compare the program CPU with the hardware.
+fn arch_result(hw: &str, cpu: &str) -> CheckRow {
     let pair = |a: &str| a == "arm64" || a == "aarch64";
-    let good = hw == py || (pair(hw) && pair(py));
+    let good = hw == cpu || (pair(hw) && pair(cpu));
     row(
-        &format!("venv architecture {py} on {hw} hardware"),
+        &format!("Rust architecture {cpu} on {hw} hardware"),
         good,
         if good { "" } else { ARCH_FIX },
     )
@@ -778,9 +741,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return blocked(NO_KEY);
     }
-    if other_cpu()? {
-        return blocked(OTHER_CPU);
-    }
     let plugins = redaction::installed()?;
     let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
     let scan_terms = redaction::plugin_terms(&plugins, 1)?;
@@ -1103,14 +1063,15 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
-    fn a_venv_built_for_another_cpu_names_the_fix() {
-        for (hw, py, ok) in [
+    fn a_program_built_for_another_cpu_names_the_fix() {
+        for (hw, cpu, ok) in [
             ("arm64", "x86_64", false),
             ("arm64", "arm64", true),
             ("aarch64", "arm64", true),
         ] {
-            let found = arch_result(hw, py);
-            assert_eq!(found.ok, ok, "{hw} {py}");
+            let found = arch_result(hw, cpu);
+            assert!(found.label.starts_with("Rust architecture "));
+            assert_eq!(found.ok, ok, "{hw} {cpu}");
             assert_eq!(
                 found.fix.contains("scripts/build-native.sh"),
                 !ok,

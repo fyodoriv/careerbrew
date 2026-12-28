@@ -2050,16 +2050,10 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - Python `--help` still comes from argparse: that is the one second path, and
     the parity test binds it to the stored help text. `rust-26` flips the
     direction, so the registry generates the parser.
-  - Parity: `crates/cbcli/tests/step_registry.rs` (committed files equal a fresh
-    export; all rows equal the parser walk; the rows print byte-equal to
-    the actions reference `capture_actions.rs` points at; every action has its
-    help text and a route line; the Python minor version matches
-    `.python-version`). The gate step `registry` runs
-    `cargo xtask gen-registry --check` and prints the fix line.
-    Since #2249 the gate step starts no Python: it checks that the committed
-    files agree with each other. Only `xtask/tests/gen_registry.rs` (the
-    hosted `xtask` job) still compares them with the live parser, with the
-    `.venv` Python; `step_registry.rs` replays recorded parser answers.
+  - `crates/cbcli/tests/step_registry.rs` checks the compiled rows against
+    the actions reference byte for byte. It checks help, native routes,
+    exclusive flags and policy notes without a parser recording (#1789).
+    Run `cargo xtask gen-registry --check` to check the committed files.
   - `careerbrew actions --json` output did not change, so the frozen capture
     references stay as they are.
   - The pilot binary exists: crate `crates/cbcli` (package `careerbrew-cli`,
@@ -7683,12 +7677,9 @@ that `json.dumps` writes: `, ` between items, `: ` after a key, and a
 `\uXXXX` escape for each character outside printable ASCII. A test compares
 this count with the header that Python recorded in each pinned HTTP fixture.
 
-One assertion needed no port: `test_the_live_catalog_equals_the_latest_successor`
-compared the live Python catalog with the newest frozen pair as JSON values.
-`live_parser_catalog_and_compiled_rows_match_the_current_frozen_pair` in
-`crates/cbcli/tests/step_registry.rs` compares the same two byte for byte, so
-the weaker check left with its module when the catalog successor tool moved
-to Rust.
+The `compiled_rows_match_the_current_catalog` test in
+`crates/cbcli/tests/step_registry.rs` compares the compiled Rust catalog
+with the latest frozen reference byte for byte.
 
 Observed: 28 of 28 tests pass. The planted change fails
 `feed_analysis_changes_only_its_own_actions`.
@@ -10113,7 +10104,7 @@ Compare the bytes. Run replay with a restricted PATH and no virtual
 environment. Count test files that still use the live harness.
 
 ```sh
-heavy-run scripts/step-oracle.sh record step_registry step_rust05 step_rust19 step_rust19ops step_rust20 step_rust28a step_rust28e3 step_rust28j
+heavy-run scripts/step-oracle.sh record step_rust05 step_rust19 step_rust19ops step_rust20 step_rust28a step_rust28e3 step_rust28j
 heavy-run scripts/step-oracle.sh replay
 git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
 ```
@@ -16501,3 +16492,19 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 0 references, 0 missed native executions and 0 registry or refusal failures.
 - **Pivot**: For 1 unsupported input that loses a repair or 1 missed execution, fix that path before shipping.
 - **Anchor**: [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+The listener returns a JSON repair when a view or action declines an input.
+A failure after a write still tells the user to check the saved result before retrying.
+Old handover events remain readable. A refusal creates no new handover event.
+
+The intentional difference in checkup is that an unrelated interpreter for another CPU cannot block the installed program.
+The row now says `Rust architecture` and compares the running binary with the hardware. A missing storage key still stops it before any write.
+Learner exercises can still run Python code.
+
+The last registry recording is archived unchanged at `crates/cbcli/tests/common/step_registry.json` outside the replay directory.
+Other suites retain their pinned reference commands and recorded answers.
+Native setup and terminal input use Rust. The obsolete `python-growth` task and its timing output are gone.
+
+For each wrapper comparison the probe has the same timestamp as the real xtask executable.
+It records dispatch outside the checkout and then runs xtask with the original arguments.
+The browser receipt tests already invoke xtask directly.

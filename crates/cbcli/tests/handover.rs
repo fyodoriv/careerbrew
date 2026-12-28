@@ -4,7 +4,6 @@ use careerbrew_web::server::{serve_one, State};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 fn request(front: &State, path: &str, body: &str) -> String {
@@ -33,7 +32,7 @@ fn table(home: &common::Home) -> String {
 }
 
 #[test]
-fn only_real_forwards_are_counted_and_only_registered_names_survive() {
+fn refusals_do_not_count_as_historical_handovers() {
     let home = common::prepare_setup(&common::Setup {
         id: "handover",
         cli: &[],
@@ -55,30 +54,7 @@ fn only_real_forwards_are_counted_and_only_registered_names_survive() {
     assert!(request(&front, "/api/inbox/secret", "{}").contains("502"));
     assert!(!path.exists());
 
-    // The loopback handler only acknowledges delivery. No real account is used.
-    let backend = TcpListener::bind("127.0.0.1:0").unwrap();
-    front
-        .backend
-        .store(backend.local_addr().unwrap().port(), Ordering::SeqCst);
-    let handler = std::thread::spawn(move || {
-        for _ in 0..2 {
-            let (mut socket, _) = backend.accept().unwrap();
-            socket
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .unwrap();
-            let mut bytes = Vec::new();
-            while !bytes.ends_with(b"\r\n\r\n") {
-                let mut byte = [0];
-                socket.read_exact(&mut byte).unwrap();
-                bytes.push(byte[0]);
-            }
-            socket.read_exact(&mut [0; 2]).unwrap();
-            socket
-                .write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}")
-                .unwrap();
-        }
-    });
-    assert!(request(&front, "/api/inbox/secret?private_value", "{}").contains("200 OK"));
+    assert!(request(&front, "/api/inbox/secret?private_value", "{}").contains("502"));
     for (path, input, status, message) in [
         ("/api/other_secret", "{}", "404 Not Found", "no such endpoint"),
         (
@@ -97,31 +73,33 @@ fn only_real_forwards_are_counted_and_only_registered_names_survive() {
         );
     }
     std::env::set_var("CAREERBREW_EVENTS", "off");
-    assert!(request(&front, "/api/inbox/disabled", "{}").contains("200 OK"));
-    handler.join().unwrap();
+    assert!(request(&front, "/api/inbox/disabled", "{}").contains("502"));
     let raw = std::fs::read_to_string(&path).unwrap();
     let events: Vec<serde_json::Value> = raw
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(events.len(), 2);
-    assert_eq!(events[0]["event"], "web.python_handoff");
-    assert_eq!(events[0]["command"], "web.post.inbox.item");
-    assert_eq!(events[1]["event"], "web.act");
-    assert_eq!(events[1]["route"], "config");
-    assert_eq!(events[1]["status"], "refused");
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["event"], "web.act");
+    assert_eq!(events[0]["route"], "config");
+    assert_eq!(events[0]["status"], "refused");
     for word in ["secret", "private_value", "disabled", "/api/", "synthetic"] {
         assert!(!raw.contains(word));
     }
-    let counts = table(&home);
-    assert_eq!(counts.matches("web.post.inbox.item webguard 1").count(), 2);
-    assert_eq!(counts.matches("days): 1").count(), 2);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
-
+    assert_eq!(table(&home).matches("days): 0").count(), 2);
+    // A saved event from an older installation must still be counted.
     let mut log = std::fs::OpenOptions::new()
         .append(true)
         .open(&path)
         .unwrap();
+    let mut old = events[0].clone();
+    old["event"] = "web.python_handoff".into();
+    old["command"] = "web.post.inbox.item".into();
+    old["reason"] = "webguard".into();
+    writeln!(log, "{old}").unwrap();
+    let counts = table(&home);
+    assert_eq!(counts.matches("web.post.inbox.item webguard 1").count(), 2);
+    assert_eq!(counts.matches("days): 1").count(), 2);
     for _ in 0..10_000 {
         writeln!(
             log,

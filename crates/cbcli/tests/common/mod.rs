@@ -132,56 +132,9 @@ pub fn with_env(home: &mut Home, key: &str, value: &str) {
 /// native client and the Python guard both read it.
 pub const MODEL_SERVERS: &str = "CAREERBREW_MODEL_SERVERS";
 
-const ORACLE_PIN: &str = include_str!("../../../../config/step-oracle-pin.txt");
-
-/// The recorder already owns a pinned checkout. Live comparison tests use
-/// its helpers too, without putting a Python module in the working tree.
-fn oracle_helpers() -> PathBuf {
-    if let Some(root) = std::env::var_os("CAREERBREW_STEP_RECORD_ROOT") {
-        return PathBuf::from(root).canonicalize().unwrap();
-    }
-    static HELPERS: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-    HELPERS
-        .get_or_init(|| {
-            let temp = tempfile::tempdir().unwrap();
-            for file in [
-                "tests/__init__.py",
-                "tests/oracles/legacy_archive.py",
-                "tests/oracles/model_guard/sitecustomize.py",
-            ] {
-                let output = Command::new("git")
-                    .current_dir(repo())
-                    .args(["show", &format!("{}:{file}", ORACLE_PIN.trim())])
-                    .output()
-                    .unwrap();
-                assert!(
-                    output.status.success(),
-                    "missing pinned oracle helper {file}"
-                );
-                let path = temp.path().join(file);
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, output.stdout).unwrap();
-            }
-            temp
-        })
-        .path()
-        .to_owned()
-}
-
-/// During replay there is no interpreter, so the guard needs no checkout.
-pub fn model_guard() -> String {
-    if !repo().join(".venv/bin/python").is_file()
-        && std::env::var_os("CAREERBREW_STEP_RECORD_ROOT").is_none()
-    {
-        return "/nonexistent/model-guard".to_owned();
-    }
-    let guard = oracle_helpers().join("tests/oracles/model_guard");
-    assert!(
-        guard.join("sitecustomize.py").is_file(),
-        "missing pinned model guard"
-    );
-    guard.to_str().unwrap().to_owned()
-}
+mod pinned;
+#[allow(unused_imports)]
+pub use pinned::{legacy_archive, model_guard, python, python_setup, setup_python};
 
 pub fn base(cmd: &mut Command, home: &Home) {
     cmd.env_clear()
@@ -265,7 +218,7 @@ pub fn strict_here(now: &str) {
     TEST_NOW.set(Some(now.to_owned()));
 }
 
-/// A step scenario: Python CLI setup commands and files, then argv forms.
+/// A step scenario: CLI setup commands and files, then argv forms.
 pub struct Setup {
     pub id: &'static str,
     pub cli: &'static [&'static [&'static str]],
@@ -274,7 +227,7 @@ pub struct Setup {
 
 /// Builds a home for a step scenario (no refusal rules: `Setup` has none).
 pub fn prepare_setup(setup: &Setup) -> Home {
-    prepare_step(setup, tempfile::tempdir().unwrap(), python_setup)
+    prepare_step(setup, tempfile::tempdir().unwrap(), native_setup)
 }
 
 pub fn prepare_step(
@@ -551,57 +504,11 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     (want, served)
 }
 
-pub fn python(home: &Home, args: &[&str]) -> Command {
-    let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    cmd.args(["-m", "careerbrew"]).args(args);
-    base(&mut cmd, home);
-    if args.first() == Some(&"backup") {
-        cmd.env("CAREERBREW_NATIVE_BIN", BIN);
-    }
-    cmd
-}
-
 /// Builds the scenario's home once under `<dir>/live`, then keeps a copy in
 /// `<dir>/snap`: every run restores it to the same paths, so each side sees
 /// the same bytes and prints the same paths (a key path, a backup name).
 pub fn prepare(scenario: &Scenario) -> Home {
-    prepare_with(scenario, tempfile::tempdir().unwrap(), python_setup)
-}
-
-/// Keep the interpreter, startup guard and import directory together.
-pub fn setup_python(home: &Home) -> Command {
-    let mut child = Command::new(repo().join(".venv/bin/python"));
-    base(&mut child, home);
-    child
-}
-
-pub fn legacy_archive(home: &Home) -> Command {
-    let mut child = setup_python(home);
-    let search = std::env::join_paths([PathBuf::from(model_guard()), oracle_helpers()]).unwrap();
-    // -P makes the pinned package win over tests in the current directory.
-    child.env("PYTHONPATH", search);
-    child.args([
-        "-P",
-        "-c",
-        "from tests.oracles.legacy_archive import create; print(create()[0])",
-    ]);
-    child
-}
-
-pub fn python_setup(home: &Home, scenario: &Scenario) {
-    for args in scenario.cli {
-        let mut child = if *args == ["backup", "create"] {
-            legacy_archive(home)
-        } else {
-            python(home, args)
-        };
-        let done = child.env("CAREERBREW_NATIVE", "off").output().unwrap();
-        assert!(
-            done.status.success(),
-            "{}: setup {args:?}: {done:?}",
-            scenario.id
-        );
-    }
+    prepare_with(scenario, tempfile::tempdir().unwrap(), native_setup)
 }
 
 /// A new folder with a real path when `dir` is behind a link. A Mac reaches its
@@ -616,6 +523,17 @@ fn resolved(dir: tempfile::TempDir) -> tempfile::TempDir {
         "the folder of a test home must be empty"
     );
     tempfile::tempdir_in(real.parent().unwrap()).unwrap()
+}
+
+fn native_setup(home: &Home, scenario: &Scenario) {
+    for args in scenario.cli {
+        let done = native_command(home, args).output().unwrap();
+        assert!(
+            done.status.success(),
+            "{}: setup {args:?}: {done:?}",
+            scenario.id
+        );
+    }
 }
 
 fn prepare_with(
@@ -899,26 +817,7 @@ pub fn observe_configured(
     configure: impl FnOnce(&mut Command),
 ) -> Observed {
     let mut cmd = match side {
-        Side::Python | Side::Console => {
-            let mut cmd = python(home, args);
-            if matches!(side, Side::Python) {
-                cmd.env("CAREERBREW_NATIVE", "off");
-            } else {
-                cmd.env("CAREERBREW_NATIVE_BIN", &home.console_bin);
-            }
-            // The console script runs a forced or update-only start itself.
-            let python_runs = matches!(side, Side::Python)
-                || (args.starts_with(&["day", "start"])
-                    && args
-                        .iter()
-                        .any(|a| matches!(*a, "--update-only" | "--force")));
-            // Each side expects its own checkout (`update_checkout`).
-            let top = home.env.iter().find(|(key, _)| key == "PYTHON_TOP");
-            if let Some((_, top)) = top.filter(|_| python_runs) {
-                cmd.env("FAKE_TOP", top);
-            }
-            cmd
-        }
+        Side::Python | Side::Console => pinned::reference(home, args, side),
         Side::Native => native_command(home, args),
     };
     configure(&mut cmd);
@@ -997,10 +896,6 @@ pub fn waiting_on_lock(child: &std::process::Child, lock: &Path) -> bool {
 pub fn argv(name: &str) -> Vec<&str> {
     name.split('.').collect()
 }
-
-/// Runs `argv` under a pseudo-terminal and prints what it wrote (with
-/// `\r\n` as `\n`); exits with its exit code.
-pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if typed is not None and sent == 0 and out.endswith(b'(hidden): '):\n        os.write(fd, replies[0].encode() + b'\\n')\n        sent = 1\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     use std::{fs::File, os::fd::FromRawFd, ptr};
@@ -1084,32 +979,82 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
 /// `observe_tty` that answers each whole `Enter=…) ` prompt with the next reply of the
 /// comma-separated list, and with an empty line after the last one.
 pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: Option<&str>) -> Observed {
+    use std::io::{Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+
     restore(h);
-    let py = repo().join(".venv/bin/python");
-    let mut cmd = std::process::Command::new(&py);
-    cmd.arg("-c").arg(PTY);
-    match side {
-        Side::Python | Side::Console => {
-            cmd.arg(&py).args(["-m", "careerbrew"]).args(args);
+    let (mut master, slave) = terminal_pair();
+    let mut cmd = match side {
+        Side::Native => native_command(h, args),
+        Side::Python | Side::Console => pinned::reference(h, args, side),
+    };
+    cmd.stdin(slave.try_clone().unwrap())
+        .stdout(slave.try_clone().unwrap())
+        .stderr(slave);
+    // SAFETY: this closure calls only async-signal-safe libc operations on
+    // the child's stdin to give it the synthetic terminal.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().unwrap();
+    drop(cmd);
+    let interactive = replies.is_some();
+    let replies: Vec<&str> = replies.unwrap_or_default().split(',').collect();
+    let (mut out, mut sent, mut chunk) = (Vec::new(), 0, [0_u8; 4096]);
+    loop {
+        let mut ready = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one initialized descriptor entry for an open file.
+        if unsafe { libc::poll(&mut ready, 1, 120_000) } <= 0 {
+            let _ = child.kill();
+            panic!(
+                "the terminal stayed silent: {}",
+                String::from_utf8_lossy(&out)
+            );
         }
-        Side::Native => {
-            cmd.arg(BIN).args(args);
+        let read = match master.read(&mut chunk) {
+            // Linux reports EIO after the last slave handle closes.
+            Ok(0) | Err(_) => break,
+            Ok(read) => read,
+        };
+        out.extend_from_slice(&chunk[..read]);
+        // A hidden prompt: type once the echo is off, as a person would.
+        if interactive && sent == 0 && out.ends_with(b"(hidden): ") {
+            let started = std::time::Instant::now();
+            loop {
+                // SAFETY: tcgetattr initializes the termios of the open terminal.
+                let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
+                assert_eq!(
+                    unsafe { libc::tcgetattr(master.as_raw_fd(), &mut attrs) },
+                    0
+                );
+                if attrs.c_lflag & libc::ECHO == 0 {
+                    break;
+                }
+                assert!(started.elapsed().as_secs() < 30, "the echo stayed on");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let reply = replies.first().copied().unwrap_or("");
+            master.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            sent = 1;
+        }
+        let prompts = out.windows(6).filter(|part| part == b"Enter=").count();
+        while interactive && out.ends_with(b") ") && prompts > sent {
+            let reply = replies.get(sent).copied().unwrap_or("");
+            master.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            sent += 1;
         }
     }
-    base(&mut cmd, h);
-    if let Some(replies) = replies {
-        cmd.env("PTY_REPLIES", replies);
-    }
-    match side {
-        Side::Python => {
-            cmd.env("CAREERBREW_NATIVE", "off");
-        }
-        Side::Console => {
-            cmd.env("CAREERBREW_NATIVE_BIN", &h.console_bin);
-        }
-        Side::Native => {}
-    }
-    let output = cmd.output().unwrap();
+    let status = child.wait().unwrap();
     let mut files = Vec::new();
     walk_with(&h.data, &h.data, &mut files, &h.aliases);
     files.sort();
@@ -1118,9 +1063,10 @@ pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: Option<&str>
         .lines()
         .map(normalize)
         .collect();
+    let text = String::from_utf8(out).unwrap().replace("\r\n", "\n");
     Observed {
-        code: output.status.code(),
-        stdout: portable(String::from_utf8(output.stdout).unwrap(), &h.aliases),
+        code: status.code(),
+        stdout: portable(text, &h.aliases),
         files,
         events,
     }
@@ -1252,6 +1198,7 @@ pub fn day_tools(mut h: Home) -> Home {
         "git@github.com:synth-owner/careerbrew.git",
     );
     with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+    // Part of the signed input for the frozen day recordings.
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }

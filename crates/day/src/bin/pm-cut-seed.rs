@@ -102,8 +102,6 @@ fn isolate(world: &Path) -> Result<()> {
     env::set_var("CAREERBREW_PM_CUT_WORLD", world);
     if crowded {
         env::set_var("CAREERBREW_PM_CUT_SCENARIO", "crowded");
-        // A route or a command that hands over fails here, so no Python answers the checks.
-        env::set_var("CAREERBREW_NATIVE_PYTHON", "off");
     }
     env::set_var("CAREERBREW_SERVE_TOKEN", token);
     Ok(())

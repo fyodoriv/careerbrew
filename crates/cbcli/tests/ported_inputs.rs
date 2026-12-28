@@ -381,16 +381,10 @@ fn telemetry_record_install_without_a_switch_matches_python() {
     }
 }
 
-/// A missing storage key and a venv for another CPU stop the checkup with
-/// one sentence, before the first write.
+/// Intentional difference: a foreign interpreter cannot block the Rust program.
 #[test]
-fn checkup_names_a_blocked_setup_and_writes_nothing() {
+fn checkup_ignores_an_unrelated_interpreter_for_another_cpu() {
     strict(NOW);
-    let sealed = oracle::prepare_setup(&Setup {
-        id: "handover-checkup-no-key",
-        cli: &[&["init"]],
-        files: &[ZONE],
-    });
     let mut h = checkup_home("handover-checkup-cpu", &[PLAIN, ZONE]);
     let other = if cfg!(target_arch = "x86_64") {
         0xb7
@@ -404,6 +398,21 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
     std::fs::write(&python, head).unwrap();
     std::fs::set_permissions(&python, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", python.to_str().unwrap());
+    let out = observe(&h, &["checkup", "--offline"], &Side::Native);
+    assert!(matches!(out.code, Some(0 | 1)), "{}", out.stdout);
+    assert!(out.stdout.contains(" passed"), "{}", out.stdout);
+}
+
+/// A missing storage key stops the checkup with
+/// one sentence, before the first write.
+#[test]
+fn checkup_names_a_blocked_setup_and_writes_nothing() {
+    strict(NOW);
+    let sealed = oracle::prepare_setup(&Setup {
+        id: "handover-checkup-no-key",
+        cli: &[&["init"]],
+        files: &[ZONE],
+    });
     let mut keyless = sealed;
     let absent = keyless._dir.path().join("no-key");
     with_env(
@@ -411,22 +420,19 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
         "CAREERBREW_KEY_FILE",
         absent.to_str().unwrap(),
     );
-    for (home, said) in [
-        (&keyless, "error: The data folder is encrypted"),
-        (&h, "error: The Python in .venv is built for another CPU"),
-    ] {
-        restore(home);
-        let mut before = Vec::new();
-        walk(&home.data, &home.data, &mut before);
-        let out = observe(home, &["checkup", "--offline"], &Side::Native);
-        assert_eq!(out.code, Some(2), "{}", out.stdout);
-        assert!(out.stdout.starts_with(said), "{}", out.stdout);
-        assert!(out.events.is_empty(), "{said}");
-        let mut after = out.files.clone();
-        before.sort();
-        after.sort();
-        assert_eq!(after, before, "{said}: wrote");
-    }
+    let home = &keyless;
+    let said = "error: The data folder is encrypted";
+    restore(home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    let out = observe(home, &["checkup", "--offline"], &Side::Native);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(out.stdout.starts_with(said), "{}", out.stdout);
+    assert!(out.events.is_empty(), "{said}");
+    let mut after = out.files.clone();
+    before.sort();
+    after.sort();
+    assert_eq!(after, before, "{said}: wrote");
 }
 
 /// A saved page under a data folder with a space: the browser gets the same

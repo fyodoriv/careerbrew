@@ -44,7 +44,7 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
 #[allow(dead_code)]
 pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: &str) -> Observed {
     if matches!(side, Side::Native) {
-        return native_replies(h, args, replies);
+        return common::observe_typed(h, args, side, Some(replies));
     }
     let key = format!("typed/{}", next_case());
     let inputs = json!([portable_args(h, args), replies]);
@@ -59,98 +59,4 @@ pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: &str) -> Obs
     });
     assert_eq!(saved["inputs"], inputs, "{key}: stale terminal case");
     observed(saved["result"].clone())
-}
-
-/// The native binary on its controlling terminal, as `common::PTY` runs it.
-fn native_replies(h: &Home, args: &[&str], replies: &str) -> Observed {
-    use std::io::{Read, Write};
-    use std::os::fd::AsRawFd;
-    use std::os::unix::process::CommandExt;
-    use std::process::Command;
-
-    common::restore(h);
-    let (mut master, slave) = common::terminal_pair();
-    let mut cmd = Command::new(common::BIN);
-    common::base(&mut cmd, h);
-    cmd.args(args)
-        .stdin(slave.try_clone().unwrap())
-        .stdout(slave.try_clone().unwrap())
-        .stderr(slave);
-    // SAFETY: this closure calls only async-signal-safe libc operations on
-    // the child's stdin to give it the synthetic terminal.
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let mut child = cmd.spawn().unwrap();
-    drop(cmd);
-    let replies: Vec<&str> = replies.split(',').collect();
-    let (mut out, mut sent, mut chunk) = (Vec::new(), 0, [0_u8; 4096]);
-    loop {
-        let mut ready = libc::pollfd {
-            fd: master.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        // SAFETY: one initialized descriptor entry for an open file.
-        if unsafe { libc::poll(&mut ready, 1, 120_000) } <= 0 {
-            let _ = child.kill();
-            panic!(
-                "the terminal stayed silent: {}",
-                String::from_utf8_lossy(&out)
-            );
-        }
-        let read = match master.read(&mut chunk) {
-            // Linux reports EIO after the last slave handle closes.
-            Ok(0) | Err(_) => break,
-            Ok(read) => read,
-        };
-        out.extend_from_slice(&chunk[..read]);
-        // A hidden prompt: type once the echo is off, as a person would.
-        if sent == 0 && out.ends_with(b"(hidden): ") {
-            let started = std::time::Instant::now();
-            loop {
-                // SAFETY: tcgetattr initializes the termios of the open terminal.
-                let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
-                assert_eq!(
-                    unsafe { libc::tcgetattr(master.as_raw_fd(), &mut attrs) },
-                    0
-                );
-                if attrs.c_lflag & libc::ECHO == 0 {
-                    break;
-                }
-                assert!(started.elapsed().as_secs() < 30, "the echo stayed on");
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            let reply = replies.first().copied().unwrap_or("");
-            master.write_all(format!("{reply}\n").as_bytes()).unwrap();
-            sent = 1;
-        }
-        let prompts = out.windows(6).filter(|part| part == b"Enter=").count();
-        while out.ends_with(b") ") && prompts > sent {
-            let reply = replies.get(sent).copied().unwrap_or("");
-            master.write_all(format!("{reply}\n").as_bytes()).unwrap();
-            sent += 1;
-        }
-    }
-    let status = child.wait().unwrap();
-    let mut files = Vec::new();
-    common::walk_with(&h.data, &h.data, &mut files, &h.aliases);
-    files.sort();
-    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .map(common::normalize)
-        .collect();
-    let text = String::from_utf8(out).unwrap().replace("\r\n", "\n");
-    Observed {
-        code: status.code(),
-        stdout: common::portable(text, &h.aliases),
-        files,
-        events,
-    }
 }
