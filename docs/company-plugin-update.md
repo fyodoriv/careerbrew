@@ -129,7 +129,7 @@ A plugin may turn one on when the company approves; an approved opt-in is not a 
 
 **Verify**: `careerbrew telemetry status` names the sink and the plugin that set it, or prints `telemetry: off` with `telemetry: false`; `careerbrew telemetry send --dry-run --json` sends nothing; `careerbrew machine ready` shows the baseline N/N. A PostHog host in `allowed_hosts` adds one failed row: `no plugin policy allows a PostHog host`.
 
-**Rollback**: remove the `telemetry_sink` or `telemetry` line and run `careerbrew plugin refresh`.
+**Rollback**: set `policy.telemetry: false`, run `careerbrew plugin refresh`, and check that `careerbrew telemetry status` prints `telemetry: off`. Deleting the `telemetry_sink` block alone can leave a managed address active.
 
 ## Step (d): Rust migration
 

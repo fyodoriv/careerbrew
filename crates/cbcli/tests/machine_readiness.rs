@@ -124,6 +124,8 @@ fn readiness_flags_a_plugin_that_allows_a_posthog_host() {
         assert_eq!(found.len(), 1, "{out}");
         assert!(found[0].starts_with("FAIL"), "{out}");
         assert!(found[0].contains("in plugin fixture,"), "{out}");
+        // The finding adds one row to the 14 of a clean plugin.
+        assert_eq!(readiness_total(&out), 15, "{out}");
     }
     // The approved opt-in: the company's own sink with consent.
     let out = ready_with_policy(concat!(
@@ -135,6 +137,14 @@ fn readiness_flags_a_plugin_that_allows_a_posthog_host() {
         "token: 'keychain:hec-token', consent: ask}\n",
     ));
     assert!(!out.contains("PostHog"), "{out}");
+    assert_eq!(readiness_total(&out), 14, "{out}");
+}
+
+/// The T of the `corporate readiness: P/T` summary line.
+fn readiness_total(out: &str) -> usize {
+    let (_, rest) = out.split_once("corporate readiness: ").expect(out);
+    let count = rest.split_whitespace().next().expect(out);
+    count.split_once('/').expect(out).1.parse().expect(out)
 }
 
 fn plugin_after_encryption(h: &Home) {

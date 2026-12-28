@@ -17549,5 +17549,5 @@ The day walkers open only the folders with day input, ignore a link in any other
 
 ## A PostHog host in a plugin is a readiness finding (#117)
 
-On a corporate machine `machine ready` and `checkup` add one failed row that Python does not have when a plugin names a PostHog host in `allowed_hosts`.
+On a corporate machine `machine ready` adds one failed row that Python does not have when a plugin names a PostHog host in `allowed_hosts`, and `checkup` counts it.
 The message for a set company sink no longer says that delivery comes later, because it is built.
