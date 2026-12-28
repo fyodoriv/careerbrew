@@ -17,10 +17,10 @@ echo "${repo##*/} $*" >> "$HOME/git.log"
 case "$*" in
 "status "*) if [ "$mode" = dirty ]; then echo ' M notes.md'; fi ;;
 "symbolic-ref --quiet --short HEAD") if [ "$mode" = branch ]; then echo topic; else echo main; fi ;;
-"symbolic-ref --quiet --short refs/remotes/origin/HEAD") echo origin/main ;;
+"symbolic-ref --quiet --short refs/remotes/origin/HEAD") if [ "$mode" = nohead ]; then exit 1; fi; echo origin/main ;;
 "fetch "*) if [ "$mode" = slow ]; then exec /bin/sleep 20; fi ;;
 "rev-list "*) case "$mode" in ahead) echo '1 0' ;; current) echo '0 0' ;; *) echo '0 2' ;; esac ;;
-"merge --ff-only --quiet @{u}") ;;
+"merge --ff-only --no-overwrite-ignore --quiet @{u}") ;;
 *) exit 9 ;;
 esac"#;
 
@@ -36,7 +36,10 @@ fn home(id: &'static str) -> Home {
             ("git", GIT),
             ("good-sync", "exit 0"),
             ("bad-sync", "echo 'no network' >&2; exit 3"),
-            ("slow-sync", "exec /bin/sleep 20"),
+            (
+                "slow-sync",
+                "( /bin/sleep 3; : > \"$HOME/late\" ) &\nexec /bin/sleep 20",
+            ),
         ],
     );
     h
@@ -85,7 +88,8 @@ fn log(h: &Home) -> String {
 #[test]
 fn only_a_clean_checkout_on_its_default_branch_is_fast_forwarded() {
     let h = home("day-gate-checkouts");
-    checkouts(&h, &["ahead", "behind", "branch", "current", "dirty"]);
+    let modes = ["ahead", "behind", "branch", "current", "dirty", "nohead"];
+    checkouts(&h, &modes);
     settings(&h, "work_gate_root: ~/code\n");
     let (code, out) = run(&h, &["day", "start", "--gate"]);
     assert_eq!(code, 0, "{out}");
@@ -94,17 +98,21 @@ fn only_a_clean_checkout_on_its_default_branch_is_fast_forwarded() {
     has(&out, "~/code/dirty: local changes: fetched only");
     has(&out, "~/code/ahead: 1 local commit(s): fetched only");
     has(&out, "~/code/branch: on branch topic: fetched only");
+    has(&out, "~/code/nohead: default branch unknown: fetched only");
     let calls = log(&h);
-    for name in ["ahead", "branch", "dirty"] {
+    for name in ["ahead", "branch", "dirty", "nohead"] {
         has(&calls, &format!("{name} fetch"));
     }
     let merged: Vec<&str> = calls.lines().filter(|l| l.contains(" merge")).collect();
-    assert_eq!(merged, ["behind merge --ff-only --quiet @{u}"]);
+    assert_eq!(
+        merged,
+        ["behind merge --ff-only --no-overwrite-ignore --quiet @{u}"]
+    );
     for never in [" reset", " switch", " checkout", " clean", " stash"] {
         assert!(!calls.contains(never), "{never}:\n{calls}");
     }
     let fixes = std::fs::read_to_string(h.data.join("out/day-gate/fixes-2026-11-20.md")).unwrap();
-    assert_eq!(fixes.lines().filter(|l| l.starts_with("- ")).count(), 3);
+    assert_eq!(fixes.lines().filter(|l| l.starts_with("- ")).count(), 4);
     has(&fixes, "checkout ~/code/dirty: local changes");
 }
 
@@ -154,6 +162,50 @@ fn a_slow_part_stops_at_its_limit_and_the_day_still_starts() {
     has(&out, "~/code/slow: not finished: the time limit passed");
     has(&out, "sync: failed (stopped at the time limit of 1 s)");
     has(&out, "last work day: none saved yet");
+    // A process that the sync started is stopped with it.
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    assert!(!h.home.join("late").exists());
+}
+
+/// The system git, on two synthetic repositories.
+fn git(dir: &Path, args: &[&str]) {
+    let done = std::process::Command::new("/usr/bin/git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
+
+#[test]
+fn an_ignored_local_file_survives_the_update() {
+    let h = prepare_setup(&Setup {
+        id: "day-gate-ignored",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let origin = h.home.join("origin");
+    write(&origin.join("a.txt"), "a\n");
+    git(&origin, &["init", "--quiet", "-b", "main"]);
+    git(&origin, &["add", "a.txt"]);
+    git(&origin, &["commit", "--quiet", "-m", "a"]);
+    let folder = h.home.join("code");
+    std::fs::create_dir_all(&folder).unwrap();
+    git(&folder, &["clone", "--quiet", "../origin", "real"]);
+    let local = folder.join("real/local.env");
+    write(&folder.join("real/.git/info/exclude"), "local.env\n");
+    write(&local, "mine\n");
+    write(&origin.join("local.env"), "theirs\n");
+    git(&origin, &["add", "local.env"]);
+    git(&origin, &["commit", "--quiet", "-m", "b"]);
+    settings(&h, "work_gate_root: ~/code\n");
+    let (code, out) = run(&h, &["day", "start", "--gate"]);
+    assert_eq!(code, 0, "{out}");
+    has(&out, "~/code/real: fast-forward refused");
+    assert_eq!(std::fs::read_to_string(&local).unwrap(), "mine\n");
 }
 
 #[test]

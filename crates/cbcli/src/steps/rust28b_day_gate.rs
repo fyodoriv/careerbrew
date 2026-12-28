@@ -6,11 +6,13 @@
 //! is only fetched and reported.
 
 use super::super::start::{git, shown};
-use super::{capture, Ctx, Outcome, Parsed};
+use super::{Ctx, Outcome, Parsed};
 use crate::steps::say_text;
 use chrono::{DateTime, Local, NaiveDate};
 use serde_json::{json, Map, Value};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The time limit of one part when `work_gate_seconds` is not set.
@@ -44,10 +46,7 @@ fn checkout(path: &Path, deadline: Instant) -> (String, bool) {
     ]) else {
         return late();
     };
-    let off = match (rc == 0).then(|| head.strip_prefix("origin/")).flatten() {
-        Some(default) => branch != default,
-        None => branch != "main" && branch != "master",
-    };
+    let default = (rc == 0).then(|| head.strip_prefix("origin/")).flatten();
     match ask(&["fetch", "--quiet", "--no-tags"]) {
         Some((0, _)) => {}
         Some(_) if left(deadline).is_some() => return ("fetch failed".to_owned(), true),
@@ -59,7 +58,11 @@ fn checkout(path: &Path, deadline: Instant) -> (String, bool) {
     if branch.is_empty() {
         return ("detached HEAD: fetched only".to_owned(), true);
     }
-    if off {
+    // The default branch is never guessed.
+    let Some(default) = default else {
+        return ("default branch unknown: fetched only".to_owned(), true);
+    };
+    if branch != default {
         return (format!("on branch {branch}: fetched only"), true);
     }
     let Some((rc, counts)) = ask(&["rev-list", "--left-right", "--count", "HEAD...@{u}"]) else {
@@ -78,7 +81,15 @@ fn checkout(path: &Path, deadline: Instant) -> (String, bool) {
     if *behind == 0 {
         return ("current".to_owned(), false);
     }
-    match ask(&["merge", "--ff-only", "--quiet", "@{u}"]) {
+    // Git overwrites an ignored file without a word unless it is told not to.
+    let merge = [
+        "merge",
+        "--ff-only",
+        "--no-overwrite-ignore",
+        "--quiet",
+        "@{u}",
+    ];
+    match ask(&merge) {
         Some((0, _)) => (format!("fast-forwarded {behind} commit(s)"), false),
         Some(_) => ("fast-forward refused".to_owned(), true),
         None => late(),
@@ -98,21 +109,43 @@ fn checkouts(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-/// The sync command of the setting. None when it succeeded.
+/// The sync command of the setting. None when it succeeded. It runs in its
+/// own process group, so the time limit also stops what it started.
 fn sync(command: &str, seconds: u64) -> Option<String> {
-    let started = Instant::now();
-    match capture(&["/bin/sh", "-c", command], None, seconds) {
-        Some((0, _, _)) => None,
-        Some((code, out, err)) => {
-            let text = if err.is_empty() { out } else { err };
+    let could_not = || Some("could not run".to_owned());
+    let mut shell = Command::new("/bin/sh");
+    shell
+        .args(["-c", command])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let Ok(mut child) = shell.spawn() else {
+        return could_not();
+    };
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline);
+    if !matches!(done, Ok(Some(_))) {
+        if let Ok(group) = i32::try_from(child.id()) {
+            // SAFETY: killpg reads two integers; the group is the child's own.
+            unsafe { libc::killpg(group, libc::SIGKILL) };
+        }
+    }
+    match done {
+        Ok(Some(done)) if done.status.success() => None,
+        Ok(Some(done)) => {
+            let text = if done.stderr.is_empty() {
+                done.stdout
+            } else {
+                done.stderr
+            };
             let text = String::from_utf8_lossy(&text);
             let last = text.trim_end().lines().last().unwrap_or("");
+            let code = done.status.code().unwrap_or(-1);
             Some(format!("exit {code}: {last}"))
         }
-        None if started.elapsed() >= Duration::from_secs(seconds) => {
-            Some(format!("stopped at the time limit of {seconds} s"))
-        }
-        None => Some("could not run".to_owned()),
+        Ok(None) => Some(format!("stopped at the time limit of {seconds} s")),
+        Err(_) => could_not(),
     }
 }
 
