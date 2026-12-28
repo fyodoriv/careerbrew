@@ -71,13 +71,14 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 }
 
 /// `GET /api/jobs/search`; None forwards.
-pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
+pub fn search(ctx: &Context, dist: &Path, terms: &[String]) -> Option<J> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         let knowledge = repo(dist)?.join("knowledge");
         center_j(&careerbrew_career::center::build(
             ctx,
             Some(&knowledge),
             &public_cards(&knowledge),
+            terms,
             check_measurement,
         )?)
     }))

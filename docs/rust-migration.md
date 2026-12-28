@@ -16534,3 +16534,38 @@ The recorded Python answers stay unchanged.
 - **Success**: 100 of 100 rounds keep both marks. A held lock gives retry guidance within 5 seconds.
 - **Pivot**: If 1 mark is lost or a wait exceeds 5 seconds, investigate a single writer.
 - **Anchor**: Kleppmann (2017), [Preventing Lost Updates](https://dataintensive.net/).
+
+## Private terms in board, update, reports and verdicts (#2935, #2936)
+
+- **Hypothesis**: Loading private terms once before each command or view and masking full text before a cut prevents fragments in six readers.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native crate tests on hosted Linux.
+- **Success**: 0 fragments, 6 explicit read failures with a next step and 0 changes to clean answers.
+- **Pivot**: If 1 error is lost to fallback or caching, move the check to the outer command or view.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2930
+
+Intentional difference from Python: the board, update failure lines, news,
+switch plan, local goal and judge evidence hide a term before a cut can split it.
+If the terms cannot be read, the caller gives the reason and a repair step.
+Recorded answers stay unchanged.
+
+### Reader review (#2949)
+
+- **Hypothesis**: Taking the cache version under the rebuild lock before reading terms prevents stale search hits. Reloading terms after plugin refresh and hiding overlapping matches protects later repair output. Dropping a partial first line protects the start of bounded tails.
+- **Measurement**: Run the hosted native and native-cli parts for the cache, board, startup checks, update and Indie fixtures.
+- **Success**: 0 stale answers and 0 exposed fragments in these cases.
+- **Pivot**: If 1 stale hit remains, disable search caching until the read order is safe.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
+
+Intentional difference from Python: a byte limit discards an incomplete first line.
+Terminal output hides the whole span of overlapping matches.
+
+### Terms changed by a repair (#2949)
+
+- **Hypothesis**: Keeping complete diagnostic lines until the final terms check hides terms installed by a failing repair, including a plugin refresh.
+- **Measurement**: Run the hosted native-cli part with the step_map_update cases and the native part with the setup checks.
+- **Success**: 0 visible fragments and 0 repair details on a failed final read.
+- **Pivot**: If 1 fragment remains, withhold the affected detail and report the repair status only.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
+
+Intentional difference from Python: a term added during the failing repair is protected before its own diagnostic line is shortened.
+The terminal and JSON diagnostics also hide complete matches.

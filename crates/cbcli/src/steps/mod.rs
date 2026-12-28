@@ -476,6 +476,14 @@ pub fn say_text(text: &str, terms: &[String]) -> String {
     format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
 }
 
+/// Terminal output when installed terms can overlap.
+fn say_union(text: &str, terms: &[String]) -> String {
+    format!(
+        "{}\n",
+        careerbrew_policy::outputs::redact_union(text, terms)
+    )
+}
+
 /// One step's handlers.
 pub struct Step {
     pub id: &'static str,

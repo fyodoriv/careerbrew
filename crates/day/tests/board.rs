@@ -11,7 +11,7 @@ fn board(body: &str, deadline: Duration) -> String {
     let home = tempfile::tempdir().expect("home");
     let script = home.path().join("board.sh");
     std::fs::write(&script, body).expect("script");
-    text(&["/bin/sh", script.to_str().expect("utf-8")], deadline)
+    text(&["/bin/sh", script.to_str().expect("utf-8")], deadline, &[])
 }
 
 fn empty_thread() -> String {
@@ -49,7 +49,7 @@ fn an_empty_board_says_so() {
 #[test]
 fn a_missing_command_is_one_line() {
     assert_eq!(
-        text(&["/nonexistent/careerbrew-canary-board"], DEADLINE),
+        text(&["/nonexistent/careerbrew-canary-board"], DEADLINE, &[]),
         "agent-board: not installed; /work goes on without the board.\n"
     );
 }
@@ -171,4 +171,16 @@ fn one_unreadable_thread_does_not_hide_the_others() {
     );
     assert!(answer.contains("agent-board: could not read questions.\n"));
     assert!(answer.contains("> broken-main fact\n"));
+}
+
+#[test]
+fn a_bounded_board_reply_discards_only_an_incomplete_first_line() {
+    for (start, expected) in [("Zorblatt", "safe"), ("old\\nkeep", "keep")] {
+        let script = format!("printf '{start}\\nsafe\\n%16374s' ''");
+        let answer = text(&["/bin/sh", "-c", &script], DEADLINE, &["Zorblatt".into()]);
+        assert!(
+            answer.contains(&format!("> {expected}\n")) && !answer.contains("latt"),
+            "{answer}"
+        );
+    }
 }

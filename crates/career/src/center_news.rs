@@ -21,7 +21,7 @@ pub(super) struct News {
     pub json: J,
 }
 
-pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
+pub(super) fn read(source: &Io, today: i64, terms: &[String]) -> Option<Option<News>> {
     let folder = source.root.join("out/reports");
     if !folder.is_dir() {
         return Some(None);
@@ -50,7 +50,7 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
         .char_indices()
         .nth(2_000_000)
         .map_or(text.len(), |(i, _)| i);
-    let (title, sections) = sections(&text[..end])?;
+    let (title, sections) = sections(&text[..end], terms)?;
     let age = today - day;
     Some(Some(News {
         age,
@@ -67,7 +67,7 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
     }))
 }
 
-fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
+fn sections(mut html: &str, terms: &[String]) -> Option<(String, Vec<J>)> {
     let mut title = String::new();
     let mut sections: Vec<(String, Vec<J>)> = Vec::new();
     let mut active = None;
@@ -105,10 +105,8 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
                     .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
                     .filter(|word| !word.is_empty())
                     .collect::<Vec<_>>()
-                    .join(" ")
-                    .chars()
-                    .take(240)
-                    .collect();
+                    .join(" ");
+                let value = careerbrew_policy::outputs::cut(&value, 240, terms);
                 buffer.clear();
                 if !value.is_empty() {
                     match name.as_str() {

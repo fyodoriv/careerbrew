@@ -1,7 +1,6 @@
 file,cuts,reason
 crates/career/src/center.rs,2,cuts a list or number, not text
-crates/career/src/center_news.rs,1,news parser has no error result see 2936
-crates/career/src/center_switch.rs,4,dates and plan checks use raw fields; display fields need an error result see 2936
+crates/career/src/center_switch.rs,3,parse raw dates before comparing calendar days
 crates/career/src/profession.rs,1,cuts the location of a public job posting
 crates/career/src/promo.rs,2,cuts a list or number, not text
 crates/career/src/py.rs,1,helper whose callers pass cleaned or fixed text
@@ -40,7 +39,6 @@ crates/cbcli/src/steps/rust29b_connectors.rs,2,timestamp and normalized inputs f
 crates/cbcli/src/steps/rust29f_refresh.rs,1,popup text is hidden before this cut
 crates/cbcli/src/steps/rust29o_day_run.rs,1,cuts a commit hash only
 crates/cbcli/src/steps/unowned.rs,2,text is hidden before this cut
-crates/day/src/board.rs,1,no data folder or error path see 2935
 crates/day/src/focus.rs,1,cuts a list or number, not text
 crates/day/src/inbox.rs,2,hex ids and a rule name used as id
 crates/day/src/log_detail.rs,1,cuts a list or number, not text
@@ -69,7 +67,6 @@ crates/reports/src/plan_checks.rs,4,date parsing numbers and plan fields used fo
 crates/reports/src/review.rs,2,cuts time stamps and dates for a chart
 crates/sessions/src/synthetic.rs,1,synthetic fixture code with fixed texts
 crates/setup/src/leak_check.rs,1,cuts a list or number, not text
-crates/setup/src/preflight.rs,1,no error path for failure details see 2935
 crates/sources/src/connectors.rs,1,timestamp characters used for date parsing
 crates/teacher/src/goals.rs,2,slug and title used for queue matching
 crates/teacher/src/teacher.rs,1,step kind is a working label
@@ -77,7 +74,6 @@ crates/tutor/src/lib.rs,1,date parsing slug and card identifier only
 crates/voice/src/bin/eval-cases.rs,2,test tool that reads public eval files
 crates/voice/src/frozen.rs,1,cuts a skill file hash
 crates/voice/src/http.rs,1,cuts request bytes to the stated length
-crates/voice/src/judge.rs,1,verdict parser has no error result see 2936
 crates/web/src/actions_run.rs,1,web view keeps private terms (US-138)
 crates/web/src/acts.rs,1,tag values stay raw for matching
 crates/web/src/focus_views.rs,2,cuts a list or number, not text
@@ -89,6 +85,6 @@ crates/web/src/reads.rs,1,cuts a list or number, not text
 crates/web/src/server.rs,2,route names used as telemetry keys only
 crates/web/src/setting_values.rs,1,echoes the setting value the owner just typed
 crates/web/src/work_page.rs,1,cuts a list or number, not text
-crates/web/src/work_rest/indie/local.rs,2,license classification and optional goal reader without an error result see 2936
+crates/web/src/work_rest/indie/local.rs,1,classify the license from raw text
 crates/workday/src/steps.rs,2,raw front matter parsing limit preserves workflow flags; description hidden before sentence cut
 crates/workexec/src/lib.rs,1,cuts a digest hash to short form
