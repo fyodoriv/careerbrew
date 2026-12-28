@@ -195,6 +195,18 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
     let day = now.date_naive();
     let (version, updated_at) = status::header(root, day).map_err(|error| error.message)?;
     let rows = status::stored(root, day).map_err(|error| error.message)?;
+    // An older program moves a row and keeps the stamp of the file.
+    let updated_at = rows
+        .values()
+        .map(|row| text(row, "at"))
+        .fold(updated_at, |last, at| {
+            let aware = careerbrew_vault::clock::aware_at;
+            if aware(&at) > aware(&last) {
+                at
+            } else {
+                last
+            }
+        });
     let records = questions::listed(root, day, true).map_err(|error| error.message)?;
     let (closed, open): (Vec<Value>, Vec<Value>) = records
         .into_iter()
