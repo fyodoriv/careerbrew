@@ -270,7 +270,7 @@ impl Remote {
 struct Observed {
     project: String,
     reference: String,
-    local: bool,
+    on_disk: bool,
     /// The given time, when the agent gave it since the last pass.
     given: Option<String>,
     revision: Result<String, String>,
@@ -393,7 +393,7 @@ pub(in crate::steps) fn check(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
             observed.push(Observed {
                 project: project.clone(),
                 reference,
-                local,
+                on_disk: local,
                 given: fresh_time(&source),
                 revision,
             });
@@ -446,7 +446,7 @@ pub(in crate::steps) fn check(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
             if get(source, "crucial") != Some(&Canon::Bool(true)) {
                 continue;
             }
-            let changed = is_newer(source, revision, seen.local, ctx, &seen.reference);
+            let changed = is_newer(source, revision, seen.on_disk, ctx, &seen.reference);
             // Used now, unless the agent gave another time since the read.
             if seen.given.is_some() && seen.given == fresh_time(source) {
                 pop(source, "fresh");
