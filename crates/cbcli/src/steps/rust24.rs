@@ -2179,11 +2179,8 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"));
     }
     // Counted in characters, so any language gets the same room.
-    if !one_line(status) || status.chars().count() > 200 {
+    if !status_line(status) || status.chars().count() > 200 {
         return writer_early_error(ctx, "status is one line of at most 200 characters");
-    }
-    if !typed_line(status) {
-        return None;
     }
     let wanted = args.text("ref");
     if wanted.is_some_and(|r| !typed_line(r)) {
@@ -3640,20 +3637,14 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     )
 }
 
-/// True when `old` is an outline of any depth or plan slot with nothing
-/// filled in.
+/// True when `old` is an outline of any depth with nothing filled in. A
+/// number in the plan slot is the person's text.
 fn untouched(old: &str, name: &str, doc: Document, locators: &[String]) -> bool {
     match doc {
         Document::Explain { .. } => [(false, false), (true, false), (false, true)]
             .iter()
             .any(|&(short, deep)| old == scaffold_text(name, short, deep, locators)),
-        Document::Prd(_) => {
-            let slot = old
-                .lines()
-                .find_map(|line| line.strip_prefix("Plan slot: "))
-                .and_then(|slot| slot.split(' ').next()?.parse().ok());
-            old == careerbrew_learn::prd::outline(name, slot, locators.to_vec())
-        }
+        Document::Prd(_) => old == careerbrew_learn::prd::outline(name, None, locators.to_vec()),
     }
 }
 
@@ -5152,6 +5143,11 @@ fn shown_text(pairs: &Pairs, key: &str) -> Option<String> {
     }
 }
 
+/// A source status, as Python takes it: anything but a line break.
+fn status_line(text: &str) -> bool {
+    !text.contains('\n')
+}
+
 /// Stored text only the owner's terminal prints: any language, one line.
 fn one_line(text: &str) -> bool {
     !text
@@ -5222,7 +5218,10 @@ fn show_rows(
             reference_reason.is_empty() && seconds.is_none_or(|seconds| seconds > limit * 86_400);
         let stale_reason = shown_text(s, "stale_reason")?;
         let status = if show {
-            owner_text(s, "status")?
+            match get(s, "status") {
+                Some(Canon::Str(text)) if status_line(text) => text.clone(),
+                _ => owner_text(s, "status")?,
+            }
         } else {
             String::new()
         };

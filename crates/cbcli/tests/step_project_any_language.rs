@@ -52,6 +52,21 @@ fn an_outline_keeps_a_filled_document() {
 }
 
 #[test]
+fn prd_keeps_a_number_written_in_the_plan_slot() {
+    let home = empty_home("outline-keeps-slot");
+    ok(&home, &["work", "project", "add", "alpha"]);
+    let args = ["work", "project", "prd", "alpha"];
+    ok(&home, &args);
+    let file = "out/prd-alpha.md";
+    let filled = read(&home, file).replace("Plan slot: TODO dev weeks", "Plan slot: 3 dev weeks");
+    assert!(filled.contains("Plan slot: 3 dev weeks"), "{filled}");
+    std::fs::write(home.data.join(file), &filled).unwrap();
+    let said = ok(&home, &args);
+    assert!(said.starts_with("kept "), "{said}");
+    assert_eq!(read(&home, file), filled);
+}
+
+#[test]
 fn add_expands_a_memory_path_as_memory_does() {
     let home = empty_home("add-memory-path");
     std::fs::create_dir_all(home.home.join("notes")).unwrap();
@@ -105,9 +120,17 @@ fn check_status_counts_characters_of_any_language() {
         let done = check(&status);
         assert_eq!(done.status.code(), Some(0), "{done:?}");
         let saved = read(&home, "work/projects.yaml");
-        assert!(saved.contains(&status[..2]), "{saved}");
+        assert!(saved.contains(&status), "{saved}");
     }
+    // A tab is no line break: it is saved and shown again.
+    let done = check("ready\tfor review");
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let saved = read(&home, "work/projects.yaml");
+    assert!(saved.contains("ready\\tfor review"), "{saved}");
+    let shown = ok(&home, &["work", "project", "show", "alpha"]);
+    assert!(shown.contains("ready\tfor review"), "{shown}");
     let before = read(&home, "work/projects.yaml");
+    assert_eq!(check("two\nlines").status.code(), Some(2));
     let done = check(&"é".repeat(201));
     assert_eq!(done.status.code(), Some(2), "{done:?}");
     let error = String::from_utf8_lossy(&done.stdout);
@@ -140,9 +163,14 @@ fn absorb_finds_the_project_in_a_file_of_any_size_and_language() {
         )
     };
     let big = format!("alpha notes\n{}", "é".repeat(600_000));
+    // A CRLF line end counts as one character.
+    let crlf = format!("{}alpha\r\n", "x\r\n".repeat(9_000));
     let cases = [
         ("one.md", "café notes about alpha\n".to_owned()),
         ("two.md", big),
+        ("crlf.md", crlf),
+        // As in Python, a mark beside the name ends the word.
+        ("mark.md", "notes on alpha\u{301}\n".to_owned()),
     ];
     for (name, text) in cases {
         let done = absorb(name, text);
