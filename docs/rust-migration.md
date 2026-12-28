@@ -17230,6 +17230,8 @@ A home where no project has a level or a window gets the same output as before.
 
 ## Claim check and manager rating (#7, #9)
 
+Rust checks both the quantity and month in `3 November reports`. It still treats `on 3 November` as a date.
+
 This is new in Rust, so no recorded Python answer exists for it.
 
 - `work proofs list --check <file>` is a native-only option. It checks a draft and lists no proofs.

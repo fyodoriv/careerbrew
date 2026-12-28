@@ -379,13 +379,15 @@ fn a_written_day_is_a_date_and_no_count() {
         "- Did it on 11 November, https://example.com/pull/2\n\
          - Did it on November 11th, https://example.com/pull/2\n\
          - Did it on 3 November, https://example.com/pull/2\n\
-         - Merged on November 3rd, https://example.com/pull/2\n",
+         - Merged on November 3rd, https://example.com/pull/2\n\
+         - Reviewed 3 November reports, https://example.com/pull/2\n",
     );
     for line in [
         "line 1: sourced, executed\n",
         "line 2: sourced, executed\n",
         "line 3: failing, executed: period\n",
         "line 4: failing, executed: period\n",
+        "line 5: failing, executed: count-scope\n",
     ] {
         assert!(said.contains(line), "{line:?} in {said}");
     }
