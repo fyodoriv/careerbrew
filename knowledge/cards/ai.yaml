@@ -32,9 +32,7 @@ cards:
     \ approach, safeguards, and measurement. Interviewers look for product sense, realism about limits,\
     \ and data and privacy awareness. Be ready to say when AI is the wrong tool, for example when simple\
     \ rules or better UX would solve it.\n"
-  match:
-  - b34d21ae5816
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2ab1ecf056a2
   question: How do you evaluate an LLM feature before and after launch?
@@ -72,8 +70,7 @@ cards:
     \ new failures, failures become evals. Mention trade-offs between scorer cost and reliability, and\
     \ between model quality and cost per request. Expect follow-ups on judge bias, non-determinism (run\
     \ several samples), and how you would set a launch threshold with product owners.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5a98eb35e5ae
   question: How would you describe integrating AI into a project you worked on?
@@ -108,9 +105,7 @@ cards:
     \ score: problem framing, technical judgment, evaluation rigour, ownership, and honest reflection.\
     \ Expect follow-ups such as \"how did you measure quality?\", \"what failed?\", and \"how did you\
     \ handle sensitive data?\". Prepare one story ahead of time with real numbers.\n"
-  match:
-  - 411df5ad2238
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-990e6f216d38
   question: What are the key considerations when building AI-driven features in a front-end application?
@@ -147,9 +142,7 @@ cards:
     \ and measurement. Interviewers like concrete details (streaming, abort, sanitising) and product sense\
     \ (when to show confidence or sources). Follow-ups: offline or on-device models, and how to test non-deterministic\
     \ UI.\n"
-  match:
-  - 3f8159205ec5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ca14a84f485b
   question: What is prompt injection, and how do you limit its damage in an LLM application?
@@ -188,8 +181,7 @@ cards:
     \ must contain it: permissions, confirmations and data-flow limits. Reference the OWASP Top 10 for\
     \ LLM applications, where prompt injection is the first risk: https://genai.owasp.org/. Expect follow-ups\
     \ on agent design, red-team testing, and how you would weigh usefulness against confirmation fatigue.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3b45529cdff1
   question: When would you use retrieval-augmented generation (RAG) instead of fine-tuning an LLM, and
@@ -258,6 +250,5 @@ cards:
     at k) and grounding (are claims supported by the cited text?).
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

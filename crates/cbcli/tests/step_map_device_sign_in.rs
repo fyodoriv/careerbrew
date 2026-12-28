@@ -89,7 +89,10 @@ impl Home {
             )
             .env("HOME", self.dir.path())
             .env("LOGNAME", "synthetic")
-            .env("CAREERBREW_HOME", self.path("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.path("data")),
+            )
             .env("CAREERBREW_HTTP_FIXTURES", self.path("http"))
             .env(
                 "CAREERBREW_NATIVE_REPO",

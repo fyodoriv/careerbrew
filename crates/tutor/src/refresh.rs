@@ -236,7 +236,8 @@ fn load_decks() -> Result<(Deck, Deck, String)> {
     let version = &hash[..8];
     let ctx = context()?;
     let store = ctx.store();
-    let cards = read_cards(&store, &public_dir)?;
+    let mut cards = read_cards(&store, &public_dir)?;
+    crate::links::overlay(&mut cards, &crate::links::read(&ctx.root, &public_dir)?);
     let public = Deck {
         need: review(&cards, version, None)?,
         cards,

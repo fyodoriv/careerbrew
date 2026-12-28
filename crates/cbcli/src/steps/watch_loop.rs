@@ -107,6 +107,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "inbox_group_min"
         | "standup_minutes"
         | "standup_proof_minutes"
+        | "standup_prep_minutes"
         | "agent_quiet_minutes"
         | "work_session_cap"
         | "growth_share_max"
@@ -118,7 +119,8 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "notify_daily_cap"
         | "notify_batch_minutes"
         | "notify_snooze_minutes"
-        | "questions_per_day" => number,
+        | "questions_per_day"
+        | "work_gate_seconds" => number,
         name if name.starts_with("time_baseline_") => number,
         "pm_report_title"
         | "checkup_artifact_url"
@@ -129,10 +131,15 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "outlook_client_id"
         | "outlook_tenant"
         | "notify_quiet_hours"
-        | "work_signin_probe" => {
+        | "work_signin_probe"
+        | "work_gate_root"
+        | "work_gate_sync" => {
             matches!(value, Canon::Str(_))
         }
-        "inbox_expire_done" | "project_memory_sync" => matches!(value, Canon::Bool(_)),
+        "inbox_expire_done"
+        | "project_memory_sync"
+        | "daily_lesson"
+        | "sessions_merge_own_approved" => matches!(value, Canon::Bool(_)),
         "standup_me" | "work_checkouts" | "project_priority" => {
             list(|i| matches!(i, Canon::Str(_)))
         }
@@ -366,6 +373,9 @@ fn holds_work(root: &Path, today: &str) -> bool {
             .any(|rel| root.join(rel).exists())
 }
 
+#[path = "watch_standup.rs"]
+mod standup_step;
+
 type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
 
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
@@ -550,6 +560,9 @@ fn work_turn(
         log("watcher: the calendar step failed; the next turn tries again");
         return Some(stats.added as u64);
     };
+    if let Some(read) = snapshot {
+        super::refresh::save_standup_read(ctx, &store, today, read);
+    }
     if !planned
         && !promo_failed
         && plan_work(ctx, &store, today, &learned, snapshot, notify).is_none()
@@ -710,6 +723,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // The projects and the record of their memory files.
         || matches!(rel, "work/projects.yaml" | "work/.projects.yaml.lock")
         || matches!(rel, "work/memory-sync.json" | "work/.memory-sync.lock")
+        // The standup page keeps the agent notes beside its rows.
+        || matches!(rel, "work/standup.json" | "work/standup-notes.json" | "work/.standup-notes.json.lock")
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
@@ -920,7 +935,9 @@ fn turn(
     interval: Option<u64>,
     lock: &File,
     notify: SuggestionNotifier<'_>,
+    wake_in: &mut Option<u64>,
 ) -> Option<u64> {
+    *wake_in = None;
     let store = &vault.store();
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
@@ -940,6 +957,23 @@ fn turn(
         log(stop.stderr.trim_end());
         return Some(0);
     }
+    let rows = cycle(ctx, vault, interval, lock, notify);
+    // After every hand-over to Python is decided, so this step has written
+    // nothing when Python starts. Outside work hours too: a standup can open
+    // the day.
+    *wake_in = standup_step::tick(ctx, vault, notify);
+    rows
+}
+
+/// The rest of a turn: the work-hours gate, then the cycle.
+fn cycle(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    interval: Option<u64>,
+    lock: &File,
+    notify: SuggestionNotifier<'_>,
+) -> Option<u64> {
+    let store = &vault.store();
     let Some(s) = settings(ctx, store, interval.is_some()) else {
         if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
             log(&problem);
@@ -971,8 +1005,13 @@ fn turn(
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), &s, notify)
-        .or_else(|| python_turn(store, &ctx.root, interval, lock))
+    let rows = native_turn(ctx, interval.is_some(), &s, notify)
+        .or_else(|| python_turn(store, &ctx.root, interval, lock));
+    // The one scheduler also brings the daily lesson (#279); off by default.
+    if rows.is_some() {
+        crate::steps::rust21::remind_daily_lesson(ctx, vault);
+    }
+    rows
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
@@ -1280,14 +1319,17 @@ fn watch(
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &vault, interval, &lock, notify) {
+        let mut wake_in = None;
+        if let Some(added) = turn(ctx, &vault, interval, &lock, notify, &mut wake_in) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {
                 break;
             }
         }
-        let until = Instant::now() + Duration::from_secs(every);
+        // Wake when the standup page window opens (#100).
+        let pause = wake_in.map_or(every, |seconds| seconds.min(every));
+        let until = Instant::now() + Duration::from_secs(pause);
         while Instant::now() < until && !WAKE.load(Ordering::SeqCst) && !STOP.load(Ordering::SeqCst)
         {
             let left = until.saturating_duration_since(Instant::now());

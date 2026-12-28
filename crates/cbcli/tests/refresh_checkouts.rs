@@ -84,7 +84,10 @@ exec git "$@"
         .env("HOME", home)
         .env("CAREERBREW_BIN_DIR", bin)
         .env("CAREERBREW_NATIVE_REPO", checkout)
-        .env("CAREERBREW_HOME", records)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(records),
+        )
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00")
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")
@@ -183,10 +186,10 @@ fn refresh_preserves_edits_and_counts_the_actual_upstream_commits() {
 fn the_work_day_skill_keeps_lessons_off_a_pull_only_checkout() {
     let skill = include_str!("../../../skills/careerbrew-work-day/SKILL.md");
     for phrase in [
-        "On a pull-only checkout",
-        "never append to the tracked `LESSONS.md`",
-        "careerbrew plugin refresh",
-        "careerbrew privacy scan --file",
+        "On a pull-only or corporate checkout",
+        "Never append to `LESSONS.md` by hand",
+        "careerbrew day handoff add lessons",
+        "careerbrew peer export",
     ] {
         assert!(skill.contains(phrase), "{phrase}");
     }

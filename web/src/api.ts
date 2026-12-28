@@ -25,7 +25,8 @@ export interface FeedHealth {
   sources: SourceHealth[]; next_expiry: string | null; commands: string[];
   row_review: { status: "current" | "due" | "unknown"; checked_at: string | null; age_seconds: number | null; max_age_minutes: 60 };
 }
-export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number> }
+// `lesson` is here only when the `daily_lesson` setting is on and something is due (issue #279).
+export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson?: { kind: string; title: string; why: string } }
 export interface FeedAsk { id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }
 // `limit`: the most asks one answer may hold (server.ASKS_LIMIT); past it, the rest are only in the terminal (issue #275).
 export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; events: number; overdue_hours: number; closed_today?: number }
@@ -100,12 +101,12 @@ export interface LoopStep { id: string; name?: string; description?: string; typ
 export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
-export interface ProjectRow { name: string; title: string; group: string; parent: string; links: string[]; children: number; depth: number; sources: number; stale: number; archived: boolean; rank?: number | null }
+export interface ProjectRow { name: string; title: string; group: string; parent: string; links: string[]; children: number; depth: number; sources: number; stale: number; archived: boolean; rank?: number | null; focus?: "focus" | "background" }
 export interface WatchedSource { kind: string; ref: string; checked_at: string | null; stale: boolean; reference: boolean; reader: string; status?: string }
 // A prep project's readiness gate (issue #276): tool, links, questions, quiz; the quiz result is counts only.
 export interface PrepGate { gate: string; text: string; done: boolean; at: string | null; note: string; fix: string }
 export interface Prep { event_on: string; done: number; total: number; ready: boolean; gates: PrepGate[]; quiz: { at: string; asked: number; missed: number; score: number } | null; quizzes: number }
-export interface WatchedProject { name: string; title?: string; group: string; parent: string; archived: boolean; stale_after_days: number; stale: number; last_checked_at: string | null; latest_update: { at: string; kind: string; text?: string } | null; sources: WatchedSource[]; prep?: Prep }
+export interface WatchedProject { name: string; title?: string; group: string; parent: string; archived: boolean; stale_after_days: number; stale: number; last_checked_at: string | null; latest_update: { at: string; kind: string; text?: string } | null; sources: WatchedSource[]; prep?: Prep; focus?: "focus" | "background" }
 // Active now (issue #198): one ranked project, the same numbers as `careerbrew work priority show`.
 // Agent activity on Work (issue #272): each background agent's run, its state from its last event.
 export type AgentStatus = "running" | "quiet" | "done" | "failed";
@@ -140,7 +141,7 @@ export interface InboxGroup {
 export interface InboxView { inbox: InboxItem[]; groups?: InboxGroup[]; expired?: InboxItem[] }
 export interface InboxGroupResult { decided: number; failed: { id: string; error: string }[]; left: number }
 // Issue #268: a promise you made in a sent message, tracked as a project until done (`work promise list`).
-export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string }
+export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string; ask?: boolean }
 // US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
 // it is unknown. Money and user numbers reach only this owner page, never telemetry or an agent.
 export interface IndieFact<V = unknown> { value: V | null; source: string; why: string }

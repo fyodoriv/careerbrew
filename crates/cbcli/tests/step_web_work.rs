@@ -290,7 +290,10 @@ fn work_answers_as_python_on_every_home() {
             seal(&home);
         }
         std::env::set_var("HOME", &home.home);
-        std::env::set_var("CAREERBREW_HOME", &home.data);
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        );
         std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
         std::env::set_var("CAREERBREW_EVENTS", "off");
 
@@ -358,7 +361,10 @@ fn saved_activity() {
     }
     clock(case["now"].as_str().unwrap(), "America/Toronto");
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOTIFY", "off");
     std::env::set_var("CAREERBREW_EVENTS", "off");
@@ -406,7 +412,10 @@ fn locked_decision_views() {
         }
         clock("2026-11-20T10:00", "UTC");
         std::env::set_var("HOME", home.path());
-        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&root),
+        );
         std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
         std::env::set_var("CAREERBREW_EVENTS", "on");
         std::env::set_var("CAREERBREW_NOTIFY", "off");
@@ -469,7 +478,10 @@ fn source_health() {
         }
         clock("2026-11-20T10:00:00.123456+00:00", "UTC");
         std::env::set_var("HOME", home.path());
-        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&root),
+        );
         std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
         let state = State::new(
             Context::from_env().unwrap(),
@@ -492,7 +504,10 @@ fn recorded_standup(fixture: &str, now: &str) {
         std::fs::write(path, text.as_str().unwrap()).unwrap();
     }
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     clock(now, "UTC");
     let state = State::new(

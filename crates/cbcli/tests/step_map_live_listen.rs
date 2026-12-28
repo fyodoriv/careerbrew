@@ -121,7 +121,10 @@ impl Home {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
             .env("LOGNAME", "synthetic")
-            .env("CAREERBREW_HOME", self.path("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.path("data")),
+            )
             .env("CAREERBREW_HTTP_FIXTURES", self.path("http"))
             .env("CB_SYNTH_LIVE_TOKEN", "synthetic")
             .env("CAREERBREW_NATIVE_REPO", repo())

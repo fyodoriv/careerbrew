@@ -17,7 +17,10 @@ fn front(top: &Path, now: &str, files: &[(&str, String)]) -> State {
     fs::write(top.join("data/.plaintext"), "").unwrap();
     for (key, value) in [
         ("HOME", top.join("home").display().to_string()),
-        ("CAREERBREW_HOME", top.join("data").display().to_string()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(top.join("data").display().to_string()),
+        ),
         (
             "CAREERBREW_KEY_FILE",
             top.join("absent").display().to_string(),

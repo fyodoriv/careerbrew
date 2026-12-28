@@ -65,6 +65,18 @@ describe("views", () => {
     expect(screen.getByText("Team standup")).toBeVisible();
   });
 
+  it("Today shows the daily lesson only when the server sends one", async () => {
+    mockApi(TODAY);
+    const off = render(<TodayView />);
+    expect(await screen.findByText("Add a task.")).toBeVisible();
+    expect(screen.queryByText("Today's lesson")).toBeNull();
+    off.unmount();
+    mockApi({ ...TODAY, lesson: { kind: "card", title: "What is a token?", why: "This card is due for review." } });
+    render(<TodayView />);
+    expect(await screen.findByText("What is a token?")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Practise now" })).toHaveAttribute("href", "#/practice");
+  });
+
   it("Library points at the published Notion skill", async () => {
     mockApi({ pages: [] });
     render(<LibraryView />);
@@ -438,6 +450,28 @@ describe("views", () => {
     cleanup();
   });
 
+  it("Dashboard shows a sent ask with its age and closes it as answered (issue #119)", async () => {
+    const row = { name: "promise-0000000b", title: "Can you review the plan?", to: "Kim", due: "", overdue: false, made_at: "2026-10-17T12:00:00Z", url: "https://example.com/t/2", parent: "", next: "research", steps: {}, closed: "", ask: true };
+    const posts: string[] = [];
+    let open = [row];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (init?.method === "POST") {
+        posts.push(u);
+        open = [];
+      }
+      const body = u.includes("/api/promises") ? { steps: {}, promises: open } : u.includes("/api/daylog") ? EMPTY_LOG : { id: "", at: "2026-10-19T10:00" };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    const { container } = render(<DashboardView />);
+    const block = await within(container).findByRole("region", { name: "Commitments (1)" });
+    expect(within(block).getByText(/asked Kim · sent \d+ days ago · waiting for an answer/)).toBeInTheDocument();
+    fireEvent.click(within(block).getByRole("button", { name: "Answered: Can you review the plan?" }));
+    await waitFor(() => expect(within(container).queryByRole("region", { name: /^Commitments/ })).toBeNull());
+    expect(posts).toEqual(["/api/promises/promise-0000000b/done"]);
+    cleanup();
+  });
+
   it("Dashboard lists stale project sources first", async () => {
     mockBlocks({ stale: { stale: [{ project: "billing", kind: "tracker", ref: "PROJ-1", age_days: 8, limit: 7 }] } });
     render(<DashboardView />);
@@ -554,6 +588,21 @@ describe("views", () => {
     expect(items[1]).toHaveTextContent("part of payments · linked to ledger");
     expect(items[1]).toHaveTextContent("2 sources · 2 stale");
     expect(screen.getByRole("link", { name: "Import a sheet" })).toHaveAttribute("href", "#/actions/work.project.import");
+  });
+
+  it("Work puts focus projects first and folds background ones into one line (issue #20)", async () => {
+    cleanup();
+    const row = (name: string, extra: object) => ({ name, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0, ...extra });
+    mockApi({ promo: { competencies: [] }, gaps: [], tasks: [], evidence: [], watched: [], projects: [
+      row("alpha", {}),
+      row("beta", { focus: "background" }),
+      row("gamma", { focus: "focus" }),
+    ] });
+    render(<WorkView />);
+    const section = await screen.findByRole("region", { name: "Projects" });
+    await within(section).findByText("Background (1): beta");
+    const items = [...section.querySelectorAll("li")];
+    expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["gamma", "alpha"]);
   });
 
   it("Work shows one section per watched project: stale sources first, last check, and the latest change (issue #172)", async () => {

@@ -14,7 +14,31 @@ Load this first. Every other skill builds on it.
 5. **Measure.** Prefer a number from `careerbrew review` over an opinion. When a metric says PIVOT, propose the pivot action.
 6. **Shared first.** Before company-specific advice, check what loops share: `careerbrew interview-patterns`.
 7. **career-ops first.** Before you build or change a job-search feature (scan, score, CV, tracker, interview prep, outreach), check `config/career-ops.yaml`. If career-ops has the feature, run it through careerbrew (`careerbrew ops run` with the feature's script name, or `careerbrew ops mode` with its mode name) and add only what it lacks. Record every add-on (a schedule, a loop step, a trigger) as an `extra:` note on that feature, even when its code lives elsewhere. Write new code in Rust under `crates/career/src/` only for a feature the file does not map; then say so and quote the closest feature keys you checked (for example `"mode:tracker"`). `careerbrew ops coverage` must stay at 0 unmapped.
-8. **Iterate (end of every skill).** Append one dated line to the skill's `LESSONS.md`: what worked, what failed, and why. If the skill should behave differently next time, add or update a case in `evals/cases/` and change the skill text.
+8. **Iterate (end of every skill).** Save one line, what worked, what failed, and why, with `careerbrew day handoff add lessons "<line>" --skill <name>` (`<name>` without `careerbrew-`). It writes the skill's `LESSONS.md`, or your private store on a pull-only or corporate checkout. Never append by hand. If the skill should behave differently next time, add or update a case in `evals/cases/` and change the skill text.
+
+## Claim rules
+
+These rules are for every weekly review, promotion draft, PM update and manager draft.
+
+1. Build one list of sourced claims first. Every output of the run reads only from that list.
+2. Show at most 3 items in each section, the ones a leader cares about. Put the rest in an appendix.
+3. Each item shows its state (done, in progress, planned) and the user's part (led, helped). Take both from
+   `careerbrew work proofs list`. An item with no proof says `self-reported`.
+4. Never write planned work in the past tense. Never say "shipped" for work that is not merged and released. Write
+   "led" only when the store says led. Use a metric only at its stored scope.
+5. When a source or a helper skill cannot be read, finish with the rest. Name in the draft each missing source and the
+   months it covers.
+6. An inflated self-rating hurts the user. When a level has no support, take the lower one.
+7. Team names, channels and document links come from the user's own settings or private files, never from a skill.
+8. Before you show a draft for a manager, save it to a file and run `careerbrew work proofs list --check <file>`.
+   Fix every `failing` line it names. It reads no model and prints line numbers and rules, not your text.
+9. Then two subagents with fresh context judge it: one checks each claim against the live sources (state, part, date,
+   ticket, metric scope), one looks only for overclaims against the manager's rating and for execution shown as
+   leadership. Fix and check again, at most 2 rounds; then drop or mark what still fails.
+10. A 1:1 prep or a promotion draft starts with the manager's latest rating, its date and source. When it is new,
+    save it with `careerbrew work proofs save --file <file>` (`rating:` with `date`, `source`, `level`, `areas`,
+    `text`). A suggestion to raise a score is void until you checked it against this rating. Write "started on my
+    own" only with a source or `(self-reported)`.
 
 ## Review history beside an open PR
 
@@ -35,4 +59,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append to `skills/careerbrew-best-practices/LESSONS.md` when a rule above was missing or wrong, and propose the rule change to the user.
+When a rule above was missing or wrong, save a lesson as rule 8 says, and propose the rule change to the user.

@@ -149,6 +149,10 @@ fn prepare(
     }
     let sets = rust15::plugin_steps(&plugins);
     let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    // A step of another team or on-call week runs no cycle (issue #35).
+    let team = settings.get("selected_team").and_then(Value::as_str);
+    let team = team.unwrap_or_default();
+    let (found, _) = careerbrew_workday::gate::apply(root, found, team).ok()?;
     let mut late = BTreeSet::new();
     if rust15::signin_failed(root, day)? {
         for step in &found {
@@ -259,13 +263,26 @@ fn live_result(ctx: &Ctx, feed: Feed) -> Result<Value> {
 }
 
 impl Prepared {
-    fn pass(self, ctx: &Ctx, pin: Option<&str>, restart: bool) -> Result<Value> {
+    fn pass(
+        self,
+        ctx: &Ctx,
+        pin: Option<&str>,
+        restart: bool,
+        archived: &[String],
+    ) -> Result<Value> {
         let root = ctx.root.as_path();
         let start = Instant::now();
         let started_at = now();
-        watch::run_pass_with(
+        let mut closed = Vec::new();
+        let mut result = watch::run_pass_with(
             root,
             || {
+                // Under the pass lock, so two passes cannot close one session.
+                closed = careerbrew_workday::work_session::close_archived(root, archived)
+                    .unwrap_or_else(|_| vec![json!({"id": "", "action": "failed"})]);
+                closed.extend(
+                    careerbrew_workday::work_session::stuck_always_on(root).unwrap_or_default(),
+                );
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
                 Ok(watch::PassInputs {
                     steps: &self.steps,
@@ -300,7 +317,13 @@ impl Prepared {
                         .is_some_and(|reviews| reviews.run(ctx, step, seconds))
                 }),
             },
-        )
+        );
+        if !closed.is_empty() {
+            if let Ok(result) = &mut result {
+                result["sessions"] = json!(closed);
+            }
+        }
+        result
     }
 }
 
@@ -482,11 +505,12 @@ pub(super) fn run(
         Ok(prepared) => prepared,
         Err(stop) => return Some(stop),
     };
+    let archived = args.list("archived");
     let result = match action {
-        "pass" => prepared.pass(ctx, pin, true),
-        "catch-up" => {
-            watch::catch_up_at(root, schedule(root, pin), || prepared.pass(ctx, pin, false))
-        }
+        "pass" => prepared.pass(ctx, pin, true, archived),
+        "catch-up" => watch::catch_up_at(root, schedule(root, pin), || {
+            prepared.pass(ctx, pin, false, archived)
+        }),
         "run" => {
             let mut first = Some(prepared);
             watch::run_from(
@@ -495,7 +519,7 @@ pub(super) fn run(
                 |_| {
                     // Keep the first pass's calendar links from the readiness check.
                     if let Some(next) = first.take() {
-                        return next.pass(ctx, pin, false);
+                        return next.pass(ctx, pin, false, archived);
                     }
                     restore_now(pin);
                     let mut settings = zone_settings(root)
@@ -506,7 +530,7 @@ pub(super) fn run(
                     }
                     add_team_hours(ctx, &mut settings).ok_or_else(unavailable)?;
                     match prepare(ctx, &settings, pin) {
-                        Some(Ok(next)) => next.pass(ctx, pin, false),
+                        Some(Ok(next)) => next.pass(ctx, pin, false, archived),
                         Some(Err(_)) | None => Err(unavailable()),
                     }
                 },
@@ -629,6 +653,19 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
         ));
     }
     let seconds = pass["seconds"].as_f64().unwrap_or_default();
+    for session in pass["sessions"].as_array().into_iter().flatten() {
+        let id = session["id"].as_str().unwrap_or_default();
+        push(&match session["action"].as_str().unwrap_or_default() {
+            "ended" => format!("  session {id} was archived: handoff saved, then ended"),
+            "asked" => format!(
+                "  session {id} was archived with no report: its question is in the batched ask"
+            ),
+            "stuck" => format!("  session {id} is always on and stuck (no sign of life for over {} minutes): send it one message to run a full pass and re-arm its watch; if it cannot respond, write its handoff, end it and open it again", 2 * careerbrew_sessions::sessions::HEARTBEAT_MINUTES),
+            _ => format!(
+                "  session {id} is archived and still open: check careerbrew work session list"
+            ),
+        });
+    }
     push(&format!(
         "watch pass: {} step cycle(s), {failed} failed, {seconds} s; next pass at {} (every {} s, {} x the median pass)",
         steps.len(), time(&pass["next_at"]), pass["interval"], watch::FACTOR
@@ -642,6 +679,7 @@ fn pass_json(pass: &Value) -> String {
     let mut fields = vec![format!("\"status\": {}", value_json(&pass["status"]))];
     for key in [
         "reason", "seconds", "interval", "next_at", "steps", "stale", "phase", "wrap_up",
+        "sessions",
     ] {
         let Some(value) = pass.get(key) else { continue };
         let text = match key {
@@ -652,6 +690,16 @@ fn pass_json(pass: &Value) -> String {
                     .into_iter()
                     .flatten()
                     .map(|row| ordered(row, &["step", "result", "why"]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "sessions" => format!(
+                "[{}]",
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| ordered(row, &["id", "action"]))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),

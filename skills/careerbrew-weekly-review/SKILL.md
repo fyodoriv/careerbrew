@@ -14,6 +14,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 5. Propose memory and knowledge clean-ups in `private/memory/MEMORY.md` for the user to approve. Never rewrite silently.
 6. Run `careerbrew backup create`.
 
+Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 

@@ -12,7 +12,10 @@ fn isolated(root: &Path, program: &str) -> Command {
         .env("HOME", root.join("home"))
         .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
         .env("XDG_STATE_HOME", root.join("state"))
-        .env("CAREERBREW_HOME", root.join("synthetic"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.join("synthetic")),
+        )
         .env("CAREERBREW_NOW", FIRST)
         .env("TZ", "UTC")
         .current_dir(root);
@@ -210,10 +213,13 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     // Inside the build folder, so that a hard link to the program is possible.
     let tmp = tempfile::tempdir_in(Path::new(BIN).parent().unwrap()).unwrap();
     let root = tmp.path();
-    for folder in ["co/crates/cbcli", "co/target/release", "plugin", "path"] {
+    for folder in ["co/config", "co/target/release", "plugin", "path"] {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
-    fs::write(root.join("co/crates/cbcli/Cargo.toml"), "").unwrap();
+    // The two files that make a folder a checkout.
+    for file in ["co/Cargo.toml", "co/config/native-routes.txt"] {
+        fs::write(root.join(file), "").unwrap();
+    }
     let program = root.join("co/target/release/careerbrew-native");
     fs::hard_link(env!("CARGO_BIN_EXE_careerbrew-native"), &program).unwrap();
     let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -221,6 +227,9 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
         .find(|path| path.is_file())
         .unwrap();
     std::os::unix::fs::symlink(real_git, root.join("path/git")).unwrap();
+    // The fixed clock works in a marked test home only (#1577). With no data
+    // folder named, the program takes `private` of its own checkout.
+    careerbrew_vault::test_home::marked(root.join("co/private"));
     // The build folder is inside this checkout: git must not find it.
     let ceiling = root.canonicalize().unwrap();
     let call = |args: &[&str]| {

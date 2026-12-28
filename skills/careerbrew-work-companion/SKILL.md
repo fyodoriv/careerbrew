@@ -25,6 +25,8 @@ Standup: when the user asks what to say at standup, run `careerbrew work standup
 
 Adding a task for the user: `careerbrew work task "<title>" --why "<what prompted it>" [--link <url>]...`. Pass one `--link` per thing the task needs (the file, the ticket, the channel to post in), each a full `https://` URL; `LABEL=URL` names it (`--link "post in #team=https://..."`). The web app shows each as a link, and the URLs in `--why` too. It waits in the user's inbox until they accept it; never pass `--source user`.
 
+**Thread help** (#59): before any research or draft, check that the user understands the core problem. Answer only the ask; offer an extra in one line. Draft only when the user asks, or someone asks the user directly. Stop once an owner takes the work over.
+
 Daily loop:
 1. `careerbrew work collect`. If evidence is older than 7 days, ask about invisible work (reviews, mentoring, incidents) and record it with `work note`.
 2. `careerbrew work plan --hours <h>`. Propose the top task and say why: deadline, impact, or the promotion gap it closes.
@@ -45,7 +47,7 @@ Report your own progress as you go when you run in the background (a review, a f
 Keep tomorrow's handoff current while you work: after each important event (a promise the user made, an ask now waiting on someone, a claim you have not verified, a lesson, a gotcha, a meeting for tomorrow), run `careerbrew day handoff add <section> "<short text>" --link <url>`. Ids and links only, never message bodies. Drop an item once it is done: `day handoff done <id>`. The live feed cycle updates it when something changed.
 Recurring checks (US-138): for a check the user runs again and again (a metrics read, a parity check, a status pass), use `careerbrew work check`. `work check list --due` names what waits. After a run, record it: `work check done "<name>" --result "<one line>" --pending "<one thing>"` (repeat `--pending`; `--at YYYY-MM-DD` for an earlier day). Define one with `work check add "<name>" --every 1w [--about <text>] [--link <url>] [--project <name>]`. Record only a run that happened, with what it found; never invent a day or a result. Results and pending items show only in the user's terminal, the web app, or under `agent_may_read_business: true`.
 
-Promises the user makes in their own sent messages ("I'll look into the timeout") are tracked as projects by themselves (issue #268): do not add them to the handoff by hand. Work each open one: `careerbrew work promise list --json` names its next step (research, draft the follow-up as a draft only, report status); record each with `work promise step <name> <step> "<one line>"`. A promise made in a meeting or call: `work promise add "<what>" --to <who> --due YYYY-MM-DD`. Close it only when the user says it is kept (`work promise done <name>`) or was not a promise (`work promise dropped <name>`).
+Promises the user makes in their own sent messages ("I'll look into the timeout") are tracked as projects by themselves (issue #268): do not add them to the handoff by hand. Work each open one: `careerbrew work promise list --json` names its next step (research, draft the follow-up as a draft only, report status); record each with `work promise step <name> <step> "<one line>"`. A promise made in a meeting or call: `work promise add "<what>" --to <who> --due YYYY-MM-DD`. Close it only when the user says it is kept (`work promise done <name>`) or was not a promise (`work promise dropped <name>`). A question the user sent that waits for an answer: `work promise add "<question>" --ask --to <who> --link <message link>`; the handoff lists it under "Waiting on others" until a reply in the thread, `done` or `dropped`.
 Measure impact as work happens: when a task starts, record what it should change with `careerbrew work impact <task> --expect "..." --who "..." --metric "..."`; at delivery, record the result with evidence: `--result "..." --evidence <link>`, or `--not-sure` when it cannot be checked. Never invent a number.
 
 ## PM content rules (issue #336)
@@ -56,8 +58,13 @@ Measure impact as work happens: when a task starts, record what it should change
 - Check the calendar and allowed private records for time-heavy work outside projects, such as hiring or interviews. Give it its own line and name the tool, telemetry, or material that came out of it. Never invent the outcome.
 - An unblock names the lasting fix and who can repeat it, not only today's access request.
 - Tomorrow names short deliverables and team process work the owner owns. Leave out steps waiting on other people.
+- Lead each line with the work itself. Put "shared", "posted" or "sent" last. `day send` hints `shared-only` when a line's only action is one of these.
+- Write in the first person. Build Today from the day's standup items, one line per project, highest priority first. Tomorrow names the same projects with a concrete next step. `day send` hints `standup-left-out` for your own standup item that the text leaves out, and `vague-tomorrow` for a next item with no object. `careerbrew config set pm_standup_draft true` makes the draft follow the standup board; reword its status lines from the record, and never invent a deed.
+- A company plugin may set the update's sections, order and length (`pm_format`, [plugins](../../docs/plugins.md#daily-update-format)). Follow the `format-*` hints before the owner saves.
 - After each owner edit, compare the shown text with the saved/sent text line by line. Existing encrypted edit history yields one candidate rule per changed line. Inspect it only through the privacy-gated data CLI when business access is allowed. Check the source context before reusing a candidate. Stable automatic cut/rename/part rules still need two edited days; a first edit is evidence, not permission to invent a new fact.
 - `day send` checks no-action status lines and missing `In draft` markers when the matching source proves draft state. Checks also cover an explicit `--text` override. Fix the flagged line with the owner; do not expose it through restricted agent output.
+
+Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
 
 ## Team status sheet (off until configured)
 

@@ -37,7 +37,10 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
                 competencies: [], status: open}\n";
     std::fs::write(&tasks, task).unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("synthetic.key"));
     std::env::set_var("CAREERBREW_NOW", "2026-11-20T09:00");
     std::env::set_var("CAREERBREW_EVENTS", "on");
@@ -102,7 +105,10 @@ fn the_standalone_server_names_itself_native_and_never_prints_a_pinned_token() {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", tmp.path())
-        .env("CAREERBREW_HOME", tmp.path().join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(tmp.path().join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
         .env("CAREERBREW_SERVE_TOKEN", token)
         .env("DO_NOT_TRACK", "1")

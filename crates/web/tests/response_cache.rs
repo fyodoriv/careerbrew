@@ -56,7 +56,10 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     .unwrap();
     for (key, value) in [
         ("HOME", home.clone()),
-        ("CAREERBREW_HOME", data.clone()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(data.clone()),
+        ),
         ("CAREERBREW_KEY_FILE", top.path().join("absent")),
         ("CAREERBREW_HTTP_FIXTURES", data.join("http")),
         ("CAREERBREW_NOW", "2026-11-20T09:20".into()),

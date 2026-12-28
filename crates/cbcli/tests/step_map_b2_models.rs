@@ -99,7 +99,10 @@ fn model_calls_recheck_the_policy_on_every_hop() {
     let home = tempfile::tempdir().unwrap();
     let role = home.path().join("machine.yaml");
     std::fs::write(&role, "role: personal\n").unwrap();
-    std::env::set_var("CAREERBREW_HOME", home.path());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.path()),
+    );
     std::env::set_var("CAREERBREW_MAP_TEST_MODEL_KEY", "fixture");
     certificates(home.path());
     std::env::set_var("SSL_CERT_FILE", home.path().join("ca.pem"));

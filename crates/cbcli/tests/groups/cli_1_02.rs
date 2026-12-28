@@ -32,3 +32,5 @@ mod rows_issue_210_259;
 mod rows_issue_239;
 #[path = "../rows_issue_265.rs"]
 mod rows_issue_265;
+#[path = "../step_work_gate.rs"]
+mod step_work_gate;

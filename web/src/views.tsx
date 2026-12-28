@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CSSProperties, ReactNode } from "react";
-import { api, duration, hhmm, localDate, pct } from "./api";
+import { api, duration, hhmm, localDate, pct, type ProjectRow } from "./api";
 import type { FeedAsk, FocusBlock, PriorityRow, Horizon, Jobs, Meeting, Metric, Prep, Rating, ScheduleItem, Status, TierRow, WatchedProject } from "./api";
 import { About } from "./about";
 import { AgentActivity } from "./agents";
@@ -320,6 +320,12 @@ function TimeSavedCard() {
 // Issue #268: promises you made in your own messages, tracked as projects until done (`careerbrew work promise list`).
 // Overdue first, then by due day (the server's order), 5 at a time. Done and Not a promise close one: it leaves this
 // block and tomorrow's handoff. With no open promise the block is not shown.
+// Whole days since a sent ask, from its stored local date.
+const askedAgo = (madeAt: string) => {
+  const days = Math.max(0, Math.floor((Date.now() - new Date(`${madeAt.slice(0, 10)}T00:00:00`).getTime()) / 86_400_000));
+  return days === 0 ? "sent today" : days === 1 ? "sent 1 day ago" : `sent ${days} days ago`;
+};
+
 function Commitments() {
   const q = useData(api.promises, [], { live: true });
   const act = useAct();
@@ -340,11 +346,14 @@ function Commitments() {
                     {p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">{p.title}</a> : <strong>{p.title}</strong>}
                     {p.overdue && <span className="tag tag-no">overdue</span>}
                     <div className="muted small">
-                      {[p.to && `to ${p.to}`, p.due ? `due ${shortDay(p.due)}` : "no due day", `next: ${d.steps?.[p.next] ?? p.next}`].filter(Boolean).join(" · ")}
+                      {(p.ask
+                        ? [p.to && `asked ${p.to}`, askedAgo(p.made_at), "waiting for an answer"]
+                        : [p.to && `to ${p.to}`, p.due ? `due ${shortDay(p.due)}` : "no due day", `next: ${d.steps?.[p.next] ?? p.next}`]
+                      ).filter(Boolean).join(" · ")}
                     </div>
                     <div className="quick-add small">
-                      <button type="button" className="secondary" aria-label={`Done: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "done")}>Done</button>
-                      <button type="button" className="secondary" aria-label={`Not a promise: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "dropped")}>Not a promise</button>
+                      <button type="button" className="secondary" aria-label={`${p.ask ? "Answered" : "Done"}: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "done")}>{p.ask ? "Answered" : "Done"}</button>
+                      <button type="button" className="secondary" aria-label={`${p.ask ? "Drop" : "Not a promise"}: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "dropped")}>{p.ask ? "Drop" : "Not a promise"}</button>
                     </div>
                   </li>
                 ))}
@@ -625,6 +634,14 @@ export function TodayView() {
           )}
         </State>
       </Section>
+      {q.data?.lesson && (
+        <Section title="Today's lesson">
+          <p className="next-how">{q.data.lesson.title}</p>
+          <p className="muted small">
+            {q.data.lesson.why} <a href="#/practice">Practise now</a>
+          </p>
+        </Section>
+      )}
       <OpenAsks />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />
@@ -1002,6 +1019,23 @@ function WatchedCard({ p }: { p: WatchedProject }) {
   );
 }
 
+/** Focus projects lead. A sub-project stays under its parent. */
+function focusFirst(rows: ProjectRow[]): ProjectRow[] {
+  const blocks: ProjectRow[][] = [];
+  for (const row of rows) {
+    if (row.depth === 0 || !blocks.length) blocks.push([row]);
+    else blocks[blocks.length - 1].push(row);
+  }
+  const later = (block: ProjectRow[]) => Number(!block.some((r) => r.focus === "focus"));
+  return blocks.sort((a, b) => later(a) - later(b)).flat().filter((r) => r.focus !== "background");
+}
+
+/** Background projects share one short line. */
+function BackgroundLine({ rows }: { rows: { name: string; focus?: string }[] }) {
+  const names = rows.filter((r) => r.focus === "background").map((r) => r.name);
+  return names.length ? <p className="muted small">Background ({names.length}): {names.join(", ")}</p> : null;
+}
+
 export function WorkView() {
   const q = useData(api.work);
   return (
@@ -1031,9 +1065,10 @@ export function WorkView() {
           <Section title="Watch list" block="watched">
             {d.watched?.length ? (
               <>
-              <Paged id="watched" rows={d.watched} size={PAGE_SIZE.watched} noun="watched projects">
+              <Paged id="watched" rows={d.watched.filter((p) => p.focus !== "background")} size={PAGE_SIZE.watched} noun="watched projects">
                 {(rows) => <div className="watched">{rows.map((p) => <WatchedCard key={p.name} p={p} />)}</div>}
               </Paged>
+              <BackgroundLine rows={d.watched} />
               <p className="muted small">Note a change: <code>careerbrew work project update &lt;name&gt; &lt;company|project|team|other&gt; &quot;&lt;one line&gt;&quot;</code> · add a source: <code>careerbrew work project source &lt;name&gt; &lt;kind&gt; &lt;ref&gt;</code></p>
               </>
             ) : <Empty>No active projects: <code>careerbrew work project add &lt;name&gt;</code>. An agent's routine reads the same list: <code>careerbrew work project list --active --json</code>.</Empty>}
@@ -1042,17 +1077,20 @@ export function WorkView() {
           <AgentActivity />
           <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
-              <Paged id="projects" rows={d.projects} size={PAGE_SIZE.projects} noun="projects">
+              <>
+              <Paged id="projects" rows={focusFirst(d.projects)} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (
                 <li key={p.name} data-depth={p.depth} style={{ paddingLeft: `${Math.min(p.depth, 4) * 16}px` }}>
                   <div className="row-head">
-                    <span>{p.depth > 0 && <span className="muted" aria-hidden="true">↳ </span>}{p.rank != null && <><span className="tag tag-rank" aria-label={`rank ${p.rank}`}>#{p.rank}</span> </>}<strong>{p.name}</strong>{p.title && <> · {p.title}</>}{p.group && <> <span className="tag">{p.group}</span></>}{p.archived && <> <span className="tag">archived</span></>}</span>
+                    <span>{p.depth > 0 && <span className="muted" aria-hidden="true">↳ </span>}{p.rank != null && <><span className="tag tag-rank" aria-label={`rank ${p.rank}`}>#{p.rank}</span> </>}<strong>{p.name}</strong>{p.title && <> · {p.title}</>}{p.focus === "focus" && <> <span className="tag">focus</span></>}{p.group && <> <span className="tag">{p.group}</span></>}{p.archived && <> <span className="tag">archived</span></>}</span>
                     <span className="muted small">{p.sources} source{p.sources === 1 ? "" : "s"}{p.stale ? ` · ${p.stale} stale` : ""}</span>
                   </div>
                   {(p.parent || p.links.length > 0) && <div className="muted small">{p.parent && `part of ${p.parent}`}{p.parent && p.links.length > 0 && " · "}{p.links.length > 0 && `linked to ${p.links.join(", ")}`}</div>}
                 </li>
               ))}</ol>}
               </Paged>
+              <BackgroundLine rows={d.projects} />
+              </>
             ) : <Empty>No projects yet: <code>careerbrew work project add &lt;name&gt;</code>, or import a team's goal list with <code>careerbrew work project import &lt;file.csv | Google Sheets link&gt;</code>.</Empty>}
           </Section>
           <Section title="Recent evidence" block="evidence">

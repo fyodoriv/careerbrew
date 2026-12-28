@@ -1390,6 +1390,12 @@ pub(super) mod populated {
         }
 
         fn track_fresh(&self, fresh: &[(Value, String)]) -> Result<()> {
+            // A reply closes the ask in its thread. Like the promise
+            // follow-up below, a failure here cannot retry ingest.
+            if fresh.iter().any(|(row, _)| row["actor"] == "other") {
+                let _ = feed::load(self.0)
+                    .map(|rows| careerbrew_projects::asks::close_answered(self.0, &rows));
+            }
             if !fresh
                 .iter()
                 .any(|(row, text)| row["actor"] == "me" && !text.is_empty())

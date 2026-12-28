@@ -135,9 +135,12 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_tz", D::Str(""), P::Delegated, "IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)"),
     ("standup_window", D::Str("previous-day"), P::Choice(&["previous-day", "since-last"]), "where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)"),
     ("standup_minutes", D::Int(15), P::Int(1, 240), "standup length; a report run during the standup still counts from the one before"),
+    ("standup_prep_minutes", D::Int(0), P::Int(0, 240), "minutes before the standup of the day that the day watcher builds the standup page; 0 (the default) is off, 30 is usual. The time is today's calendar meeting with a standup title, else standup_time when set"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
+    ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
+    ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -155,12 +158,10 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
+    ("operator_sends_drafts", D::Bool(false), P::Bool, "refuse send-only questions and show saved replies in Drafts waiting for you"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
+    ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
 ];
-
-/// Opt-in keys that the settings list shows only once settings.yaml has them,
-/// so the listing of an untouched app stays the same.
-const HIDDEN: &[&str] = &["review_status_reactions"];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
 const BASELINE_ACTIONS: &[&str] = &[
@@ -1282,6 +1283,17 @@ struct Row {
 
 const BASELINE: P = P::Int(0, 600);
 
+/// Settings newer than the recorded answers: the list and the `known:` text
+/// name one only after `config set` stored it. `get`, `set` and `unset` work.
+const HIDDEN: &[&str] = &[
+    "daily_lesson",
+    "operator_sends_drafts",
+    "pm_standup_draft",
+    "review_status_reactions",
+    "standup_prep_minutes",
+    "work_session_reopen",
+];
+
 fn rows() -> Vec<Row> {
     let encode = |d: &D| match d {
         D::Str(v) => s(v),
@@ -1369,6 +1381,20 @@ fn outside(key: &str, parser: &P, stored: Option<&Value>) -> String {
     }
 }
 
+/// Settings that only the Rust program knows. They stay out of `DEFAULTS`,
+/// so the listings and the "known:" names recorded from Python do not change:
+/// `config show` lists one only when it is saved.
+const NATIVE: &[(&str, P, &str)] = &[
+    ("work_gate_root", P::Text, "`day start --gate` fast-forwards the clean git checkouts in this folder and reports the others (empty: none)"),
+    ("work_gate_sync", P::Text, "the command `day start --gate` runs after the checkouts (empty: none)"),
+    ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate` may take (unset: 120)"),
+    ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
+];
+
+fn native(key: &str) -> Option<&'static (&'static str, P, &'static str)> {
+    NATIVE.iter().find(|(name, ..)| *name == key)
+}
+
 /// Maps one `settings` vector.
 pub fn run(op: &str, input: &Value) -> Result<Value, String> {
     let map = stored(input)?;
@@ -1398,12 +1424,13 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
                         !(k["t"] == "str" && k["v"].as_str().is_some_and(|k| known(k).is_some()))
                     })
                     .map(|(k, v)| {
+                        let help = k["v"].as_str().and_then(native).map(|n| n.2);
                         row(
                             k.clone(),
                             v.clone(),
                             "settings.yaml",
                             json!({"t": "null"}),
-                            "not a known setting (kept as is)",
+                            help.unwrap_or("not a known setting (kept as is)"),
                         )
                     }),
             );
@@ -1422,7 +1449,10 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "set" => {
             let key = key()?;
             let raw = input["raw"].as_str().ok_or("no raw value")?;
-            let Some(r) = known(key) else {
+            let found = known(key)
+                .map(|r| r.parser)
+                .or_else(|| native(key).map(|n| &n.1));
+            let Some(parser) = found else {
                 let names: Vec<&str> = rows
                     .iter()
                     .map(|r| r.key.as_str())
@@ -1433,10 +1463,10 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
                     format!("unknown setting {key}; known: {}", names.join(", ")),
                 ));
             };
-            if matches!(r.parser, P::Delegated) {
+            if matches!(parser, P::Delegated) {
                 return Ok(json!({"refused": "delegated"}));
             }
-            let value = match parse(r.parser, raw) {
+            let value = match parse(parser, raw) {
                 Ok(value) => value,
                 Err(message) => return Ok(raised("ValueError", format!("{key}: {message}"))),
             };

@@ -52,6 +52,7 @@ pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
+pub(super) use checkup::pushable;
 #[path = "rust28a_refresh.rs"]
 mod refresh;
 

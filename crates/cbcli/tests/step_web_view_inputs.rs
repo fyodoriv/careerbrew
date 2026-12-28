@@ -91,7 +91,10 @@ fn recorded_view(home: &Home, path: &str) -> Value {
 /// One GET through the real server, as `[status, body]`.
 fn native(home: &Home, path: &str) -> Value {
     std::env::set_var("HOME", &home.home);
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
     std::env::set_var("CAREERBREW_EVENTS", "off");

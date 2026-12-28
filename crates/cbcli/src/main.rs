@@ -15,6 +15,8 @@ fn report_refusal(command: &str, message: &str) {
 
 fn main() {
     let started = std::time::Instant::now();
+    // Before anything reads a switch or starts a thread (#1577).
+    careerbrew_cli::routed::drop_unmarked_switches();
     // Before an update can replace the file.
     careerbrew_vault::checkout::exe();
     careerbrew_cli::routed::fold_dot_steps();

@@ -6,6 +6,8 @@ mod board;
 mod checkup_history;
 #[path = "../day_next_urgent.rs"]
 mod day_next_urgent;
+#[path = "../day_start_gate.rs"]
+mod day_start_gate;
 #[path = "../gains_connect_proofs.rs"]
 mod gains_connect_proofs;
 #[path = "../goal_rules.rs"]

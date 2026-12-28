@@ -77,7 +77,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", &self.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.data),
+            )
             .env("CAREERBREW_KEY_FILE", self.dir.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", &self.now)
@@ -817,7 +820,10 @@ fn views_send_valid_json_and_label_tasks_by_title_and_project() {
     );
     let _environment = own_environment();
     std::env::set_var("HOME", home.dir.path());
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
     std::env::set_var("CAREERBREW_NOW", &home.now);
     std::env::set_var("CAREERBREW_EVENTS", "off");
@@ -1042,7 +1048,10 @@ fn the_pro_data_sample_loads_through_the_plugin_path() {
     home.ok(&["plugin", "add", sample.to_str().unwrap()]);
     let _environment = own_environment();
     std::env::set_var("HOME", home.dir.path());
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
     let verified = careerbrew_setup::plugins::verify().unwrap();
     assert_eq!(verified, [("pro-data-sample".to_owned(), true)]);

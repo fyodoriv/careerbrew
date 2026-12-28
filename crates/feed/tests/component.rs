@@ -209,7 +209,10 @@ fn workspace() -> Workspace {
             .collect(),
     );
     std::env::set_var("HOME", base.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "on");

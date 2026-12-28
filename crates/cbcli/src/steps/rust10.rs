@@ -1728,6 +1728,35 @@ pub(crate) mod work {
         Some(business)
     }
 
+    /// The open ask a new draft to this target would repeat. The person and
+    /// the topic show only where work records may show.
+    fn open_ask(ctx: &Ctx, target: &str) -> Option<String> {
+        use careerbrew_projects::{asks, field, text};
+        let every = careerbrew_projects::projects::load(ctx.root.as_path()).ok()?;
+        let (name, project) = asks::in_thread(&every, target)?;
+        let made_at = text(field(&project["promise"], "made_at"));
+        let today = careerbrew_projects::today();
+        let shown = match (show_work_records(ctx, false), ctx.say_terms()) {
+            // Hide private terms in the complete line, then cut it.
+            (Some(true), Some(terms)) => careerbrew_policy::outputs::redact(
+                &asks::brief_text(
+                    &text(field(project, "title")),
+                    &text(field(&project["promise"], "to")),
+                    &made_at,
+                    today,
+                ),
+                &terms,
+            )
+            .chars()
+            .take(200)
+            .collect(),
+            _ => asks::age(&made_at, today),
+        };
+        Some(format!(
+            "open ask in this thread: {name}, {shown}; reply there instead of asking again"
+        ))
+    }
+
     fn output_line(value: &str) -> bool {
         !value
             .chars()
@@ -2015,13 +2044,7 @@ pub(crate) mod work {
 
     /// `drafts.TARGET` and its `..` rule, for printable ASCII.
     fn target_ok(target: &str) -> bool {
-        let b = target.as_bytes();
-        !b.is_empty()
-            && b.len() <= 128
-            && b[0].is_ascii_alphanumeric()
-            && b.iter()
-                .all(|c| c.is_ascii_alphanumeric() || b"._:/#@-".contains(c))
-            && !target.contains("..")
+        careerbrew_sessions::drafts::check_target(target).is_ok()
     }
 
     enum Target {
@@ -2137,6 +2160,7 @@ pub(crate) mod work {
         let store = vault.store();
         let path = draft_path(&ctx.root, &target);
         let uses = format!("slack-draft:{target}");
+        let saved_at = clock(&read_map_yaml(&store, &ctx.root.join("settings.yaml"))?)?.at;
         // Validate the draft store before taking a claim that may be saved.
         if store.encryption_enabled() {
             store.read_bytes(&path, false).ok()?;
@@ -2195,7 +2219,6 @@ pub(crate) mod work {
         let Ok(back) = store.read_text(&path, None, false) else {
             return draft_fail("could not read the saved draft", 1);
         };
-        drop(lock);
         let row = careerbrew_sessions::drafts::compare(&body, back.as_deref());
         let sent = row["sent_chars"].as_u64()?;
         if !row["same"].as_bool()? {
@@ -2208,19 +2231,28 @@ pub(crate) mod work {
             );
             return draft_fail(&format!("the saved draft differs from the text you wrote at line {line} ({read} vs {sent} characters); check the local draft store before anyone sends it"), 1);
         }
+        if careerbrew_sessions::drafts::remember(&store, &ctx.root, &target, saved_at).is_err() {
+            return draft_fail(
+                "draft saved locally but could not add it to Drafts waiting for you",
+                1,
+            );
+        }
+        drop(lock);
         emit(
             ctx,
             "draft.replace",
             &[("chars", sent.to_string()), ("status", quote("ok"))],
         );
+        let open_ask = open_ask(ctx, &target);
         if args.flag("json") {
             return served(
-                format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false}}\n", quote(&uses)),
+                format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false{}}}\n", quote(&uses), open_ask.map_or_else(String::new, |line| format!(", \"open_ask\": {}", quote(&line)))),
                 0,
             );
         }
+        let first = open_ask.map_or_else(String::new, |line| format!("{line}\n"));
         served(
-            format!("draft saved and read back: {sent} characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: {uses}`\n"),
+            format!("{first}draft saved and read back: {sent} characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: {uses}`\n"),
             0,
         )
     }

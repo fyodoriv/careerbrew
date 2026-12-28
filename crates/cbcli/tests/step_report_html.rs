@@ -41,7 +41,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.path("home"))
-            .env("CAREERBREW_HOME", self.path("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.path("data")),
+            )
             .env("CAREERBREW_EVENTS", "on")
             .env("CAREERBREW_NOW", "2026-03-02T09:00:00+00:00")
             .env("TZ", "UTC")

@@ -95,7 +95,7 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", home)
-            .env("CAREERBREW_HOME", home)
+            .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(home))
             .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", now)
@@ -362,7 +362,7 @@ fn system_design_cards_open_after_every_other_lesson() {
     let public = repo().join("knowledge/cards");
     let root = home.dir.path();
     // The only test here that calls a store reader in process.
-    std::env::set_var("CAREERBREW_HOME", root);
+    std::env::set_var("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root));
     std::env::set_var("CAREERBREW_KEY_FILE", root.join("backup.key"));
     for (id, card) in careerbrew_tutor::cards::all_cards(root, &public).unwrap() {
         let tags = card["tags"].as_array().cloned().unwrap_or_default();

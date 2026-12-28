@@ -18,7 +18,10 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     fs::create_dir(&root).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
     env::set_var("HOME", &home);
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     env::set_var("CAREERBREW_KEY_FILE", home.join("keys/backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_NOW", "2026-10-19T09:00");
@@ -101,7 +104,10 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
             .current_dir(&repo)
             .env("HOME", &home)
             .env("PATH", "/usr/bin:/bin")
-            .env("CAREERBREW_HOME", &root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&root),
+            )
             .env("CAREERBREW_KEY_FILE", home.join("keys/backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", now)

@@ -452,6 +452,64 @@ fn recover_and_bundle_reflog_only_tip_even_with_public_worktree() {
 }
 
 #[test]
+fn old_branch_reset_keeps_its_newer_tip() {
+    let w = World::fixture(None, false);
+    let base = w.rev("main");
+    w.git(&["switch", "-q", "-c", "work"]);
+    write(&w.repo, NOTE, "newer work");
+    w.git(&["commit", "-qam", "newer work"]);
+    let lost = w.rev("work");
+    w.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    w.git(&["switch", "-q", "main"]);
+    let msg = w.run(0);
+    assert!(msg.contains("from the reflog"), "{msg}");
+    assert_eq!(w.rev("refs/pre-public/work"), base);
+    assert_eq!(w.rev("refs/pre-public/work-reflog"), lost);
+    assert!(w.heads().contains(&lost));
+    w.unchanged_on_repeat();
+}
+
+#[test]
+fn an_old_branch_with_the_recovered_name_does_not_replace_the_tip() {
+    let w = World::fixture(None, false);
+    w.git(&["switch", "-q", "-c", "work-reflog"]);
+    write(&w.repo, NOTE, "other work");
+    w.git(&["commit", "-qam", "other work"]);
+    let other = w.rev("work-reflog");
+    w.git(&["switch", "-q", "-c", "work", "main"]);
+    write(&w.repo, NOTE, "newer work");
+    w.git(&["commit", "-qam", "newer work"]);
+    let lost = w.rev("work");
+    w.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    w.git(&["switch", "-q", "main"]);
+    w.run(0);
+    assert_eq!(w.rev("refs/pre-public/work-reflog"), lost);
+    let parked = w.git(&["for-each-ref", "--points-at", &other, "refs/pre-public/"]);
+    assert!(parked.contains("refs/pre-public/work-reflog-"), "{parked}");
+    w.unchanged_on_repeat();
+}
+
+#[test]
+fn deleted_branch_tip_is_named_as_not_looked_at() {
+    let w = World::fixture(None, false);
+    w.git(&["switch", "-q", "-c", "gone"]);
+    write(&w.repo, NOTE, "deleted work");
+    w.git(&["commit", "-qam", "deleted work"]);
+    let lost = w.rev("gone");
+    w.git(&["switch", "-q", "main"]);
+    w.git(&["branch", "-q", "-D", "gone"]);
+    for _ in 0..2 {
+        let msg = w.run(0);
+        assert!(msg.contains("not looked at: the HEAD reflog"), "{msg}");
+    }
+    assert!(w
+        .git(&["for-each-ref", "--contains", &lost, "refs/"])
+        .is_empty());
+    // The script deletes nothing: the commit is still there to pick up.
+    assert!(w.git(&["reflog", "--format=%H"]).contains(&lost));
+}
+
+#[test]
 fn recovered_tip_never_overwrites_an_earlier_parked_ref() {
     let w = World::fixture(None, false);
     let parked = w.rev("main~1");

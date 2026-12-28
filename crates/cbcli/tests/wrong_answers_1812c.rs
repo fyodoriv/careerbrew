@@ -29,7 +29,10 @@ fn home(now: &str, settings: &str) -> Home {
     let data = dir.path().canonicalize().unwrap().join("data");
     fs::create_dir_all(&data).unwrap();
     env::set_var("HOME", dir.path());
-    env::set_var("CAREERBREW_HOME", &data);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     env::set_var("CAREERBREW_KEY_FILE", dir.path().join("backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_ENCRYPT", "off");
@@ -242,7 +245,10 @@ fn a_kept_promise_keeps_its_chore_in_a_crowded_line() {
             .env("PATH", "/usr/bin:/bin")
             .env("CAREERBREW_LLM", "off")
             .env("HOME", h._dir.path())
-            .env("CAREERBREW_HOME", &h.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&h.data),
+            )
             .env("CAREERBREW_KEY_FILE", h._dir.path().join("backup.key"))
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_NATIVE_PYTHON", "off")

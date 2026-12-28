@@ -89,6 +89,72 @@ fn the_proof_pack_run_page_labels_hold_no_row_text() {
     assert!(!labels.contains("Cut p99"), "{labels}");
 }
 
+fn standup_board(title: &str) -> String {
+    json!({"saved_at": "2026-10-30T09:00:00+00:00", "groups": [], "ticket_projects": [],
+           "rows": [{"title": title, "owner": "me", "project": "billing",
+                     "status": "In progress", "keys": [], "repos": [], "aliases": [],
+                     "url": "", "mine": false}]})
+    .to_string()
+}
+
+/// The mail link of `day send`, which carries the whole draft.
+fn mailed(files: &[(&str, &str)]) -> String {
+    let home = Home::new(files);
+    home.ok(NOW, &["day", "send", "--via", "email"])
+}
+
+#[test]
+fn the_draft_follows_the_standup_board_only_when_set() {
+    let off = "timezone: Etc/UTC\n";
+    let on = "timezone: Etc/UTC\npm_standup_draft: true\n";
+    let board = standup_board("PROJ-12: fix export #42");
+    let plain = mailed(&[("settings.yaml", off)]);
+    let unset = mailed(&[("settings.yaml", off), ("work/standup.json", &board)]);
+    assert_eq!(unset, plain);
+    let set = mailed(&[("settings.yaml", on), ("work/standup.json", &board)]);
+    assert!(
+        set.contains("fix%20export") && !set.contains("PROJ-12") && !set.contains("%2342"),
+        "{set}"
+    );
+}
+
+#[test]
+fn a_restricted_send_names_a_left_out_item_by_its_rule_only() {
+    let board = standup_board(SECRET);
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("work/standup.json", &board),
+    ]);
+    let (code, out, err) = home.run(NOW, &["day", "send", "--text", "tooling: lint fixes."]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(
+        out.contains("standup-left-out") && !format!("{out}{err}").contains(SECRET),
+        "{out}{err}"
+    );
+}
+
+#[test]
+fn a_broken_format_file_blocks_no_save_and_no_send() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let source = home.base.join("acme");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("pm-format.yaml"), "sections: [Today]\n").unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: acme\nversion: 1.0.0\npm_format: pm-format.yaml\n",
+    )
+    .unwrap();
+    home.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    home.write("plugins/acme/pm-format.yaml", "sections: [Today");
+    let text = "billing: fixed the export.";
+    let (code, out, err) = home.run(NOW, &["day", "send", "--text", text]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("format-file"), "{out}{err}");
+    let sent = home.ok(NOW, &["day", "send", "--via", "email", "--text", text]);
+    assert!(sent.contains("mailto:"), "{sent}");
+    assert!(home.data.join(format!("day/log-{DAY}.md")).is_file());
+}
+
 /// What the watcher collects from `gh` reaches the PM
 /// check, and the check follows the pull request out of draft.
 #[test]

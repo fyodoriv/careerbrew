@@ -60,6 +60,7 @@ fn count() -> Option<u64> {
 }
 
 fn main() {
+    careerbrew_cli::routed::drop_unmarked_switches();
     let caps = events::Caps::from_env(|key| std::env::var(key).ok());
     careerbrew_cli::routed::export_entry_home(&caps);
     let role = careerbrew_setup::machine::role();

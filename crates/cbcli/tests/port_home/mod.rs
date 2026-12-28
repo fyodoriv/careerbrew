@@ -50,7 +50,10 @@ impl Home {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &self.base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &self.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.data),
+            )
             .env("CAREERBREW_KEY_FILE", self.base.join("backup.key"))
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_MODEL_SERVERS", "")
@@ -129,7 +132,10 @@ impl Home {
         let key = self.base.join("backup.key");
         for (name, value) in [
             ("HOME", self.base.as_os_str()),
-            ("CAREERBREW_HOME", self.data.as_os_str()),
+            (
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data.as_os_str()),
+            ),
             ("CAREERBREW_KEY_FILE", key.as_os_str()),
             ("CAREERBREW_NOW", now.as_ref()),
             ("TZ", "UTC".as_ref()),

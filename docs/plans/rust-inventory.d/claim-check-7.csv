@@ -1,0 +1,3 @@
+crates/career/src/claim_check.rs,keep-native,rust-00,Check each draft claim against proofs and the manager rating (#7 #9)
+crates/cbcli/src/steps/claim_draft.rs,keep-native,rust-00,Answer work proofs list --check and save the rating (#7 #9)
+crates/cbcli/tests/claim_check.rs,keep-native,rust-00,Synthetic cases for the claim check and the rating (#7 #9)

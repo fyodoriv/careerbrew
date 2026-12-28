@@ -230,18 +230,8 @@ impl Ctx<'_> {
 
     /// The marked test home alone, as `cli._test_owner` reads it.
     pub(super) fn test_owner(&self) -> bool {
-        if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
-            return false;
-        }
-        let Some(name) = self.root.file_name().and_then(|s| s.to_str()) else {
-            return false;
-        };
-        !self.root.with_file_name(name).is_symlink()
-            && self
-                .root
-                .with_file_name(format!(".{name}.careerbrew-test-owner"))
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() == 0)
+        std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
+            && careerbrew_vault::test_home::is_marked(&self.root)
     }
 
     pub fn team_defaults_present(&self) -> bool {
@@ -560,13 +550,27 @@ pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
     None
 }
 
-/// Run the selected step with only its own arguments.
+/// Run the selected step with only its own arguments. A handoff template
+/// request is read-only and native on every path: it never hands over.
 pub(crate) fn run(
     name: &'static str,
     rest: &[String],
     env: &Env,
     reg: &Registry,
 ) -> Option<Outcome> {
+    let outcome = selected(name, rest, env, reg);
+    if name == "work.session.handoff"
+        && rest.iter().any(|word| word == "template")
+        && outcome
+            .as_ref()
+            .is_none_or(|out| out.code == crate::UNSUPPORTED)
+    {
+        return rust15::template_refused("the saved data or settings cannot be read here");
+    }
+    outcome
+}
+
+fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let Some(row) = reg
         .rows
         .iter()

@@ -127,7 +127,10 @@ fn command(root: &Path, now: &str, tty: bool, args: &[&str]) -> Command {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", root.join("home"))
-        .env("CAREERBREW_HOME", root.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.join("data")),
+        )
         .env("TMPDIR", root.join("tmp"))
         .env("CAREERBREW_KEY_FILE", root.join("keys/backup.key"))
         .env("CAREERBREW_HTTP_FIXTURES", root.join("replies"))

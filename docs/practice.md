@@ -71,6 +71,17 @@ check that the model file exists and `whisper-cli` is on PATH. A custom
 
 A lesson asks you to explain the pattern in your own words before **I understand it**. careerbrew keeps that text: it is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the time, and the teacher's reply says "Your explanation is saved." Nothing grades it yet; it stays for you, or a later judge check, to read back. **Not yet** saves no text.
 
+### One short lesson a day
+
+`careerbrew config set daily_lesson true` turns it on. It is off by default.
+`careerbrew teach next --daily` shows the lesson of your local day, and Today shows the same one.
+It takes the first of: a mistake of the last week, a due review card, the next lesson for your goal, a new card.
+The pick stays for the whole day. A missed day is not kept, so lessons never pile up.
+The day watcher reminds you once, when notifications are on, and waits for the end of quiet hours.
+A work machine gets general engineering topics only: AI patterns and published cards, no job-hunt goal.
+A card counts as published only when it is in the public cards and passes the publish check, whatever its deck is called.
+`teach/daily.json` keeps the pick of the day.
+
 ### Finishing a step from an agent chat
 
 `careerbrew teach next --json` gives the current step and its `id`.
@@ -165,7 +176,7 @@ Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `ca
 
 ## The public study deck
 
-Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
+Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. The link between your card and the public one is saved only in `private/`; the public files hold nothing from your cards. An older checkout held that link in the card files; careerbrew reads it once from the git history, so a card you learned does not return as new. A shallow clone has no such history, so there a linked public card can show as new. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
 

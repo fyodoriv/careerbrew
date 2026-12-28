@@ -90,7 +90,8 @@ fn saved(flow: &Flow, home: &Home, seen: &mut map_ids::Ids) -> BTreeMap<String, 
             }
             // One flow reads a table that only the report page shows.
             let report = name == "out" && flow.name != "526-page";
-            if report || ["home", "logs"].contains(&name) || name.ends_with(".lock") {
+            let mark = name.ends_with(".careerbrew-test-owner");
+            if report || mark || ["home", "logs"].contains(&name) || name.ends_with(".lock") {
                 continue;
             }
             if path.is_dir() {
