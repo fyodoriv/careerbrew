@@ -30,5 +30,3 @@ mod step_week_view;
 mod step_workday_refusals;
 #[path = "../step_yaml_reader.rs"]
 mod step_yaml_reader;
-#[path = "../watch_standup.rs"]
-mod watch_standup;
