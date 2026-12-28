@@ -61,7 +61,9 @@ pub fn carried(root: &Path, today: NaiveDate) -> Result<Vec<Pending>> {
             continue;
         };
         let quiet = text(field(saved, "quiet_until"));
-        if today < quiet || !text(field(saved, "archived_at")).is_empty() {
+        // Inactive as session opening reads it, an archived project included.
+        let status = careerbrew_projects::projects::status_fields(saved);
+        if today < quiet || status["status"] == "inactive" {
             continue;
         }
         let next = if sessions::fresh_handoff(row) {
@@ -104,10 +106,9 @@ pub fn template(root: &Path, target: &str, today: NaiveDate) -> Result<Option<St
         title
     };
 
-    let mut owned: Vec<String> = store["claims"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    // Live claims only: an expired one is no longer owned.
+    let mut owned: Vec<String> = sessions::claims(root)?
+        .iter()
         .filter(|claim| text(field(claim, "session")) == id)
         .map(|claim| text(field(claim, "resource")))
         .collect();

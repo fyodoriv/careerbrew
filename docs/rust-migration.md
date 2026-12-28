@@ -16973,6 +16973,8 @@ These are intentional differences from the answers recorded from Python.
 
 - `day start` names first the pending sessions of the last work day and each session archived in the app without a handoff. Its JSON gets `carried` and `handoff_missing` only when they hold a row.
 - `work session handoff <id> template` prints the filled handoff sections. Python saved the word `template` as the handoff.
+- A template request never hands over to Python. When it cannot be served, it saves nothing and prints an `error:` line with exit code 2.
+- Where business text is hidden, `carried` rows hold no project name.
 - The setting `work_session_reopen` is new. `config list` names it only after `config set` stored it.
 
 ## Keyed proof ids and snapshot names (#673)

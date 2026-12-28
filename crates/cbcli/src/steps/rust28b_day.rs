@@ -1506,18 +1506,20 @@ fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
     })
 }
 
-/// One pending session of the last work day. Its saved next step shows only
-/// where business text may show.
+/// One pending session of the last work day. Its project name and saved next
+/// step show only where business text may show.
 fn carried_j(pending: &careerbrew_workday::morning::Pending, hidden: bool, terms: &[String]) -> J {
     let mut row = vec![
-        ("project", s(pending.project.clone())),
         ("id", s(pending.id.clone())),
         ("day", s(pending.day.clone())),
         ("handoff", J::B(!pending.next.is_empty())),
     ];
-    if !hidden && !pending.next.is_empty() {
-        let next = careerbrew_policy::outputs::redact(&pending.next, terms);
-        row.push(("next", s(next)));
+    if !hidden {
+        row.push(("project", s(pending.project.clone())));
+        if !pending.next.is_empty() {
+            let next = careerbrew_policy::outputs::redact(&pending.next, terms);
+            row.push(("next", s(next)));
+        }
     }
     J::M(row)
 }
@@ -1545,6 +1547,11 @@ fn say_carried(rows: &[J], reopen: bool, say: &mut impl FnMut(&str)) {
             Some(J::B(true)) => jt(row, "next"),
             _ => "no handoff yet",
         };
+        if project.is_empty() {
+            say(&format!("  {id}: {next}"));
+            say("    the project name is hidden here: run careerbrew day start in your terminal");
+            continue;
+        }
         say(&format!("  {project} ({id}): {next}"));
         say(&format!(
             "    careerbrew work session open {project} --id <new session id>; sections: careerbrew work session handoff {id} template"

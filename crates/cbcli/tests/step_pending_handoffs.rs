@@ -97,7 +97,7 @@ fn an_agent_gets_the_ids_and_no_saved_text() {
     friday(&h);
     let start = h.json(MON, &["day", "start", "--json"]);
     assert_eq!(carried(&start), ["s-alpha", "s-carol"], "{start}");
-    assert_eq!(start["carried"][0]["project"], json!("alpha"));
+    assert!(start["carried"][0].get("project").is_none(), "{start}");
     assert_eq!(start["carried"][0]["day"], json!("2026-10-23"));
     assert_eq!(start["carried"][0]["handoff"], json!(true));
     assert_eq!(start["carried"][1]["handoff"], json!(false));
@@ -200,7 +200,12 @@ fn the_template_fills_sections_from_the_session_and_leaves_out_empty_ones() {
     ] {
         assert!(out.contains(want), "{want}: {out}");
     }
-    for absent in ["## Gotchas", "## Waiting on", "SYNTHETIC-OTHER"] {
+    for absent in [
+        "## Goal and promise",
+        "## Owned work",
+        "## Watches to re-arm",
+        "SYNTHETIC-OTHER",
+    ] {
         assert!(!out.contains(absent), "{absent}: {out}");
     }
     assert_eq!(h.read("work/sessions.json"), before, "it saves nothing");
@@ -213,4 +218,79 @@ fn an_agent_gets_no_template_text() {
     h.ok(FRI, &["work", "session", "handoff", "s-alpha", NEXT]);
     let (code, out, err) = h.run(FRI, &["work", "session", "handoff", "s-alpha", "template"]);
     assert!(!format!("{out}{err}").contains(NEXT), "{code} {out}{err}");
+}
+
+#[test]
+fn an_agent_gets_no_project_name_at_day_start() {
+    let h = home("");
+    h.ok(FRI, &["work", "project", "add", "zulu-project"]);
+    open(&h, FRI, "zulu-project", "s-one");
+    finish(&h, FRI, "s-one", NEXT);
+    for args in [&["day", "start"][..], &["day", "start", "--json"]] {
+        let out = h.ok(MON, args);
+        assert!(out.contains("s-one"), "{out}");
+        assert!(!out.contains("zulu-project"), "{out}");
+    }
+}
+
+#[test]
+fn an_inactive_project_leaves_the_list() {
+    let h = home("");
+    friday(&h);
+    h.ok(
+        FRI,
+        &["work", "project", "deactivate", "carol", "--reason", "hold"],
+    );
+    let start = h.json(MON, &["day", "start", "--json"]);
+    assert_eq!(carried(&start), ["s-alpha"], "{start}");
+}
+
+const TEMPLATE: [&str; 5] = ["work", "session", "handoff", "s-alpha", "template"];
+
+#[test]
+fn a_template_request_never_saves_whatever_stops_it() {
+    let h = home("");
+    open(&h, FRI, "alpha", "s-alpha");
+    h.ok(FRI, &["work", "session", "handoff", "s-alpha", NEXT]);
+    let before = h.read("work/sessions.json");
+    let unchanged = || {
+        assert_eq!(h.read("work/sessions.json"), before);
+        assert!(!h.data.join("day/handoff-2026-10-23.json").exists());
+    };
+    // An output setting that other commands hand over on.
+    let (code, out) = h.tty(FRI, &[("PYTHONIOENCODING", "utf-8")], &TEMPLATE);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("# Handoff: alpha (s-alpha)"), "{out}");
+    unchanged();
+    // An early gate of the step.
+    let other = [("CAREERBREW_VERSION", "0.0.0-synthetic")];
+    let (code, out, err) = h.run_with(FRI, &other, &TEMPLATE);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.starts_with("error: "), "{out}{err}");
+    unchanged();
+    // A record the template cannot read.
+    h.write("day/loops.json", "{");
+    let (code, out) = h.tty(FRI, &[], &TEMPLATE);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("error: "), "{out}");
+    unchanged();
+}
+
+#[test]
+fn the_template_names_no_expired_claim() {
+    let h = home("");
+    open(&h, FRI, "alpha", "s-alpha");
+    let take = |minute: &str, resource: &str| {
+        let now = format!("2026-10-23T09:{minute}:00+00:00");
+        h.ok(
+            &now,
+            &["work", "claim", "take", resource, "--session", "s-alpha"],
+        );
+    };
+    take("00", "file:synthetic-old.md");
+    take("20", "file:synthetic-live.md");
+    let (code, out) = h.tty("2026-10-23T09:40:00+00:00", &[], &TEMPLATE);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("file:synthetic-live.md"), "{out}");
+    assert!(!out.contains("file:synthetic-old.md"), "{out}");
 }

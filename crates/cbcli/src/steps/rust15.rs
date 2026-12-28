@@ -341,6 +341,12 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
         })
 }
 
+/// A template request that cannot be served. It never hands over: Python
+/// would save the word `template` as the handoff.
+pub(super) fn template_refused(why: &str) -> Option<Outcome> {
+    refused_session(format!("no handoff template, and nothing was saved: {why}"))
+}
+
 /// `work session handoff <id> template` (#48): the sections filled from what
 /// the session saved. It saves nothing.
 fn session_template(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -350,11 +356,11 @@ fn session_template(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
             "the handoff sections hold business text, hidden from agents here: run this command in your terminal".into(),
         );
     }
-    if !super::unowned::utf8_stdout() {
-        return None;
-    }
     let today = careerbrew_workday::today();
-    let filled = careerbrew_workday::morning::template(&ctx.root, target, today).ok()?;
+    let filled = match careerbrew_workday::morning::template(&ctx.root, target, today) {
+        Ok(filled) => filled,
+        Err(error) => return template_refused(&error.message),
+    };
     let Some(stdout) = filled else {
         return refused_session(no_session(&hidden_target(target, terms))?);
     };
