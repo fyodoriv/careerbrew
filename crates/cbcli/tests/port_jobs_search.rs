@@ -805,3 +805,48 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
     // The hour logged above, plus the half hour on the drill's own clock.
     assert_eq!(number(&got["values"]["hours-total"]), 1.5);
 }
+
+// Intentional Python difference (#1317): only the per-offer comparison scales.
+#[test]
+fn offer_cost_uses_saved_offers_without_rewriting_the_plan() {
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 12, json!(5));
+    let path = "out/reports/job-switch-2026-11-30.json";
+    let before = home.read(path);
+    hours(&home, &[("2026-12-01", 15.0); 10]);
+    apps(&home, &[("a", "offer", "2026-12-10")]);
+    let day = "2026-12-11";
+    for (offers, divisor) in [(2, 2.0), (0, 1.0), (1, 1.0)] {
+        home.write(
+            "jobs/search.json",
+            &json!({"started":START,"baseline_hours":300,
+            "baseline_funnel":{"applied":10,"screen":8,"onsite":4,"offer":offers}})
+            .to_string(),
+        );
+        let metric = jobs(&home, day, &["metric", "hours-per-offer"]);
+        assert_eq!(number(&metric["value"]), 150.0);
+        assert_eq!(
+            number(&metric["change_pct"]),
+            if offers == 2 { 0.0 } else { -50.0 }
+        );
+        let week = jobs(&home, day, &["week"]);
+        let rows = &week["comparisons"];
+        assert_eq!(metric["comparison"], rows["hours-per-offer"]);
+        for (key, total) in [("baseline", 300.0), ("target", 60.0), ("pivot", 150.0)] {
+            assert_eq!(number(&metric["comparison"][key]), total / divisor);
+            assert_eq!(number(&rows["hours-total"][key]), total);
+        }
+        if offers == 2 {
+            assert_eq!(metric["unit"], "hours per offer");
+            home.ok(&at(day), &["jobs", "week"]);
+            let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+            let label = page["done"][0]["label"].as_str().unwrap();
+            assert!(
+                label.contains("Hours per offer: 150")
+                    && label.contains("baseline 150, target 30 from the saved plan, pivot over 75"),
+                "{label}"
+            );
+        }
+        assert_eq!(home.read(path), before);
+    }
+}

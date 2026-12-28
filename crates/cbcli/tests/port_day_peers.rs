@@ -877,3 +877,83 @@ fn each_side_names_a_skill_and_sources_that_exist() {
         }
     }
 }
+
+// Intentional Python difference (#1562): name inferred promotion dimensions
+// and include project and growth terms in the terminal's arithmetic.
+fn check_sum(text: &str, promo: bool, project: bool, growth: bool) {
+    let line = text
+        .split_once("score ")
+        .unwrap_or_else(|| panic!("{text}"))
+        .1;
+    let (score, formula) = line.split_once(" = (").unwrap();
+    let (terms, size) = formula.split_once(") / sqrt(").unwrap();
+    let hours: f64 = size.split_once("h)").unwrap().0.parse().unwrap();
+    let mut sum = 0.0;
+    for term in terms.split(" + ") {
+        let value = term
+            .split_whitespace()
+            .find_map(|s| s.parse::<f64>().ok())
+            .unwrap();
+        sum += value;
+        if term.contains("bonus") {
+            assert!(
+                !term.split_once(" for ").unwrap().1.trim().is_empty(),
+                "{term}"
+            );
+        }
+    }
+    assert!(
+        (sum / hours.sqrt() - score.parse::<f64>().unwrap()).abs() <= 0.01,
+        "{text}"
+    );
+    assert_eq!(terms.contains("promotion bonus"), promo, "{text}");
+    assert_eq!(terms.contains("project bonus"), project, "{text}");
+    assert_eq!(terms.contains("growth bonus"), growth, "{text}");
+    if promo {
+        assert!(terms.contains("delivery"), "{text}");
+    }
+}
+
+const CASES: [(bool, bool, bool); 4] = [
+    (true, false, false),
+    (false, true, false),
+    (false, false, true),
+    (true, true, true),
+];
+
+#[test]
+fn dashboard_rank_adds_up() {
+    for (promo, project, growth) in CASES {
+        let p = if promo { 1.0 } else { 0.0 };
+        let j = if project { 2.0 } else { 0.0 };
+        let g = if growth { 2.5 } else { 0.0 };
+        let task = json!({"id":"a","competencies":[],"score":(6.0+p+j+g)/2.0,
+            "parts":{"size_h":4,"impact":3,"urgency":3,"bonus":p,"ladder_dims":["delivery"],
+            "project_bonus":j,"project":"garden","project_rank":1,"projects":2,
+            "growth_bonus":g,"growth_area":"search"}});
+        let why = careerbrew_projects::focus::task_why(&task, &[("a".into(), 1)].into(), 1);
+        check_sum(&why, promo, project, growth);
+    }
+}
+
+#[test]
+fn terminal_rank_adds_up() {
+    for (promo, project, growth) in CASES {
+        let title = match (promo, growth) {
+            (true, true) => "Ship vector search",
+            (true, false) => "Ship a table",
+            (false, true) => "Add vector search",
+            _ => "Rename a table",
+        };
+        let home = Home::new(&[("work/tasks.yaml",&format!("tasks:\n- {{id: t001, title: {title}, status: open, estimate_h: 4, competencies: []}}\n"))]);
+        if project {
+            home.write("settings.yaml", "project_priority: ['garden=*']\n");
+        }
+        if growth {
+            home.write("goals.yaml","queue:\n- {title: Grow into AI engineering, kind: grow, date: '', set_at: '2026-11-01'}\n");
+        }
+        let (code, out) = home.tty("2026-11-30T10:00:00+00:00", &[], &["work", "focus"]);
+        assert_eq!(code, 0, "{out}");
+        check_sum(&out, promo, project, growth);
+    }
+}
