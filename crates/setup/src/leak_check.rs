@@ -384,6 +384,7 @@ impl Public {
             "-c",
             "--no-renames",
             "--no-show-signature",
+            "--root",
         ];
         log.extend(tips.iter().map(String::as_str));
         log.extend([not_main.as_str(), "--"]);
