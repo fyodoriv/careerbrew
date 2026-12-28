@@ -1,0 +1,96 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { NOW, TOKEN } from "../playwright.config";
+import { indieBoard } from "./indie-board";
+
+// Issue #1624: a person reads words, never ids. This opens every view on synthetic data, collects the ids the
+// server sent (indie project ids, action names, setting keys, and enum values), and fails when one shows as text.
+// Text in code and pre is a command a person types, so it keeps the id. Names the owner typed are not ids.
+
+const VIEWS = ["dashboard", "teach", "today", "standup", "notifications", "goals", "week", "search", "jobs",
+  "interviews", "practice", "library", "indie", "work", "work/projects", "review", "reports", "actions", "setup"];
+const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading"]);
+const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no"]);
+const ID = /^[a-z][a-z0-9._-]{1,59}$/;
+
+interface Ids { words: Set<string> }
+
+function collect(value: unknown, path: string, ids: Ids) {
+  if (Array.isArray(value)) return value.forEach((v) => collect(v, path, ids));
+  if (value === null || typeof value !== "object") return;
+  for (const [key, v] of Object.entries(value)) {
+    if (typeof v !== "string") { collect(v, path, ids); continue; }
+    const known = ID_FIELDS.has(key) || key === "key" || (key === "name" && v.includes("."))
+      || (key === "id" && (path === "/api/indie" || /[._]/.test(v)));
+    if (known && ID.test(v) && !PLAIN_WORDS.has(v)) ids.words.add(v);
+  }
+}
+
+// Every text a person reads in the page body, one entry per text node, filter options included.
+function texts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    document.querySelectorAll("main details").forEach((d) => ((d as HTMLDetailsElement).open = true));
+    const out: string[] = [];
+    const walk = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement!;
+      if (parent.closest("code, pre, kbd, textarea, script, style")) continue;
+      if (!parent.closest("option") && !parent.checkVisibility()) continue;
+      const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (text) out.push(text);
+    }
+    return out;
+  });
+}
+
+// An id with a dot or an underscore is never prose, so it counts inside a sentence too. A plain word counts only
+// when it is the whole text ("open" in a sentence is a word).
+function shownIds(text: string, ids: Ids): string[] {
+  const whole = text.replace(/ \(\d+\)$/, "").replace(/^[·: ]+|[·: ]+$/g, "");
+  if (ids.words.has(whole)) return [whole];
+  return [...ids.words].filter((id) => /[._]/.test(id) && text.split(/[^a-z0-9._-]+/).includes(id));
+}
+
+test("Labels: no view shows an id as text", async ({ page }) => {
+  test.setTimeout(240_000);
+  const ids: Ids = { words: new Set() };
+  const reads: Promise<void>[] = [];
+  page.on("response", (res) => {
+    const path = new URL(res.url()).pathname;
+    if (!path.startsWith("/api/") || !res.ok()) return;
+    reads.push(res.json().then((body) => collect(body, path, ids), () => undefined));
+  });
+  // The seed has no personal repos, so the board is synthetic. It carries the labels the server would send.
+  const board = indieBoard(NOW.slice(0, 10));
+  await page.route("**/api/indie", (route) => route.fulfill({ json: withLabels(board) }));
+  const found = new Set<string>();
+  const seen: [string, string[]][] = [];
+  await page.goto(`/#/dashboard&token=${TOKEN}`);
+  for (const view of VIEWS) {
+    await page.goto(`/#/${view}`);
+    await expect(page.locator("main h1, main section").first()).toBeVisible();
+    await expect(page.locator("main .skeleton-label")).toHaveCount(0, { timeout: 60_000 });
+    seen.push([view, await texts(page)]);
+  }
+  await Promise.all(reads);
+  // Read the ids after every view: a view may show an id that only another view's answer named.
+  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) found.add(`${view}: ${id}`);
+  expect(ids.words.size).toBeGreaterThan(20);
+  console.log(`visible ids: ${found.size}`);
+  expect([...found].sort()).toEqual([]);
+});
+
+// The server's rule for one object, for the synthetic board only (crates/web/src/labels.rs holds the real one).
+function withLabels(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withLabels);
+  if (value === null || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, v] of Object.entries(value)) {
+    out[key] = withLabels(v);
+    if (typeof v === "string" && (ID_FIELDS.has(key) || key === "id") && ID.test(v)) {
+      const words = v.replace(/[._-]+/g, " ");
+      out[`${key}_label`] = words[0].toUpperCase() + words.slice(1);
+    }
+  }
+  return out;
+}
