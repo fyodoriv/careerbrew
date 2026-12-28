@@ -53,7 +53,12 @@ fn same(home: &Home, args: &[&str], key: &str) {
         let mut got = result(&native);
         for side in [&mut got, &mut want] {
             let files = side["files"].as_array_mut().unwrap();
-            files.retain(|file| !file.as_str().unwrap().starts_with("out/interview-"));
+            files.retain(|file| {
+                !file
+                    .as_str()
+                    .unwrap()
+                    .starts_with("out/interview-synthetic-unseeded-company.md ")
+            });
         }
         assert_eq!(got, want, "{key}");
         let saved = home
