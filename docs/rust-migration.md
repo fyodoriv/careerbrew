@@ -17640,6 +17640,40 @@ The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust2
 - `day start` ends or archives the loop records of earlier days and prints one line (`earlier_loops` in JSON). Python left them listed. A live `day loop run` holds a shared lock on the `day` folder, so its record stays.
 - The setting `work_loop_min_seconds` is new. `config list` names it only after `config set` stored it.
 
+### Plugin isolation (#3140)
+
+Hypothesis: plugin removal preserves editable sources and other installs, creation keeps a concurrent setting, refresh leaves no gap, and removal supports accented paths.
+Measurement: run `plugin_init_native` on hosted Linux with one synthetic regression per case.
+Success: 5 of 5 pass with zero lost sources or settings.
+Pivot: split a repair over 150 changed lines into a separate issue.
+Anchor: Beck (2002), [issue #3140](https://github.com/fyodoriv/careerbrew/issues/3140).
+Intentional difference from Python. Removal clears derived files around editable Git or plugin trees, even after their registration is gone.
+Intentional difference from Python. Plugin creation holds the settings lock for the final read and write. Replay allows only the extra empty lock file.
+Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. On filesystems without exchange it saves the old copy in a fresh folder and restores it if the second rename fails.
+Intentional difference from Python. Evidence purge skips installed plugins and editable sources in output trees so it cannot change their JSONL files or create sibling locks.
+Removal accepts accented home paths natively and still refuses paths inside Git metadata. Synthetic tests cover the five cases without changing any recorded Python answers.
+
+#### Review of #3155
+
+Hypothesis: removal keeps unowned folders, reports skipped content and refuses unsafe cleanup without handing it off. Refresh can recover without directory exchange.
+Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites="plugin_init_native map_policy_settings step_rust07"`.
+Success: 4 of 4 review cases covered with zero user folders removed.
+Pivot: stop cleanup on 1 unsafe path and preserve the installation.
+Anchor: [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155), Beck (2002).
+
+Intentional differences from Python. Removal keeps output directories, including empty cache directories.
+It clears nested output files, including reports and day-gate results. It skips trees marked by `.git` or `careerbrew-plugin.yaml` and warns when it leaves content for review.
+Unsafe cleanup exits 1 so an older launcher cannot retry with recursive deletion.
+Removal saves the registration change before moving the installed copy.
+Re-adding the same local source can repair a missing copy after an interrupted replacement.
+An existing `.staging` directory stays untouched.
+
+Hypothesis: removal clears nested reports and day-gate files while keeping sibling sources.
+Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites=plugin_init_native`.
+Success: 0 derived files remain and both source markers protect their trees.
+Pivot: stop if 1 source file disappears or 1 derived file remains.
+Anchor: [Plugin removal](privacy.md), [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155).
+
 ## A small input mistake names its reason: an intentional difference from Python (#3100)
 
 Python answered each of these with a traceback, a general line or an import.

@@ -1350,20 +1350,20 @@ fn plugin_event(root: &Path, event: &str, fields: &[(&str, &str)]) {
     }
 }
 
-/// An absolute ASCII data root that pathlib prints unchanged, outside a
+/// An absolute data root that pathlib prints unchanged, outside a
 /// `.git` folder.
 fn plain_root(ctx: &Ctx) -> bool {
     ctx.root.to_str().is_some_and(|text| {
         text.starts_with('/')
             && plain_path(text)
-            && text.is_ascii()
+            && !text.chars().any(char::is_control)
             && !ctx.root.components().any(|part| part.as_os_str() == ".git")
     })
 }
 
 /// The vault for a local install with no agent command fragment.
 fn plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
-    if !env_is_plain() || !plain_root(ctx) {
+    if !env_is_plain() || !plain_root(ctx) || !ctx.root.to_str()?.is_ascii() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1621,6 +1621,11 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let dest = plugins.join(&name);
+    if prior.is_none() && !absent(&dest)? {
+        return Some(super::recovery(
+            "the existing plugin folder has no install record and was kept",
+        ));
+    }
     if !removable_tree(&dest)? {
         return None;
     }
@@ -1713,10 +1718,39 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `plugins.remove(name)` without `--purge-data`: the error for a plugin
-/// that is not installed, or the removal when `name` is the only plugin
-/// and owns no command. Its folder goes, the lock keeps no plugin, and the
-/// derived outputs (`out/`, `cache/`, `jobs/strategy.json`) are deleted.
+/// An editable source can outlive its registration. Recognize it even
+/// during later removals, including a checkout with a deleted manifest.
+fn source_folder(path: &Path) -> Option<bool> {
+    Some(!absent(&path.join("careerbrew-plugin.yaml"))? || !absent(&path.join(".git"))?)
+}
+
+/// Plan file cleanup before changing anything. Never remove output
+/// directories or descend into a checkout, even to inspect links.
+fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bool> {
+    match kind(path)? {
+        Kind::Absent => return Some(false),
+        Kind::Dir => {}
+        _ => return None,
+    }
+    if source_folder(path)? {
+        return Some(true);
+    }
+    let mut kept = false;
+    for entry in std::fs::read_dir(path).ok()? {
+        let path = entry.ok()?.path();
+        match kind(&path)? {
+            Kind::Dir => kept |= output_files(&path, cache, files)?,
+            Kind::File if !cache || path.extension().is_some_and(|ext| ext == "json") => {
+                files.push(path);
+            }
+            Kind::File => kept = true,
+            _ => return None,
+        }
+    }
+    Some(kept)
+}
+
+/// Remove the installed copy and clear derived outputs.
 fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !env_is_plain() {
         return None;
@@ -1798,10 +1832,20 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     }
+    let unsafe_output = || {
+        super::unowned::ok(
+            "Removal could not finish safely in out or cache, so the plugin was kept.\n".into(),
+            1,
+        )
+    };
+    let mut files = Vec::new();
+    let mut kept_outputs = false;
     for derived in ["out", "cache"] {
-        if !removable_tree(&ctx.root.join(derived))? {
-            return None;
-        }
+        let Some(kept) = output_files(&ctx.root.join(derived), derived == "cache", &mut files)
+        else {
+            return unsafe_output();
+        };
+        kept_outputs |= kept;
     }
     let strategy = ctx.root.join("jobs/strategy.json");
     if matches!(kind(&strategy)?, Kind::Dir) {
@@ -1847,7 +1891,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             removed_rows += dropped;
         }
         let mut paths = Vec::new();
-        if purge_paths(&ctx.root, &folder, &mut paths).is_none() {
+        if purge_paths(&ctx.root, &ctx.root, &mut paths).is_none() {
             return unreadable();
         }
         paths.sort();
@@ -1870,11 +1914,13 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    let Some(line) = said(
-        ctx,
-        &installed,
-        &format!("removed plugin {name}; purged {removed_rows} record(s)"),
-    ) else {
+    let mut summary = format!("removed plugin {name}; purged {removed_rows} record(s)");
+    if kept_outputs {
+        summary.push_str(
+            "\nSome files or folders in out or cache were kept. Review them before sharing.",
+        );
+    }
+    let Some(line) = said(ctx, &installed, &summary) else {
         return failed();
     };
     if store.prepare_write_key().is_err() || std::fs::create_dir_all(&plugins).is_err() {
@@ -1912,30 +1958,24 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A file that stays stops the removal: it must not be reported as gone.
-    for derived in ["out", "cache"] {
-        if !gone(std::fs::remove_dir_all(ctx.root.join(derived))) {
-            return failed();
+    for file in files {
+        if !gone(std::fs::remove_file(file)) {
+            return unsafe_output();
         }
     }
     if !gone(std::fs::remove_file(&strategy)) {
         return failed();
     }
-    let previous = scratch.path().join("previous");
-    let removed = match std::fs::rename(&folder, &previous) {
-        Ok(()) => true,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return failed(),
-    };
     let lock = Canon::Map(vec![(
         Canon::Str("plugins".to_owned()),
         Canon::Map(entries),
     )]);
     if store.write_json(&lock_path, &lock).is_err() {
-        if removed && std::fs::rename(&previous, &folder).is_err() {
-            // Preserve the prior install for recovery if restoring it fails.
-            let _ = scratch.keep();
-        }
         return failed();
+    }
+    // A crash must never leave a registration pointing at a missing copy.
+    if !gone(std::fs::rename(&folder, scratch.path().join("previous"))) {
+        return Some(super::recovery("registration removed but the installed folder was kept; inspect it before reinstalling"));
     }
     if let Some(deployment) = deployment {
         if deployment.write_fragment(ctx, &lock).is_err() {
@@ -1955,16 +1995,22 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn purge_paths(dir: &Path, removed: &Path, paths: &mut Vec<PathBuf>) -> Option<()> {
+fn purge_paths(root: &Path, dir: &Path, paths: &mut Vec<PathBuf>) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
         let path = entry.path();
-        if path == removed || entry.file_name() == "logs" {
+        // Even taking a JSONL lock would change an installed tree hash.
+        if (dir == root
+            && ["plugins", "out", "cache"]
+                .iter()
+                .any(|name| entry.file_name() == *name))
+            || entry.file_name() == "logs"
+        {
             continue;
         }
         let kind = entry.file_type().ok()?;
         if kind.is_dir() {
-            purge_paths(&path, removed, paths)?;
+            purge_paths(root, &path, paths)?;
         }
         if path
             .extension()

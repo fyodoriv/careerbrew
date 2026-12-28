@@ -768,7 +768,15 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                         }
                     }
                 }
+                // Intentional difference (#3140). Keep the recorded setup
+                // for later commands when native creation adds an empty lock.
+                let lock = home.data.join(".settings.yaml.lock");
+                let new_lock = args.starts_with(&["plugin", "new"]) && !lock.exists();
                 let output = setup_command(home, args).output().unwrap();
+                if new_lock && lock.exists() {
+                    assert!(fs::read(&lock).unwrap().is_empty());
+                    fs::remove_file(lock).unwrap();
+                }
                 for (saved, target) in inputs {
                     fs::rename(saved, target).unwrap();
                 }
@@ -906,7 +914,7 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     let changed = match args[..] {
         ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
         ["work", "feed", "mark", ..] => "work/evidence.jsonl",
-        ["machine", "new-user", ..] => "settings.yaml",
+        ["machine", "new-user", ..] | ["plugin", "new", ..] => "settings.yaml",
         ["data", "edit", file] => file,
         _ => return native,
     };
