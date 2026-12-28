@@ -239,9 +239,13 @@ factors. Weekly hours use the prior search's hours per week, your planned
 pace and the weekly cap. The percentage comparison starts on day seven.
 Two consecutive completed weeks over the cap trigger the pace warning.
 
-`jobs metric hours-per-offer --json` and `jobs week` compare hours for one
-offer. Divide current hours by current offers. Before the first offer,
-hours so far are a lower bound and `change_pct` is null.
+Before the first offer, `jobs metric hours-per-offer --json` and `jobs week`
+show hours so far and the whole-search limits used by the warnings.
+For a 300-hour baseline, the usual pivot is 150 hours even if the previous
+search produced two offers. The hours so far are a lower bound and
+`change_pct` is null.
+
+After the first offer, divide current hours by current offers.
 When the saved baseline funnel has offers, divide the prior search hours,
 target and pivot by that saved count. For example, 300 hours for two
 offers and 150 hours for one offer both cost 150 hours per offer (0% change).

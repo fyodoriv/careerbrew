@@ -72,33 +72,41 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 }
 
 fn same(home: &Home, args: &[&str], label: &str) {
-    // Intentional difference #1317. The recorded one-offer search has
-    // identical numbers. Only the comparison and metric units changed.
-    if !oracle::recording()
-        && matches!(label, "saved funnel" | "saved funnel week")
-        && matches!(
-            args,
-            ["jobs", "metric", "hours-per-offer", "--json"] | ["jobs", "week", "--json"]
-        )
-    {
+    // Intentional difference #1317. Compare the recorded page hashes after
+    // restoring just the old hour labels on these zero- or one-offer pages.
+    if args == ["jobs", "week"] && !oracle::recording() {
         let mut case = oracle::replay_case(home, args, label);
-        let direct = observe(home, args, &Side::Native);
-        let stdout = &mut case["python"]["stdout"];
-        let old = stdout.as_str().unwrap();
-        let expected = if args[1] == "week" {
-            old.replacen(
-                "\"target\": 78.0\n  },\n  \"hours-total\"",
-                "\"target\": 78.0,\n   \"unit\": \"hours per offer\"\n  },\n  \"hours-total\"",
-                1,
-            )
-        } else {
-            old.replace(
-                "\"target\": 78.0}",
-                "\"target\": 78.0, \"unit\": \"hours per offer\"}",
-            )
-            .replace("\"unit\": \"hours\"", "\"unit\": \"hours per offer\"")
-        };
-        *stdout = expected.into();
+        let mut direct = observe(home, args, &Side::Native);
+        if label == "week step lines" {
+            let stdout = &mut case["python"]["stdout"];
+            *stdout = stdout
+                .as_str()
+                .unwrap()
+                .strip_prefix("hours-per-offer    22.58 (baseline 234, target 78, pivot 117)\n")
+                .unwrap()
+                .into();
+        }
+        for line in &mut direct.files {
+            let (path, _) = line.split_once(' ').unwrap();
+            if !path.starts_with("out/reports/job-search-week-")
+                && !path.starts_with("out/reports/latest.")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let legacy = portable(text, &home.aliases)
+                .replace("Hours per offer: 0.0 (", "Hours so far: 0 (")
+                .replace("Hours per offer: ", "Hours so far: ")
+                .replace(
+                    " for the whole earlier search, target",
+                    " per offer, target",
+                )
+                .replace(" for the whole search, target", " per offer, target")
+                .replace(" for the whole [REDACTED], target", " per offer, target")
+                .replace("hours logged ", "hours per offer ")
+                .replace("[REDACTED] logged ", "[REDACTED] per offer ");
+            *line = file_line(path, legacy.as_bytes());
+        }
         oracle::compare(&case, &direct, true, label);
         return;
     }

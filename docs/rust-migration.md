@@ -9,9 +9,11 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 Two intentional differences from the Python answers have native regression tests.
 
-- #1317 (`port_jobs_search`). The hours-per-offer comparison divides the
-  baseline, target and pivot by the saved offer count when positive.
-  Weekly reports use the same comparison. Reading an old plan leaves it intact.
+- #1317 (`port_jobs_search`, `step_rust28f`). Before the first offer, weekly
+  reports and the metric use the same whole-search limits as the warnings.
+  Once an offer arrives, divide the baseline, target and pivot by the saved
+  offer count when positive. Otherwise label the earlier search total.
+  Reading an old plan leaves it intact.
 - #1562 (`port_day_peers`). The Dashboard and `work focus` explain the
   promotion, project and growth bonuses used in the score. Untagged tasks
   name the ladder dimensions inferred from the title. Tests add the printed

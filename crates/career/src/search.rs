@@ -1217,7 +1217,11 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     };
     // Saved plans and the no-offer warnings use whole-search hours. Only
     // normalize the comparison, and never infer a divisor from old logs.
-    let saved_offers = s.baseline_funnel.map_or(0, |counts| counts[3]);
+    let saved_offers = if has_offer {
+        s.baseline_funnel.map_or(0, |counts| counts[3])
+    } else {
+        0
+    };
     let divisor = saved_offers.max(1) as f64;
     let per_offer = bh / divisor;
     let mut offer_cost = vec![
