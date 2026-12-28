@@ -281,7 +281,7 @@ pub fn explain_queue(
     repo_root: &Path,
     limit: Option<usize>,
 ) -> Result<Vec<Value>> {
-    let public = load(public_dir)?;
+    let public = load_linked(root, public_dir)?;
     let terms =
         careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
     let mut covered = by_match(root, public_dir)?;

@@ -297,13 +297,33 @@ fn ask_python(texts: &[&str]) -> Value {
     serde_json::from_slice(&done.stdout).unwrap()
 }
 
+/// Cards per file. A refresh that adds or removes a card changes this list.
+const DECK_SIZES: [(&str, usize); 16] = [
+    ("ai", 6),
+    ("ai-engineering", 68),
+    ("backend-dev", 63),
+    ("behavioural", 46),
+    ("business-product", 5),
+    ("computer-science", 121),
+    ("frontend-dev", 93),
+    ("leadership", 29),
+    ("leetcode", 20),
+    ("math", 1),
+    ("network", 24),
+    ("security", 16),
+    ("system-design", 73),
+    ("tech-lead", 23),
+    ("testing", 5),
+    ("web-development", 69),
+];
+
 /// Intentional difference #3: the card files hold no value from a private
 /// card, so the recorded Python digests of the old files no longer apply.
 #[test]
 fn committed_deck_fields() {
     oracle::retired("committed-deck");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/cards");
-    let mut cards = 0;
+    let mut cards = std::collections::BTreeMap::new();
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|ext| ext != "yaml") {
@@ -313,10 +333,12 @@ fn committed_deck_fields() {
         let data = careerbrew_setup::value::from_canon(&read(&text).unwrap());
         for card in data["cards"].as_array().unwrap() {
             assert!(card.get("match").is_none() && card.get("prompt").is_none());
-            cards += 1;
         }
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        cards.insert(name, data["cards"].as_array().unwrap().len());
     }
-    assert!(cards > 100);
+    let kept = cards.iter().map(|(name, n)| (name.as_str(), *n));
+    assert_eq!(kept.collect::<Vec<_>>(), DECK_SIZES);
 }
 
 /// The recorded answers, one per case, in the order of `CASES`.

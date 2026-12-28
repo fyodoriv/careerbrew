@@ -2398,3 +2398,81 @@ const LATE_REVIEW: &str = r#"{"at": "2026-11-19T23:30:00+00:00", "card": "m-1", 
 "#;
 const LATE_STATE: &str = r#"{"m-1": {"card_id": 1, "state": 2, "step": null, "stability": 9.0, "difficulty": 4.0, "due": "2026-12-20T20:00:00+00:00", "last_review": "2026-11-19T23:30:00+00:00"}}
 "#;
+
+const LINKED_QUESTION: &str = "What is a binary heap?";
+
+fn public_deck(home: &mut common::Home, name: &str, cards: &[(&str, &str)]) {
+    let dir = home.data.parent().unwrap().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let rows: String = cards
+        .iter()
+        .map(|(id, question)| {
+            format!("- {{id: {id}, question: '{question}', answer: Words, topic: heaps}}\n")
+        })
+        .collect();
+    std::fs::write(dir.join("heaps.yaml"), format!("cards:\n{rows}")).unwrap();
+    common::with_env(home, "CAREERBREW_PUBLIC_CARDS", dir.to_str().unwrap());
+}
+
+fn link(home: &common::Home, id: &str, private_question: &str) {
+    let hash = careerbrew_tutor::public::qhash(private_question);
+    std::fs::create_dir_all(home.data.join("tutor")).unwrap();
+    std::fs::write(
+        home.data.join("tutor/public-links.json"),
+        format!("{{\"{id}\": [\"{hash}\"]}}"),
+    )
+    .unwrap();
+}
+
+fn said(home: &common::Home, args: &[&str]) -> String {
+    let out = common::observe_current(home, args, &common::Side::Native);
+    assert_eq!(out.code, Some(0), "{out:?}");
+    out.stdout
+}
+
+/// The public files hold no links (#3): a linked public card is the private
+/// card again, so it adds nothing to the counts.
+#[test]
+fn cards_stats_uses_the_private_links() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "stats-linked",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "tutor/decks/mine.yaml",
+                "cards:\n- {id: m-1, question: 'What does a heap give you?', topic: heaps}\n",
+            ),
+        ],
+    });
+    link(&home, "kb-000000000001", "What does a heap give you?");
+    let other = ("kb-000000000002", "What is a trie?");
+    public_deck(&mut home, "without", &[other]);
+    let without = said(&home, &["cards", "stats"]);
+    public_deck(
+        &mut home,
+        "with",
+        &[("kb-000000000001", LINKED_QUESTION), other],
+    );
+    assert_eq!(said(&home, &["cards", "stats"]), without);
+}
+
+/// A public card linked to a private one does not take its id's deck.
+#[test]
+fn import_notion_check_uses_the_private_links() {
+    strict(NOW);
+    let mut files = with(&[]);
+    files.push(PLAIN);
+    let mut home = prepare_setup(&Setup {
+        id: "notion-linked",
+        cli: IMPORT,
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    link(&home, "notion-f1", "What is a queue?");
+    let other = ("kb-000000000002", "What is a trie?");
+    public_deck(&mut home, "without", &[other]);
+    let without = said(&home, &["import", "notion", "--check"]);
+    public_deck(&mut home, "with", &[("notion-f1", LINKED_QUESTION), other]);
+    assert_eq!(said(&home, &["import", "notion", "--check"]), without);
+}

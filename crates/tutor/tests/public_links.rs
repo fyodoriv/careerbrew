@@ -103,6 +103,12 @@ fn public_card_files_hold_nothing_from_a_private_card() {
     assert_eq!(linked[0]["match"], json!([hash]));
     assert_eq!(public::check(&fresh).unwrap(), Vec::<String>::new());
 
+    // A rewrite request still names the private source of the card.
+    public::flag(&root, &fresh, &id, "unclear").unwrap();
+    let asked = public::explain_queue(&root, &fresh, &repo, None).unwrap();
+    let rewrite = asked.iter().find(|item| item["rewrite"] == id.as_str());
+    assert_eq!(rewrite.unwrap()["source_id"], hash);
+
     // The check names the file and line of each private value, not the value.
     let bad = temp.path().join("bad");
     fs::create_dir(&bad).unwrap();

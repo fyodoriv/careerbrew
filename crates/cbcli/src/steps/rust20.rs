@@ -986,11 +986,13 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
         .values()
         .map(|(_, question)| careerbrew_tutor::public::qhash(question))
         .collect();
+    let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     let mut public_cards = Vec::new();
     for path in yaml_files(&public)? {
         public_cards.extend(rows_of(&repo_yaml(&path)?, "cards")?);
     }
-    for card in public_cards {
+    for mut card in public_cards {
+        careerbrew_tutor::links::overlay_canon(&mut card, &links);
         let question = text(&card, "question")?;
         let mut hashes = texts(&card, "match");
         hashes.push(careerbrew_tutor::public::qhash(question));
@@ -2346,8 +2348,10 @@ fn notion_deck_ids(files: &Files) -> Option<std::collections::BTreeSet<String>> 
         .values()
         .map(|(_, question)| careerbrew_tutor::public::qhash(question))
         .collect();
+    let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     for path in yaml_files(&public)? {
-        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+        for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
+            careerbrew_tutor::links::overlay_canon(&mut card, &links);
             let question = text(&card, "question")?;
             let mut hashes = texts(&card, "match");
             hashes.push(careerbrew_tutor::public::qhash(question));
