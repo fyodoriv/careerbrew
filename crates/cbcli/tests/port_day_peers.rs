@@ -943,15 +943,20 @@ fn dashboard_and_terminal_ranks_add_up() {
             home.write("settings.yaml", "project_priority: ['garden=*']\n");
         }
         if growth {
+            // One review block leaves room for the task in Today's first three items.
             home.write(
                 "goals.yaml",
-                "queue:\n- {id: g1, kind: grow, title: Grow at work}\n",
+                "queue:\n- {id: g1, kind: grow, title: Grow at work, date: '2026-11-30'}\n",
             );
         }
         let now = "2026-11-30T10:00:00+00:00";
-        let body = web(&home, now, "/api/focus/now");
-        let why = body["horizon"]["items"][0]["why"]
-            .as_str()
+        let body = web(&home, now, "/api/focus/today");
+        let why = body["horizon"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ref"] == "t001")
+            .and_then(|item| item["why"].as_str())
             .unwrap_or_else(|| panic!("{body}"));
         check_sum(why, promo, project, growth);
         let (code, out) = home.tty(now, &[], &["work", "focus"]);
