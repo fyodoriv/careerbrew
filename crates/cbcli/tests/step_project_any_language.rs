@@ -68,3 +68,24 @@ fn add_expands_a_memory_path_as_memory_does() {
     assert!(saved.contains("~/synthetic-notes.md"), "{saved}");
     assert!(home.home.join("notes/gamma-research-log.md").is_file());
 }
+
+#[test]
+fn every_command_takes_the_notes_path_add_accepted() {
+    let home = empty_home("notes-path-letters");
+    let folder = home.home.join("café");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("заметки.md");
+    let path = path.to_str().unwrap();
+    ok(
+        &home,
+        &["work", "project", "add", "alpha", "--memory", path],
+    );
+    let shown = ok(&home, &["work", "project", "show", "alpha"]);
+    assert!(shown.contains("заметки.md"), "{shown}");
+    ok(&home, &["work", "project", "check", "alpha"]);
+    ok(&home, &["work", "project", "check", "alpha", path]);
+    ok(&home, &["work", "project", "check", "alpha", "--since"]);
+    ok(&home, &["work", "project", "explain", "alpha"]);
+    let removed = ok(&home, &["work", "project", "remove", "alpha", "--yes"]);
+    assert!(removed.contains("заметки.md"), "{removed}");
+}

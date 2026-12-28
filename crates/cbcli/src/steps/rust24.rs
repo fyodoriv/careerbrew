@@ -957,7 +957,7 @@ fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         match get(plain_map(&target)?, "memory") {
             None => {}
             Some(value) if !truthy(value) => {}
-            Some(Canon::Str(path)) if printable(path) => {
+            Some(Canon::Str(path)) if typed_line(path) => {
                 out.push_str(&format!("; its memory file stays: {path}"))
             }
             _ => return None,
@@ -2037,9 +2037,8 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let Canon::Str(kind) = get(row, "kind")? else {
             return None;
         };
-        // A link may hold letters outside ASCII. A key, a name or a path
-        // with them is Python's.
-        if !printable(kind) || (!reference.contains("://") && !printable(reference)) {
+        // A link or a path may hold letters outside ASCII.
+        if !printable(kind) || !typed_line(reference) {
             return None;
         }
         let host = if reference.contains("://") {
@@ -2183,7 +2182,7 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let wanted = args.text("ref");
-    if wanted.is_some_and(|r| !printable(r)) {
+    if wanted.is_some_and(|r| !typed_line(r)) {
         return None;
     }
     super::rust16::pin_clock(&ctx.root)?;
@@ -3601,7 +3600,7 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     let mut rows = Vec::new();
     for source in sources {
         let (_, locator) = super::rust28absorb::kind_ref(source)?;
-        if !printable(locator) {
+        if !typed_line(locator) {
             return None;
         }
         let fields = plain_map(source)?;
@@ -5190,7 +5189,7 @@ fn show_rows(
         else {
             return None;
         };
-        if !printable(kind) || !printable(reference) {
+        if !printable(kind) || !typed_line(reference) {
             return None;
         }
         let seconds = match get(s, "checked_at") {
