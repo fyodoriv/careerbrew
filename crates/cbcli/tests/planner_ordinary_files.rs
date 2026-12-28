@@ -134,3 +134,36 @@ fn a_sync_copy_in_the_day_folder_is_ignored() {
         same_as_control(NO_PAGES, args, &add);
     }
 }
+
+#[test]
+fn a_link_in_a_folder_without_day_input_is_ignored() {
+    let add = |home: &Path| {
+        let repo = home.join("data/learn/replay/repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        symlink("missing", repo.join("link")).unwrap();
+        symlink(&repo, home.join("data/library")).unwrap();
+        std::fs::create_dir_all(home.join("data/day")).unwrap();
+        symlink("missing", home.join("data/day/latest")).unwrap();
+    };
+    for args in [
+        &["day", "start"][..],
+        &["day", "check"],
+        &["day", "plan"],
+        &["day", "send"],
+        &["day", "pm-grade"],
+    ] {
+        same_as_control(NO_PAGES, args, &add);
+    }
+}
+
+#[test]
+fn a_linked_settings_file_is_followed() {
+    let add = |home: &Path| {
+        let real = home.join("settings.yaml");
+        std::fs::rename(home.join("data/settings.yaml"), &real).unwrap();
+        symlink(&real, home.join("data/settings.yaml")).unwrap();
+    };
+    for args in [&["day", "check"][..], &["day", "plan"], &["day", "send"]] {
+        same_as_control(NO_PAGES, args, &add);
+    }
+}

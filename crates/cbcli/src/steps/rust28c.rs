@@ -3331,8 +3331,9 @@ pub(super) fn folder_as_record(dir: &Path) -> bool {
         )
 }
 
-/// Every regular file under `dir`, relative to `root`; None on a symlink
-/// or an unreadable folder. With `linked_folders`, `work` and `day` may
+/// Every regular file in the folders with day input (`day_folder`), relative
+/// to `root`; None on a link in the place of an input or an unreadable folder.
+/// A linked `settings.yaml` is followed. With `linked_folders`, `work` and `day` may
 /// link to a folder that does not hold the data root.
 fn walk(
     root: &Path,
@@ -3355,9 +3356,10 @@ fn walk(
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            // `changes` and `prep` hold no day input, so a bare start reads a
-            // linked one as Python does: a replan writes through it.
-            let folder = matches!(rel, "changes" | "prep") && path.is_dir();
+            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel) {
+                continue;
+            }
+            let settings = rel == "settings.yaml" && path.is_file();
             let kept = linked_folders
                 && matches!(rel, "work" | "day")
                 && path.is_dir()
@@ -3365,7 +3367,7 @@ fn walk(
                     .canonicalize()
                     .ok()?
                     .starts_with(path.canonicalize().ok()?);
-            if folder || kept || (replan && super::rust16::linked_output(rel)) {
+            if settings || kept || (replan && super::rust16::linked_output(rel)) {
                 // Python reads a link to a file not there yet as no file.
                 if super::rust25::links_to_new_file(&path) {
                     continue;
@@ -3378,7 +3380,7 @@ fn walk(
             if super::rust15::day_input(rel) && folder_as_record(&path) {
                 return None;
             }
-            if !skip_plugins || path != root.join("plugins") {
+            if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
                 walk(root, &path, out, skip_plugins, replan, linked_folders)?;
             }
         } else if meta.is_file() {
