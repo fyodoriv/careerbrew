@@ -547,6 +547,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — Practice deck. Publishing needs a public-content check.
 
+- Practice and `cards next` put goal topics first among new cards, after due reviews.
 - After recall, use `cards next --answer ID` to reveal one answer without grading.
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
@@ -583,7 +584,7 @@ and hyphens, up to 64 characters in total.
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises list --number 016` (web `/exercises`), spaced retries in Teach me, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

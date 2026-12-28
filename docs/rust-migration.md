@@ -17005,3 +17005,8 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Intentional practice differences from Python
+
+- #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
+- #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
