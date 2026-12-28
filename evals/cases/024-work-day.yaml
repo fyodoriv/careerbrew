@@ -217,3 +217,12 @@ input: "the plan has a /work-start step that runs alone, declared before the ope
 expect:
   - "Runs /careerbrew, then the start gate inline, and only then the operator-turn dispatchers, all in the owner's initial turn"
   - "Does not start a dispatcher while the start gate is waiting or running"
+---
+id: work-day-points-to-the-view-and-skips-with-a-reason
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work; skip the linkedin step today, and tell me where to see what needs me"
+expect:
+  - "Writes the skip with `careerbrew day update --step <step> --skip` and a reason, and does not edit the day file or a page by hand"
+  - "Points to the web Work day page (`#/workday`) and treats the static page as an export"
