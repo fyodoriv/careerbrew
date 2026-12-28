@@ -8,6 +8,8 @@ Intentional differences from Python (#3137). Recorded answers stay unchanged.
   A failed first request still reports a source error.
 - The GitHub search limit applies to pull requests. Evidence and chat read review 1,001 on page eleven.
   After 100 full pages, collection warns if it has no match and the chat reader returns an incomplete-history error.
+- When a verdict returns, chat confirms the wanted reaction on that message instead of retrying its removal.
+  A pending removal identifies a reaction careerbrew added. Manual reactions and earlier messages keep their own handling.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
