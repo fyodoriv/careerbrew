@@ -13,7 +13,7 @@ test("Actions: project rules require confirmation and read the saved value", asy
     const created = await page.request.post(`${fixture.base}/api/actions/work.project.add`, { headers, data: { values: { name: "rules-test" }, confirm: false } });
     expect((await created.json()).exit).toBe(0);
     await page.goto(`${fixture.base}/#/actions/work.project.rules-set&token=${REPAIR_TOKEN}`);
-    const form = page.getByRole("form", { name: "Run work.project.rules-set", exact: true });
+    const form = page.getByRole("form", { name: "Run Work project rules set", exact: true });
     await form.getByLabel("name", { exact: true }).fill("rules-test");
     await form.getByLabel("text", { exact: true }).fill("Synthetic standing rule");
     const run = form.getByRole("button", { name: "Run", exact: true });
@@ -25,13 +25,13 @@ test("Actions: project rules require confirmation and read the saved value", asy
     await confirmation.check();
     const [saved] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/actions/work.project.rules-set") && r.request().method() === "POST"), run.click()]);
     expect((await saved.json()).exit).toBe(0);
-    await page.getByRole("button", { name: "work.project.rules", exact: true }).click();
-    const reader = page.getByRole("form", { name: "Run work.project.rules", exact: true });
+    await page.getByRole("button", { name: "Work project rules", exact: true }).click();
+    const reader = page.getByRole("form", { name: "Run Work project rules", exact: true });
     await reader.getByLabel("name", { exact: true }).fill("rules-test");
     await reader.getByRole("checkbox", { name: "json", exact: true }).check();
     const [read] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/actions/work.project.rules") && r.request().method() === "POST"), reader.getByRole("button", { name: "Run", exact: true }).click()]);
     expect(JSON.parse((await read.json()).output).rules).toBe("Synthetic standing rule");
-    await page.getByRole("button", { name: "work.project.rules-set", exact: true }).click();
+    await page.getByRole("button", { name: "Work project rules set", exact: true }).click();
     await form.getByLabel("name", { exact: true }).fill("rules-test");
     await form.getByRole("checkbox", { name: "clear", exact: true }).check();
     await confirmation.check();

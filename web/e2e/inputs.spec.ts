@@ -714,8 +714,8 @@ for (const [label, args, npm] of [
   test(`Actions: ops.run ${label} (US-126)`, async ({ page }) => {
     await go(page, "Actions");
     await page.getByLabel("Filter actions").fill("ops.run");
-    await page.getByRole("button", { name: "ops.run", exact: true }).click();
-    const form = page.getByRole("form", { name: "Run ops.run" });
+    await page.getByRole("button", { name: "Ops run", exact: true }).click();
+    const form = page.getByRole("form", { name: "Run Ops run" });
     await form.getByLabel("script", { exact: true }).fill("scan");
     if (args.length) {
       await form.getByRole("button", { name: "Add args", exact: true }).click();
@@ -734,7 +734,7 @@ test("Actions: the filter ignores case, and each action in the list opens its ge
   await go(page, "Actions");
   const list = page.getByRole("region", { name: /^Actions \(\d+\)$/ });
   await page.getByLabel("Filter actions").fill("CONFIG.SET");
-  await expect(list.getByRole("button", { name: "config.set", exact: true })).toBeVisible();
+  await expect(list.getByRole("button", { name: "Config set", exact: true })).toBeVisible();
   await page.getByLabel("Filter actions").fill("");
   const all = (await get<{ actions: { name: string; terminal_only: string | null }[] }>(page, "/api/actions")).actions;
   const buttons = list.getByRole("listitem").getByRole("button");

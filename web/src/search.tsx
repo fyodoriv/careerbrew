@@ -187,7 +187,7 @@ function WeekRows({ weeks }: { weeks: SwitchWeek[] }) {
       <tbody>{weeks.map((w, i) => (
         <tr key={i} className={w.now ? "row-now" : undefined} aria-current={w.now ? "step" : undefined}>
           <td className="num">{w.week}</td>
-          <td>{friendlyDay(w.date)}{w.now && <span className="badge badge-keep">this week</span>}<div className="muted small">{w.stage}{w.hours !== null ? ` · ${w.hours} h` : ""}</div></td>
+          <td>{friendlyDay(w.date)}{w.now && <span className="badge badge-keep">this week</span>}<div className="muted small">{w.stage_label ?? w.stage}{w.hours !== null ? ` · ${w.hours} h` : ""}</div></td>
           <td>{w.main}</td>
           <td>{w.side}</td>
           <td>{w.check}</td>
@@ -226,7 +226,7 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
           const now = phaseHolds(p.weeks, s.this_week);
           return (
             <li key={i} className={now ? "phase phase-now" : "phase"} aria-current={now ? "step" : undefined}>
-              <strong>{p.stage}</strong>{now && <span className="badge badge-keep">now</span>}
+              <strong>{p.stage_label ?? p.stage}</strong>{now && <span className="badge badge-keep">now</span>}
               <div className="small">{p.do}</div>
               <div className="muted small">Weeks {p.weeks} · {p.dates}{p.check ? ` · done when: ${p.check}` : ""}</div>
             </li>
@@ -290,7 +290,7 @@ function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
     <DataTable>
       <thead><tr><th className="num">Report</th><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
       <tbody>{rows.map((r) => (
-        <tr key={r.id}><td className="num">{r.id}</td><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}{r.expired && <span className="muted small"> (posting closed)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
+        <tr key={r.id}><td className="num">{r.id}</td><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen_label ?? r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}{r.expired && <span className="muted small"> (posting closed)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source_label ?? r.source}</td></tr>
       ))}</tbody>
     </DataTable>
   );
@@ -315,7 +315,7 @@ export function JobSearchView() {
                 <DataTable>
                   <thead><tr><th>Company</th><th>Tier</th><th>Role</th><th className="num">EV</th><th>Stage</th></tr></thead>
                   <tbody>{d.companies.map((c) => (
-                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}{c.expired && <span className="muted small"> (posting closed)</span>}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
+                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier_label ?? c.tier}</td><td>{c.title ?? ""}{c.expired && <span className="muted small"> (posting closed)</span>}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage_label ?? c.stage ?? ""}</td></tr>
                   ))}</tbody>
                 </DataTable>
               ) : <Empty>No ranking yet: run <code>careerbrew jobs strategy</code>, then choose in <a href="#/jobs">Job hunt</a>.</Empty>}

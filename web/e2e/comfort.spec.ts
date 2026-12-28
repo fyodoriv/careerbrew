@@ -26,8 +26,8 @@ const PAGES: { name: string; hash: string; ready: Marker }[] = [
   { name: "action-form", hash: "#/actions/work.task", ready: async (page) => { await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible(); } },
   { name: "repair-form", hash: "#/actions/day.start", ready: async (page) => {
     await page.getByLabel("Filter actions").fill("day.start");
-    await page.getByRole("button", { name: "day.start", exact: true }).click();
-    await expect(page.getByRole("form", { name: "Run day.start" })).toBeVisible();
+    await page.getByRole("button", { name: "Day start", exact: true }).click();
+    await expect(page.getByRole("form", { name: "Run Day start" })).toBeVisible();
   } },
 ];
 

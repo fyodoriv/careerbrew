@@ -324,7 +324,7 @@ function GroupFailures({ result, action }: { result: InboxGroupResult; action: "
   return (
     <div className="callout callout-error group-failures" role="alert">
       <p>{result.decided} {action}ed, {result.failed.length} failed (still open){result.left > 0 ? `, ${result.left} added since (still open)` : ""}</p>
-      <ul>{shown.map((f) => <li key={f.id}><code>{f.id}</code>: {withCode(f.error)}</li>)}</ul>
+      <ul>{shown.map((f) => <li key={f.id}><strong>{f.id_label ?? f.id}</strong>: {withCode(f.error)}</li>)}</ul>
       {more > 0 && <p>and {more} more</p>}
     </div>
   );
@@ -432,7 +432,7 @@ export const EXPLAINER =
   "A suggestion is a change careerbrew proposes: a task to plan, a ticket to track in a project, a goal. careerbrew adds them from what it reads in your work tools; plugins and agents add their own. Nothing changes until you press Accept. Dismiss hides one for good. Each row says why it is here, who added it, and what each button will do. When a source shows one already done, careerbrew moves it to Done elsewhere.";
 
 // One row of the suggestions list: a suggestion, or a group of alike ones at the place of its oldest.
-interface Entry { key: string; kind: string; project: string; priority: number | null; at: string; item?: InboxItem; group?: InboxGroup; members?: InboxItem[] }
+interface Entry { key: string; kind: string; kind_label?: string; project: string; priority: number | null; at: string; item?: InboxItem; group?: InboxGroup; members?: InboxItem[] }
 
 function entries(items: InboxItem[], groups: InboxGroup[]): Entry[] {
   const byId = new Map(groups.map((g) => [g.id, g]));
@@ -492,7 +492,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
         ) : (
           <>
             {rows.length ? (
-              <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} choices={CHOICES} sorts={SORTS}>
+              <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} facetName={(v) => entries(rows, d.groups ?? []).find((e) => e.kind === v)?.kind_label ?? v} choices={CHOICES} sorts={SORTS}>
                 {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
               </Paged>
             ) : <Empty>{b.empty}</Empty>}
@@ -621,11 +621,11 @@ export function SettingsEditor() {
         <thead><tr><th>Setting</th><th>Value</th><th>From</th><th></th></tr></thead>
         <tbody>{items.map((s) => (
           <tr key={s.key} className="setting-row">
-            <td><code>{s.key}</code><div className="muted small">{s.help}</div></td>
+            <td>{s.key_label && <div>{s.key_label}</div>}<code className="small">{s.key}</code><div className="muted small">{s.help}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
               : settingText(s.value)}</td>
-            <td className="muted small">{s.source}</td>
+            <td className="muted small">{s.source_label ?? s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
               : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: settingText(s.value ?? "") })}>Change</button>}</td>

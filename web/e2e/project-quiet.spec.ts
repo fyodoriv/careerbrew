@@ -15,14 +15,14 @@ test("Actions: set and clear a project's quiet date", async ({ page }) => {
     const created = await page.request.post(`${fixture.base}/api/actions/work.project.add`, { headers, data: { values: { name: "quiet-test" }, confirm: false } });
     expect((await created.json()).exit).toBe(0);
     await page.goto(`${fixture.base}/#/actions/work.project.set&token=${REPAIR_TOKEN}`);
-    const form = page.getByRole("form", { name: "Run work.project.set" });
+    const form = page.getByRole("form", { name: "Run Work project set" });
     await form.getByLabel("name", { exact: true }).fill("quiet-test");
-    await form.getByLabel("quiet_until", { exact: true }).fill(quietDate);
+    await form.getByLabel("Quiet until", { exact: true }).fill(quietDate);
     const [saved] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/actions/work.project.set") && r.request().method() === "POST"), form.getByRole("button", { name: "Run", exact: true }).click()]);
     expect((await saved.json()).exit).toBe(0);
     const list = await page.request.post(`${fixture.base}/api/actions/work.project.list`, { headers, data: { values: { json: true }, confirm: false } });
     expect((await list.json()).output).toContain(`"quiet_until": "${quietDate}"`);
-    await form.getByLabel("quiet_until", { exact: true }).fill("none");
+    await form.getByLabel("Quiet until", { exact: true }).fill("none");
     const [removed] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/actions/work.project.set") && r.request().method() === "POST"), form.getByRole("button", { name: "Run", exact: true }).click()]);
     expect((await removed.json()).exit).toBe(0);
     const cleared = await page.request.post(`${fixture.base}/api/actions/work.project.list`, { headers, data: { values: { json: true }, confirm: false } });
@@ -41,9 +41,9 @@ test("Actions: project form meets the comfort budget", async ({ page }) => {
         await page.setViewportSize({ width, height: 800 });
         await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
         await page.goto(`${fixture.base}/#/actions/work.project.set&token=${REPAIR_TOKEN}`);
-        const form = page.getByRole("form", { name: "Run work.project.set" });
+        const form = page.getByRole("form", { name: "Run Work project set" });
         await expect(form).toBeVisible();
-        const axe = await new AxeBuilder({ page }).include("form[aria-label='Run work.project.set']").analyze();
+        const axe = await new AxeBuilder({ page }).include("form[aria-label='Run Work project set']").analyze();
         expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
         const geometry = await form.evaluate((element) => ({
           overflow: document.documentElement.scrollWidth > window.innerWidth,

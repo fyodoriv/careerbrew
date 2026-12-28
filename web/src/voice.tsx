@@ -75,7 +75,7 @@ export function VoicePractice() {
       <State q={q} label="a practice question">
         {(d) => !d.item ? <p className="empty">Nothing due. Come back when reviews are due.</p> : (
           <div className="stack">
-            <p><span className="tag">{d.item.topic}</span> {d.item.prompt}</p>
+            <p><span className="tag">{d.item.topic_label ?? d.item.topic}</span> {d.item.prompt}</p>
             <ul className="list small" aria-label="Rubric">{d.criteria.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
             <p className="chips">
               {canSpeak && <button type="button" onClick={() => { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(d.item!.prompt)); }}>Read question aloud</button>}

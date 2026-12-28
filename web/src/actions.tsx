@@ -22,13 +22,13 @@ function ManyField({ arg, label, value, set }: { arg: ActionArg; label: string; 
         <legend>{label}</legend>
         {rows.map((row, i) => (
           <div className="many-row" key={i}>
-            <input aria-label={`${arg.name} ${i + 1}`} type="text" value={row} placeholder={arg.help || undefined}
+            <input aria-label={`${arg.name_label ?? arg.name} ${i + 1}`} type="text" value={row} placeholder={arg.help || undefined}
               onChange={(e) => set(rows.map((r, j) => (j === i ? e.target.value : r)))} />
-            <button type="button" className="secondary" aria-label={`Remove ${arg.name} ${i + 1}`} disabled={rows.length === 1}
+            <button type="button" className="secondary" aria-label={`Remove ${arg.name_label ?? arg.name} ${i + 1}`} disabled={rows.length === 1}
               onClick={() => set(rows.filter((_, j) => j !== i))}>Remove</button>
           </div>
         ))}
-        <button type="button" className="secondary" onClick={() => set([...rows, ""])}>Add {arg.name}</button>
+        <button type="button" className="secondary" onClick={() => set([...rows, ""])}>Add {arg.name_label ?? arg.name}</button>
       </fieldset>
     );
   }
@@ -36,8 +36,8 @@ function ManyField({ arg, label, value, set }: { arg: ActionArg; label: string; 
   return (
     <div className="field many-field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} aria-label={arg.name} type="text" value={text} placeholder="comma-separated" onChange={(e) => set(e.target.value)} />
-      <button type="button" className="secondary" onClick={() => set([text, ""])}>Add {arg.name}</button>
+      <input id={id} aria-label={arg.name_label ?? arg.name} type="text" value={text} placeholder="comma-separated" onChange={(e) => set(e.target.value)} />
+      <button type="button" className="secondary" onClick={() => set([text, ""])}>Add {arg.name_label ?? arg.name}</button>
     </div>
   );
 }
@@ -50,7 +50,7 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
   if (arg.kind === "choice" && arg.choices) {
     return (
       <label className="field">{label}
-        <select aria-label={arg.name} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
+        <select aria-label={arg.name_label ?? arg.name} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
           <option value="">—</option>
           {arg.choices.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -62,7 +62,7 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
   const numeric = arg.kind === "int" || arg.kind === "number";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
+      <input aria-label={arg.name_label ?? arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
         onChange={(e) => set(e.target.value)} />
     </label>
   );
@@ -134,7 +134,7 @@ function Runner({ action }: { action: Action }) {
     }
   };
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); void run(); }} aria-label={`Run ${action.name}`}>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); void run(); }} aria-label={`Run ${action.name_label ?? action.name}`}>
       <p className="muted small">Same as <code>{action.command}</code>{action.help ? ` — ${action.help}` : ""}</p>
       {action.name === "work.promise.accept" && (promiseError ? <p className="error" role="alert">{promiseError}</p> : promiseChoices === null ? <p>Loading promise outcomes…</p> : <>{promiseNotes.map((note) => <p key={note}>{note}</p>)}{promiseChoices.length ? <fieldset className="stack"><legend>Choose an outcome</legend>{promiseChoices.map((choice) => <label className="field" key={choice.id}><input type="radio" name="promise-outcome" value={choice.id} checked={values.proposal_id === choice.id} onChange={() => { setValues({ ...values, proposal_id: choice.id }); setConfirm(false); }} /> {choice.label}</label>)}</fieldset> : <p>No current promise decisions to review.</p>}</>)}
       {action.args.filter((a) => !((action.name === "work.promise.accept" && a.name === "proposal_id") || (action.confirm && a.name === "yes" && a.flag === "--yes" && a.kind === "flag"))).map((a) => <Field key={a.name} arg={a} value={values[a.name]} set={(v) => setValues({ ...values, [a.name]: v })} />)}
@@ -158,7 +158,7 @@ export function ActionsView({ name }: { name?: string }) {
   const [picked, setPicked] = useState<string | undefined>(name);
   const list = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    return (q.data?.actions ?? []).filter((a) => !needle || a.name.toLowerCase().includes(needle) || a.help.toLowerCase().includes(needle));
+    return (q.data?.actions ?? []).filter((a) => !needle || a.name.toLowerCase().includes(needle) || (a.name_label ?? "").toLowerCase().includes(needle) || a.help.toLowerCase().includes(needle));
   }, [q.data, filter]);
   if (!q.data) return <State q={q} label="actions">{() => null}</State>;
   const current = q.data.actions.find((a) => a.name === picked);
@@ -169,12 +169,12 @@ export function ActionsView({ name }: { name?: string }) {
         <input className="filter" aria-label="Filter actions" placeholder="Filter, e.g. day or backup" value={filter} onChange={(e) => setFilter(e.target.value)} />
         {list.length ? (
           <ul className="rows">{list.map((a) => (
-            <li key={a.name}><button type="button" className="link" aria-current={a.name === picked ? "true" : undefined} onClick={() => setPicked(a.name)}>{a.name}</button>
+            <li key={a.name}><button type="button" className="link" aria-current={a.name === picked ? "true" : undefined} onClick={() => setPicked(a.name)}>{a.name_label ?? a.name}</button>
               <span className="muted small"> {a.help}{a.terminal_only ? " · terminal only" : ""}{a.confirm ? " · asks to confirm" : ""}</span></li>
           ))}</ul>
         ) : <Empty>No action matches.</Empty>}
       </Section>
-      <Section title={current ? current.name : "Pick an action"} block="runner">
+      <Section title={current ? current.name_label ?? current.name : "Pick an action"} block="runner">
         {current ? <Runner key={current.name} action={current} /> : <Empty>Choose one on the left. Agents run the same actions with <code>careerbrew actions --json</code>.</Empty>}
       </Section>
     </div>

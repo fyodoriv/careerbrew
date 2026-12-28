@@ -299,7 +299,7 @@ const VISITS: Visit[] = [
   {
     view: "Actions", state: "a list field with one input per item", hash: "actions/work.project.add", ready: heading("work.project.add"),
     after: async (page) => {
-      const form = page.getByRole("form", { name: "Run work.project.add" });
+      const form = page.getByRole("form", { name: "Run Work project add" });
       await form.getByRole("button", { name: "Add link" }).click();
       await expect(form.getByLabel("link 1", { exact: true })).toBeVisible();
       await expect(form.getByLabel("Remove link 2", { exact: true })).toBeEnabled();
