@@ -20,6 +20,8 @@ mod month_row;
 mod no_lost_rows;
 #[path = "../one_to_one.rs"]
 mod one_to_one;
+#[path = "../planner_ordinary_files.rs"]
+mod planner_ordinary_files;
 #[path = "../plugin_connect_messages.rs"]
 mod plugin_connect_messages;
 #[path = "../project_levels.rs"]

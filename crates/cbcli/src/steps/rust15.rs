@@ -1479,10 +1479,21 @@ pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
         || other_record(root, rel)
 }
 
+/// True for a folder that can hold a file a day command reads. The walkers
+/// open no other folder, so nothing in one can stop the day.
+pub(super) fn day_folder(rel: &str) -> bool {
+    matches!(
+        rel,
+        "day" | "growth" | "jobs" | "out" | "out/reports" | "tutor" | "work"
+    ) || matches!(rel, "work/agents" | "work/feed" | "work/live")
+        || matches!(rel.split('/').next(), Some("ladders" | "plugins"))
+}
+
 /// True when a day command may read `rel`, a path in the data folder, as
 /// input. The one rule of every walker (#2168): a file that no day command
 /// reads is ignored. Each command names the inputs that it can handle, and
-/// hands over only for another input. A symbolic link always hands over.
+/// hands over only for another input. A link in the place of an input hands over, but a linked
+/// `settings.yaml` is followed.
 pub(super) fn day_input(rel: &str) -> bool {
     let (folder, name) = rel.split_once('/').unwrap_or(("", rel));
     let records = |rest: &str| rest.ends_with(".json") || rest.ends_with(".jsonl");
@@ -1522,6 +1533,7 @@ pub(super) fn day_input(rel: &str) -> bool {
                 .iter()
                 .any(|sub| name.strip_prefix(sub).is_some_and(records))
         }
+        "day" if sync_copy(name) => false,
         "day" => {
             matches!(
                 name,
@@ -1542,6 +1554,30 @@ pub(super) fn day_input(rel: &str) -> bool {
         "tutor" => matches!(name, "exercise-attempts.jsonl" | "synced-solved.json"),
         _ => false,
     }
+}
+
+/// A copy a sync program leaves beside a dated day file, such as
+/// `log-2026-12-27 2.md`: more follows the date. No day command reads it.
+fn sync_copy(name: &str) -> bool {
+    // Only the matching prefix is followed by a date.
+    [
+        "log-",
+        "plan-",
+        "pm-",
+        "pm-sending-",
+        "pm-sent-",
+        "pm-sent-outcome-",
+        "pm-sent-receipt-",
+        "pm-shown-",
+        "work-",
+        "handoff-",
+    ]
+    .iter()
+    .filter_map(|prefix| name.strip_prefix(prefix))
+    .any(|rest| {
+        rest.get(..10).is_some_and(day_form)
+            && !matches!(rest.get(10..), Some(".json" | ".jsonl" | ".md"))
+    })
 }
 
 /// A copy a sync tool leaves beside a handoff, such as
@@ -1806,16 +1842,22 @@ fn plan_home_with(
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        let meta = std::fs::symlink_metadata(&path).ok()?;
+        let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.file_type().is_symlink() {
-            if rel != "day"
+            if !day_input(rel) && !day_folder(rel) {
+                continue;
+            }
+            if rel == "settings.yaml" && path.is_file() {
+                meta = std::fs::metadata(&path).ok()?;
+            } else if rel != "day"
                 || std::fs::canonicalize(&path).ok().as_deref() != linked_day
                 || linked_day.is_none()
             {
                 return None;
+            } else {
+                plan_home_with(root, &path, linked_day, extra)?;
+                continue;
             }
-            plan_home_with(root, &path, linked_day, extra)?;
-            continue;
         }
         // A linked day folder inside the root is already checked under day/.
         if meta.is_dir() {
@@ -1827,7 +1869,7 @@ fn plan_home_with(
             {
                 return None;
             }
-            if Some(path.as_path()) != linked_day {
+            if day_folder(rel) && Some(path.as_path()) != linked_day {
                 plan_home_with(root, &path, linked_day, extra)?;
             }
             continue;
