@@ -66,6 +66,14 @@ On Today, Active now and the PM box keep the space used by their refresh notes w
 
 The Goals date picker starts at today in the browser for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
+### Today refresh regression (#1032)
+
+Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
+Measurement: Run the hosted views unit tests and US-75 visual stories, including US-61 and US-64.
+Success: Both mount orders issue 1 day-log read, leave 0 note rows on a cold visit and keep the PM controls within 0 px of their cached positions on refresh.
+Pivot: Revisit cache handling if either order adds 1 row or any PM control moves by more than 0 px.
+Anchor: https://web.dev/articles/cls (2020).
+
 ## Design
 
 Today and Standup share `feedHealth.tsx`. It reads uncached
