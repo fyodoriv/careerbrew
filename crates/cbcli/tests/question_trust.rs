@@ -482,7 +482,8 @@ fn a_question_from_another_machine_runs_only_after_a_yes() {
     for moment in [&["day", "start", "--yes"][..], &["day", "end"]] {
         let out = home.ok(NOW, moment);
         assert_eq!(
-            out.matches("wait for your yes on this machine").count(),
+            out.matches("2 saved check(s) wait for your yes on this machine")
+                .count(),
             1,
             "{moment:?}: {out}"
         );
@@ -495,5 +496,57 @@ fn a_question_from_another_machine_runs_only_after_a_yes() {
     let (code, out) = home.tty_typed(NOW, &[], &ask, "yes\n");
     assert_eq!(code, 0, "{out}");
     assert!(out.contains(&recheck), "{out}");
+    let handed = format!("touch {}", carried.display());
+    assert!(out.contains(&handed), "{out}");
     assert!(ran.exists(), "{out}");
+    // The morning check of the handoff runs the approved command.
+    let out = home.ok(NOW, &["day", "start", "--yes"]);
+    assert!(carried.exists(), "{out}");
+}
+
+#[test]
+fn a_command_with_hidden_text_gets_no_yes() {
+    let home = home();
+    home.write("sensitive-terms.txt", "Zyxquill\n");
+    let (seen, hidden) = (home.base.join("seen"), home.base.join("Zyxquill"));
+    let shown = format!("touch {}", seen.display());
+    let private = format!("touch {}", hidden.display());
+    plant(
+        &home,
+        "2026-12-02",
+        &[
+            ("q-shown001", "Synthetic shown ask", &shown),
+            ("q-hidden02", "Synthetic hidden ask", &private),
+        ],
+        "",
+    );
+
+    let ask = ["day", "question", "recheck"];
+    let (code, out) = home.tty_typed(NOW, &[], &ask, "yes\n");
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("Zyxquill"), "{out}");
+    assert!(out.contains("q-hidden02  not shown in full"), "{out}");
+    let read = "careerbrew data edit day/work-2026-12-02.json";
+    assert!(out.contains(read), "{out}");
+    assert!(seen.exists() && !hidden.exists(), "{out}");
+    assert!(out.contains("1 saved check(s) wait"), "{out}");
+}
+
+#[test]
+fn a_terminal_that_cannot_be_read_approves_nothing() {
+    let home = home();
+    let ran = home.base.join("ran");
+    let recheck = format!("touch {}", ran.display());
+    plant(
+        &home,
+        "2026-12-02",
+        &[("q-synced04", "Synthetic unread ask", &recheck)],
+        "",
+    );
+
+    let ask = ["day", "question", "recheck"];
+    let (code, out) = home.tty_bytes(NOW, &[], &ask, b"\xff\n");
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("no check was approved"), "{out}");
+    assert!(!ran.exists(), "{out}");
 }

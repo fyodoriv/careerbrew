@@ -17787,6 +17787,7 @@ So does a check from another machine, and every check after the data folder move
 
 - `careerbrew day question recheck` at a terminal shows each waiting command and runs it only after the answer `yes`.
 - It covers open questions and the checks of the last handoff.
+- A command that the screen would hide in part (a private term) gets no `yes`; the line names the file to read.
 - An agent, a pipe and `--json` get no prompt, and those checks stay closed to running.
 - `day start` and `day end` print one line with the number of waiting checks and that command.
 
