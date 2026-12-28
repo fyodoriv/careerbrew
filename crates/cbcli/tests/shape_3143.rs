@@ -231,3 +231,20 @@ fn learn_list_says_it_cannot_count_the_due_cards() {
     assert!(shown.contains("cards due not counted"), "{shown}");
     assert!(shown.contains("srs/decks"), "{shown}");
 }
+
+#[test]
+fn work_tokens_reports_a_damaged_session_registry() {
+    let home = Home::new();
+    home.write(
+        "work/sessions.json",
+        r#"{"sessions":[{"id":"project-chat","project":"billing","day":"2026-11-20","started":"2026-11-20T09:00:00+00:00","ended":""}],"claims":{}}"#,
+    );
+
+    let shown = home.ok(NOW, &["work", "tokens", "--days", "1"]);
+
+    assert!(shown.contains("work/sessions.json"), "{shown}");
+    let (code, said, error) = home.run(NOW, &["work", "tokens", "--days", "1", "--json"]);
+    assert_eq!(code, 0, "{said}{error}");
+    serde_json::from_str::<serde_json::Value>(&said).unwrap();
+    assert!(error.contains("work/sessions.json"), "{error}");
+}
