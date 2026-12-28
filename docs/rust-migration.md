@@ -17578,3 +17578,5 @@ The setting `proofs_fetch_tickets` is new and off by default. `config list` name
 
 `approvals request` keeps the whole title, detail and name. Python cut them at 200, 4,000 and 60 characters.
 `approvals decide` refuses a note over 1,000 characters before it records the decision. Python saved the first 1,000.
+`import notion` gives two pages that share a file name (title and the first 8 characters of the ID) the whole ID each. Python wrote both to one file, so one text was lost.
+`import notion --check` counts a page only when its file holds its text. Python counted the index rows.

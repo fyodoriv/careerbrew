@@ -50,3 +50,34 @@ fn an_approval_is_never_saved_with_a_part_of_its_note() {
     let after: Value = serde_json::from_str(&after).unwrap();
     assert_eq!(after[0]["note"], json!(fits));
 }
+
+const FIRST_PAGE: &str = "12345678aaaaaaaaaaaaaaaaaaaaaaaa";
+const SECOND_PAGE: &str = "12345678bbbbbbbbbbbbbbbbbbbbbbbb";
+
+#[test]
+fn two_notion_pages_with_one_short_name_both_stay() {
+    let manifest = json!({"counts": {"pages": 3, "jobs": 0, "flashcards": 0, "plan": 0,
+        "skills": 0, "stories": 0, "past_job": 0}});
+    let pages = json!([
+        {"id": FIRST_PAGE, "title": "Notes", "markdown": "First"},
+        {"id": SECOND_PAGE, "title": "Notes", "markdown": "Second"},
+        {"id": "87654321cccccccccccccccccccccccc", "title": "Alone", "markdown": "Third"},
+    ]);
+    let home = home(&[
+        ("imports/notion/manifest.json", &manifest.to_string()),
+        ("imports/notion/pages.json", &pages.to_string()),
+    ]);
+    home.ok(NOW, &["import", "notion"]);
+    let file = |id: &str| format!("library/notion/notes-{id}.md");
+    assert_eq!(home.read(&file(FIRST_PAGE)), "First");
+    assert_eq!(home.read(&file(SECOND_PAGE)), "Second");
+    // A name that only one page holds is the one it had before.
+    assert_eq!(home.read("library/notion/alone-87654321.md"), "Third");
+    let check = ["import", "notion", "--check"];
+    assert!(home.ok(NOW, &check).contains("pages 3/3"));
+
+    home.write(&file(SECOND_PAGE), "First");
+    let (code, said, _) = home.run(NOW, &check);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("pages 2/3"), "{said}");
+}
