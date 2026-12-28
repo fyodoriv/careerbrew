@@ -286,35 +286,14 @@ fn run(argv: &[String], limit: Duration) -> std::io::Result<Ran> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut stdout = child.stdout.take().expect("piped stdout");
-    let mut stderr = child.stderr.take().expect("piped stderr");
-    let out = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut stdout, &mut bytes);
-        bytes
-    });
-    let err = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut stderr, &mut bytes);
-        bytes
-    });
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if start.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "speech command timed out",
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(5));
+    let Some(done) = careerbrew_vault::capture::read_within(&mut child, Instant::now() + limit)?
+    else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "speech command timed out",
+        ));
     };
-    let stdout = out.join().unwrap_or_default();
-    let stderr = err.join().unwrap_or_default();
+    let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
     use std::os::unix::process::ExitStatusExt;
     let code = status
         .code()

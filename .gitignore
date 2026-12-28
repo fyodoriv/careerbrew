@@ -215,6 +215,7 @@ __pycache__/
 !/crates/vault/src/atomic.rs
 !/crates/vault/src/lock.rs
 !/crates/vault/src/canon.rs
+!/crates/vault/src/capture.rs
 !/crates/vault/src/json_yaml.rs
 !/crates/vault/src/damaged.rs
 !/crates/vault/src/store.rs
@@ -238,6 +239,7 @@ __pycache__/
 !/crates/vault/src/bin/
 !/crates/vault/tests/
 /crates/vault/tests/*
+!/crates/vault/tests/capture.rs
 !/crates/vault/tests/map_component.rs
 !/crates/vault/tests/quiet_panic.rs
 !/crates/vault/tests/saved_time.rs

@@ -12,7 +12,6 @@
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::{OsStr, OsString};
-use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -459,33 +458,13 @@ fn run_bounded(mut cmd: Command, limit: Duration) -> Result<Vec<u8>, Fail> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|_| FAIL)?;
-    let mut out = child.stdout.take().ok_or(FAIL)?;
-    let mut err = child.stderr.take().ok_or(FAIL)?;
-    let reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        out.read_to_end(&mut buf).map(|_| buf)
-    });
-    let drain = std::thread::spawn(move || std::io::copy(&mut err, &mut std::io::sink()));
-    let deadline = Instant::now() + limit;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(FAIL);
-            }
-        }
-    };
-    let stdout = reader.join().map_err(|_| FAIL)?.map_err(|_| FAIL)?;
-    let _ = drain.join();
-    if !status.success() {
+    let done = careerbrew_vault::capture::read_within(&mut child, Instant::now() + limit)
+        .map_err(|_| FAIL)?
+        .ok_or(FAIL)?;
+    if !done.status.success() {
         return Err(FAIL);
     }
-    Ok(stdout)
+    Ok(done.stdout)
 }
 
 type IndexState = (String, Option<(u64, u64, u64, i64, i64, i64, i64)>);
