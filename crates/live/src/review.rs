@@ -128,6 +128,7 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value, ReviewRead)> {
 
 /// The result of the review that the connector's user posted on `url` after
 /// `since`: `approved`, `commented` or `changes`. `None` before one is posted.
+/// A later comment does not replace an approval or a change request.
 pub fn my_review(
     root: &Path,
     url: &str,
@@ -139,11 +140,22 @@ pub fn my_review(
         .map_or(repo_api.as_str(), |(api, _)| api);
     let me = text(field(&reader.get(&format!("{api}/user"))?, "login"));
     let number = reference["number"].as_i64().unwrap_or_default();
-    let reviews = reader.get(&format!("{repo_api}/pulls/{number}/reviews?per_page=100"))?;
+    let mut reviews = Vec::new();
+    // GitHub lists the oldest first, so the latest can be on a later page.
+    for page in 1..=10 {
+        let mut next = format!("{repo_api}/pulls/{number}/reviews?per_page=100");
+        if page > 1 {
+            next.push_str(&format!("&page={page}"));
+        }
+        let rows = reader.get(&next)?.as_array().cloned().unwrap_or_default();
+        let full = rows.len() == 100;
+        reviews.extend(rows);
+        if !full {
+            break;
+        }
+    }
     Ok(reviews
-        .as_array()
-        .into_iter()
-        .flatten()
+        .iter()
         .filter(|row| !me.is_empty() && text(row["user"].get("login")) == me)
         .filter_map(|row| {
             let at = careerbrew_vault::clock::aware_at(&text(row.get("submitted_at")))?;
@@ -155,7 +167,7 @@ pub fn my_review(
             };
             (at > since).then(|| (at, result.to_owned()))
         })
-        .max_by_key(|(at, _)| *at)
+        .max_by_key(|(at, result)| (result != "commented", *at))
         .map(|(_, result)| result))
 }
 

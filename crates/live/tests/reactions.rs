@@ -233,3 +233,98 @@ fn the_posted_result_is_the_owners_latest_review_after_the_ask() {
     assert_eq!(after.unwrap().as_deref(), Some("changes"));
     assert_eq!(none.unwrap(), None);
 }
+
+#[test]
+fn a_later_review_replaces_the_first_while_the_ask_is_recent() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    std::env::set_var("CAREERBREW_NOW", "2023-11-16T00:00:00+00:00");
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    sync(&h, &chat, Some("changes"));
+    assert_eq!(chat.take(), [format!("add C1 {FIRST} x")]);
+    sync(&h, &chat, Some("approved"));
+    assert_eq!(
+        chat.take(),
+        [
+            format!("remove C1 {FIRST} x"),
+            format!("add C1 {FIRST} white_check_mark"),
+        ]
+    );
+    // An old ask with a result is not looked up again.
+    std::env::set_var("CAREERBREW_NOW", "2023-12-01T00:00:00+00:00");
+    let asked = Cell::new(0);
+    reactions::sync(&h.root, &chat, &|_, _| {
+        asked.set(asked.get() + 1);
+        Some("changes".to_owned())
+    })
+    .unwrap();
+    std::env::remove_var("CAREERBREW_NOW");
+    assert_eq!(asked.get(), 0);
+    assert!(chat.take().is_empty());
+}
+
+#[test]
+fn a_connector_the_policy_leaves_out_is_not_opened() {
+    let h = home(Some("on"));
+    fs::write(
+        h.root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+    )
+    .unwrap();
+    std::env::set_var("CB_SYNTH_SLACK", "synthetic");
+    let before = reactions::slack(&h.root).is_some();
+    fs::write(
+        h.root.join("plugins.lock.json"),
+        r#"{"plugins": {"synth": {"name": "synth", "origin": "plugin:synth", "exec_allowed": true, "tree_sha256": "0"}}}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(h.root.join("plugins/synth")).unwrap();
+    fs::write(
+        h.root.join("plugins/synth/careerbrew-plugin.yaml"),
+        "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: [github]\n",
+    )
+    .unwrap();
+    let denied = reactions::slack(&h.root).is_none();
+    std::env::remove_var("CB_SYNTH_SLACK");
+    assert!(before);
+    assert!(denied);
+}
+
+#[test]
+fn a_review_on_the_second_page_counts_and_a_comment_keeps_an_approval() {
+    let h = home(None);
+    fs::write(
+        h.root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: github, token: 'env:CB_SYNTH_GH'}\n",
+    )
+    .unwrap();
+    let replies = h.base.join("http/api.github.com");
+    fs::create_dir_all(&replies).unwrap();
+    fs::write(replies.join("user.json"), r#"{"login": "me"}"#).unwrap();
+    fs::write(replies.join("repos_o_r_pulls_7.json"), r#"{"number": 7}"#).unwrap();
+    let row = |state: &str, at: &str| json!({"user": {"login": "me"}, "state": state, "submitted_at": at});
+    let first: Vec<Value> = (0..100)
+        .map(|_| row("CHANGES_REQUESTED", "2026-11-01T10:00:00Z"))
+        .collect();
+    fs::write(
+        replies.join("repos_o_r_pulls_7_reviews.json"),
+        json!(first).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        replies.join("repos_o_r_pulls_7_reviews@&page=2.json"),
+        json!([
+            row("APPROVED", "2026-11-02T10:00:00Z"),
+            row("COMMENTED", "2026-11-03T10:00:00Z"),
+        ])
+        .to_string(),
+    )
+    .unwrap();
+    std::env::set_var("CB_SYNTH_GH", "synthetic");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", h.base.join("http"));
+    let since = careerbrew_vault::clock::aware_at("2026-10-01T00:00:00+00:00").unwrap();
+    let found = review::my_review(&h.root, PR, since);
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("CB_SYNTH_GH");
+    assert_eq!(found.unwrap().as_deref(), Some("approved"));
+}

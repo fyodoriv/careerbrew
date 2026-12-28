@@ -177,7 +177,8 @@ pub fn plan(config: &Value, rows: &Value, items: &Value) -> Result<Value, String
 }
 
 /// After the write: each cell of a second fresh read that does not hold its
-/// text, found by owner and item again.
+/// text, found by owner and item again. `verified` is false also for an item
+/// whose row is now gone or found twice.
 pub fn check(config: &Value, rows: &Value, items: &Value) -> Result<Value, String> {
     let again = plan(config, rows, items)?;
     let wrong: Vec<Value> = again["writes"]
@@ -187,7 +188,8 @@ pub fn check(config: &Value, rows: &Value, items: &Value) -> Result<Value, Strin
         .filter(|write| write["now"] != write["value"])
         .cloned()
         .collect();
-    Ok(json!({"wrong": wrong, "skipped": again["skipped"]}))
+    let verified = wrong.is_empty() && again["skipped"].as_array().is_none_or(Vec::is_empty);
+    Ok(json!({"verified": verified, "wrong": wrong, "skipped": again["skipped"]}))
 }
 
 fn run(root: &Path, args: &[String], input: &str) -> Result<(Value, i32), String> {
@@ -204,7 +206,7 @@ fn run(root: &Path, args: &[String], input: &str) -> Result<(Value, i32), String
         return Ok((plan(&config, &input["rows"], &input["items"])?, 0));
     }
     let out = check(&config, &input["rows"], &input["items"])?;
-    let code = i32::from(out["wrong"].as_array().is_some_and(|rows| !rows.is_empty()));
+    let code = i32::from(out["verified"] != json!(true));
     Ok((out, code))
 }
 

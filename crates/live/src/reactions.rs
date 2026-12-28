@@ -12,6 +12,9 @@ use std::time::Duration;
 const SETTING: &str = "review_status_reactions";
 const STATE: &str = "work/live/reactions.json";
 const SLACK: &str = "https://slack.com/api";
+/// A posted result is looked up again this long after the ask, so a later
+/// review replaces it.
+const RECENT_DAYS: i64 = 7;
 
 /// The connector of the chat tool. It acts as the owner.
 pub trait ChatClient {
@@ -108,6 +111,12 @@ pub fn record_ask(root: &Path, row: &Value, pr_url: &str) -> Result<()> {
     write_json(root, STATE, &state)
 }
 
+fn recent(asked: &str) -> bool {
+    use careerbrew_vault::clock;
+    let now = clock::aware().unwrap_or_else(|| chrono::Utc::now().fixed_offset());
+    clock::aware_at(asked).is_some_and(|at| now - at <= chrono::Duration::days(RECENT_DAYS))
+}
+
 /// Brings the chat up to the kept state. A call that fails stays planned and is
 /// tried again on the next cycle. Returns what was done.
 pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Result<Vec<String>> {
@@ -129,8 +138,9 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         let channel = text(entry.get("channel"));
         let ts = text(entry.get("ts"));
         let url = text(entry.get("url"));
-        if text(entry.get("result")).is_empty() && !url.is_empty() {
-            if let Some(found) = verdict(&url, &text(entry.get("asked"))) {
+        let asked = text(entry.get("asked"));
+        if !url.is_empty() && (text(entry.get("result")).is_empty() || recent(&asked)) {
+            if let Some(found) = verdict(&url, &asked) {
                 entry["result"] = json!(found);
             }
         }
@@ -202,8 +212,21 @@ struct Slack {
     auth: Vec<(&'static str, String)>,
 }
 
+/// The chat connector. `None` without one, or when the plugin policy's
+/// `allowed_connectors` leaves it out or cannot be read.
+pub fn slack(root: &Path) -> Option<impl ChatClient> {
+    Slack::open(root)
+}
+
 impl Slack {
     fn open(root: &Path) -> Option<Self> {
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if policy["allowed_connectors"]
+            .as_array()
+            .is_some_and(|kinds| !kinds.iter().any(|kind| kind == "slack"))
+        {
+            return None;
+        }
         let connector = careerbrew_feed::sources::inventory(root)
             .ok()?
             .into_iter()

@@ -128,3 +128,16 @@ fn a_missing_header_stops_the_step() {
     let error = plan(&config(), &sheet.read(), &items()).unwrap_err();
     assert!(error.contains("no row holds the headers"), "{error}");
 }
+
+#[test]
+fn a_row_that_is_gone_at_read_back_is_not_verified() {
+    let mut sheet = Sheet::new(&[HEADER, ["Ship the export", "Sam Lee", "", ""]]);
+    let out = plan(&config(), &sheet.read(), &items()).unwrap();
+    sheet.write(&out["writes"]);
+    let done = check(&config(), &sheet.read(), &items()).unwrap();
+    assert_eq!(done["verified"], json!(true));
+    sheet.0[1][0] = "Renamed".to_owned();
+    let gone = check(&config(), &sheet.read(), &items()).unwrap();
+    assert_eq!(gone["wrong"], json!([]));
+    assert_eq!(gone["verified"], json!(false));
+}
