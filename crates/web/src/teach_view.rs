@@ -456,6 +456,14 @@ pub fn daily_lesson(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<O
     .ok()
 }
 
+/// Use the same study goal as Teach me, including a work growth goal.
+pub fn practice_topics(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Vec<String>> {
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let goal = careerbrew_teacher::goals::study_goal(&ctx, None).ok()?;
+    let focus = careerbrew_teacher::goals::focus(&ctx, goal.as_ref()).ok()?;
+    Some(careerbrew_tutor::strings(focus.get("card_topics")))
+}
+
 /// `goals.focus(goal)` with the tracked interview loops.
 pub(crate) fn goal_focus(vault: &Context, repo: PathBuf, goal: &Canon) -> Option<Value> {
     let public = repo.join("knowledge/cards");

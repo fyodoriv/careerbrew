@@ -405,7 +405,7 @@ pub(crate) fn public_dir(dist: &Path) -> Option<PathBuf> {
 }
 
 /// `exercises.exercises_dir()`: `CAREERBREW_EXERCISES` when set and not empty.
-fn exercises_dir(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn exercises_dir(dist: &Path) -> Option<PathBuf> {
     match std::env::var("CAREERBREW_EXERCISES") {
         Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Ok(_) | Err(std::env::VarError::NotPresent) => {
@@ -1553,7 +1553,7 @@ impl<'a> Explanations<'a> {
 }
 
 /// The queued card ids with their mode, in the order `cards.queue` asks them.
-fn picked(d: &Deck) -> Option<Vec<(String, &'static str)>> {
+fn picked(d: &Deck, topics: &[String]) -> Option<Vec<(String, &'static str)>> {
     let mut due = d
         .cards
         .ids
@@ -1579,10 +1579,20 @@ fn picked(d: &Deck) -> Option<Vec<(String, &'static str)>> {
         .cloned()
         .collect::<Vec<_>>();
     fresh.sort();
-    let new_ids = interleave(fresh, &d.cards)
-        .into_iter()
-        .take(slots)
-        .collect::<Vec<_>>();
+    let new_ids = careerbrew_tutor::cards::order_new(
+        fresh,
+        topics,
+        |id| d.cards.topic(id).to_owned(),
+        |id| {
+            get_pair(&d.cards.by_id[id], "tags")
+                .and_then(texts)
+                .unwrap_or_default()
+        },
+        |group| interleave(group, &d.cards),
+    )
+    .into_iter()
+    .take(slots)
+    .collect::<Vec<_>>();
     let picked = due_ids
         .into_iter()
         .map(|id| (id, "review"))
@@ -1592,10 +1602,10 @@ fn picked(d: &Deck) -> Option<Vec<(String, &'static str)>> {
 }
 
 /// `cards.queue(limit=30)`.
-fn queue(ctx: &Context, d: &Deck, public: &[Canon]) -> Option<J> {
+fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option<J> {
     let explain = Explanations::new(ctx, public)?;
     let mut rows = Vec::new();
-    for (id, mode) in picked(d)? {
+    for (id, mode) in picked(d, topics)? {
         let mut card = d.cards.by_id[&id].clone();
         put(&mut card, "mode", s(mode));
         let Some(Canon::Str(question)) = get_pair(&card, "question").cloned() else {
@@ -1737,7 +1747,8 @@ fn stats(d: &Deck) -> Option<J> {
 fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
     let public = public_cards(dist)?;
     let d = deck(ctx, &public)?;
-    let queue = queue(ctx, &d, &public)?;
+    let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
+    let queue = queue(ctx, &d, &public, &topics)?;
     let stats = stats(&d)?;
     Some(json::obj(vec![("queue", queue), ("stats", stats)]))
 }
@@ -1751,7 +1762,8 @@ pub const BAD_STUDY: &str = "The study records cannot be read, so check tutor/ca
 fn study_view(ctx: &Context, dist: &Path) -> Option<J> {
     const WEEK: i64 = 7 * 86_400 * 1_000_000;
     let d = deck(ctx, &public_cards(dist)?)?;
-    let queued = picked(&d)?;
+    let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
+    let queued = picked(&d, &topics)?;
     let open = queued.first().map(|(id, _)| id);
     let open_question = match open {
         Some(id) => json::obj(vec![
