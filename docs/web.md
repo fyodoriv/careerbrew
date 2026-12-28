@@ -148,6 +148,9 @@ Comfort browser contexts have test-fixture scope. `comfort-fixtures.ts` uses `co
 
 Every view is built to a measured comfort budget (goal 2026-10-22, the `ui-ux-rankings` comfort patterns). `web/e2e/comfort.spec.ts` opens every view, a company page, and an action form on a phone (375 px) and a desktop (1280 px), in light and dark, with reduced motion, after the view has loaded and every `<details>` is open. It fails on:
 
+The comfort budget and the control inventory only read, so each walks its pages in three browser pages at once (`web/e2e/lanes.ts`, #3056).
+A new walk that changes the seeded server must not use these lanes.
+
 | Check | Budget |
 |---|---|
 | Serious or critical axe problems (WCAG 2.2 AA) | 0 |
