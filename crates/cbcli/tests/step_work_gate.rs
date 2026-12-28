@@ -272,11 +272,12 @@ fn fake_pagerduty(
 fn pagerduty_home(api: &str) -> Home {
     let h = home(ONCALL_STEP);
     h.write("oncall.yaml", "check: pagerduty\n");
-    h.write(
-        "work/connectors.yaml",
-        &format!("connectors:\n- {{kind: pagerduty, token: 'env:SYNTH_PD_TOKEN', api: '{api}'}}\n"),
-    );
+    h.write("work/connectors.yaml", &pagerduty_connectors(api));
     h
+}
+
+fn pagerduty_connectors(api: &str) -> String {
+    format!("connectors:\n- {{kind: pagerduty, token: 'env:SYNTH_PD_TOKEN', api: '{api}'}}\n")
 }
 
 /// Whether the on-call step is planned at `now`, and why not.
@@ -337,14 +338,54 @@ fn the_built_in_pagerduty_check_without_a_connector_skips_with_one_line() {
 }
 
 #[test]
+fn a_cached_pagerduty_answer_belongs_to_one_connector() {
+    let (first, _) = fake_pagerduty("200 OK", SCHEDULED);
+    let (second, seen) = fake_pagerduty("200 OK", STANDING);
+    let h = pagerduty_home(&first);
+    assert_eq!(paged(&h, NOW), (true, None));
+    // Another connector within the cache time is read again.
+    h.write("work/connectors.yaml", &pagerduty_connectors(&second));
+    let off = (false, Some(OFF_CALL.to_owned()));
+    assert_eq!(paged(&h, "2026-10-28T09:01:00+00:00"), off);
+    assert_eq!(seen.lock().unwrap().len(), 2, "read the new connector");
+    // No connector: the cache gives no answer.
+    h.write("work/connectors.yaml", &pagerduty_connectors(&first));
+    assert_eq!(paged(&h, "2026-10-28T09:02:00+00:00"), (true, None));
+    h.write("work/connectors.yaml", "connectors: []\n");
+    let unread = (false, Some(UNREADABLE.to_owned()));
+    assert_eq!(paged(&h, "2026-10-28T09:03:00+00:00"), unread);
+}
+
+#[test]
+fn a_path_to_a_program_named_pagerduty_runs_that_program() {
+    use std::os::unix::fs::PermissionsExt;
+    let (api, seen) = fake_pagerduty("200 OK", SCHEDULED);
+    let h = pagerduty_home(&api);
+    let own = h.base.join("pagerduty");
+    std::fs::write(&own, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
+    h.write("oncall.yaml", &format!("check: {}\n", own.display()));
+    assert_eq!(paged(&h, NOW), (false, Some(OFF_CALL.to_owned())));
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        0,
+        "the built-in check did not run"
+    );
+}
+
+#[test]
 fn day_run_puts_the_work_scope_into_the_session_contract() {
     let h = home("work_steps: [/synth-plain]\n");
     let contract = || {
         let got = h.json(NOW, &["day", "run", "--json"]);
         got["sessions"].as_str().unwrap().to_owned()
     };
-    let own = "Work scope (`work_scope: own`)";
-    let all = "Work scope (`work_scope: all`)";
+    // The whole rule, so a weaker one under the same label fails.
+    let own = "Work scope (`work_scope: own`): act only on issues and pull requests the user \
+               wrote or is assigned to, and draft only the reviews asked of them; show any other \
+               item and stop.";
+    let all = "Work scope (`work_scope: all`): the owner opted in to work on other people's \
+               issues and pull requests too; public posts still wait for the user's yes.";
     let got = contract();
     assert!(got.contains(own) && !got.contains(all), "{got}");
     h.ok(NOW, &["config", "set", "work_scope", "all"]);
