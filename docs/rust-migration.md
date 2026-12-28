@@ -13105,6 +13105,24 @@ equals Python's, key order included.
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
+## Confirm the Slack preview (#1766)
+
+Rust intentionally differs from the recorded Python answers.
+When `day send` shows a Slack preview, it saves the channel and complete message, including the dated subject, in `day/slack-preview.json` through the vault.
+A restricted run shows neither field and cannot replace the preview.
+Both command paths check the saved message before passing the shown channel to the web send decision.
+A mismatch or unreadable preview stops the send, including with `--again`.
+A preview applies only on its saved local day. A successful post clears it.
+A restricted confirmation that needs a fresh preview directs the owner to run the preview in a terminal.
+Without one, direct confirmation still works.
+The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
+
+**Hypothesis.** Checking the previewed channel and full Slack message prevents an unseen change from reaching Slack.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test step_day_send` on hosted Linux and count fake Slack posts across separate commands.
+**Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post. After a preview the previous day, terminal and restricted confirmation each post once in separate homes. Success leaves 0 preview files and a duplicate confirmation adds 0 posts.
+**Pivot.** If 1 stale update posts or 1 matching update is blocked, require an explicit preview identifier.
+**Anchor.** [Norman, The Design of Everyday Things](https://en.wikipedia.org/wiki/The_Design_of_Everyday_Things) (2013).
+
 ## Day send on a terminal and with --yes (#1589)
 
 `careerbrew day send` prints the owner's preview on a terminal and posts with `--yes` without Python.
