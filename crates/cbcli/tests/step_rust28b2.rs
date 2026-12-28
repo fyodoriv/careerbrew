@@ -36,10 +36,9 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 
 /// Python listed `commands/work.md` for both sides (#739). It now belongs to
 /// the work side only, so the indie sources in a recorded peer answer drop it.
-fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) {
+fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     if !args.starts_with(&["peer", "status"]) {
-        oracle::assert_same(h, args, must_serve, label);
-        return;
+        return oracle::assert_same(h, args, must_serve, label);
     }
     let mut case = oracle::replay_case(h, args, label);
     let recorded = case["python"].to_string().replace(
@@ -47,7 +46,7 @@ fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) {
         "skills/careerbrew-indie",
     );
     case["python"] = serde_json::from_str(&recorded).unwrap();
-    oracle::compare(&case, &observe(h, args, &Side::Native), must_serve, label);
+    oracle::compare(&case, &observe(h, args, &Side::Native), must_serve, label)
 }
 
 /// A fake git whose `log` prints `log` and whose `rev-parse` prints a commit

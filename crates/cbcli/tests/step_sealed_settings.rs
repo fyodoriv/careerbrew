@@ -40,7 +40,8 @@ fn bytes(h: &Home, file: &str, sealed: bool) -> Vec<u8> {
 }
 
 /// Intentional difference (#784): the default loop no longer holds team
-/// matching, which 2 of 5 sourced companies use, so its two checks are gone.
+/// matching, which 2 of 5 sourced companies use, so its two checks are gone:
+/// from the answer, the event's gap count and the saved run.
 fn prep_check_without_team_match(h: &Home, args: &[&str], label: &str) {
     let case = oracle::replay_case(h, args, label);
     let native = common::observe(h, args, &common::Side::Native);
@@ -48,8 +49,28 @@ fn prep_check_without_team_match(h: &Home, args: &[&str], label: &str) {
     let mut want = parse(case["python"]["stdout"].as_str().unwrap());
     let gaps = want["gaps"].as_array_mut().unwrap();
     gaps.retain(|gap| !gap["id"].as_str().unwrap().starts_with("team-match:"));
-    assert_eq!(native.code.map(i64::from), case["python"]["code"].as_i64());
+    let got = oracle::result(&native);
+    assert_eq!(got["code"], case["python"]["code"], "{label}");
     assert_eq!(parse(&native.stdout), want, "{label}");
+    let text = |value: &serde_json::Value| -> Vec<String> {
+        serde_json::from_value(value.clone()).unwrap()
+    };
+    let events: Vec<String> = text(&case["python"]["events"])
+        .iter()
+        .map(|event| event.replace(r#"gaps": 28;"#, r#"gaps": 26;"#))
+        .collect();
+    assert_eq!(text(&got["events"]), events, "{label}");
+    // The saved run holds one answer per check, so only its entry differs.
+    let others = |value: &serde_json::Value| -> Vec<String> {
+        let mut files = text(value);
+        files.retain(|file| !file.starts_with("prep/demo.json "));
+        files
+    };
+    assert_eq!(
+        others(&got["files"]),
+        others(&case["python"]["files"]),
+        "{label}"
+    );
 }
 
 #[test]
@@ -100,6 +121,15 @@ fn settings_and_learning_records_match_python() {
                 oracle::assert_same(&h, args, true, file);
             }
             let record = bytes(&h, file, sealed);
+            if args[0] == "prep" {
+                let saved: serde_json::Value = serde_json::from_slice(&record).unwrap();
+                let answers = saved["runs"][0]["answers"].as_object().unwrap();
+                assert_eq!(answers.len(), 26, "{saved}");
+                assert!(
+                    !answers.keys().any(|id| id.starts_with("team-match:")),
+                    "{saved}"
+                );
+            }
             if let Some(plain) = &expected {
                 assert_eq!(&record, plain, "{args:?}");
             } else {
