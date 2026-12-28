@@ -194,3 +194,26 @@ fn handoff_show_says_it_cannot_search_the_day_folder() {
     assert!(shown.contains("this folder cannot be listed"), "{shown}");
     assert!(!shown.contains("handoff: none"), "{shown}");
 }
+
+#[test]
+fn priority_show_keeps_the_links_beside_a_damaged_row() {
+    let home = Home::new();
+    home.write(
+        "settings.yaml",
+        "timezone: UTC\nproject_priority: [\"billing=*/billing\"]\n",
+    );
+    home.write(
+        "day/2026-11-20.jsonl",
+        "{\"id\":\"e1\",\"title\":\"Refactor\"}\n",
+    );
+    home.write(
+        "work/evidence.jsonl",
+        "{\"id\":\"e1\",\"url\":\"https://github.com/acme/billing/pull/7\"}\n{}\n",
+    );
+
+    let shown = home.ok(NOW, &["work", "priority", "show"]);
+
+    assert!(shown.contains("1 item today"), "{shown}");
+    assert!(shown.contains("work/evidence.jsonl"), "{shown}");
+    assert!(shown.contains("item 2"), "{shown}");
+}
