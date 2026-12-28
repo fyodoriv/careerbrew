@@ -16818,3 +16818,9 @@ Python kept `gap`, `resource`, `cost`, `hours` and an https link of a study reso
 Each resource row now also holds `checked`, the Date checked, or null.
 A link that is missing or not an https link is now a plan problem.
 The recorded answers stay as recorded, and the replay tests add `checked` to them.
+
+## Each peer source file has one owner: an intentional difference from Python (#739)
+
+Python's `peer status` listed `commands/work.md` for both sides.
+It now belongs to the work side only.
+The recorded answers stay as recorded, and the replay test drops the path from the indie sources.
