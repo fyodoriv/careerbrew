@@ -488,10 +488,16 @@ fn staged_inventory_and_rust_groups_run_again() {
         assert!(trace.contains("cargo test"));
         assert_eq!(trace.contains("cargo nextest run"), group != "xtask");
         let first = trace.lines().next().unwrap();
-        assert_eq!(
-            tools.compare("rust-test", group, first, false, false),
-            format!("{first}\n")
-        );
+        let failed = tools.compare("rust-test", group, first, false, false);
+        if group == "xtask-new-user" {
+            // The new-user tests still run after an xtask failure (#2004).
+            assert!(
+                failed.contains("cargo nextest run -p careerbrew-cli "),
+                "{failed}"
+            );
+        } else {
+            assert_eq!(failed, format!("{first}\n"));
+        }
     }
     tools.compare("rust-test", "unknown", "", false, false);
 }

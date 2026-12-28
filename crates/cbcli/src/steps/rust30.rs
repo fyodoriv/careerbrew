@@ -80,7 +80,7 @@ pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Ca
             let ids = rows.iter().filter_map(|r| r["id"].as_str());
             Some(ids.map(str::to_owned).collect::<Vec<_>>())
         })?;
-        // Yesterday's unfinished tasks go first, as in the day plan.
+        // Carry unfinished work first, as in the day plan.
         let carry = carried(&ctx.root, now.date_naive())?;
         ids.sort_by_key(|id| !carry.contains(id));
         Some(ids)
@@ -88,15 +88,16 @@ pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Ca
     growth::report(&ctx.root, repo, now, show, &ranked).ok()?
 }
 
-/// The task ids of yesterday's plan.
+/// The task ids of the latest workday plan.
 fn carried(
     root: &std::path::Path,
     day: chrono::NaiveDate,
 ) -> Option<std::collections::BTreeSet<String>> {
     let context = Context::from_env().ok()?;
     let store = context.store();
-    let plan = root.join(format!("day/plan-{}.json", day.pred_opt()?));
-    careerbrew_day::planner::load_carry(&store, &plan)
+    let cfg = careerbrew_day::loader::web_planner_settings(&store, root)?;
+    let day = careerbrew_day::loader::Day((day - chrono::NaiveDate::default()).num_days());
+    careerbrew_day::loader::prior_tasks(&store, root, day, &cfg.inputs)
 }
 
 /// Today's growth idea as a proposed task in the inbox: `(id, title)`, or

@@ -95,13 +95,49 @@ fn damaged_receipts_do_not_hide_other_targets() {
         &format!("drafts/waiting/{}.json", &digest[..24]),
         r#"{"target":"chat:bad","saved":"broken"}"#,
     );
-    std::fs::write(home.data.join("drafts/waiting/unreadable.json"), [0xff]).unwrap();
     let (code, out) = home.tty(NOW, &[], &["work", "session", "list"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("chat:ok"), "{out}");
+    let check = |text: &str| {
+        assert_eq!(
+            text.matches("4 receipts could not be read").count(),
+            1,
+            "{text}"
+        );
+        for part in [
+            "drafts/waiting",
+            "careerbrew draft replace",
+            "then delete",
+            "chat:ok",
+        ] {
+            assert!(text.contains(part), "{part} missing from {text}");
+        }
+        assert!(!text.contains("chat:bad"));
+    };
+    check(&out);
     let (status, work) = home.get(NOW, "/api/work").unwrap();
     assert_eq!(status, 200);
-    assert_eq!(work["waiting_drafts"][0]["target"], "chat:ok");
+    let rows = &work["waiting_drafts"];
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+    assert_eq!(rows[0]["target"], "chat:ok");
+    assert_eq!(rows[1]["unreadable_receipts"], 4);
+    check(&rows.to_string());
+    let (code, json) = home.tty(NOW, &[], &["work", "session", "list", "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(
+        &serde_json::from_str::<serde_json::Value>(&json).unwrap()["waiting_drafts"],
+        rows
+    );
+    home.ok(NOW, &["day", "render"]);
+    check(&home.read("out/reports/latest.html"));
+    std::fs::write(home.data.join("drafts/waiting/unreadable.json"), [0xff]).unwrap();
+    let (_, out) = home.tty(NOW, &[], &["work", "session", "list"]);
+    assert_eq!(
+        out.matches("5 receipts could not be read").count(),
+        1,
+        "{out}"
+    );
+    assert!(out.contains("chat:ok"));
 }
 
 // US-75. Exercise the actual work-day report at both widths on hosted Linux.

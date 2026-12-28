@@ -471,6 +471,58 @@ fn saved_watch_matches_the_matrix() {
     check_saved_input("day.watch", "day/watch.json");
 }
 
+// #2694: even a clean turn differs from the recorded Python events and
+// cycle statistics. Check the intentional native refusal before any write.
+fn damaged_turn(file: &str, raw: &str, key: &str, problem: &str) {
+    common::strict_here(NOW);
+    let h = home_with(&[("day/watch.json", WATCH), (file, raw)], false);
+    common::assert_damage(
+        &h,
+        &["day", "watch", "once"],
+        &format!("error: {file}, item 1, key {key}: {problem} (fix: restore it from a backup). Nothing was changed."),
+    );
+}
+
+#[test]
+fn watch_once_checks_mail_cursor() {
+    damaged_turn(
+        "day/cursors.json",
+        r#"{"mail":{"last_good":"29.11.2026"}}"#,
+        "last_good",
+        "last_good must be an ISO timestamp",
+    );
+}
+
+#[test]
+fn watch_once_checks_results() {
+    damaged_turn(
+        "day/2026-12-03.jsonl",
+        "{}",
+        "id",
+        "missing or invalid result id",
+    );
+}
+
+#[test]
+fn watch_once_checks_notifications() {
+    damaged_turn(
+        "day/notifications.json",
+        r#"{"items":[{"id":"x","key":"y","refs":[3]}]}"#,
+        "refs",
+        "invalid notification refs",
+    );
+}
+
+#[test]
+fn watch_once_checks_plan() {
+    damaged_turn(
+        "day/plan-2026-12-03.json",
+        "{}",
+        "schedule",
+        "schedule must be a list",
+    );
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
 fn saved_calendars_match_the_matrix() {

@@ -27,7 +27,7 @@ need their stated repair; do not invent a source or make one optional.
 
 At each turn start while the recorded work-day loop is active, run `careerbrew day loop catch-up --json`. It runs a stored pass more than 5 minutes late even when a goal hook prevents idle-session cron delivery. It claims each due event once and uses the normal pass lock; never add a second timer. Pull any required source again when a caught-up cycle reports it missing.
 
-The interval rule: a cycle takes minutes (about 18 in a real day), so a fixed "every 5 minutes" piles cycles up. Inside `/work`, the work-day watch loop runs `work live cycle` on each pass (`careerbrew day loop pass`) every 1.2 x the median measured pass, and prints the next re-arm time; never start a second timer for the feed. Outside `/work`, start the next cycle only after the last one ended, and wait at least as long as it took.
+A cycle takes minutes (about 18 in a real day), so a fixed timer piles cycles up. Inside `/work`, the work-day watch loop runs `work live cycle` on each pass (`careerbrew day loop pass`) every 1.2 x the median measured pass, and prints the next re-arm time; never start a second timer for the feed. Outside `/work`, start the next cycle only after the last one ended, and wait at least as long as it took.
 
 1. Pull: for each `file` source, call the agent tool for its kind with the cursor as the lower bound, and save the reply **exactly as returned** to its `inbox`, overwriting the last one. A quiet source still gets its empty reply saved (`{"messages": []}`): that is a stored, quiet source, not a gap. A `connector` source needs nothing from you.
    - A teammate search reads coworkers' messages and needs company policy approval: run it only for teammates the user added to the roster.
@@ -51,16 +51,19 @@ a successful pull. Never make it optional to hide the gap.
    - `evidence`: reaches the PM draft (PM draft rule: your own action, marked evidence by a rule, not personal; title and link only). Offer `careerbrew day send --via email` for review. Never send without the user's yes.
    - `personal`: kept out of evidence and the PM draft. Say nothing about it.
    - links to research: follow `careerbrew work feed links --pending`, then `work feed research`.
+5. Archive your own session, as the last action after the report, only when the host's session record proves that a scheduled task started it and the user has typed nothing in it. A prompt's wording is no proof. When unsure, or with no archive action, keep it and say so in one line. Never archive another session.
 
 ## Listening contract (issue #266)
 
 Listen from the start of the work day until wrap-up. Keep running cycles until the user wraps up, then stop (below). Each cycle already does the follow-up work for every new event and prints one `event N` line per event: its class (`needs you`, `worth knowing`, `noise`, `personal`), its verdict, and the actions taken.
 
-1. **Reply drafts**: every open ask gets a draft at its target (`reply draft saved: <target>`), a holding reply or careerbrew's ack. Rewrite each one into a real reply: read the thread with your own tool, write the reply to a scratch file, then `careerbrew draft replace <target> --file <file>`. A `react :<emoji>:` line means an emoji fits, not a text. `draft kept` means the user already wrote one: leave it alone.
+1. **Reply drafts**: every open ask gets a draft at its target (`reply draft saved: <target>`), a holding reply or careerbrew's ack. Rewrite each one into a real reply: read the thread with your own tool, write the reply to a scratch file, have it judged (below), then `careerbrew draft replace <target> --file <file>`. A `react :<emoji>:` line means an emoji fits, not a text. `draft kept` means the user already wrote one: leave it alone.
 2. **Links**: the cycle opens links only when the user set `live_open_links` on; never turn it on yourself. A link with a summary is done. A link with a reason (`by: cycle`) stays in `careerbrew work feed links --pending`: open it with your own tools only when the gate for work data above allows it, and store what it says with `work feed research` (one entry for every link of the event).
-3. **Reviews**: `review notes drafted: review:<digest>` holds a checklist and the link research. Do the review with your own tools and save your notes over it with `draft replace review:<digest> --file <file>`.
+3. **Reviews**: `review notes drafted: review:<digest>` holds a checklist and the link research. Do the review with your own tools and have them judged (below), then save your notes over it with `draft replace review:<digest> --file <file>`.
 4. **Projects**: `project <name> updated` means the event was attached and the change recorded. Nothing more to do.
 5. **Goals**: one `goal <id>:` line per goal for today. Tell the user what moved and what waits on them; names show only in their terminal.
+
+**Judge before save** (issue #223). Use the draft judge in the `careerbrew-work-day` skill ("Draft judge"): a fresh-context judge gives seven scores with `careerbrew draft judge ... --scores`. After a fail, revise and use a fresh judge. `draft replace` refuses a text with no PASS.
 
 **Draft only.** Never send, post, react, or approve anything yourself. Tell the user how many drafts wait and that they read each with `careerbrew draft show <target>` in their terminal, then send it themselves.
 
@@ -70,7 +73,7 @@ When a cycle prints `N new review session(s)`, start one fresh-context reviewer 
 
 1. Review the PR with the review skill, and check each earlier review comment against the current diff.
 2. Write the review to a local file. Never post it, never approve, never request changes.
-3. Save a reply draft for the request's thread with `careerbrew draft replace <target> --file <file>`. Never send it.
+3. Have a fresh judge pass the reply ("Judge before save"). Save it for the request's thread with `careerbrew draft replace <target> --file <file>`. Never send it.
 
 A `review session kept` line means one is already open for that request: start nothing. The owner reads and sends.
 

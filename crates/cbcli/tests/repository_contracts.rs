@@ -189,11 +189,19 @@ fn one_file_reads_the_pinned_clock() {
         }
     }
     fn reads_the_clock(text: &str) -> bool {
-        Regex::new(r#"\bvar(_os)?\(\s*"CAREERBREW_NOW""#)
+        // The name itself, or a `VAR` constant by any path (#2190).
+        Regex::new(r#"\bvar(_os)?\(\s*&?\s*("CAREERBREW_NOW"|(\w+::)*VAR\b)"#)
             .unwrap()
             .is_match(text)
     }
     assert!(reads_the_clock("std::env::var(\n    \"CAREERBREW_NOW\")"));
+    assert!(reads_the_clock(
+        "std::env::var(careerbrew_vault::clock::VAR)"
+    ));
+    assert!(reads_the_clock("env::var_os(&clock::VAR)"));
+    assert!(reads_the_clock("std::env::var(VAR)"));
+    assert!(!reads_the_clock("std::env::var(VAR_OF_ANOTHER)"));
+    assert!(!reads_the_clock("command.env(clock::VAR, now)"));
     assert!(!reads_the_clock(
         "std::env::set_var(\"CAREERBREW_NOW\", now)"
     ));
@@ -207,9 +215,11 @@ fn one_file_reads_the_pinned_clock() {
             walk(&source, &mut found);
         }
     }
-    assert!(
-        found.is_empty(),
-        "read the clock through careerbrew_vault::clock, not in {found:?}"
+    let reader = crates.join("vault/src/clock.rs").display().to_string();
+    assert_eq!(
+        found,
+        [reader],
+        "read the clock through careerbrew_vault::clock only"
     );
 }
 

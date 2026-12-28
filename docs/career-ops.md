@@ -420,7 +420,12 @@ career-ops's own providers read every board. `crates/web/src/profession/career_o
 | Job Bank Canada resets career-ops's custom TLS connection, and the reader drops the salary | One plain `fetch` for that fixed host. career-ops still builds the URL, waits 5 seconds and parses the feed |
 
 - If the posting reader takes more than 10 minutes, the native check stops and suggests asking about fewer meanings. It saves no partial report.
-- The board list is career-ops's public `templates/portals.example.yml`, never your own `portals.yml`.
+- The command and web page read enabled entries from both `tracked_companies` and `job_boards` in the scan’s `career-ops/portals.yml` and in `templates/portals.example.yml`.
+  Each check counts followed boards first and then the additional example boards. A shared address or provider slug counts once.
+  If you disable a board in `portals.yml`, the check skips it even when the example list enables it.
+  With no followed boards, Sources names the example list and explains that counts are a lower bound. An unreadable file stops the check and the error names the file.
+  Use title phrases from real postings. A short occupation code such as `15-1252` selects `15-1252.00` when listed.
+- A tool can cover a skill. For example, a TypeScript user already has JavaScript. A range wider than 50 percentage points stays in the inputs table. The verdict explains which input varies most relative to its lower bound.
 - When a career-ops release closes a gap, delete that part of the bridge.
 - Sources and terms: O*NET 31.1 (CC BY 4.0, credit and "modified" note), Bank of Canada rates (named as the source), Job Bank Canada (non-commercial use, 5-second crawl delay), Hacker News (no republishing, so posts stay in the private report). Each report saves this list.
 

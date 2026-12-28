@@ -135,9 +135,13 @@ pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
     if scale.len() < 2 {
         return None;
     }
+    // Only a complete series of native work counts can replace timings.
+    // The small-time exemption has no meaning for exact counts.
+    let counted = scale.iter().all(|row| row["steps"].is_u64());
+    let metric = if counted { "steps" } else { "ms" };
     let points: Vec<(f64, f64)> = scale
         .iter()
-        .map(|row| (row_number(row, "n"), row_number(row, "ms")))
+        .map(|row| (row_number(row, "n"), row_number(row, metric)))
         .collect();
     let slope = growth_slope(&points);
     let limit = slope_limit(expected.as_str().unwrap_or(""));
@@ -146,7 +150,7 @@ pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
         .get("floor_ms")
         .and_then(Value::as_f64)
         .unwrap_or(SMALL_MS);
-    let ok = slope <= limit || last < floor;
+    let ok = slope <= limit || (!counted && last < floor);
     Some(json!({"expected": expected, "slope": py::float_value(py::round2(slope)), "ok": ok}))
 }
 

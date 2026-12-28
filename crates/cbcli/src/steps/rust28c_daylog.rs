@@ -14,7 +14,7 @@ use careerbrew_day::planner as plan;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, projects, views::Reading};
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
+use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -427,6 +427,12 @@ pub(in crate::steps) fn save_for_watch_why(
     why: &mut &'static str,
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<bool> {
+    // The log needs a next workday. An empty week still allows collection
+    // and inbox updates, so skip only this step in both preflight and save.
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if super::work_days(ctx, &context.store()) == Some([false; 7]) {
+        return Some(true);
+    }
     let mut checked = false;
     let check = |_: &Saved| {
         checked = true;
@@ -745,8 +751,9 @@ fn save<T>(
         focus_planner.moment(today.day.0, today.now),
         plan::Moment::Free(window) if window > 0
     );
-    let unusable = free && matches!(focus_home.plan, Plan::Unusable);
-    let advice = if focus_page && !unusable {
+    let skip_focus = (watch && !focus_planner.inputs.workday(today.day.0))
+        || (free && matches!(focus_home.plan, Plan::Unusable));
+    let advice = if focus_page && !skip_focus {
         parts.advice()
     } else {
         Vec::new()
@@ -827,7 +834,7 @@ fn save<T>(
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
     let locked = lock.is_some();
     let mut focus_failed = "";
-    let focused = if unusable {
+    let focused = if skip_focus {
         Some(())
     } else {
         focus_writes(
@@ -868,7 +875,7 @@ fn save<T>(
 
 /// `calendar.is_workday` of the settings' days, Monday first.
 pub(in crate::steps) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
-    days[date.weekday().num_days_from_monday() as usize]
+    plan::is_workday(days, (date - NaiveDate::default()).num_days())
 }
 
 /// `priorities.links`: a text or a mapping for each link.

@@ -95,6 +95,7 @@ __pycache__/
 !/crates/career/src/clock.rs
 !/crates/career/src/profession.rs
 !/crates/career/src/profession_rules.rs
+!/crates/career/src/profession_skills.tsv
 !/crates/career/src/stored.rs
 !/crates/career/src/strategy.rs
 !/crates/career/tests/
@@ -379,6 +380,7 @@ __pycache__/
 !/crates/cbcli/tests/rows_2088_work_lanes.rs
 !/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
+!/crates/cbcli/tests/draft_judge_gate.rs
 !/crates/cbcli/tests/exercise_growth_rows.rs
 !/crates/cbcli/tests/learn_rows.rs
 !/crates/cbcli/tests/ops_rows.rs
@@ -486,6 +488,7 @@ __pycache__/
 !/crates/cbcli/tests/interview_focus.rs
 !/crates/cbcli/tests/sealing_boundary.rs
 !/crates/cbcli/tests/strategy_contracts.rs
+!/crates/cbcli/tests/study_view.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
