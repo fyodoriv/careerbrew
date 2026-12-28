@@ -176,8 +176,8 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
   local log start r found
   log="$E2E_LOGS/$(basename "$1" .sh)"; start=$(date +%s)
   # TEMPORARY (#3056 B): time stamps of each story line; removed before review.
-  exec 7>"$log.trace"
-  if E2E_STORY="$(basename "$1" .sh)" BASH_XTRACEFD=7 PS4='+T ${EPOCHREALTIME} ${BASH_SOURCE##*/}:${LINENO} ' bash -x "$1" > "$log.log" 2>&1; then
+  printf '%s\n' 'unset BASH_ENV' 'exec 7>"$E2E_TRACE"' 'BASH_XTRACEFD=7' "PS4='+T \${EPOCHREALTIME} \${BASH_SOURCE##*/}:\${LINENO} '" 'set -x' > "$log.env"
+  if E2E_STORY="$(basename "$1" .sh)" E2E_TRACE="$log.trace" BASH_ENV="$log.env" bash "$1" > "$log.log" 2>&1; then
     r=ok
   else
     local child_status=$?
