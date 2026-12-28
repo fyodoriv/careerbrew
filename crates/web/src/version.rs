@@ -1,14 +1,14 @@
 //! The `/api/changes` version: `server.files_version(CHANGE_DIRS)`.
 //!
 //! A hash of file names, inodes, sizes and mtimes (never content) under the
-//! data root's `work/` and `day/` folders, with the same skip rules.
+//! watched folders and the root goals file, with the same skip rules.
 
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-/// Folders whose writes change what Today, Week and Dashboard show.
-pub const CHANGE_DIRS: &[&str] = &["work", "day", "drafts"];
+/// Paths whose writes change the live views.
+pub const CHANGE_DIRS: &[&str] = &["work", "day", "drafts", "goals.yaml"];
 
 /// Locks, the server's own state and the watcher's bookkeeping: no view input.
 pub const CHANGE_SKIP: &[&str] = &[
@@ -99,12 +99,14 @@ fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>, skip_logs: bool) {
     }
 }
 
-/// `files_version(dirs)` for the given top-level folders of `root`.
+/// Hash the selected top-level paths without scanning unrelated root files.
 pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     let mut rows = Vec::new();
     for dir in dirs {
         let base = root.join(dir);
-        if base.is_dir() {
+        if *dir == "goals.yaml" {
+            row(&base, dir, "", &mut rows);
+        } else if base.is_dir() {
             scan(&base, &format!("{dir}/"), &mut rows, false);
         }
     }

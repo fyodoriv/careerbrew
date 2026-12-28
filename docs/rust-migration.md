@@ -11,6 +11,7 @@ Intentional differences from Python (#3131). Work day uses the current row for a
 Goal status lines keep all characters after whitespace normalization.
 When a draft check cannot read the feed, the page asks the owner to verify delivery and omits the unsent badge.
 Readable drafts keep their normal action. The CLI receipt format stays unchanged.
+The live version includes the metadata of the root `goals.yaml` file so the first goal refreshes an open page.
 
 - **Hypothesis**: Using the committed day as the source of truth prevents obsolete questions and false completions. Work day should also preserve goal text, notice goal writes and flag uncertain delivery.
 - **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
