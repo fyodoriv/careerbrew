@@ -8,7 +8,7 @@ import { indieBoard } from "./indie-board";
 // Text in code and pre is a command a person types, so it keeps the id. Names the owner typed are not ids.
 
 const VIEWS = ["dashboard", "teach", "today", "standup", "notifications", "goals", "week", "search", "jobs",
-  "interviews", "practice", "library", "indie", "work", "work/projects", "review", "reports", "actions", "setup"];
+  "interviews", "practice", "library", "indie", "work", "workday", "work/projects", "review", "reports", "actions", "setup"];
 const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading",
   "origin", "tier", "chosen", "metric", "health", "allowed", "next_topic"]);
 // English words a view writes itself ("now" on a badge, an action named "open", a "note" count) read as words.
@@ -71,6 +71,12 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   // A project folder named like a word in the word list keeps its own name.
   board.projects.push({ ...board.projects[0], id: "gh" });
   await page.route("**/api/indie", (route) => route.fulfill({ json: withLabels(board) }));
+  // The seed has no work steps: two synthetic ones make the page show its state words.
+  await page.route("**/api/workday", async (route) => {
+    const step = { step: "/standup", status: "done", summary: "", needs_you: "", link: "", started: "", ended: "", next: "", seconds: null };
+    const body = await (await route.fetch()).json();
+    await route.fulfill({ json: withLabels({ ...body, steps: [step, { ...step, step: "/inbox", status: "blocked" }] }) });
+  });
   const found = new Map<string, string>();
   const seen: [string, string[]][] = [];
   await page.goto(`/#/dashboard&token=${TOKEN}`);

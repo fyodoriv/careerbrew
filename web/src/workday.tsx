@@ -41,7 +41,7 @@ function StepRow({ step }: { step: WorkDayStep }) {
   const facts = [times, step.seconds === null ? "" : duration(step.seconds)].filter(Boolean).join(" · ");
   return (
     <li>
-      <span className={`tag workday-${step.status}`}>{step.status}</span> <strong>{step.step}</strong>
+      <span className={`tag workday-${step.status}`}>{step.status_label ?? step.status}</span> <strong>{step.step}</strong>
       {facts && <span className="muted small"> {facts}</span>} <Open link={step.link} />
       {(step.summary || step.next) && (
         <details open={WAITS.includes(step.status)}>
