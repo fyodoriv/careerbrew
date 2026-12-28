@@ -17054,6 +17054,18 @@ This differs from the recorded Python answers on purpose.
 - `common::file_line` and the sealed replan case of `step_rust25` remove `[self-reported]` before they compare. The
   `honest_claims` suite holds the labels and the checks.
 
+## Sent asks are kept: an intentional difference from Python (#119)
+
+`work promise add --ask` records a sent ask; Python has no `--ask`.
+Without it the line is a promise, as before, also when it ends with `?`.
+The record carries `ask` and, for a Slack message link, `thread` and the send time.
+The handoff lists open asks under "Waiting on others", `draft replace` names the open ask of the thread, and a reply in the thread closes it.
+The handoff hides private terms in the ask text and link, in the JSON form too.
+When work records may not show, it holds no text and no link, only the count of the rest.
+The stats and outcomes of promises leave asks out.
+No recorded Python answer holds such a line, so the answers stay as they are.
+`crates/cbcli/tests/step_asks.rs` holds the native answers.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

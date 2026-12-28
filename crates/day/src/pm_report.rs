@@ -188,6 +188,7 @@ fn completed_links(root: &Path, changed: Option<&Value>) -> Result<BTreeSet<Stri
         if field(project, "kind") != Some(&json!("promise"))
             || !truthy(field(project, "archived_at"))
             || closed != Some(&json!("done"))
+            || truthy(map(project, "promise").get("ask"))
         {
             continue;
         }

@@ -320,6 +320,12 @@ function TimeSavedCard() {
 // Issue #268: promises you made in your own messages, tracked as projects until done (`careerbrew work promise list`).
 // Overdue first, then by due day (the server's order), 5 at a time. Done and Not a promise close one: it leaves this
 // block and tomorrow's handoff. With no open promise the block is not shown.
+// Whole days since a sent ask, from its stored local date.
+const askedAgo = (madeAt: string) => {
+  const days = Math.max(0, Math.floor((Date.now() - new Date(`${madeAt.slice(0, 10)}T00:00:00`).getTime()) / 86_400_000));
+  return days === 0 ? "sent today" : days === 1 ? "sent 1 day ago" : `sent ${days} days ago`;
+};
+
 function Commitments() {
   const q = useData(api.promises, [], { live: true });
   const act = useAct();
@@ -340,11 +346,14 @@ function Commitments() {
                     {p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">{p.title}</a> : <strong>{p.title}</strong>}
                     {p.overdue && <span className="tag tag-no">overdue</span>}
                     <div className="muted small">
-                      {[p.to && `to ${p.to}`, p.due ? `due ${shortDay(p.due)}` : "no due day", `next: ${d.steps?.[p.next] ?? p.next}`].filter(Boolean).join(" · ")}
+                      {(p.ask
+                        ? [p.to && `asked ${p.to}`, askedAgo(p.made_at), "waiting for an answer"]
+                        : [p.to && `to ${p.to}`, p.due ? `due ${shortDay(p.due)}` : "no due day", `next: ${d.steps?.[p.next] ?? p.next}`]
+                      ).filter(Boolean).join(" · ")}
                     </div>
                     <div className="quick-add small">
-                      <button type="button" className="secondary" aria-label={`Done: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "done")}>Done</button>
-                      <button type="button" className="secondary" aria-label={`Not a promise: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "dropped")}>Not a promise</button>
+                      <button type="button" className="secondary" aria-label={`${p.ask ? "Answered" : "Done"}: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "done")}>{p.ask ? "Answered" : "Done"}</button>
+                      <button type="button" className="secondary" aria-label={`${p.ask ? "Drop" : "Not a promise"}: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "dropped")}>{p.ask ? "Drop" : "Not a promise"}</button>
                     </div>
                   </li>
                 ))}

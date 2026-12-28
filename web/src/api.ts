@@ -140,7 +140,7 @@ export interface InboxGroup {
 export interface InboxView { inbox: InboxItem[]; groups?: InboxGroup[]; expired?: InboxItem[] }
 export interface InboxGroupResult { decided: number; failed: { id: string; error: string }[]; left: number }
 // Issue #268: a promise you made in a sent message, tracked as a project until done (`work promise list`).
-export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string }
+export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string; ask?: boolean }
 // US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
 // it is unknown. Money and user numbers reach only this owner page, never telemetry or an agent.
 export interface IndieFact<V = unknown> { value: V | null; source: string; why: string }
