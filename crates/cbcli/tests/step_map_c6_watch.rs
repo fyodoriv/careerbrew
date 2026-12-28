@@ -478,8 +478,10 @@ fn a_pass_asks_an_agent_to_wait_ten_minutes_or_the_setting() {
         let _env = in_process(&home);
         let (_, got) = pass(&home);
         assert_eq!(got["interval"], json!(want), "{got}");
-        assert_eq!(got["floored"], true, "{got}");
         assert_eq!(status(&home, NOW)["interval"], json!(want));
+        let (code, said) = run(&home, NOW, &["day", "loop", "pass"]);
+        assert_eq!(code, 0, "{said}");
+        assert!(said.contains("the lower limit for an agent"), "{said}");
         // A loop that waits by itself keeps the measured time, and its
         // result keeps the fields of a pass with no lower limit.
         let own = measured(&home, 1.0, true);

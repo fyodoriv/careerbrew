@@ -1672,7 +1672,9 @@ fn loop_add(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
         ));
     }
     loop_store(root)?;
-    if careerbrew_workexec::watch::add(root, kind, id, name, "").is_err() {
+    let added = careerbrew_workexec::watch::add(root, kind, id, name, "")
+        .and_then(|_| careerbrew_workexec::watch::renew(root, id));
+    if added.is_err() {
         return careerbrew_vault::write_mark::started()
             .then(|| fail("could not save the loop update", "US-103"));
     }

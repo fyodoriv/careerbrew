@@ -198,21 +198,29 @@ fn record(state: &mut Value, kind: &str, loop_id: &str, step: &str) {
             lp["stopped"] = json!(stamp());
         }
     }
-    // A loop added again today is today's loop, so `day start` leaves it (#57).
-    let mut same = false;
-    for lp in loops_mut(state).iter_mut() {
-        if text(field(lp, "id")) == loop_id && !field(lp, "stopped").is_some_and(truthy) {
-            lp["day"] = json!(today);
-            same = true;
-        }
-    }
-    if same {
+    if running(state)
+        .iter()
+        .any(|lp| text(field(lp, "id")) == loop_id)
+    {
         return;
     }
     loops_mut(state).push(json!({
         "kind": kind, "id": loop_id, "step": step, "day": today,
         "started": stamp(), "stopped": "",
     }));
+}
+
+/// Date a running loop today: the user added it again, so `day start` leaves
+/// it (#57). Apart from `add`, so that `add` keeps the recorded answers.
+pub fn renew(root: &Path, loop_id: &str) -> Result<()> {
+    changing(root, |state| {
+        for lp in loops_mut(state).iter_mut() {
+            if text(field(lp, "id")) == loop_id && !field(lp, "stopped").is_some_and(truthy) {
+                lp["day"] = json!(today_text());
+            }
+        }
+        Ok(())
+    })
 }
 
 fn stop_id(state: &mut Value, loop_id: &str) -> i64 {
