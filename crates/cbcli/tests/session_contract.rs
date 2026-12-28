@@ -1,6 +1,7 @@
-//! The contract of a work session: the lines of a brief and a handoff (#50).
-//! Synthetic data only. Intentional differences from Python: the warnings on
-//! stderr, and a handoff over 200 characters when its status part is shorter.
+//! The contract of a work session: the lines of a brief and a handoff (#50)
+//! and the goal rules of the shared skill block (#40). Synthetic data
+//! only. Intentional differences from Python: the warnings on stderr, and a
+//! handoff over 200 characters when its status part is shorter.
 
 use std::fs;
 use std::path::Path;
@@ -131,6 +132,24 @@ fn the_brief_template_and_the_handoff_carry_the_four_lines() {
         }
         for part in ["Now:", "Pivot reached: yes|no"] {
             assert!(block.contains(part), "{name}: handoff lacks {part}");
+        }
+    }
+}
+
+#[test]
+fn the_shared_rules_keep_a_session_going_until_a_fresh_judge_says_stop() {
+    for name in ["careerbrew-work-day", "careerbrew-indie"] {
+        let shared = block(name);
+        for phrase in [
+            "each item as a link and how to check it",
+            "who can clear it",
+            "go on with the next item",
+            "fresh judge",
+            "`CONTINUE`",
+            "`STOP`",
+            "<emoji> <project>: <goal>",
+        ] {
+            assert!(shared.contains(phrase), "{name}: {phrase}");
         }
     }
 }
