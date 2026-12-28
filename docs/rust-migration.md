@@ -1145,7 +1145,7 @@ For these four that call is mostly an error path, so a `native` row does not mea
 
 Intentional differences from Python:
 
-- A projects tasks file of another shape is refused with its line and left as it is. Python reads it as empty and writes it again.
+- A projects tasks file of another shape is refused with its line and left as it is. Python reads a missing `tasks` key as empty and writes the file again; it stops with an exception on a list.
 - `plugin add` and `plugin refresh` merge the plugin defaults into the settings under the settings lock, so the lock file `.settings.yaml.lock` stays in the data folder.
 - `day start` refreshes local plugins with `plugin refresh`. It hands that step to Python when `plugin refresh` does.
 - A native refresh of one plugin deploys its first command. Before, it handed that case to Python.

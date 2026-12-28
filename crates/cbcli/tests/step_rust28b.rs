@@ -507,7 +507,7 @@ fn plugin_add_keeps_a_setting_saved_while_it_runs() {
     assert!(run.wait().unwrap().success());
     assert!(waited, "the settings were saved without their lock");
     let saved = std::fs::read_to_string(&settings).unwrap();
-    assert!(saved.contains("telemetry_consent"), "{saved}");
+    assert!(saved.contains("telemetry_consent: 'no'"), "{saved}");
     assert!(saved.contains("synthetic-ladder"), "{saved}");
 }
 
