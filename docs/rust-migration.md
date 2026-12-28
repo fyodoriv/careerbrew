@@ -1,5 +1,7 @@
 # Rust migration plan
 
+Intentional difference from Python (#3132). A legacy proof migration stops before storing a key or moving files if the snapshot directory or an entry cannot be read. Restore read access and retry. A new store can still start without a snapshot directory.
+
 The Rust draft checker (#3132) uses cached ticket close dates and source titles when no evidence log entry exists. Log values take priority. A cited link with no known close date keeps the proof window.
 
 Intentional difference from Python (#3132). Proof merges compare calendar dates at midnight UTC and keep the original date text. Times with offsets still compare by instant.
