@@ -1362,7 +1362,7 @@ fn message(object: &Value, source: &str) -> Value {
     );
     item.insert(
         "url".into(),
-        first_field(object, &["url", "webLink", "link"]),
+        first_field(object, &["url", "webLink", "link", "permalink"]),
     );
     item.insert(
         "thread".into(),

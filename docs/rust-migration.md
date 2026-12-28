@@ -17244,6 +17244,11 @@ Each case needs a native answer before Python leaves the program.
   a destination that is not a regular file,
   and a missing parent folder outside the data folder.
 
+## A saved chat reply keeps its link: an intentional difference from Python (#3088)
+
+A saved `messages` reply names the link of a message `permalink`.
+The row takes it as `url` when `url`, `webLink` and `link` are absent; Python gave such a row no link.
+
 ## Waiting reviews (#142, #171): intentional differences
 
 - `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
