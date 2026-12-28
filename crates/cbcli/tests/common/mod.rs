@@ -1824,9 +1824,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    // #170: the native command `day budget`, in the group's page and errors.
+    (",loop,budget}", ",loop}"),
+    (", loop, budget)", ", loop)"),
+    (
+        "\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
+        "",
+    ),
 ];
 
-/// A help page without the newer options, as Python recorded it.
+/// Pages of commands that only the native program has.
+pub const NEWER_PAGES: &[&str] = &["day budget"];
+
+/// A help page or usage error without the newer options and commands, as
+/// Python recorded it.
 pub fn before_newer_options(page: &str) -> String {
     NEWER_OPTIONS
         .iter()

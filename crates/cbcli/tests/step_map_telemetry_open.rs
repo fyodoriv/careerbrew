@@ -1006,6 +1006,28 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
     }
 }
 
+/// The sender finds a word with a sorted search: a word out of order is lost.
+#[test]
+fn every_telemetry_list_is_sorted_without_repeats() {
+    use careerbrew_reports::allowlists as lists;
+    for (name, list) in [
+        ("event names", lists::EVENT_NAMES),
+        ("statuses", lists::STATUSES),
+        ("source kinds", lists::SOURCE_KINDS),
+        ("tiers", lists::TIERS),
+        ("view routes", lists::VIEW_ROUTES),
+        ("web acts", lists::WEB_ACTS),
+        ("actions", lists::ACTIONS),
+        ("step errors", lists::STEP_ERRORS),
+        ("errors", lists::ERRORS),
+        ("user commands", lists::USER_COMMANDS),
+    ] {
+        for pair in list.windows(2) {
+            assert!(pair[0] < pair[1], "{name}: {pair:?}");
+        }
+    }
+}
+
 #[test]
 fn every_literal_event_name_the_program_emits_is_listed() {
     use careerbrew_reports::allowlists::EVENT_NAMES;
