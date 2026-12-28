@@ -17777,3 +17777,8 @@ These are intentional differences from Python.
 A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
 A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
 An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
+
+## Who merges a change of `/work plan` (#3165)
+
+The setting `work_plan_merge` is new and has no Python answer. It is `worker` by default; `coordinator` gives merging back to the session that runs the plan.
+The settings lists name it only after `config set` stored it.

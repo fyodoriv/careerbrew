@@ -2476,10 +2476,11 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and merge only their green PRs, **so that** the plan moves every day without me picking tasks or watching workers.
+- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and to merge only green, freshly reviewed PRs, **so that** the plan moves every day without me picking tasks or watching workers.
 - **Acceptance criteria**:
-  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host, workers stop at a green PR, and only this session merges; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
+  - Given a careerbrew change of a worker, when `local-gate` is green and a fresh agent approved the exact commit, then the worker merges it itself; a commit after the review, or the author's own review, is refused; in every other repo, or with `work_plan_merge` set to `coordinator`, only this session merges (evals: `work-plan-worker-merges-after-fresh-review`, `work-plan-worker-refuses-a-stale-or-own-review`).
   - Given the coordinator starts, checks or stops a worker, when it acts, then its skill appends one row (`date`, `host`, `task`, `state`) to `~/.local/state/revamp/workers.tsv`; `task` is an issue id only and `state` is `working`, `done`, `blocked` or `stopped`, so agentbrew's revamp story S25 sees each host's newest row (eval: `work-plan-writes-the-worker-receipt`).
 - **Metric**: hosts with a live worker on a ready task at each report time. **Target**: 3 of 3 when tasks and quota allow; the pivot line is 1 of 3 for a week.
 - **Skill**: `skills/careerbrew-work-plan`
@@ -2488,6 +2489,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
+| one setting gives merging back to the coordinator | `tests/e2e/us-127-work-plan.sh` | none |
 
 ## US-128: Read LinkedIn for my job search, with no way to write
 
