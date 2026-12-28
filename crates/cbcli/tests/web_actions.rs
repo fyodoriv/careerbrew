@@ -559,6 +559,32 @@ fn day_commands_still_work_after_a_live_cycle_and_a_sent_update() {
 }
 
 #[test]
+fn a_saved_web_draft_and_imported_ladder_survive_the_next_day() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let body = json!({"day": "2026-10-01", "text": "Review complete"});
+    let reply = ask(&server, "POST", "/api/pm/draft", &[token(TOKEN)], &body.to_string());
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let path = home.home.join("ladder.yaml");
+    std::fs::write(&path, "id: demo-eng\nlevels: [one]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 1, signals: {}, expect: {one: 1}}\n").unwrap();
+    let (code, output) = ran(&server, "ladder.import", json!({"values":{"file":path}}));
+    assert_eq!(code, 0, "{output}");
+    drop(server);
+    for args in [
+        &["start", "--no-refresh", "--no-web", "--no-watch"][..],
+        &["work", "focus"],
+        &["day", "pm-grade"],
+        &["day", "run"],
+        &["day", "history"],
+        &["day", "end"],
+    ] {
+        day_command(&home, args, 0);
+    }
+    assert_eq!(std::fs::read_to_string(home.data.join("day/pm-2026-10-01.md")).unwrap(), "Review complete");
+    assert!(home.data.join("ladders/demo-eng.yaml").is_file());
+}
+
+#[test]
 fn a_team_plugin_allows_personal_previews_and_corporate_pm_updates() {
     let home = action_home("");
     day_command(
