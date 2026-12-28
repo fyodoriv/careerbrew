@@ -1,5 +1,5 @@
 import { explain } from "./act";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { DrillVoiceRecorded, DrillVoiceReply } from "./api";
 import { keepDates, withCode } from "./text";
@@ -32,6 +32,20 @@ export function VoicePractice() {
   const [recorded, setRecorded] = useState<DrillVoiceRecorded | null>(null);
   const [saving, setSaving] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
+  const starting = useRef(false);
+  const onPage = useRef(true);
+  // Leaving the page turns the microphone off and grades nothing.
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+      const r = rec.current;
+      if (!r) return;
+      r.onstop = null;
+      if (r.state !== "inactive") r.stop();
+      r.stream.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
   const canRecord = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 
@@ -54,20 +68,25 @@ export function VoicePractice() {
 
   const toggleRecord = async (item: string) => {
     if (recording && rec.current) { rec.current.stop(); return; }
+    if (starting.current) return; // one recording, even on a double click
+    starting.current = true;
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!onPage.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       const r = new MediaRecorder(stream);
       const chunks: Blob[] = [];
       r.ondataavailable = (e) => chunks.push(e.data);
       r.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        rec.current = null;
         setRecording(false);
         const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
         await grade(item, { audio: await toBase64(blob), mime: blob.type });
       };
       rec.current = r; r.start(); setRecording(true);
     } catch (e) { setError(`Microphone not available (${e instanceof Error ? e.message : String(e)}). Type your answer instead.`); }
+    finally { starting.current = false; }
   };
 
   return (
