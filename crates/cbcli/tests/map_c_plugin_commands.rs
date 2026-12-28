@@ -339,6 +339,48 @@ fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
     assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
 }
 
+/// #141: the reason agentbrew gives is shown, with names and revisions only.
+#[test]
+fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
+    let (home, path, _) = legacy_home();
+    let said = [
+        "SYNTH-RULE-TEXT never do this",
+        "✗ Sync stopped: these items no longer match agentbrew.lock",
+        "  ✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb",
+        "  ✗ https://token@example.com/synth-owner/synth-url.git — locked 3333cccc, now 4444dddd",
+        "  ✗ /synthetic/private/folder — locked 5555eeee, now 6666ffff",
+        "  ✗ SYNTH-OTHER-FAILURE /synthetic/private/file",
+        "  Run `agentbrew sync --pull` to re-lock sources.",
+    ]
+    .join("\n");
+    fs::write(home.base.join("said"), said).unwrap();
+    fs::write(
+        home.base.join("agentbrew"),
+        "#!/bin/sh\ncat \"$HOME/said\" >&2\nexit 1\n",
+    )
+    .unwrap();
+    let source = home.base.join("source");
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &add);
+    assert_eq!(code, 2, "{out}{err}");
+    for shown in [
+        "common command sync failed",
+        "✗ Sync stopped: these items no longer match agentbrew.lock",
+        "✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb",
+        "✗ synth-owner/synth-url — locked 3333cccc, now 4444dddd",
+        "✗ a local source — locked 5555eeee, now 6666ffff",
+        "Run `agentbrew sync --pull` to re-lock sources.",
+    ] {
+        assert!(out.contains(shown), "{shown}: {out}{err}");
+    }
+    for hidden in ["SYNTH-RULE-TEXT", "SYNTH-OTHER", "/synthetic", "token@"] {
+        assert!(
+            !format!("{out}{err}").contains(hidden),
+            "{hidden}: {out}{err}"
+        );
+    }
+}
+
 /// A command file that is a sealed record of other text: the plain archive is
 /// written as it is, reads back as the other text, and the old copy stays.
 #[test]

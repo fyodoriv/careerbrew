@@ -647,7 +647,7 @@ impl Prepared {
         self.apply_checked(ctx).ok()
     }
 
-    fn apply_checked(&self, ctx: &Ctx) -> Result<(), &'static str> {
+    fn apply_checked(&self, ctx: &Ctx) -> Result<(), String> {
         plugins::migrate_legacy_commands(&self.name).map_err(|_| INSTALL_FAILED)?;
         if let Some(checkout) = &self.checkout {
             return self.apply_source(
@@ -737,7 +737,7 @@ impl Prepared {
         source: &str,
         local: Canon,
         release_fields: impl Iterator<Item = (Canon, Canon)>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), String> {
         let lock = self
             .save_source(ctx, source, local, release_fields)
             .ok_or(INSTALL_FAILED)?;
@@ -846,83 +846,156 @@ fn write_command_sources(lock: &Canon) -> careerbrew_setup::Result<()> {
 }
 
 impl Deployment {
-    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Result<(), &'static str> {
+    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Result<(), String> {
         write_command_sources(lock).map_err(|_| INSTALL_FAILED)?;
         let folder = &ctx.root.join("agentbrew");
-        run_agentbrew(
-            &self.tool,
-            folder,
-            &["sync", "--only", "commands"],
-            std::process::Stdio::null(),
-        )?;
-        self.check_clients(folder).ok_or(INSTALL_FAILED)
+        run_agentbrew(&self.tool, folder, &["sync", "--only", "commands"])?;
+        self.check_clients(folder)
     }
 
-    fn check_clients(&self, folder: &Path) -> Option<()> {
+    fn check_clients(&self, folder: &Path) -> Result<(), String> {
+        let failed = || INSTALL_FAILED.to_owned();
         if self.clients.is_empty() {
-            return Some(());
+            return Ok(());
         }
-        let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).ok()?;
-        let Canon::Map(items) = careerbrew_vault::json_yaml::yaml_read(&text).ok()? else {
-            return None;
+        let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).map_err(|_| failed())?;
+        let Ok(Canon::Map(items)) = careerbrew_vault::json_yaml::yaml_read(&text) else {
+            return Err(failed());
         };
         let Some(Canon::List(commands)) = super::rust24::get(&items, "commands") else {
-            return None;
+            return Err(failed());
         };
         if commands.is_empty() {
-            return Some(());
+            return Ok(());
         }
-        use std::io::{Read, Seek};
-        let mut output = tempfile::tempfile().ok()?;
-        run_agentbrew(
-            &self.tool,
-            folder,
-            &["commands", "list", "--json"],
-            output.try_clone().ok()?.into(),
-        )
-        .ok()?;
-        output.rewind().ok()?;
-        let report: Value =
-            careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
+        use std::io::Read;
+        let output = run_agentbrew(&self.tool, folder, &["commands", "list", "--json"])?;
+        let report: Value = careerbrew_setup::serde_json::from_reader(output.take(1_048_577))
+            .map_err(|_| failed())?;
         for command in commands {
             let Canon::Str(path) = command else {
-                return None;
+                return Err(failed());
             };
             if !super::rust28b::day::report_ready(&report, path, &self.clients) {
-                return None;
+                return Err(failed());
             }
         }
-        Some(())
+        Ok(())
     }
 }
 
-fn run_agentbrew(
-    tool: &Path,
-    folder: &Path,
-    args: &[&str],
-    output: std::process::Stdio,
-) -> Result<(), &'static str> {
+/// Run agentbrew with a time limit and give back its standard output. Both
+/// outputs go to files, so a child of its own cannot keep a pipe open.
+fn run_agentbrew(tool: &Path, folder: &Path, args: &[&str]) -> Result<std::fs::File, String> {
+    use std::io::{Read, Seek};
     use std::process::{Command, Stdio};
     use wait_timeout::ChildExt;
     const UNAVAILABLE: &str =
         "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew";
+    let unavailable = |_| UNAVAILABLE.to_owned();
+    let mut output = tempfile::tempfile().map_err(unavailable)?;
+    let mut errors = tempfile::tempfile().map_err(unavailable)?;
     let mut child = Command::new(tool)
         .current_dir(folder)
         .args(args)
         .stdin(Stdio::null())
-        .stdout(output)
-        .stderr(Stdio::null())
+        .stdout(output.try_clone().map_err(unavailable)?)
+        .stderr(errors.try_clone().map_err(unavailable)?)
         .spawn()
-        .map_err(|_| UNAVAILABLE)?;
+        .map_err(unavailable)?;
     match child.wait_timeout(std::time::Duration::from_secs(120)) {
-        Ok(Some(status)) if status.success() => Ok(()),
-        Ok(Some(_)) => Err("common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh"),
+        Ok(Some(status)) => {
+            output.rewind().map_err(unavailable)?;
+            if status.success() {
+                return Ok(output);
+            }
+            errors.rewind().map_err(unavailable)?;
+            let mut said = Vec::new();
+            for file in [output, errors] {
+                let _ = file.take(1_048_576).read_to_end(&mut said);
+                said.push(b'\n');
+            }
+            let reason = stop_reason(&String::from_utf8_lossy(&said));
+            Err(if reason.is_empty() {
+                "common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh".to_owned()
+            } else {
+                format!(
+                    "common command sync failed; source and owner files preserved. agentbrew said:\n{}\nthen careerbrew plugin refresh",
+                    reason.join("\n")
+                )
+            })
+        }
         _ => {
             let _ = child.kill();
             let _ = child.wait();
-            Err(UNAVAILABLE)
+            Err(UNAVAILABLE.to_owned())
         }
     }
+}
+
+/// Why agentbrew stopped: its stop line, the items that moved (source names
+/// and revisions) and its fix line (#141). Every other line is dropped, so
+/// no private path and no rule text is shown.
+fn stop_reason(said: &str) -> Vec<String> {
+    said.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.starts_with("Run `agentbrew ") {
+                return Some(hide_paths(line));
+            }
+            let rest = line.strip_prefix("✗ ")?;
+            if rest.starts_with("Sync stopped: ") {
+                return Some(format!("✗ {}", hide_paths(rest)));
+            }
+            let (name, revisions) = rest.split_once(" — locked ")?;
+            let (locked, now) = revisions.split_once(", now ")?;
+            let revision = |text: &str| {
+                text.chars()
+                    .all(|c| c.is_ascii_alphanumeric())
+                    .then(|| text.to_owned())
+            };
+            Some(format!(
+                "✗ {} — locked {}, now {}",
+                source_name(name),
+                revision(locked)?,
+                revision(now)?
+            ))
+        })
+        .take(12)
+        .collect()
+}
+
+fn hide_paths(line: &str) -> String {
+    line.split_whitespace()
+        .map(|word| {
+            let bare = word.trim_start_matches(['`', '(', '"', '\'']);
+            let path = bare.len() > 1 && (bare.starts_with('/') || bare.starts_with("~/"));
+            if path || bare.contains("file:") {
+                "<path>"
+            } else {
+                word
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A URL is cut to its owner and repository; a local folder is not named.
+fn source_name(source: &str) -> String {
+    let source = source.trim_end_matches('/').trim_end_matches(".git");
+    if source.contains("file:")
+        || source.starts_with(['/', '~', '.'])
+        || source.contains(char::is_whitespace)
+    {
+        return "a local source".to_owned();
+    }
+    if source.contains("://") || source.starts_with("git@") {
+        let mut parts = source.rsplit(['/', ':']);
+        let repo = parts.next().unwrap_or_default();
+        let owner = parts.next().unwrap_or_default();
+        return format!("{owner}/{repo}");
+    }
+    source.to_owned()
 }
 
 fn command_outputs() -> Option<PathBuf> {
@@ -1171,10 +1244,10 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     if let Err(message) = prepared.apply_checked(ctx) {
         if message == INSTALL_FAILED {
-            return Some(super::recovery(message));
+            return Some(super::recovery(&message));
         }
         // Sync already ran. Use the prepared terms without reopening the plugin.
-        return Some(ctx.error_with_terms("plugin.add", "pluginerror", message, &terms));
+        return Some(ctx.error_with_terms("plugin.add", "pluginerror", &message, &terms));
     }
     super::unowned::ok(text, 0)
 }
@@ -1330,13 +1403,8 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             let Some(tool) = agentbrew_tool() else {
                 return error("command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh");
             };
-            if let Err(message) = run_agentbrew(
-                &tool,
-                &folder,
-                &["sync", "--only", "commands"],
-                std::process::Stdio::null(),
-            ) {
-                return error(message);
+            if let Err(message) = run_agentbrew(&tool, &folder, &["sync", "--only", "commands"]) {
+                return error(&message);
             }
         }
         let text = super::say_text("refreshed 0 plugin(s): none installed", &terms);
