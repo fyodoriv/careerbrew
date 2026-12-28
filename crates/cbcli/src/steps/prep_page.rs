@@ -4,8 +4,10 @@
 //! questions and the coverage of two months. New in Rust, so no recorded
 //! Python answer exists.
 //!
-//! It writes only `work/one-to-one/prep-<day>.md` in the data folder and reads
-//! no source but the calendar. Nothing here writes a shared document.
+//! It writes only `work/one-to-one/prep-<day>.md` in the data folder, with
+//! `prep-<day>.written.md`, the text the program wrote there. A later run keeps
+//! every line of the page that is not in that text. The only source it reads is
+//! the calendar. Nothing here writes a shared document.
 
 use super::rust16::{out, pin_clock};
 use super::Ctx;
@@ -20,6 +22,8 @@ use careerbrew_setup::value::from_canon;
 use careerbrew_vault::store::Store;
 use chrono::{DateTime, Days, FixedOffset, Months, NaiveDate};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::path::Path;
 
 const SETTING: &str = "one_to_one_prep";
 /// Calendar days read before and from today.
@@ -64,7 +68,7 @@ fn number(day: NaiveDate) -> i64 {
 }
 
 struct Meetings {
-    /// The day of the last one-to-one before today.
+    /// The day of the last one-to-one that has ended.
     last: Option<NaiveDate>,
     /// The line about the next one.
     next: String,
@@ -73,7 +77,15 @@ struct Meetings {
     read: bool,
 }
 
-fn meetings(ctx: &Ctx, store: &Store, today: NaiveDate, terms: &[String]) -> Option<Meetings> {
+fn meetings(
+    ctx: &Ctx,
+    store: &Store,
+    now: DateTime<FixedOffset>,
+    terms: &[String],
+) -> Option<Meetings> {
+    let today = now.date_naive();
+    // The calendar counts the wall clock of the data folder's zone.
+    let clock = now.naive_local().and_utc().timestamp_micros();
     let from = today.checked_sub_days(Days::new(BACK))?;
     let midnight = from.and_time(chrono::NaiveTime::MIN).and_utc();
     let mut plan = DayPlan::new(midnight.timestamp_micros());
@@ -96,18 +108,19 @@ fn meetings(ctx: &Ctx, store: &Store, today: NaiveDate, terms: &[String]) -> Opt
         return Some(found);
     }
     found.read = calendar.errors.is_empty();
-    let on = |day: NaiveDate| {
+    // A meeting that runs now has not ended.
+    let on = |day: NaiveDate, ended: bool| {
         calendar
             .day(number(day))
             .iter()
-            .find(|event| one_to_one(&event.title))
+            .find(|event| one_to_one(&event.title) && (event.end <= clock) == ended)
     };
-    found.last = (1..=BACK)
+    found.last = (0..=BACK)
         .filter_map(|back| today.checked_sub_days(Days::new(back)))
-        .find(|day| on(*day).is_some());
+        .find(|day| on(*day, true).is_some());
     let next = (0..AHEAD)
         .filter_map(|ahead| today.checked_add_days(Days::new(ahead)))
-        .find_map(on);
+        .find_map(|day| on(day, false));
     found.next = match next {
         Some(event) => {
             found.found = true;
@@ -205,7 +218,7 @@ fn build(
         Err(_) => missing.push("rating"),
     }
     let calendar =
-        meetings(ctx, store, today, terms).ok_or("could not tell the days of the calendar")?;
+        meetings(ctx, store, now, terms).ok_or("could not tell the days of the calendar")?;
     if !calendar.read {
         missing.push("calendar");
     }
@@ -272,9 +285,10 @@ fn build(
         },
     );
 
-    let tasks = careerbrew_career::ranking::open_rows(&ctx.root, now).unwrap_or_default();
+    let tasks = careerbrew_career::ranking::open_rows(&ctx.root, now);
     let mut lines: Vec<String> = tasks
         .iter()
+        .flatten()
         .filter_map(|task| task["title"].as_str())
         .take(PRIORITIES)
         .enumerate()
@@ -283,7 +297,12 @@ fn build(
     let priorities = lines.len();
     if priorities == 0 {
         missing.push("tasks");
-        lines.push("No open task to propose (`careerbrew work add`).".into());
+        let line = if tasks.is_some() {
+            "No open task to propose (`careerbrew work add`)."
+        } else {
+            "The open tasks cannot be read (`careerbrew data show work/tasks.yaml --keys`)."
+        };
+        lines.push(line.into());
     }
     section(&mut text, "Proposed priorities", &lines);
 
@@ -343,6 +362,63 @@ fn build(
     })
 }
 
+/// The new page, with every line of the old one that is not in `written`,
+/// the text the program wrote last. Such a line stays in its section.
+fn keep_own(old: &str, written: &str, new: &str) -> String {
+    let mut program: HashMap<&str, usize> = HashMap::new();
+    for line in written.lines() {
+        *program.entry(line).or_default() += 1;
+    }
+    let mut section = 0;
+    let mut own = Vec::new();
+    for line in old.lines() {
+        match program.get_mut(line).filter(|left| **left > 0) {
+            Some(left) => {
+                *left -= 1;
+                if line.starts_with("## ") {
+                    section += 1;
+                }
+            }
+            None => own.push((section, line)),
+        }
+    }
+    let mut page: Vec<&str> = new.lines().collect();
+    let starts: Vec<usize> = (0..page.len())
+        .filter(|at| page[*at].starts_with("## "))
+        .collect();
+    // From the end, so that the earlier places stay where they are.
+    for section in (0..=starts.len()).rev() {
+        let mut end = starts.get(section).copied().unwrap_or(page.len());
+        while end > 0 && page[end - 1].is_empty() {
+            end -= 1;
+        }
+        let lines = own
+            .iter()
+            .filter(|(at, _)| (*at).min(starts.len()) == section)
+            .map(|(_, line)| *line);
+        page.splice(end..end, lines);
+    }
+    page.join("\n") + "\n"
+}
+
+/// Save the page of the day; the text that is on it now.
+fn save(store: &Store, path: &Path, record: &Path, text: &str) -> Result<String, &'static str> {
+    let read = |path: &Path| {
+        store
+            .read_text(path, None, false)
+            .map_err(|_| "the prep page of today cannot be read")
+    };
+    let page = match read(path)? {
+        Some(old) => keep_own(&old, read(record)?.as_deref().unwrap_or(text), text),
+        None => text.to_owned(),
+    };
+    store
+        .write_text(path, &page)
+        .and_then(|()| store.write_text(record, text))
+        .map_err(|_| "could not save the prep page")?;
+    Ok(page)
+}
+
 /// `work proofs list --prep`. None refuses a clock this reader cannot use.
 pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> Option<Outcome> {
     if !super::one_to_one::on(&ctx.root, SETTING) {
@@ -356,20 +432,26 @@ pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> 
         Ok(page) => page,
         Err(why) => return Some(fail(why)),
     };
-    let relative = format!("work/one-to-one/prep-{}.md", now.date_naive());
+    let day = now.date_naive();
+    let relative = format!("work/one-to-one/prep-{day}.md");
     let path = ctx.root.join(&relative);
-    let saved = std::fs::create_dir_all(ctx.root.join("work/one-to-one")).is_ok()
-        && store.write_text(&path, &page.text).is_ok();
-    if !saved {
+    let record = path.with_extension("written.md");
+    if std::fs::create_dir_all(ctx.root.join("work/one-to-one")).is_err() {
         return Some(fail("could not save the prep page"));
     }
+    let locked =
+        careerbrew_vault::lock::with_lock(&path, || save(store, &path, &record, &page.text));
+    let text = match locked.unwrap_or(Err("could not lock the prep page")) {
+        Ok(text) => text,
+        Err(why) => return Some(fail(why)),
+    };
     {
         use super::rust10::work::{emit, quote};
         let fields = [("action", quote("prep")), ("status", quote("ok"))];
         emit(ctx, "work.proofs", &fields);
     }
     if visible {
-        return Some(out(format!("{}\nsaved: {relative}\n", page.text), 0));
+        return Some(out(format!("{text}\nsaved: {relative}\n"), 0));
     }
     let missing = if page.missing.is_empty() {
         "none".to_owned()

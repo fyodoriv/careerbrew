@@ -14,6 +14,11 @@ fn put(home: &Path, name: &str, text: &str) {
 
 /// The exit code and everything the command said.
 fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
+    // A Friday.
+    run_at(home, "2026-11-20T09:00:00+00:00", args)
+}
+
+fn run_at(home: &Path, now: &str, args: &[&str]) -> (Option<i32>, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(args)
         .env_clear()
@@ -27,8 +32,7 @@ fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
         )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_LLM", "off")
-        // A Friday.
-        .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
+        .env("CAREERBREW_NOW", now)
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC")
         .output()
@@ -73,13 +77,19 @@ fn calendar(home: &Path, events: &str) {
     );
 }
 
-fn home_with(extra: &str) -> tempfile::TempDir {
+/// A data folder where no work is saved yet.
+fn bare(extra: &str) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     put(temp.path(), ".plaintext", "");
     // Without this mark the program drops `CAREERBREW_NOW` (#1577).
     std::fs::write(temp.path().join(".data.careerbrew-test-owner"), "").unwrap();
     let settings = format!("timezone: Etc/UTC\nrun_pages: false\n{extra}");
     put(temp.path(), "settings.yaml", &settings);
+    temp
+}
+
+fn home_with(extra: &str) -> tempfile::TempDir {
+    let temp = bare(extra);
     let file = temp.path().join("proofs.json");
     std::fs::write(&file, PROOFS).unwrap();
     let (code, said) = run(
@@ -92,7 +102,11 @@ fn home_with(extra: &str) -> tempfile::TempDir {
 
 /// The answer of the step and the page it saved.
 fn prep(home: &Path) -> (String, String) {
-    let (code, said) = run(home, &["work", "proofs", "list", "--prep"]);
+    prep_at(home, "2026-11-20T09:00:00+00:00")
+}
+
+fn prep_at(home: &Path, now: &str) -> (String, String) {
+    let (code, said) = run_at(home, now, &["work", "proofs", "list", "--prep"]);
     assert_eq!(code, Some(0), "{said}");
     let page = std::fs::read_to_string(home.join("data").join(PAGE)).unwrap();
     (said, page)
@@ -203,4 +217,136 @@ fn an_uncovered_month_is_named() {
         "{page}"
     );
     assert!(said.contains("2 of 2 months uncovered"), "{said}");
+}
+
+/// An event of the given UTC hours, as `HHMM`.
+fn meeting(day: &str, from: &str, to: &str, title: &str) -> String {
+    format!(
+        "BEGIN:VEVENT\r\nUID:{day}-{from}-{title}\r\nDTSTART:{day}T{from}00Z\r\n\
+         DTEND:{day}T{to}00Z\r\nSUMMARY:{title}\r\nEND:VEVENT\r\n"
+    )
+}
+
+#[test]
+fn a_meeting_that_ended_today_is_the_last_one() {
+    let home = home_with("one_to_one_prep: true\n");
+    calendar(
+        home.path(),
+        &[
+            meeting("20261120", "1000", "1030", "Manager 1:1"),
+            event("20261123", "Manager 1:1"),
+        ]
+        .concat(),
+    );
+    let (_, page) = prep_at(home.path(), "2026-11-20T15:00:00+00:00");
+    assert!(page.contains("Next one-to-one: 2026-11-23 14:00"), "{page}");
+    assert!(page.contains("## Changed since 2026-11-20"), "{page}");
+}
+
+#[test]
+fn a_meeting_that_runs_now_is_still_the_next_one() {
+    let home = home_with("one_to_one_prep: true\n");
+    calendar(
+        home.path(),
+        &[
+            meeting("20261120", "1430", "1530", "Manager 1:1"),
+            event("20261123", "Manager 1:1"),
+        ]
+        .concat(),
+    );
+    let (_, page) = prep_at(home.path(), "2026-11-20T15:00:00+00:00");
+    assert!(page.contains("Next one-to-one: 2026-11-20 14:30"), "{page}");
+}
+
+#[test]
+fn the_clock_of_the_data_folder_zone_decides() {
+    let home = home_with("one_to_one_prep: true\n");
+    put(
+        home.path(),
+        "settings.yaml",
+        "timezone: America/Toronto\nrun_pages: false\none_to_one_prep: true\n",
+    );
+    // 11:00 in Toronto, and the clock there says 10:00.
+    calendar(
+        home.path(),
+        &[
+            meeting("20261120", "1600", "1630", "Manager 1:1"),
+            event("20261123", "Manager 1:1"),
+        ]
+        .concat(),
+    );
+    let (_, page) = prep_at(home.path(), "2026-11-20T15:00:00+00:00");
+    assert!(page.contains("Next one-to-one: 2026-11-20"), "{page}");
+}
+
+#[test]
+fn a_second_run_keeps_the_lines_of_the_person() {
+    let home = home_with("one_to_one_prep: true\n");
+    let (_, page) = prep(home.path());
+    let question = "- synthetic question of my own";
+    let notes = "## My notes\n- synthetic idea of my own";
+    let edited = page.replace(
+        "\n## Coverage per month",
+        &format!("{question}\n\n## Coverage per month"),
+    );
+    put(home.path(), PAGE, &format!("{edited}{notes}\n"));
+    put(
+        home.path(),
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: synthetic later task\n  status: todo\n",
+    );
+    prep(home.path());
+    let (_, page) = prep(home.path());
+    for line in [question, "## My notes", "- synthetic idea of my own"] {
+        assert_eq!(page.matches(line).count(), 1, "{line}: {page}");
+    }
+    let at = |line: &str| page.find(line).unwrap();
+    assert!(at(question) < at("## Coverage per month"), "{page}");
+    // The lines of the program are new.
+    assert!(page.contains("synthetic later task"), "{page}");
+    assert!(!page.contains("No open task"), "{page}");
+}
+
+#[test]
+fn the_first_run_needs_no_saved_work() {
+    let home = bare("one_to_one_prep: true\n");
+    let (said, page) = prep(home.path());
+    assert!(page.contains("No judged proof changed"), "{page}");
+    assert!(page.contains("No open task"), "{page}");
+    assert!(said.contains("0 changes"), "{said}");
+}
+
+#[test]
+fn an_unreadable_task_list_is_not_an_empty_one() {
+    let home = home_with("one_to_one_prep: true\n");
+    put(
+        home.path(),
+        "work/tasks.yaml",
+        "tasks: [ {title: synthetic-canary\n",
+    );
+    let (said, page) = prep(home.path());
+    assert!(page.contains("The open tasks cannot be read"), "{page}");
+    assert!(!page.contains("No open task"), "{page}");
+    assert!(!said.contains("synthetic-canary"), "{said}");
+}
+
+#[test]
+fn an_error_holds_no_private_text() {
+    let home = home_with("one_to_one_prep: true\n");
+    put(
+        home.path(),
+        "work/proofs/records.jsonl",
+        "synthetic-canary is not json\n",
+    );
+    let (code, said) = run(home.path(), &["work", "proofs", "list", "--prep"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(!said.contains("synthetic-canary"), "{said}");
+}
+
+#[test]
+fn an_unset_setting_is_not_listed() {
+    let home = bare("");
+    let (code, said) = run(home.path(), &["config", "show"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!said.contains("one_to_one_prep"), "{said}");
 }
