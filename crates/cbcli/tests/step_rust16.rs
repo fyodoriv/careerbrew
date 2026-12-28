@@ -1535,6 +1535,101 @@ fn day_loop_runs_a_review_ask_step_like_python() {
     assert_eq!(json!(measure(Side::Native)), want);
 }
 
+// Linux exposes blocked flock calls. Stop the watcher after its first read
+// so the owner can claim the day before the watcher rechecks under lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn owner_wins_the_clock_end_race() {
+    use std::{
+        fs,
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "owner-before-clock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+            ),
+            ("work/live/state.json", r#"{"running":true}"#),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    for _ in 0..20 {
+        restore(&home);
+        // A busy cycle is skipped. An unconfigured feed would exit 1.
+        let cycle = fs::File::create(home.data.join("work/live/.cycle.lock")).unwrap();
+        cycle.lock().unwrap();
+        let day = fs::File::create(home.data.join("day/.work-2026-11-20.json.lock")).unwrap();
+        day.lock().unwrap();
+        let spawn = |args: &[&str]| {
+            native_command(&home, args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        };
+        let wait_for = |condition: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !condition() {
+                assert!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "day lock timeout"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let watcher = spawn(&["day", "loop", "pass", "--json"]);
+        let blocked = |pid| {
+            fs::read_to_string("/proc/locks")
+                .unwrap()
+                .lines()
+                .any(|line| {
+                    line.split_whitespace().nth(1) == Some("->")
+                        && line
+                            .split_whitespace()
+                            .nth(5)
+                            .and_then(|p| p.parse::<u32>().ok())
+                            == Some(pid)
+                })
+        };
+        wait_for(&|| blocked(watcher.id()));
+        // SAFETY: only signal our own unreaped child.
+        let signal = |sig| assert_eq!(unsafe { libc::kill(watcher.id() as i32, sig) }, 0);
+        signal(libc::SIGSTOP);
+        wait_for(&|| {
+            fs::read_to_string(format!("/proc/{}/status", watcher.id()))
+                .unwrap()
+                .contains("State:\tT")
+        });
+        drop(day);
+        let owner = spawn(&["day", "end"]).wait_with_output().unwrap();
+        signal(libc::SIGCONT);
+        let watcher = watcher.wait_with_output().unwrap();
+        assert_eq!(owner.status.code(), Some(0), "{owner:?}");
+        assert_eq!(watcher.status.code(), Some(0), "{watcher:?}");
+        let pass: Value = serde_json::from_slice(&watcher.stdout).unwrap();
+        assert_eq!(pass["wrap_up"]["ended"], true);
+        let record: Value =
+            serde_json::from_slice(&fs::read(home.data.join("day/work-2026-11-20.json")).unwrap())
+                .unwrap();
+        assert_eq!(record["end"]["by"], "owner");
+        let events = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        assert_eq!(
+            events
+                .lines()
+                .filter(|line| line.contains("workday.end"))
+                .count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn day_loop_ends_a_wrapped_day_by_clock() {
     assert_clock_end(ClockEndHome::Empty);
