@@ -834,7 +834,7 @@ fn calendar(
     careerbrew_day::loader::calendar(&ctx.root, store, &plan)
 }
 
-/// Today's meetings with a standup title. A subscription is asked at most
+/// Today's busy meetings for the standup page step. A subscription is asked at most
 /// once in the calendar source's gap: in between, the last read answers,
 /// the step's own or the cycle's.
 pub(super) fn standup_meetings(
@@ -850,14 +850,14 @@ pub(super) fn standup_meetings(
         }
     }
     let read = calendar(ctx, store, day, CalendarRead::Web);
-    let meetings = read.map_or_else(Vec::new, |read| standups(&read, day));
+    let meetings = read.map_or_else(Vec::new, |read| meetings_of(&read, day));
     if remote {
         save_standups(ctx, store, day, meetings.clone());
     }
     meetings
 }
 
-/// Keep the standup times of a calendar the cycle has read, so the standup
+/// Keep the day's meetings of a calendar the cycle has read, so the standup
 /// page step does not ask for it again.
 pub(super) fn save_standup_read(ctx: &Ctx, store: &Store<'_>, day: &str, read: &Calendar) {
     if careerbrew_day::standup::cfg(&ctx.root).is_none_or(|cfg| cfg.prep_minutes == 0) {
@@ -867,27 +867,21 @@ pub(super) fn save_standup_read(ctx: &Ctx, store: &Store<'_>, day: &str, read: &
         return;
     };
     if read.linked {
-        save_standups(ctx, store, day, standups(read, day));
+        save_standups(ctx, store, day, meetings_of(read, day));
     }
 }
 
-fn standups(read: &Calendar, day: chrono::NaiveDate) -> Vec<careerbrew_day::standup_prep::Meeting> {
+fn meetings_of(
+    read: &Calendar,
+    day: chrono::NaiveDate,
+) -> Vec<careerbrew_day::standup_prep::Meeting> {
     read.day((day - chrono::NaiveDate::default()).num_days())
         .iter()
-        .filter(|m| careerbrew_day::standup_prep::is_standup(&m.title))
         .map(|m| (m.title.clone(), m.start_text.clone(), m.end_text.clone()))
         .collect()
 }
 
 const STAMP: &str = "%Y-%m-%dT%H:%M:%S";
-
-/// The last remote read, in `day/watch.json`.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SavedStandups {
-    day: String,
-    at: String,
-    meetings: Vec<careerbrew_day::standup_prep::Meeting>,
-}
 
 /// The saved read of `day`, while the calendar source's gap has not passed.
 fn saved_standup_read(
@@ -899,11 +893,14 @@ fn saved_standup_read(
     let Canon::Str(text) = get_pair(&state, "standup_calendar")? else {
         return None;
     };
-    let saved: SavedStandups = serde_json::from_str(text).ok()?;
-    let at = chrono::NaiveDateTime::parse_from_str(&saved.at, STAMP).ok()?;
+    let saved: serde_json::Value = serde_json::from_str(text).ok()?;
+    let at = chrono::NaiveDateTime::parse_from_str(saved["at"].as_str()?, STAMP).ok()?;
     let gap = SOURCES.iter().find(|(name, _)| *name == "calendar")?.1;
     let age = (wall_now() - at).num_seconds();
-    (saved.day == day.to_string() && (0..gap).contains(&age)).then_some(saved.meetings)
+    if saved["day"].as_str()? != day.to_string() || !(0..gap).contains(&age) {
+        return None;
+    }
+    serde_json::from_value(saved["meetings"].clone()).ok()
 }
 
 fn save_standups(
@@ -912,14 +909,17 @@ fn save_standups(
     day: chrono::NaiveDate,
     meetings: Vec<careerbrew_day::standup_prep::Meeting>,
 ) {
-    let saved = serde_json::to_string(&SavedStandups {
-        day: day.to_string(),
-        at: wall_now().format(STAMP).to_string(),
-        meetings,
+    // `day/watch.json` keeps this as one string.
+    let saved = serde_json::json!({
+        "day": day.to_string(),
+        "at": wall_now().format(STAMP).to_string(),
+        "meetings": meetings,
     });
-    if let Ok(saved) = saved {
-        update_state(store, &ctx.root, vec![("standup_calendar", key(&saved))]);
-    }
+    update_state(
+        store,
+        &ctx.root,
+        vec![("standup_calendar", key(&saved.to_string()))],
+    );
 }
 
 /// Validate local inputs without fetching subscriptions or resolving tokens.
