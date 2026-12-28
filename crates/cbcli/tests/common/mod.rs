@@ -1920,11 +1920,14 @@ pub fn recorded_repair_help(text: &str) -> String {
 pub fn before_session_contract(text: &str) -> String {
     let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
+    // #35 added the default work scope sentence.
+    let scope = " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.";
     text.replace(goal, "")
         .replace(&key, "")
+        .replace(scope, "")
         .replace(
-        "agent session `<emoji> <project>: <goal>`",
-        "agent session `<emoji> <name>`",
-    )
-    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+            "agent session `<emoji> <project>: <goal>`",
+            "agent session `<emoji> <name>`",
+        )
+        .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }

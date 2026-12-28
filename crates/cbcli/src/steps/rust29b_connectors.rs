@@ -914,8 +914,25 @@ impl Conn {
         Ok(out)
     }
 
-    fn pagerduty(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
-        // `_pd`: the API, the headers and your user id.
+    /// Whether the connector's user is on an on-call schedule now (#35). A
+    /// policy level with no schedule is a standing assignment, not a shift.
+    pub(super) fn on_call(&mut self, cfg: &Canon) -> R<bool> {
+        let (api, headers, me) = self.pd_user(cfg)?;
+        let url = format!("{api}/oncalls?user_ids%5B%5D={}&limit=100", quote(&me));
+        let data = self.http_json(&url, &headers)?;
+        let rows = data.get("oncalls").and_then(Value::as_array);
+        let rows = rows.ok_or(Fail::Refuse)?;
+        let found = rows.iter().any(|row| row["schedule"].is_object());
+        // A shift can sit on a page that was not read.
+        if !found && data["more"] == true {
+            return Err(Fail::Refuse);
+        }
+        Ok(found)
+    }
+
+    /// `_pd`: the API, the headers and your user id.
+    #[allow(clippy::type_complexity)]
+    fn pd_user(&mut self, cfg: &Canon) -> R<(String, Vec<(&'static str, String)>, String)> {
         let api = opt_str(cfg, "api")?.unwrap_or_else(|| PAGERDUTY_API.to_owned());
         let api = api.trim_end_matches('/').to_owned();
         let token = self.token(cfg)?;
@@ -941,6 +958,11 @@ impl Conn {
                     .to_owned(),
             ));
         }
+        Ok((api, headers, me))
+    }
+
+    fn pagerduty(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let (api, headers, me) = self.pd_user(cfg)?;
         // `_feed_window(cfg, days=int(cfg.get("days", 365)))`.
         let mut days = days(cfg, "days", 365)?;
         if days == 0 {
