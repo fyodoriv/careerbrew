@@ -1851,9 +1851,27 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --sources            print what to write the update from; sends nothing\n",
         "",
     ),
+    // #170: the native command `day budget`, in the group's page and errors.
+    (",loop,budget}", ",loop}"),
+    (", loop, budget)", ", loop)"),
+    (
+        "\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
+        "",
+    ),
+    // #414: the native command `jobs levels-sign-in`.
+    (",levels,levels-sign-in,", ",levels,"),
+    (", levels, levels-sign-in, ", ", levels, "),
+    (
+        "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
+        "",
+    ),
 ];
 
-/// A help page without the newer options, as Python recorded it.
+/// Pages of commands that only the native program has.
+pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in"];
+
+/// A help page or usage error without the newer options and commands, as
+/// Python recorded it.
 pub fn before_newer_options(page: &str) -> String {
     NEWER_OPTIONS
         .iter()

@@ -92,6 +92,10 @@ fn invoke(home: &common::Home, args: &[&str], reference: bool, invalid: bool) ->
         common::portable(String::from_utf8(bytes).unwrap(), &home.aliases)
             .replace(common::repo().to_str().unwrap(), "<checkout>")
     };
+    let portable = |bytes| match reference {
+        true => portable(bytes),
+        false => common::before_newer_options(&portable(bytes)),
+    };
     digest(
         out.status.code().unwrap(),
         &portable(out.stdout),
@@ -252,6 +256,7 @@ fn negative_choices_and_protected_values() {
             !err.contains("syntheticprobe"),
             "argument value appeared on stderr"
         );
+        let err = common::before_newer_options(&err);
         assert_eq!(&digest(2, "", &err), want, "{args:?}");
     }
 }

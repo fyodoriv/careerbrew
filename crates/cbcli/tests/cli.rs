@@ -198,7 +198,9 @@ fn native_help_matches_every_pinned_parser_page() {
         },
     };
     assert!(reg.help.len() >= 334);
-    let paths: Vec<_> = reg.help.iter().map(|(path, _)| path.as_str()).collect();
+    let newer = |path: &str| common::NEWER_PAGES.contains(&path);
+    let pages = reg.help.iter().map(|(path, _)| path.as_str());
+    let paths: Vec<_> = pages.filter(|path| !newer(path)).collect();
     let output = cli_reference::parser(
         home.path(),
         "native_help_matches_every_live_parser_page",
@@ -221,7 +223,7 @@ fn native_help_matches_every_pinned_parser_page() {
                 page.strip_suffix("  --number N    open one exercise without its solution\n")
                     .unwrap(),
             );
-        } else {
+        } else if !newer(path) {
             if path == "day start" {
                 // Intentional Python difference #27: disclose both repair cases.
                 assert!(page

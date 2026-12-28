@@ -1022,7 +1022,13 @@ fn separator_before_action_values_matches_python() {
             // Intentional difference (#27): the new `day start` confirm text.
             let case = oracle::replay_case(&home, args, "positional separator");
             let mut got = common::observe(&home, args, &Side::Native);
-            got.stdout = recorded_repair_help(&got.stdout);
+            got.stdout = recorded_repair_help(&got.stdout)
+                // #170: the native command `day budget`.
+                .replace(
+                    "careerbrew day budget  - the monthly AI budget: save what the agent's usage tool reports (spent, limit, currency, time), or show it with the month-end projection\n",
+                    "",
+                )
+                .replace("36 action(s);", "35 action(s);");
             oracle::compare(&case, &got, true, "positional separator");
             continue;
         }
