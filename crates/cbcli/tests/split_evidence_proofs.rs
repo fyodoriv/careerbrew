@@ -77,7 +77,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.0.path().join("home"))
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             .env("CAREERBREW_KEY_FILE", self.0.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", NOW)
@@ -300,7 +303,10 @@ fn web_app_runs_it_only_after_confirm() {
     )
     .unwrap();
     std::env::set_var("HOME", home.0.path().join("home"));
-    std::env::set_var("CAREERBREW_HOME", home.data());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.data()),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.0.path().join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOW", NOW);

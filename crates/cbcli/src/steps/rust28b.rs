@@ -45,6 +45,20 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// does `--fix` when it changes nothing (`rust28b_fix.rs`) and the plain
 /// day start in a plan home (`rust28b_day.rs`).
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("gate") {
+        args.accept(&["yes"]);
+        if args.flag("fix") || args.flag("update_only") || args.flag("force") {
+            return Some(Outcome {
+                stdout: "error: run --gate alone (breaks US-102)\n".to_string(),
+                stderr: String::new(),
+                code: 2,
+                emit_event: true,
+            });
+        }
+        return ctx
+            .refused_plugin("day.start")
+            .or_else(|| day::gate(args, ctx));
+    }
     if args.flag("force") && !args.flag("update_only") {
         args.accept(&["fix"]); // The command stops here.
         return Some(Outcome {

@@ -12,9 +12,13 @@
 #   - `private/` and every other ignored file stays where it is: the script
 #     stops when a file on disk is in the way of a file the public tree tracks;
 #   - it stops, and changes nothing, when a tracked file has uncommitted changes.
-#   - a branch that something moved onto the public history first (a scheduled
-#     `git pull --rebase`, a reset) may hold its old tip only in its reflog: the
-#     newest such tip is saved under refs/pre-public/ or refs/pre-public-reflog/ and goes into the bundle.
+#   - a reset or a scheduled `git pull --rebase` may leave an old tip only in a
+#     local branch's reflog: the newest such tip of each branch is saved under
+#     refs/pre-public/ or refs/pre-public-reflog/ and goes into the bundle.
+#
+# It does not look at commits that only the HEAD reflog, a deleted branch or an
+# older reflog entry holds. Those are not in the bundle. `git reflog` lists them
+# until git drops them.
 #
 # Run it from the checkout. It is safe to run again.
 #   git fetch origin main && git show origin/main:scripts/migrate-history.sh > "${TMPDIR:-/tmp}/migrate-history.sh" && bash "${TMPDIR:-/tmp}/migrate-history.sh"
@@ -50,24 +54,34 @@ git fetch --quiet --no-tags origin main || stop "cannot fetch origin main. Sign 
 git rev-parse --verify --quiet origin/main >/dev/null || stop "origin has no main branch"
 is_public origin/main || stop "origin/main does not start at the public first commit. Check that origin is the public careerbrew repository: $(git remote get-url origin)"
 
-# A branch already on the public history may hold its old tip only in its reflog.
+unchecked() { say "not looked at: the HEAD reflog, deleted branches and older reflog entries. To keep a commit from there, find it with git reflog, then: git branch keep-old <commit>"; }
+
+# A local branch may hold an old tip only in its reflog.
 # Find the newest reflog entry outside the public history that no ref the bundle
-# holds reaches yet. Step 1 saves it. Prints "sha branch" per tip.
+# holds reaches yet. Step 1 saves it. Prints "sha name" per tip.
 reflog_tips() {
-  local sha ref old roots
+  local sha ref old roots name was_public
   while read -r sha ref; do
-    is_public "$sha" || continue # an old branch: step 2 saves its tip
+    name="${ref#refs/heads/}"
+    was_public=yes
+    if ! is_public "$sha"; then
+      # Step 2 saves an old branch's tip as <name>, so a reflog tip needs another name.
+      was_public=no
+      name="$name-reflog"
     # One walk finds all roots reachable from this branch's reflog entries.
     # If the walk fails or finds another root, inspect entries newest first.
-    if roots="$(git reflog show --format=%H "$ref" | git rev-list --max-parents=0 --stdin)" && [ "$roots" = "$PUBLIC_ROOT" ]; then
+    elif roots="$(git reflog show --format=%H "$ref" | git rev-list --max-parents=0 --stdin)" && [ "$roots" = "$PUBLIC_ROOT" ]; then
       continue
     fi
     while read -r old; do
       git cat-file -e "$old^{commit}" 2>/dev/null || continue
       is_public "$old" && continue
-      [ -n "$(git for-each-ref --count=1 --contains "$old" refs/heads/ refs/tags/ refs/stash refs/pre-public/ refs/pre-public-reflog/ refs/pre-public-tags/ refs/pre-public-stash/)" ] ||
-        printf '%s %s\n' "$old" "${ref#refs/heads/}"
-      break
+      if [ -z "$(git for-each-ref --count=1 --contains "$old" refs/heads/ refs/tags/ refs/stash refs/pre-public/ refs/pre-public-reflog/ refs/pre-public-tags/ refs/pre-public-stash/)" ]; then
+        printf '%s %s\n' "$old" "$name"
+        break
+      fi
+      # An old branch's own tip is already held: look further back.
+      [ "$was_public" = no ] || break
     done < <(git reflog show --format=%H "$ref" 2>/dev/null || true)
   done < <(git for-each-ref --format='%(objectname) %(refname)' refs/heads/)
 }
@@ -78,6 +92,7 @@ if is_public HEAD; then head_public=yes; fi
 left="$( { old_refs refs/heads/; old_refs refs/tags/; } | wc -l | tr -d ' ')"
 if [ "$head_public" = yes ] && [ "$left" = 0 ] && [ -z "$recover" ]; then
   say "this checkout is already on the public history. Nothing to do."
+  unchecked
   exit 0
 fi
 
@@ -164,7 +179,10 @@ moved=0
 while read -r sha ref; do
   name="${ref#refs/heads/}"
   # A name can clash with a ref an earlier run parked (foo, then foo/bar): add the time stamp then.
-  git update-ref "refs/pre-public/$name" "$sha" 2>/dev/null || git update-ref "refs/pre-public/$name-$stamp" "$sha"
+  # Create only, so a tip recovered under this name stays. A rerun finds the same commit there.
+  git update-ref "refs/pre-public/$name" "$sha" "" 2>/dev/null ||
+    [ "$(git rev-parse --verify --quiet "refs/pre-public/$name")" = "$sha" ] ||
+    git update-ref "refs/pre-public/$name-$stamp" "$sha" ""
   [ "$name" = "$branch" ] || drop_ref "$ref"
   moved=$((moved + 1))
 done < <(old_refs refs/heads/)
@@ -200,4 +218,5 @@ git remote prune origin >/dev/null 2>&1 || true
 
 say "moved $moved old branch(es) and $recovered old tip(s) from the reflog to refs/pre-public/ or refs/pre-public-reflog/, and $tags old tag(s) to refs/pre-public-tags/. Never push them: they hold the private history."
 say "the checkout is on the public history at $(git rev-parse --short HEAD)."
+unchecked
 say "next: scripts/setup.sh, then scripts/doctor.sh"

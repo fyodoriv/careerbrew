@@ -1,6 +1,6 @@
 //! Promise detection, stable identities, lifecycle and closure.
 
-use crate::{field, now, projects, text, today, ProjectError, Result};
+use crate::{asks, field, now, projects, text, today, truthy, ProjectError, Result};
 use careerbrew_policy::outputs::{cut, redact_union};
 use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, Duration, NaiveDate};
@@ -539,6 +539,9 @@ pub fn view(name: &str, project: &Value, business: bool) -> Value {
         row["title"] = json!(text(field(project, "title")));
         row["to"] = json!(text(field(&promise, "to")));
     }
+    if truthy(promise.get("ask")) {
+        row["ask"] = json!(true);
+    }
     row
 }
 
@@ -649,9 +652,11 @@ pub fn due_chat(root: &Path, day: NaiveDate) -> Result<Vec<DueChat>> {
     Ok(due)
 }
 
+/// Each open promise, then the open asks as `waiting` items.
 pub fn handoff_items(root: &Path, business: bool) -> Result<Vec<Value>> {
-    Ok(open_list(root, true, false)?
+    let mut items = open_list(root, true, false)?
         .into_iter()
+        .filter(|row| !truthy(row.get("ask")))
         .map(|row| {
             let mut item =
                 json!({"id": text(field(&row, "name")), "section": "promises", "live": true});
@@ -670,5 +675,11 @@ pub fn handoff_items(root: &Path, business: bool) -> Result<Vec<Value>> {
             }
             item
         })
-        .collect())
+        .collect::<Vec<_>>();
+    items.extend(asks::handoff_items(
+        &projects::load(root)?,
+        business,
+        today(),
+    ));
+    Ok(items)
 }

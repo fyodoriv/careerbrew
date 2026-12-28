@@ -52,6 +52,46 @@ pub(super) fn execute(mut command: Command) -> Result<(u32, Option<i32>, String,
     Ok((pid, status.code(), read(&mut stdout)?, read(&mut stderr)?))
 }
 
+/// The test-home mark (#1577) that `owned_environment` puts beside its data
+/// root. No recording holds it. A mark anywhere else, and anything but an
+/// empty regular file, stays in the written tree and is compared.
+pub(super) fn harness_mark(owned: &Path, path: &Path) -> bool {
+    path == owned.join(".data.careerbrew-test-owner")
+        && path
+            .symlink_metadata()
+            .is_ok_and(|found| found.is_file() && found.len() == 0)
+}
+
+/// The folder of the recheck marks (#41): the native program marks each command
+/// that was saved on this machine, and the recording predates the marks. The
+/// folder is left out only while it holds nothing but empty mark files.
+pub(super) fn recheck_marks(owned: &Path, path: &Path) -> bool {
+    let entries = |folder: &Path| {
+        let real = folder.symlink_metadata().is_ok_and(|found| found.is_dir());
+        real.then(|| {
+            fs::read_dir(folder)
+                .ok()?
+                .collect::<Result<Vec<_>, _>>()
+                .ok()
+        })
+        .flatten()
+        .filter(|found| !found.is_empty())
+    };
+    let mark = |entry: &fs::DirEntry| {
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        name.len() == 64
+            && name.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && entry
+                .path()
+                .symlink_metadata()
+                .is_ok_and(|found| found.is_file() && found.len() == 0)
+    };
+    path == owned.join("state/careerbrew")
+        && entries(path).is_some_and(|found| found.len() == 1 && found[0].file_name() == "rechecks")
+        && entries(&path.join("rechecks")).is_some_and(|found| found.iter().all(mark))
+}
+
 /// A fresh home with every folder the components read or write.
 pub(super) fn owned_environment(
     root: &Path,
@@ -80,6 +120,7 @@ pub(super) fn owned_environment(
             owned.join(suffix).to_string_lossy().into_owned(),
         );
     }
+    careerbrew_vault::test_home::marked(owned.join("data"));
     for folder in [
         "home", "data", "tmp", "config", "cache", "state", "keys", "commands", "backups",
     ] {
@@ -107,4 +148,67 @@ pub(super) fn owned_environment(
             .into_owned(),
     );
     Ok(environment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{harness_mark, recheck_marks};
+    use std::fs;
+
+    #[test]
+    fn only_the_empty_mark_of_the_owned_data_root_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let mark = owned.join(".data.careerbrew-test-owner");
+        assert!(!harness_mark(owned, &mark), "a missing file");
+        for other in [
+            ".records.careerbrew-test-owner",
+            "data/.data.careerbrew-test-owner",
+            "data.careerbrew-test-owner",
+            "extra",
+        ] {
+            let path = owned.join(other);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            assert!(!harness_mark(owned, &path), "{other}");
+        }
+        fs::write(&mark, "x").unwrap();
+        assert!(!harness_mark(owned, &mark), "a filled file");
+        fs::remove_file(&mark).unwrap();
+        std::os::unix::fs::symlink(owned.join("extra"), &mark).unwrap();
+        assert!(!harness_mark(owned, &mark), "a link");
+        fs::remove_file(&mark).unwrap();
+        fs::write(&mark, "").unwrap();
+        assert!(harness_mark(owned, &mark));
+    }
+
+    #[test]
+    fn only_a_folder_of_empty_recheck_marks_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let state = owned.join("state/careerbrew");
+        let marks = state.join("rechecks");
+        assert!(!recheck_marks(owned, &state), "a missing folder");
+        fs::create_dir_all(&marks).unwrap();
+        assert!(!recheck_marks(owned, &state), "no mark");
+        let mark = marks.join("0a".repeat(32));
+        fs::write(&mark, "").unwrap();
+        assert!(recheck_marks(owned, &state));
+        assert!(!recheck_marks(owned, &marks), "another folder");
+        for (other, text) in [
+            (marks.join("extra"), ""),
+            (marks.join("3D".repeat(32)), ""),
+            (marks.join("1b".repeat(32)), "x"),
+            (state.join("extra"), ""),
+        ] {
+            fs::write(&other, text).unwrap();
+            assert!(!recheck_marks(owned, &state), "{}", other.display());
+            fs::remove_file(&other).unwrap();
+        }
+        let link = marks.join("2c".repeat(32));
+        std::os::unix::fs::symlink(&mark, &link).unwrap();
+        assert!(!recheck_marks(owned, &state), "a link");
+        fs::remove_file(&link).unwrap();
+        assert!(recheck_marks(owned, &state));
+    }
 }

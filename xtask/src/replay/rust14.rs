@@ -30,6 +30,14 @@ const PRIVATE_MARKERS: &[&str] = &[
     "CANARYNOTIFY",
     "synthetic-not-reported",
 ];
+/// The workloads that save drafts, and so write their receipts (#58).
+const RECEIPT_FOLDERS: &[&str] = &[
+    "data/rust14-workload/cli-adapters/data/drafts/waiting",
+    "data/rust14-workload/existing-draft/data/drafts/waiting",
+    "data/rust14-workload/link-review/data/drafts/waiting",
+    "data/rust14-workload/listen-drafts/data/drafts/waiting",
+    "data/rust14-workload/live-cycle/data/drafts/waiting",
+];
 
 #[derive(Clone, PartialEq)]
 struct TraceEntry {
@@ -127,6 +135,9 @@ fn observed_files(root: &Path, folder: &Path, notifier: &Path) -> Result<Trace, 
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-14 files")? {
         let path = entry.map_err(|_| "cannot list rust-14 entry")?.path();
+        if super::run::harness_mark(root, &path) {
+            continue;
+        }
         let metadata =
             std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect rust-14 file")?;
         let relative = path
@@ -200,15 +211,19 @@ fn observed_files(root: &Path, folder: &Path, notifier: &Path) -> Result<Trace, 
         } else {
             return Err("unsupported rust-14 entry".into());
         };
-        found.insert(
-            relative,
-            TraceEntry {
-                semantic,
-                inode: metadata.ino(),
-                mtime: metadata.mtime(),
-                mtime_nsec: metadata.mtime_nsec(),
-            },
-        );
+        // Native only (#58): a receipt of a saved draft. The folder is still
+        // walked, so anything else in it is reported.
+        if !super::receipts::native_receipt(RECEIPT_FOLDERS, root, &relative, &metadata) {
+            found.insert(
+                relative,
+                TraceEntry {
+                    semantic,
+                    inode: metadata.ino(),
+                    mtime: metadata.mtime(),
+                    mtime_nsec: metadata.mtime_nsec(),
+                },
+            );
+        }
         if metadata.is_dir() {
             found.extend(observed_files(root, &path, notifier)?);
         }
@@ -319,6 +334,7 @@ fn component_side(root: &Path, program: &Path, plant: Option<&str>) -> Result<Ve
             .lines()
             .map(|line| normalized_text(line, &owned))
             .collect::<Vec<_>>();
+        let operations = super::receipts::without_receipt_writes(RECEIPT_FOLDERS, operations);
         let leaked = PRIVATE_MARKERS
             .iter()
             .any(|marker| stdout.contains(marker) || stderr.contains(marker));

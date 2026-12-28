@@ -78,7 +78,7 @@ fn story_outcomes_separate_planner_rows_and_keep_the_first_install() {
     let root = &home.data;
     let at = "2026-10-20T04:00:00+00:00";
     std::env::set_var("HOME", &home.home);
-    std::env::set_var("CAREERBREW_HOME", root);
+    std::env::set_var("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root));
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     std::env::set_var("CAREERBREW_NOW", at);
     let context = Context::from_env().unwrap();

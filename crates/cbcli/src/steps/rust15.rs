@@ -179,6 +179,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "day.active" => one(day_active(args, ctx)?),
         "work.session.pr-state" => one(session_pr_state(args, ctx)?),
+        "work.session.handoff" if args.text("text") == Some("template") => {
+            super::said(session_template(args, ctx, &terms)?, &terms, Said::Lines)
+        }
         "work.session.handoff" => one(handoff(args, ctx, started)?),
         "work.session.open" => {
             let outcome = session_open(args, ctx)?;
@@ -338,6 +341,37 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
         })
 }
 
+/// A template request that cannot be served. It never hands over: Python
+/// would save the word `template` as the handoff.
+pub(super) fn template_refused(why: &str) -> Option<Outcome> {
+    refused_session(format!("no handoff template, and nothing was saved: {why}"))
+}
+
+/// `work session handoff <id> template` (#48): the sections filled from what
+/// the session saved. It saves nothing.
+fn session_template(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let target = args.text("id")?;
+    if business_hidden(ctx) {
+        return refused_session(
+            "the handoff sections hold business text, hidden from agents here: run this command in your terminal".into(),
+        );
+    }
+    let today = careerbrew_workday::today();
+    let filled = match careerbrew_workday::morning::template(&ctx.root, target, today) {
+        Ok(filled) => filled,
+        Err(error) => return template_refused(&error.message),
+    };
+    let Some(stdout) = filled else {
+        return refused_session(no_session(&hidden_target(target, terms))?);
+    };
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if args
         .text("text")
@@ -489,6 +523,13 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         std::fs::create_dir_all(root.join("work")).ok()?;
         return refused_session("unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them)".to_owned());
     }
+    if let Some(why) = super::project_levels::outside_window(
+        root,
+        project,
+        ctx.business_visibility() == Some(true),
+    ) {
+        return refused_session(why);
+    }
     let raw = args.text("id").unwrap_or("");
     if !printable(raw) && !raw.is_empty() {
         return None;
@@ -558,6 +599,11 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     };
     let id = session["id"].as_str()?;
     let reused = session["reused"].as_bool()?;
+    let always = match careerbrew_sessions::sessions::always_on(root, id, args.flag("always_on")) {
+        Ok(always) => always,
+        Err(error) => return refused_session(error.message),
+    };
+    let rule = always.then(|| careerbrew_workday::work_session::watch_rule(id));
     let status = session["brief_status"].as_str().unwrap_or("");
     let brief = session["brief"].as_str().unwrap_or("");
     let mut stdout = String::new();
@@ -578,6 +624,10 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(", \"brief\": ");
             crate::render::py_string(brief, &mut stdout);
         }
+        if let Some(rule) = &rule {
+            stdout.push_str(", \"always_on\": true, \"watch_rule\": ");
+            crate::render::py_string(rule, &mut stdout);
+        }
         stdout.push_str("}\n");
     } else {
         let how = if reused {
@@ -591,6 +641,9 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
         }
         if show && !brief.is_empty() {
             stdout.push_str(&format!("project handoff: {brief}\n"));
+        }
+        if let Some(rule) = &rule {
+            stdout.push_str(&format!("{rule}\n"));
         }
     }
     let mut answer = out(stdout, 0);
@@ -989,27 +1042,45 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     super::rust16::pin_naive_clock(root)?;
     let (stamp, today) = ask_clock()?;
     let sessions = ask_sessions(root)?;
-    // `live`: `_must`, then `state`, then `projects.quiet`.
-    let Some(session) = find(&sessions, target) else {
-        let target = hidden_target(target, &ctx.say_terms()?);
-        return session_error(root, no_session(&target)?);
+    // `live`: `_must`, then `state`, then `projects.quiet`. A running day
+    // loop that records a session asks the same way (#41).
+    let session = find(&sessions, target);
+    let step = match session {
+        Some(session) => {
+            let sid = string(session, "id")?;
+            let day = string(session, "day")?;
+            if !printable(sid) {
+                return None;
+            }
+            if day != today {
+                return session_error(
+                    root,
+                    format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
+                );
+            }
+            if quiet(root, string(session, "project")?, &today)? {
+                return session_error(
+                    root,
+                    "this project is quiet until its saved date; clear --quiet-until to resume it"
+                        .into(),
+                );
+            }
+            format!("session:{sid}")
+        }
+        None => match open_loop(root, target) {
+            Some(id) => format!("loop:{id}"),
+            None => {
+                let target = hidden_target(target, &ctx.say_terms()?);
+                return session_error(root, no_session(&target)?);
+            }
+        },
     };
-    let sid = string(session, "id")?;
-    let day = string(session, "day")?;
-    if !printable(sid) {
-        return None;
-    }
-    if day != today {
-        return session_error(
-            root,
-            format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
-        );
-    }
-    if quiet(root, string(session, "project")?, &today)? {
-        return session_error(
-            root,
-            "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
-        );
+    // The asker must still be there when the question is saved.
+    let unchanged = |latest: &[Canon]| {
+        find(latest, target) == session && (session.is_some() || open_loop(root, target).is_some())
+    };
+    if let Err(error) = careerbrew_workday::work_session::check_send_question(root, raw) {
+        return session_error(root, error.message);
     }
     // `questions.record`: its `ValueError` reaches `cli.main`, which prints
     // it plainly (no story suffix) with one `cli.error` row.
@@ -1020,7 +1091,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return Some(cli_error(ctx, "work.session", "valueerror", &message));
         }
     };
-    if recheck.is_empty() {
+    if recheck.is_empty() && !person_at_terminal(ctx) {
         let _lock = lock_beside(root, "work", "projects.yaml")?;
         return Some(cli_error(
             ctx,
@@ -1032,6 +1103,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let recheck = recheck.trim_matches(py_space);
     let kind = careerbrew_workday::questions::kind(recheck);
     let provider = match kind.as_str() {
+        "none" => None,
         "url" if !recheck.chars().any(char::is_whitespace) => None,
         "command" => {
             super::rust28b::day::rest::probe_ok(recheck)?;
@@ -1053,7 +1125,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let store = context.store();
     let base = day_number(&today)?;
     let day = careerbrew_workday::day(&today).ok()?;
-    let step = format!("session:{sid}");
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // Refuse malformed carried records before opening the project lock.
     for n in 0..=CARRY_DAYS {
@@ -1093,7 +1164,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             let Some(latest) = ask_sessions(root) else {
                 return Some(day_write_recovery());
             };
-            if find(&latest, target) != Some(session) {
+            if !unchanged(&latest) {
                 return refused_session(
                     "session changed while the question was being saved; list sessions and retry"
                         .into(),
@@ -1121,7 +1192,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let Some(latest) = ask_sessions(root) else {
         return Some(day_write_recovery());
     };
-    if find(&latest, target) != Some(session) {
+    if !unchanged(&latest) {
         return refused_session(
             "session changed while the question was being saved; list sessions and retry".into(),
         );
@@ -1156,6 +1227,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         };
         saved
     };
+    // The person approved this command here, also when the question was
+    // already saved.
+    careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| saved[key].as_str().unwrap_or("");
     let s = |text: &str| Canon::Str(text.to_owned());
     let _ = careerbrew_feed::emit(
@@ -1170,6 +1244,33 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         field("step"),
     );
     Some(written(ctx, "work.session", started, line))
+}
+
+/// A person who types at a terminal, not an agent that runs one.
+fn person_at_terminal(ctx: &Ctx) -> bool {
+    use std::io::IsTerminal;
+    ctx.env.stdout_is_terminal
+        && std::io::stdin().is_terminal()
+        && !["CLAUDECODE", "CODEX_SANDBOX"]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+}
+
+/// The id of a running day loop that records a session.
+fn open_loop(root: &Path, target: &str) -> Option<String> {
+    let store =
+        careerbrew_workday::read_json(root, "day/loops.json", serde_json::json!({})).ok()?;
+    store
+        .get("loops")?
+        .as_array()?
+        .iter()
+        .find(|lp| {
+            lp["id"].as_str() == Some(target)
+                && lp["kind"] == "session"
+                && lp["stopped"].as_str().is_none_or(str::is_empty)
+        })
+        .map(|_| target.to_owned())
+        .filter(|id| printable(id))
 }
 
 // ---------- wave 8: the work-day plan (`day check`, `day update`, `day question add`) ----------
@@ -1770,6 +1871,7 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             }
             // `steps::declared` checks them, and words what is wrong.
             "cycle" | "review_ask_cycle" | "watch" => opts.all_step_fields,
+            "teams" | "oncall" => true,
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
         })
@@ -2022,6 +2124,8 @@ pub(super) struct Plan {
     work_days: Vec<u64>,
     /// The installed plugins, whose steps the plan holds.
     pub(super) installed: Vec<Installed>,
+    /// Declared steps that the team or on-call gate left out (issue #35).
+    pub(super) skipped: Vec<careerbrew_workday::gate::Skipped>,
 }
 
 impl Plan {
@@ -2302,6 +2406,11 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     {
         return None;
     }
+    let team = settings
+        .get("selected_team")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let (found, skipped) = careerbrew_workday::gate::apply(root, found, team).ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if opts.after_start() && signin_failed(root, day)? {
@@ -2337,6 +2446,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         prior: prior.to_string(),
         work_days,
         installed,
+        skipped,
     }))
 }
 
@@ -2605,6 +2715,9 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "stages: {}; why each step waits: careerbrew day run --json (steps[].why)\n",
         plan.stages
     ));
+    for s in &plan.skipped {
+        text.push_str(&format!("skipped {}: {}\n", s.step, s.why));
+    }
     if !open.is_empty() {
         text.push_str(&format!(
             "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
@@ -2668,7 +2781,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Err(_) => return None,
     };
     // `workflow_check.plugin_preflight`: before the gate's writes.
-    let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
+    let findings = super::rust28b::day::plugin_preflight(ctx, &plan)?;
     let day = careerbrew_workday::today();
     let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
     let wrap_text = |key: &str| wrap.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -3107,7 +3220,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if kind == "command" {
         super::rust28b::day::rest::probe_ok(recheck)?;
     }
-    if kind == "none" {
+    if kind == "none" && !person_at_terminal(ctx) {
         return fail(MISSING_RECHECK.to_owned());
     }
     let day = careerbrew_workday::today();
@@ -3172,6 +3285,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         saved
     };
+    // The person approved this command here, also when the question was
+    // already saved.
+    careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
     let line = if field("closed").is_empty() {
         format!(
@@ -3458,9 +3574,12 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         None => &super::rust28b::day::rest::StartRechecks,
     };
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
-    let Ok(got) = questions::recheck_records(root, day, provider, open) else {
+    let Ok(mut got) = questions::recheck_records(root, day, provider, open) else {
         return Some(failed());
     };
+    // Off unless the owner sets it: `batched_ask_cap: <n>` in settings.yaml.
+    let limit = settings.get("batched_ask_cap").and_then(Value::as_u64);
+    questions::cap(&mut got, limit.unwrap_or(0) as usize);
     Some(
         render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed),
     )
@@ -3509,6 +3628,10 @@ fn render_question_recheck(
         json_names(&agent, &mut text);
         text.push_str(", \"deferred\": ");
         json_names(&deferred, &mut text);
+        if let Some(waiting) = got.get("waiting") {
+            text.push_str(", \"waiting\": ");
+            json_names(&value_names(Some(waiting))?, &mut text);
+        }
         text.push_str("}\n");
         return Some(out(text, 0));
     }
@@ -3551,6 +3674,13 @@ fn render_question_recheck(
         let line = format!(
             "  check each [agent] item's link yourself, then: careerbrew day question close <id> ({} item(s))",
             agent.len()
+        );
+        text.push_str(&say_text(&line, terms));
+    }
+    if let Some(waiting) = got.get("waiting") {
+        let line = format!(
+            "  {} more wait for the next ask (batched_ask_cap)",
+            value_names(Some(waiting))?.len()
         );
         text.push_str(&say_text(&line, terms));
     }
@@ -3870,9 +4000,16 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
         return Some(day_write_recovery());
     }
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
-    let Some(written) =
-        careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)
-    else {
+    let vault = careerbrew_sessions::context().ok()?;
+    let drafts = careerbrew_workday::work_session::waiting_drafts(&vault, now, &terms).ok()?;
+    let Some(written) = careerbrew_day::page::write_with_drafts(
+        root,
+        &run,
+        now,
+        crate::events::version(),
+        &redact,
+        &drafts,
+    ) else {
         return Some(workday_fail("could not write the work-day report", "US-94"));
     };
     super::unowned::emit_fields(
@@ -3919,7 +4056,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return Some(stop);
         }
         let taken = std::cell::Cell::new(false);
-        let first = end_first::first_end(args, ctx, pages, &taken);
+        let first = end_first::first_end(args, ctx, pages, &taken, terms);
         if !taken.get() {
             return first;
         }

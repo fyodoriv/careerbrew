@@ -111,7 +111,10 @@ fn environment(cmd: &mut Command, home: &Home, events: &str) {
         .current_dir(repo())
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home.base.join("home"))
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("TMPDIR", home.base.join("tmp"))
         .env("CAREERBREW_KEY_FILE", home.base.join("keys/backup.key"))
         .env("CAREERBREW_EVENTS", events)
@@ -1115,20 +1118,29 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
     json!({"status": status, "body": body})
 }
 
-/// `day send --sources` (#103) is newer than the recorded catalog.
-fn without_day_sources(answer: &mut Value) {
-    for row in answer["body"]["actions"].as_array_mut().unwrap() {
-        if row["name"] == "day.send" {
-            let args = row["args"].as_array_mut().unwrap();
-            args.retain(|arg| arg["name"] != "sources");
-        }
-    }
-}
+/// Options that only the native program has, by command: an intentional
+/// difference of the named issue.
+const NEW_OPTIONS: &[(&str, &[&str])] = &[
+    ("day.handoff", &["skill"]), // #1205
+    ("day.send", &["sources"]),  // #103
+    ("day.loop", &["archived"]), // #145
+    (
+        "work.project.set",
+        &["focus", "window_before", "window_days"],
+    ), // #20
+    ("work.promise.add", &["ask"]), // #119
+    ("work.session.open", &["always_on"]), // #144
+];
 
-/// The `draft` rows without the arguments and the judge help of issue #223.
-fn without_the_draft_judge(answer: &mut Value) {
+/// The rows without the new options and the judge help of issue #223.
+fn without_the_new_options(answer: &mut Value) {
     let rows = answer["body"]["actions"].as_array_mut().unwrap();
     for row in rows {
+        let name = row["name"].clone();
+        for (_, new) in NEW_OPTIONS.iter().filter(|(own, _)| name == *own) {
+            let args = row["args"].as_array_mut().unwrap();
+            args.retain(|arg| !new.iter().any(|option| arg["name"] == *option));
+        }
         if !row["name"].as_str().unwrap().starts_with("draft.") {
             continue;
         }
@@ -1184,12 +1196,10 @@ fn a_team_home_view_answers_as_python() {
             let dropped = sources.remove("techinterviewhandbook-tech-interview-han-2");
             assert!(dropped.is_some(), "the recorded list held the source");
         }
-        // Intentional difference #223. The draft judge is new in Rust.
+        // Intentional differences: the draft judge (#223) and new options.
         if *path == "/api/actions" {
-            without_the_draft_judge(&mut got);
-            without_day_sources(&mut got);
-            without_the_draft_judge(&mut expected);
-            without_day_sources(&mut expected);
+            without_the_new_options(&mut got);
+            without_the_new_options(&mut expected);
         }
         if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));

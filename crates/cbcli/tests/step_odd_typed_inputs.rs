@@ -240,7 +240,10 @@ fn web_config_refuses_settings_indentation_before_locking() {
         files: &[PLAIN],
     });
     std::env::set_var("HOME", &home.home);
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     let ctx = Context::from_env().unwrap();
     let body = serde_json::json!({"key":"serve_port","value":"8801"});
@@ -308,7 +311,10 @@ fn web_card_review_hands_over_a_card_state_with_second_sixty() {
     let dist = home.home.join("public-cards");
     std::fs::create_dir_all(&dist).unwrap();
     std::env::set_var("HOME", &home.home);
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
     std::env::set_var("CAREERBREW_PUBLIC_CARDS", &dist);

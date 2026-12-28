@@ -145,7 +145,7 @@ def native(*flags: str, show: bool = False, ranked: list[str] | None = None, com
     binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or console.NATIVE_BIN)
     env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_STDOUT_TTY": "1" if show else "0"}
     env.pop("CAREERBREW_GROWTH_RANKED", None)
-    env |= {"CAREERBREW_NATIVE_RAW": "1" if raw else "0"} | ({"CAREERBREW_NOW": f"{on}T12:00"} if on else {})
+    env |= {"CAREERBREW_NATIVE_RAW": "1" if raw else "0"} | {"CAREERBREW_CHECK_DAY": on}
     if ranked is not None:
         env["CAREERBREW_GROWTH_RANKED"] = json.dumps(ranked)
     if flags[-1:] == ("--json",):  # a read for a view logs no event

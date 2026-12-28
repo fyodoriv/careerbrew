@@ -55,7 +55,10 @@ impl Home {
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
             .env("HOME", root.join("home"))
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             .env("TMPDIR", root.join("tmp"))
             .env("CAREERBREW_KEY_FILE", root.join("keys/backup.key"))
             .env("CAREERBREW_EVENTS", "on")

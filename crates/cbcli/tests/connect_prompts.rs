@@ -72,7 +72,10 @@ impl Talk {
             .env("HOME", &home.base)
             .env("USER", "synth-user")
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&home.data),
+            )
             .env("CAREERBREW_NOW", NOW)
             .env("CAREERBREW_NATIVE_BIN", BIN)
             .env("CAREERBREW_HTTP_FIXTURES", home.base.join("http"))
@@ -442,7 +445,10 @@ fn a_relative_memory_folder_is_saved_as_typed() {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &home.base)
-            .env("CAREERBREW_HOME", &home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&home.data),
+            )
             .env("CAREERBREW_NOW", NOW)
             .env("DO_NOT_TRACK", "1")
             .output()

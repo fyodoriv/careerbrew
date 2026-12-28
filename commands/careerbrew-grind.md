@@ -18,6 +18,8 @@ Then summarize it like `/careerbrew-checkup`: the verdict, open PRs, each failed
 
 Run `scripts/open-work.sh`. Continue each open PR and unmerged branch before you start new work. Get it green and merged, or wrap it up as a draft PR that lists what is pending, with a task issue for it (`AGENTS.md` "Task Management").
 
+Own work only: push to, merge, comment on or close a pull request or an issue only when the user owns it (they wrote it, or it is assigned to them). For any other item, show it and stop; act only after the user's explicit yes for that item.
+
 ## 3. Drain the queue
 
 ### List the queue, and check that the listing worked

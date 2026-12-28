@@ -75,7 +75,10 @@ impl Home {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.path("home"))
             .env("XDG_DATA_HOME", self.path("xdg"))
-            .env("CAREERBREW_HOME", self.path("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.path("data")),
+            )
             .env("CAREERBREW_EVENTS", "on")
             .env("DO_NOT_TRACK", "1")
             .env(
@@ -582,6 +585,7 @@ impl Checkout {
             std::fs::write(repo.join(file), "").unwrap();
         }
         std::fs::write(repo.join("private/machine.yaml"), format!("role: {role}\n")).unwrap();
+        careerbrew_vault::test_home::marked(repo.join("private"));
         std::fs::copy(
             env!("CARGO_BIN_EXE_careerbrew-native"),
             repo.join("target/release/careerbrew-native"),
@@ -662,6 +666,7 @@ fn a_corporate_machine_needs_no_careerbrew_home() {
 fn a_tilde_data_folder_keeps_its_corporate_role() {
     let home = Home::new();
     std::fs::create_dir_all(home.path("home/data")).unwrap();
+    careerbrew_vault::test_home::marked(home.path("home/data"));
     std::fs::write(home.path("home/data/.plaintext"), "").unwrap();
     std::fs::write(home.path("home/data/machine.yaml"), "role: corporate\n").unwrap();
     let env = [("CAREERBREW_HOME", "~/data")];

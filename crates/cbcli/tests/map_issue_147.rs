@@ -118,7 +118,10 @@ fn post_with(
         .env_clear()
         .env("HOME", &home.base)
         .env("PATH", "/usr/bin:/bin")
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_NOW", now)
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("DO_NOT_TRACK", "1")

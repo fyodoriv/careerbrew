@@ -26,6 +26,9 @@
 //!   ending in `..`, a bash version that is not ASCII digits;
 //! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
+#[path = "rust28b_day_gate.rs"]
+mod gate_part;
+pub(super) use gate_part::gate;
 #[path = "rust28b_day_rest.rs"]
 pub(crate) mod rest;
 #[path = "rust29o_day_run.rs"]
@@ -1072,9 +1075,9 @@ fn default_agentfiles(repo: &Path, home: &Path, installed: &[Installed]) -> Vec<
 /// step files; empty with no plugin. None refuses.
 pub(in crate::steps) fn plugin_preflight(
     ctx: &Ctx,
-    steps: &[Value],
-    installed: &[Installed],
+    plan: &crate::steps::rust15::Plan,
 ) -> Option<Vec<String>> {
+    let (steps, installed) = (plan.steps.as_slice(), plan.installed.as_slice());
     if installed.is_empty() {
         return Some(Vec::new());
     }
@@ -1097,7 +1100,7 @@ pub(in crate::steps) fn plugin_preflight(
         files.insert(p.root.join("Agentfile.yaml"));
     }
     let files: Vec<PathBuf> = files.into_iter().collect();
-    let found = check_facts(
+    let mut found = check_facts(
         &repo,
         &home,
         steps,
@@ -1106,6 +1109,12 @@ pub(in crate::steps) fn plugin_preflight(
         &files,
         Some(installed),
     )?;
+    // A step the gate left out is planned, not lost (issue #35).
+    for step in &plan.skipped {
+        found
+            .lost
+            .remove(&format!("unplanned Agentfile step: {}", step.step));
+    }
     let mut lines: Vec<String> = found
         .rows()
         .into_iter()
@@ -1506,6 +1515,59 @@ fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
         items: out,
         live,
     })
+}
+
+/// One pending session of the last work day. Its project name and saved next
+/// step show only where business text may show.
+fn carried_j(pending: &careerbrew_workday::morning::Pending, hidden: bool, terms: &[String]) -> J {
+    let mut row = vec![
+        ("id", s(pending.id.clone())),
+        ("day", s(pending.day.clone())),
+        ("handoff", J::B(!pending.next.is_empty())),
+    ];
+    if !hidden {
+        row.push(("project", s(pending.project.clone())));
+        if !pending.next.is_empty() {
+            let next = careerbrew_policy::outputs::redact(&pending.next, terms);
+            row.push(("next", s(next)));
+        }
+    }
+    J::M(row)
+}
+
+fn say_carried(rows: &[J], reopen: bool, say: &mut impl FnMut(&str)) {
+    let Some(first) = rows.first() else {
+        return;
+    };
+    let ask = if reopen {
+        "reopen each one now (work_session_reopen is on)"
+    } else {
+        "offer them to the user; open none until the user picks"
+    };
+    say(&format!(
+        "pending from {}: {} session(s); {ask}",
+        jt(first, "day"),
+        rows.len()
+    ));
+    for row in rows {
+        let (project, id) = (jt(row, "project"), jt(row, "id"));
+        let next = match jf(row, "handoff") {
+            Some(J::B(true)) if jt(row, "next").is_empty() => {
+                "a handoff is saved: careerbrew work session list --json"
+            }
+            Some(J::B(true)) => jt(row, "next"),
+            _ => "no handoff yet",
+        };
+        if project.is_empty() {
+            say(&format!("  {id}: {next}"));
+            say("    the project name is hidden here: run careerbrew day start in your terminal");
+            continue;
+        }
+        say(&format!("  {project} ({id}): {next}"));
+        say(&format!(
+            "    careerbrew work session open {project} --id <new session id>; sections: careerbrew work session handoff {id} template"
+        ));
+    }
 }
 
 /// The text lines `cmd_day_start` prints for the morning recheck: a count
@@ -2071,6 +2133,16 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             (false, why) => ("failed", why),
         }
     };
+    let handoff_questions = handoff
+        .items
+        .iter()
+        .filter(|item| item.get("section").and_then(Value::as_str) == Some("questions"))
+        .filter_map(|item| {
+            opt_text(item, "question")
+                .filter(|key| !key.is_empty())
+                .or_else(|| opt_text(item, "id"))
+        })
+        .collect::<Vec<_>>();
     let mut handoff = morning(root, &handoff)?;
     let J::M(fields) = &mut handoff else {
         return None;
@@ -2151,6 +2223,27 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         questions::close(root, "signin", why, day, None).ok()?;
     }
     record.push(("questions", J::L(asks)));
+    // Each other open recheck runs too. The handoff's own questions and the
+    // sign-in ask were checked above.
+    let mut checked = vec!["signin".to_owned()];
+    checked.extend(handoff_questions.iter().cloned());
+    let answered = questions::sweep(root, day, &rest::StartRechecks, &checked);
+    if !answered.unchecked.is_empty() {
+        let ids = answered.unchecked.iter().map(|id| s(id.clone()));
+        record.push(("unchecked", J::L(ids.collect())));
+    }
+    if !answered.closed.is_empty() {
+        record.push((
+            "answered",
+            J::L(
+                answered
+                    .closed
+                    .iter()
+                    .map(|(id, why)| J::M(vec![("id", s(id.clone())), ("why", s(why.clone()))]))
+                    .collect(),
+            ),
+        ));
+    }
     let moved = refresh
         .iter()
         .filter(|(r, _, _)| super::start::moved(r.status))
@@ -2192,6 +2285,26 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ));
     }
 
+    // #32: what the last work day left, and the sessions that lost their
+    // handoff (#60). The text names both first; it opens nothing.
+    let carried = careerbrew_workday::morning::carried(root, day).ok()?;
+    if !carried.is_empty() {
+        record.push((
+            "carried",
+            J::L(
+                carried
+                    .iter()
+                    .map(|p| carried_j(p, hidden, &terms))
+                    .collect(),
+            ),
+        ));
+    }
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).ok()?;
+    if !unsaved.is_empty() {
+        record.push(("handoff_missing", names(&unsaved)));
+    }
+    let reopen = settings.get("work_session_reopen") == Some(&Value::Bool(true));
+
     let stderr = if growth {
         crate::steps::rust30::keep_proposal(ctx, &repo)
     } else {
@@ -2209,6 +2322,10 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     } else {
         // Match cmd_day_start's say calls. A value can itself contain a newline.
         let mut say = |text: &str| stdout.push_str(&crate::steps::say_text(text, &terms));
+        say_carried(jl(&got, "carried"), reopen, &mut say);
+        for id in &unsaved {
+            say(&careerbrew_sessions::sessions::rebuild_line(id));
+        }
         for r in jl(&got, "refresh") {
             let st = jt(r, "status");
             let note = if super::start::moved(st) {
@@ -2286,6 +2403,23 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ));
         }
         say_handoff(jf(&got, "handoff")?, &mut say);
+        if jf(&got, "answered").is_some() {
+            for closed in jl(&got, "answered") {
+                say(&format!(
+                    "  question {} closed: {}",
+                    jt(closed, "id"),
+                    jt(closed, "why")
+                ));
+            }
+        }
+        if jf(&got, "unchecked").is_some() {
+            for id in jl(&got, "unchecked") {
+                if let J::S(id) = id {
+                    let why = careerbrew_workday::questions::NOT_CHECKED;
+                    say(&format!("  question {id} open: {why}"));
+                }
+            }
+        }
         say(&format!(
             "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)",
             refresh.len(),

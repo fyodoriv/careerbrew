@@ -13,16 +13,30 @@ mod catalog {
 const NOTE_223: &str = "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send";
 const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send";
 
-/// Intentional difference (#223): the recorded Python registry has no scored
-/// draft judge and no `--yes` on a draft save. The recorded digests prove that
-/// nothing else differs.
+/// Intentional differences: the recorded Python registry has no scored draft
+/// judge and no `--yes` on a draft save (#223), no `--skill` on `day handoff`
+/// (#1205), and none of `common::before_newer_options`. The recorded digests
+/// prove that nothing else differs.
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mut text = REGISTRY.replace(NOTE_223, NOTE_BEFORE_223);
+        let mut text = common::before_newer_options_json(REGISTRY)
+            .replace(NOTE_223, NOTE_BEFORE_223)
+            .replace(
+                "   \"day.loop\": {\n    \"archived\": \"append\"\n   },\n",
+                "",
+            );
         for help in [
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
             "the judge's new text; needed when a score is under 4",
+            "you asked and wait for an answer",
+            "focus or background: which projects matter now (none clears)",
+            "open sessions only before a meeting whose title has this text (none clears)",
+            "how many workdays before the meeting the window opens (default 1)",
+            "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
+            "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
+            "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
+            "print what to write the update from; sends nothing",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
@@ -45,6 +59,8 @@ fn python_registry() -> &'static str {
             (r"  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n", ""),
             (r" [--scores SCORES]\n                              [--rewrite REWRITE]", ""),
             (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
+            (r"\n                              [--skill SKILL]", ""),
+            (r"  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n", ""),
         ] {
             text = text.replace(new, old);
         }

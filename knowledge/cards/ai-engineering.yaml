@@ -47,8 +47,7 @@ cards:
     Mention durability and idempotency. To go deeper, look at timeouts when nobody answers.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -103,8 +102,7 @@ cards:
     wrong.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -162,8 +160,7 @@ cards:
     what is worth keeping.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -218,8 +215,7 @@ cards:
     a parent section for a small matching chunk.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -274,8 +270,7 @@ cards:
     set.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -328,9 +323,7 @@ cards:
     if the budget were halved, such as shorter context or a smaller model.
 
     '
-  match:
-  - 73e27b057b49
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -390,8 +383,7 @@ cards:
     where you rely on a clear instruction, extraction of the object and validation.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -418,8 +410,7 @@ cards:
     - Measuring only total time and missing the wait for the first piece.\n\n## In the interview\nExplain\
     \ why streaming improves how fast it feels without making the model faster. To go deeper, look at\
     \ cancelling a stream when the user leaves, and moderation when text is shown before it is fully checked.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -472,8 +463,7 @@ cards:
     access is removed.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -526,8 +516,7 @@ cards:
     how you would evaluate it.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -556,8 +545,7 @@ cards:
     \ it.\n\n## In the interview\nSay where the key lives in development and in production, and how you\
     \ rotate it. To go deeper, look at a browser app: call your own server and let the server hold the\
     \ key.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -614,8 +602,7 @@ cards:
     when a deletion fails halfway.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -670,9 +657,7 @@ cards:
     Set numbers and say what you would do if missed. To go deeper, ask how you measure them before launch.
 
     '
-  match:
-  - 32ff36c6e8f4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -727,8 +712,7 @@ cards:
     budget.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -753,8 +737,7 @@ cards:
     \ the calls.\n- Repeating a payment or email because the first reply was lost.\n\n## In the interview\n\
     Name which errors you retry, the backoff, the limit and the protection against double actions. Add\
     \ the fallback for when all tries fail.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -810,8 +793,7 @@ cards:
     actions.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -864,8 +846,7 @@ cards:
     access is removed.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -890,8 +871,7 @@ cards:
     \ mistakes\n- Asking the model in the prompt not to loop and nothing else.\n- No step or cost cap.\n\
     - Stopping silently with no handover.\n\n## In the interview\nGive the hard limit first, then detection,\
     \ then better feedback. To go deeper, ask how you would find the cause in traces.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -948,8 +928,7 @@ cards:
     checks should replace the judge.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1008,8 +987,7 @@ cards:
     when the receiver cannot refuse repeats.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1038,8 +1016,7 @@ cards:
     \ and arguments the model returns without checks.\n- Letting two tools share a name.\n\n## In the\
     \ interview\nShow that the model chooses and your code executes. To go deeper, look at argument validation,\
     \ permissions for risky tools, and what you do when the model asks for a tool that does not exist.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1091,8 +1068,7 @@ cards:
     Show a step by step isolation. Separate retrieval from generation, and change one thing at a time.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1145,8 +1121,7 @@ cards:
     Show the two formulas and say which limit binds first. To go deeper, ask about queueing and rate limits.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1201,8 +1176,7 @@ cards:
     results that differ between runs.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1262,8 +1236,7 @@ cards:
     code still does that.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1319,8 +1292,7 @@ cards:
     data is processed.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1374,9 +1346,7 @@ cards:
     and see what changes in the design.
 
     '
-  match:
-  - 298c21e55177
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1431,8 +1401,7 @@ cards:
     and storage cost.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1492,8 +1461,7 @@ cards:
     agent off or go back a version.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1548,8 +1516,7 @@ cards:
     chat or instruction tuning differs from raw prediction.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1613,8 +1580,7 @@ cards:
     never retry.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1669,8 +1635,7 @@ cards:
     To go deeper, look at ranking measures and how to build labels.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1729,8 +1694,7 @@ cards:
     ask how top-p differs and why outputs may still vary at the lowest value.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1783,8 +1747,7 @@ cards:
     and how you set a budget alarm.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1835,8 +1798,7 @@ cards:
     conversations.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1888,8 +1850,7 @@ cards:
     Connect tokens to cost, limits and odd failures. To go deeper, ask about byte pair encoding.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1944,8 +1905,7 @@ cards:
     you decide what to drop.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -1998,8 +1958,7 @@ cards:
     instructions.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2052,8 +2011,7 @@ cards:
     a new tool before adding it.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2107,8 +2065,7 @@ cards:
     the model that reads from the one that acts.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2159,8 +2116,7 @@ cards:
     Do the memory arithmetic. To go deeper, ask when you would not quantize.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2213,8 +2169,7 @@ cards:
     hybrid search, freshness and access control.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2269,8 +2224,7 @@ cards:
     cost, latency and testing come in.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2324,8 +2278,7 @@ cards:
     is better. That leads to an eval set.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2377,8 +2330,7 @@ cards:
     Describe detect, contain, recover and learn. To go deeper, ask which actions you would never automate.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2431,8 +2383,7 @@ cards:
     test tool selection.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2487,8 +2438,7 @@ cards:
     chunked generation is better than one very long reply.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2541,8 +2491,7 @@ cards:
     State the benefit, the cost and the test. To go deeper, ask how results are checked before merging.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2595,8 +2544,7 @@ cards:
     dynamic selection of examples similar to the input.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2654,8 +2602,7 @@ cards:
     It needs care with permissions and stale facts.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2708,8 +2655,7 @@ cards:
     Restraint is the point. Name the cheapest design first and the trigger that would make you add more.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2763,8 +2709,7 @@ cards:
     such as a short fixed part plus retrieved passages.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2818,8 +2763,7 @@ cards:
     Name the trade of price for delay. To go deeper, ask how you would make the job safe to re-run.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2874,8 +2818,7 @@ cards:
     judgement.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2928,8 +2871,7 @@ cards:
     for hours.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -2988,8 +2930,7 @@ cards:
     go deeper, ask what happens when the approval never comes.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3048,8 +2989,7 @@ cards:
     and which actions need a person''s approval.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3104,8 +3044,7 @@ cards:
     a smaller fixed set for every change and a larger one before release.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3134,8 +3073,7 @@ cards:
     \ steps in parallel.\n\n## In the interview\nSeparate waiting work from computing work, then name\
     \ the limit on concurrency. To go deeper, ask about rate limits, retries with growing delays and what\
     \ happens when one call of many fails.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3191,8 +3129,7 @@ cards:
     and when keyword search alone is enough.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3248,8 +3185,7 @@ cards:
     claims.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3304,8 +3240,7 @@ cards:
     cache management.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3356,8 +3291,7 @@ cards:
     using these two rates.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3412,8 +3346,7 @@ cards:
     use it.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3468,8 +3401,7 @@ cards:
     where synthetic inputs built from varied dimensions help.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3521,8 +3453,7 @@ cards:
     Point to where enforcement lives. To go deeper, ask what you would still keep private and why.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3548,8 +3479,7 @@ cards:
     \ the interview\nDescribe the boundary idea, that nothing unchecked crosses into your code. To go\
     \ deeper, look at services that force a schema, which greatly reduce syntax errors. Check the stop\
     \ reason, because a cut or refused reply can still be invalid, and values can still be wrong.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'
@@ -3603,8 +3533,7 @@ cards:
     them.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
   sources:
   - checked: '2026-12-23'

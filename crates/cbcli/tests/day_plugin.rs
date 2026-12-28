@@ -106,7 +106,7 @@ fn native(root: &Path, base: &Path, case: &Value) -> Command {
         .env_clear()
         .env("PATH", format!("{}/bin:/usr/bin:/bin", base.display()))
         .env("HOME", base)
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
         .env("CAREERBREW_NOW", str_of(&case["now"]))
         .env("CAREERBREW_ENCRYPT", "off")
@@ -415,7 +415,10 @@ fn the_next_plan_uses_the_fast_forwarded_plugin_checkout() {
             .env_clear()
             .env("HOME", &base)
             .env("PATH", "/usr/bin:/bin")
-            .env("CAREERBREW_HOME", &root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&root),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_ENCRYPT", "off")
             .env("DO_NOT_TRACK", "1")

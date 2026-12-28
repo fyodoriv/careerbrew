@@ -1,0 +1,3 @@
+crates/projects/src/levels.rs,keep-native,rust-00,Project levels and the meeting window (#20 #21)
+crates/cbcli/src/steps/project_levels.rs,keep-native,rust-00,Project levels in the session list and the day brief (#20 #21)
+crates/cbcli/tests/project_levels.rs,keep-native,rust-00,End-to-end cases for project levels and the meeting window (#20 #21)

@@ -117,6 +117,17 @@ pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
     home.path = format!("{}:{}", bin.display(), home.path);
 }
 
+/// A test-only switch works only in a marked home (#1577), so `base` marks
+/// it. A test of the missing mark sets `UNMARKED` in `home.env` instead.
+pub const UNMARKED: &str = "CAREERBREW_TEST_UNMARKED";
+
+fn mark_unless_told(home: &Home) -> &Path {
+    if !home.env.iter().any(|(key, _)| key == UNMARKED) {
+        careerbrew_vault::test_home::marked(&home.data);
+    }
+    &home.data
+}
+
 /// Mark only this temporary CLI fixture, outside its saved records.
 pub fn mark_test_owner(data: &Path) {
     std::fs::write(data.with_file_name(".data.careerbrew-test-owner"), "").unwrap();
@@ -188,7 +199,7 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .current_dir(repo())
         .env("PATH", &home.path)
         .env("HOME", &home.home)
-        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_HOME", mark_unless_told(home))
         .env("CAREERBREW_KEY_FILE", &home.key)
         .env("CAREERBREW_EVENTS", "on")
         .env("DO_NOT_TRACK", "1")
@@ -365,6 +376,16 @@ pub fn before_816(rel: &str, text: &str) -> String {
 /// (whose IV makes every encryption differ).
 pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     let original;
+    // An intentional difference (issue #5): each evidence line of a native
+    // promotion document ends with its claim label. Python wrote none.
+    let unlabelled;
+    let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if text.starts_with("# Promotion case:") => {
+            unlabelled = text.replace(" [self-reported]\n", "\n");
+            unlabelled.as_bytes()
+        }
+        _ => bytes,
+    };
     let bytes = if let Some(text) = std::str::from_utf8(bytes)
         .ok()
         .filter(|s| s.contains("closes promotion gap "))
@@ -855,8 +876,18 @@ pub fn keep(home: &Home) {
 
 pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
+    let mark = home.data.file_name().map(|name| {
+        let name = name.to_string_lossy();
+        home.data
+            .with_file_name(format!(".{name}.careerbrew-test-owner"))
+    });
+    let marked = mark.is_some_and(|mark| mark.is_file());
     std::fs::remove_dir_all(live).unwrap();
     copy_tree(&live.with_file_name("snap"), live);
+    // The snapshot can be older than the mark (#1577).
+    if marked {
+        careerbrew_vault::test_home::marked(&home.data);
+    }
 }
 
 #[allow(dead_code)]
@@ -1049,7 +1080,12 @@ pub fn walk_with(
         } else {
             let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
-            if rel != "logs/events.jsonl" && rel != SOURCE_COUNTS_FILE {
+            // Intentional difference #3: only Rust keeps the private links of
+            // the public cards.
+            if rel != "logs/events.jsonl"
+                && rel != SOURCE_COUNTS_FILE
+                && rel != "tutor/public-links.json"
+            {
                 let bytes = match std::str::from_utf8(&bytes) {
                     Ok(text) if run_page_summary(&rel) => without_source_counts(text).into_bytes(),
                     _ => bytes,
@@ -1154,6 +1190,10 @@ pub fn observe_configured(
 // Only the Rust Slack preview writes this extra record (#1766).
 // step_day_send checks it separately against the next confirmation.
 fn compare_python_files(args: &[&str], code: Option<i32>, files: &mut Vec<String>) {
+    // Intentional Rust difference (#58). session_ask_complete checks the receipts.
+    if args.starts_with(&["draft", "replace"]) || args.starts_with(&["work", "live", "cycle"]) {
+        files.retain(|line| !(line.starts_with("drafts/waiting/") && line.contains(".json ")));
+    }
     if args.starts_with(&["day", "send"]) && code == Some(2) && !args.contains(&"--yes") {
         files.retain(|line| !line.starts_with("day/slack-preview.json "));
     }
@@ -1738,6 +1778,66 @@ pub fn still(body: &str) -> String {
         out = format!("{out}{KEY}<saved>{rest}");
     }
     out
+}
+
+/// Options that the recorded Python help does not know: a project level and a
+/// meeting window (#20, #21), `--ask` on a promise (#119), and the session
+/// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
+/// recorded text.
+const NEWER_OPTIONS: &[(&str, &str)] = &[
+    ("\n                                   [--focus FOCUS]", ""),
+    (
+        "  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n",
+        "",
+    ),
+    ("\n                                   [--window-before WINDOW_BEFORE]", ""),
+    ("\n                                   [--window-days WINDOW_DAYS]", ""),
+    (
+        "  --window-before WINDOW_BEFORE\n                        open sessions only before a meeting whose title has\n                        this text (none clears)\n",
+        "",
+    ),
+    (
+        "  --window-days WINDOW_DAYS\n                        how many workdays before the meeting the window opens\n                        (default 1)\n",
+        "",
+    ),
+    (" [--parent PARENT] [--ask]\n", " [--parent PARENT]\n"),
+    ("  --ask            you asked and wait for an answer\n", ""),
+    (
+        " [--id ID] [--always-on] [--json]\n                                    project\n",
+        " [--id ID] [--json] project\n",
+    ),
+    (
+        "  project      the project's name (careerbrew work project list)\n\noptions:\n  -h, --help   show this help message and exit\n  --id ID      the agent tool's own id for the new session (not needed to get\n               the live one)\n  --always-on  the session keeps one background watch with a 30 minute\n               heartbeat; the watch pass names it when stuck\n",
+        "  project     the project's name (careerbrew work project list)\n\noptions:\n  -h, --help  show this help message and exit\n  --id ID     the agent tool's own id for the new session (not needed to get\n              the live one)\n",
+    ),
+    (" [--json] [--archived ID]\n", " [--json]\n"),
+    (
+        "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
+        "",
+    ),
+    (" [--sources]", ""),
+    (
+        "  --sources            print what to write the update from; sends nothing\n",
+        "",
+    ),
+];
+
+/// A help page without the newer options, as Python recorded it.
+pub fn before_newer_options(page: &str) -> String {
+    NEWER_OPTIONS
+        .iter()
+        .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
+}
+
+/// [`before_newer_options`] for the text of the registry file, where a line
+/// break is `\\n`.
+pub fn before_newer_options_json(text: &str) -> String {
+    let line = |text: &str| text.replace('\n', "\\n");
+    NEWER_OPTIONS
+        .iter()
+        .fold(text.to_owned(), |text, (new, old)| {
+            text.replace(&line(new), &line(old))
+        })
 }
 
 // Intentional Python difference #27. Restore only the exact changed wording

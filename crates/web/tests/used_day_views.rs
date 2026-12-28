@@ -84,7 +84,10 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         r#"{"items":[{"id":"synthetic","source":"synthetic","kind":"feed","key":"synthetic","headline":"Synthetic update","why":"Review requested","next":"Review","priority":2,"priority_why":"Synthetic","count":1,"at":"2026-11-20T09:45:00+00:00","status":"new","snooze_until":"","resolved":"","refs":["open"]}],"popups":[]}"#,
     );
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
@@ -433,7 +436,10 @@ fn malformed_key_keeps_draft_untouched(home: &std::path::Path) {
 
     let root = home.join("draft-data");
     fs::create_dir_all(root.join("out")).unwrap();
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::remove_var("CAREERBREW_ENCRYPT");
     fs::write(home.join("key"), "invalid-key").unwrap();
     fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();

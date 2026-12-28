@@ -4,7 +4,8 @@
 //!    `docs/README.md`;
 //! 2. every `tests/e2e/us-*` path that `docs/user-stories.md` names exists;
 //! 3. every regular file `tests/e2e/us-*` is named in `docs/user-stories.md`,
-//!    and names its own story id (`us-01-x.sh` says `US-01`).
+//!    and names its own story id (`us-01-x.sh` says `US-01`);
+//! 4. `AGENTS.md` is under 10,000 bytes (issue #3016).
 //!
 //! The script's `grep -q` patterns use the platform's POSIX basic regular
 //! expression engine. Names are sorted bytewise, like the script under
@@ -71,6 +72,13 @@ pub fn check(repo: &Path) -> (Vec<String>, bool) {
                 out.push(format!("check-docs: {t} does not name its story {id}"));
             }
         }
+    }
+
+    if std::fs::metadata(repo.join("AGENTS.md")).is_ok_and(|m| m.len() >= 10_000) {
+        out.push(
+            "check-docs: AGENTS.md is 10000 bytes or more: move text into docs/ and leave one line with a link"
+                .to_string(),
+        );
     }
 
     let ok = out.is_empty();

@@ -1,0 +1,2 @@
+crates/career/src/claims.rs,keep-native,rust-00,Label draft claims and hint at overclaims (#5)
+crates/cbcli/tests/honest_claims.rs,keep-native,rust-00,Synthetic cases for honest drafts (#5)

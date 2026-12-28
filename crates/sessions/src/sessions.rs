@@ -721,6 +721,30 @@ pub fn open_session(root: &Path, project: &str, ident: &str) -> Result<Value> {
     open_session_with_loop(root, project, ident).map(|(session, _)| session)
 }
 
+/// Minutes between the heartbeats of an always-on session's watch (#144).
+pub const HEARTBEAT_MINUTES: i64 = 30;
+
+/// Save the `--always-on` flag on the open session `target`, or with `set`
+/// false only read it. The flag stays until the session ends.
+pub fn always_on(root: &Path, target: &str, set: bool) -> Result<bool> {
+    let flag = |row: &Value| field(row, "always_on") == Some(&Value::Bool(true));
+    if !set {
+        return Ok(flag(must(&load(root)?, target)?));
+    }
+    changing(root, |state| {
+        let session = must(state, target)?.clone();
+        let current = state["sessions"]
+            .as_array_mut()
+            .expect("sessions")
+            .iter_mut()
+            .rev()
+            .find(|row| **row == session)
+            .expect("session");
+        current["always_on"] = json!(true);
+        Ok(true)
+    })
+}
+
 pub fn resource(value: &str) -> Result<String> {
     let raw = value;
     let value = value.trim();

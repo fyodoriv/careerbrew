@@ -28,7 +28,10 @@ fn run(home: &Home, envs: &[(&str, &str)], args: &[&str]) -> (i32, String) {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
         .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_NOW", CLOCK)
         .env("CAREERBREW_MODEL_SERVERS", "")
         .env("DO_NOT_TRACK", "1")

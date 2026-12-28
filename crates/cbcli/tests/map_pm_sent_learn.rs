@@ -33,7 +33,10 @@ fn root_in(home: &Path, name: &str) -> PathBuf {
     fs::create_dir_all(root.join("day")).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
     fs::write(root.join("settings.yaml"), "pm_slack: '#team-updates'\n").unwrap();
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     root
 }
 

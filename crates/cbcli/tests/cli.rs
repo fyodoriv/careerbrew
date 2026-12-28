@@ -129,7 +129,16 @@ mod oracle;
 
 /// Intentional difference (#223): `draft` has a scored judge and a `--yes` that
 /// the recorded Python pages do not know.
+/// #1205: nor do they know `day handoff --skill`.
 fn before_223(page: &str) -> String {
+    if page.starts_with("usage: careerbrew day handoff ") {
+        return page
+            .replace("\n                              [--skill SKILL]", "")
+            .replace(
+                "  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n",
+                "",
+            );
+    }
     if !page.starts_with("usage: careerbrew draft ") {
         return page.to_owned();
     }
@@ -208,7 +217,9 @@ fn native_help_matches_every_pinned_parser_page() {
                     .join(" ")
                     .contains("empty or differs from the gh login"));
             }
-            expected.push_str(&common::recorded_repair_help(&before_223(page)));
+            expected.push_str(&common::before_newer_options(
+                &common::recorded_repair_help(&before_223(page)),
+            ));
         }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
@@ -251,7 +262,10 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
         assert!(actual.stderr.is_empty());
         assert_eq!(text(&actual.stdout), page);
     }
-    let expected: String = pages.iter().map(|(_, page)| before_223(page)).collect();
+    let expected: String = pages
+        .iter()
+        .map(|(_, page)| common::before_newer_options(&before_223(page)))
+        .collect();
     assert_eq!(out, expected);
     for (key, value) in [
         ("COLUMNS", "120"),
@@ -553,7 +567,11 @@ fn bare_commands_report_every_required_argument_like_argparse() {
         let got = cmd.args(name.split('.')).output().unwrap();
         assert_eq!(code, 2, "{name}");
         assert_eq!(got.status.code(), Some(code), "{name}");
-        assert_eq!(before_223(text(&got.stderr)), stderr, "{name}");
+        assert_eq!(
+            common::before_newer_options(&before_223(text(&got.stderr))),
+            stderr,
+            "{name}"
+        );
         assert!(got.stdout.is_empty(), "{name}");
     }
     for (args, columns) in [

@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,7 @@ export async function isolatedServer(now: string, seedHome: (env: Record<string,
   const root = mkdtempSync(join(tmpdir(), "careerbrew-web-fixture-"));
   const home = join(root, "home");
   mkdirSync(home);
+  writeFileSync(join(root, ".data.careerbrew-test-owner"), "");  // #1577: test-only switches need the mark
   const env = {
     PATH: "/usr/bin:/bin",
     HOME: home,

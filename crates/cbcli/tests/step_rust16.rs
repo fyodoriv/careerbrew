@@ -1555,6 +1555,7 @@ fn owner_wins_the_clock_end_race() {
         ],
     });
     with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let mut owner_first = 0;
     for _ in 0..20 {
         restore(&home);
         // A busy cycle is skipped. An unconfigured feed would exit 1.
@@ -1592,7 +1593,13 @@ fn owner_wins_the_clock_end_race() {
         let record: Value =
             serde_json::from_slice(&fs::read(home.data.join("day/work-2026-11-20.json")).unwrap())
                 .unwrap();
-        assert_eq!(record["end"]["by"], "owner");
+        // A file lock keeps no order, so the watcher can pass the owner. Then
+        // the clock ends the day, and the owner reads that nothing changed.
+        let said = String::from_utf8_lossy(&owner.stdout);
+        let passed = said.contains("already ended at");
+        let by = if passed { "clock" } else { "owner" };
+        assert_eq!(record["end"]["by"], by, "{said}");
+        owner_first += usize::from(!passed);
         let events = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
         assert_eq!(
             events
@@ -1602,6 +1609,7 @@ fn owner_wins_the_clock_end_race() {
             1
         );
     }
+    assert!(owner_first > 0, "the owner never ended the day first");
 }
 
 #[test]

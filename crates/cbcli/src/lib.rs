@@ -587,7 +587,10 @@ fn keep_link(outcome: Outcome) -> Outcome {
     if outcome.code != UNSUPPORTED || !careerbrew_day::meetings::link_was_read() {
         return outcome;
     }
-    steps::rust16::fail(careerbrew_day::meetings::LINK_STOP, "US-59")
+    steps::rust16::fail(
+        careerbrew_day::meetings::link_stop(careerbrew_day::meetings::CalendarRead::Plan),
+        "US-59",
+    )
 }
 
 /// Python reads a plugin terms file that is gone as "no terms", so such a

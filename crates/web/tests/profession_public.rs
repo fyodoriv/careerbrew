@@ -56,7 +56,10 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
             .unwrap(),
     );
     std::env::set_var("HOME", home);
-    std::env::set_var("CAREERBREW_HOME", &data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", top.path().join("key"));
     std::env::set_var("CAREERBREW_CAREER_OPS_DIR", checkout);
     let owner_ops = top.path().join("owner-ops-root");

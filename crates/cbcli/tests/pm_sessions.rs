@@ -151,6 +151,7 @@ fn the_afternoon_phase_asks_once_and_holds_the_wrap_up() {
     for now in ["2026-12-02T17:10:00+00:00", "2026-12-02T18:00:00+00:00"] {
         let out = pass(&home, now);
         assert!(out.contains("do not ask again"), "{out}");
+        assert!(out.contains("no handoff for tomorrow until"), "{out}");
         assert!(!out.contains("ask the user once"), "{out}");
         assert!(!out.contains("wrap-up since"), "{out}");
         assert!(!out.contains("end of day by clock"), "{out}");

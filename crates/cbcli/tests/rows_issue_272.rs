@@ -33,7 +33,10 @@ fn command(home: &Path, clock: &str) -> Command {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_NOW", format!("{clock}+00:00"))
@@ -134,7 +137,10 @@ fn the_web_view_groups_runs_and_is_cached_for_a_minute() {
     let now = |value: &str| std::env::set_var("CAREERBREW_NOW", format!("{value}+00:00"));
     for (key, value) in [
         ("HOME", path.to_path_buf()),
-        ("CAREERBREW_HOME", path.join("data")),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(path.join("data")),
+        ),
         ("CAREERBREW_KEY_FILE", path.join("synthetic.key")),
         ("CAREERBREW_EVENTS", PathBuf::from("off")),
         ("DO_NOT_TRACK", PathBuf::from("1")),

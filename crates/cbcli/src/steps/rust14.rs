@@ -2299,7 +2299,7 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let questions = careerbrew_workday::questions::open_records(root, now.date_naive()).ok()?;
     let runs = careerbrew_sessions::agents::runs_at(root, now).ok()?;
-    let rows = careerbrew_workday::work_session::listing_rows(
+    let mut rows = careerbrew_workday::work_session::listing_rows(
         &inputs,
         &held,
         &runs,
@@ -2309,7 +2309,8 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
-    let stdout = if args.flag("json") {
+    super::project_levels::sort_sessions(root, &mut rows);
+    let mut stdout: String = if args.flag("json") {
         let cap = int_setting(&settings, "work_session_cap", 3)?;
         if show {
             owner_session_json(cap, &rows)?
@@ -2322,11 +2323,43 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(value) if !rows.is_empty() => careerbrew_day::py_str_ordered(value)?,
             _ => "3".to_owned(),
         };
-        careerbrew_workday::work_session::listing_says(&rows, &cap, show)
-            .iter()
-            .map(|say| super::say_text(say, terms))
-            .collect()
+        let mut says = careerbrew_workday::work_session::listing_says(&rows, &cap, show);
+        super::project_levels::fold_sessions(root, &rows, show, &mut says);
+        says.iter().map(|say| super::say_text(say, terms)).collect()
     };
+    if show && root.join("drafts/waiting").exists() {
+        let vault = careerbrew_sessions::context().ok()?;
+        let drafts = careerbrew_workday::work_session::waiting_drafts(&vault, now, terms).ok()?;
+        if !drafts.is_empty() {
+            if args.flag("json") {
+                let prefix = stdout.strip_suffix("}\n")?;
+                stdout = format!(
+                    "{prefix}, \"waiting_drafts\": {}}}\n",
+                    serde_json::to_string(&drafts).ok()?
+                );
+            } else {
+                stdout.push_str("Drafts waiting for you\n");
+                for row in drafts {
+                    if let Some(warning) = row["warning"].as_str() {
+                        stdout.push_str(&format!("- {warning}\n"));
+                        continue;
+                    }
+                    let s = |key: &str| row[key].as_str().unwrap_or_default();
+                    stdout.push_str(&format!(
+                        "- {} · {} · {} · {}",
+                        s("recipient"),
+                        s("topic"),
+                        s("age"),
+                        s("status")
+                    ));
+                    if !s("url").is_empty() && s("url") != s("recipient") {
+                        stdout.push_str(&format!(" · {}", s("url")));
+                    }
+                    stdout.push('\n');
+                }
+            }
+        }
+    }
     Some(Outcome {
         stdout,
         stderr: String::new(),
@@ -2377,6 +2410,9 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         ));
         if row.get("handoff_missing").is_some() {
             pairs.push("\"handoff_missing\": true".to_owned());
+        }
+        if row.get("always_on").is_some() {
+            pairs.push("\"always_on\": true".to_owned());
         }
         if let Some(actual) = row.get("session_start_actual") {
             pairs.push(format!(
@@ -2478,6 +2514,9 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         });
         if row.get("handoff_missing").is_some() {
             out.push_str(", \"handoff_missing\": true");
+        }
+        if row.get("always_on").is_some() {
+            out.push_str(", \"always_on\": true");
         }
         for key in ["wrap_requested_at", "handoff_at"] {
             out.push_str(&format!(", \"{key}\": "));

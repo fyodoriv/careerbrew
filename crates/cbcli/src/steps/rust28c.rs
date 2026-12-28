@@ -442,7 +442,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The short draft below prints no impact record and grades only the
     // built-in ladder at `senior`; the saved day's does both.
-    if impact || (sender && other_target) {
+    // Only the saved day's draft follows the standup board.
+    if impact
+        || (sender && (other_target || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
+    {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
@@ -542,7 +545,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .text("text")
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body);
-            let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let mut checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            add_claim_checks(&mut checks, &store, &ctx.root, text);
+            checks.extend(careerbrew_day::pm_hints::for_day(
+                &ctx.root,
+                &day.to_string(),
+                text,
+            ));
             let refs = careerbrew_day::pm_checks::unlinked_lines(text, &[]);
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();
@@ -950,7 +959,8 @@ fn send_saved_day(
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body)
                 .to_owned();
-            let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            let mut checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            checks.extend(careerbrew_day::pm_hints::for_day(&ctx.root, &day, &text));
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
             let send = build_send(
@@ -989,6 +999,8 @@ fn send_saved_day(
     }
     saved_grade_event(ctx, &draft.answer["ladder"]);
     let refs = pm_checks::unlinked_lines(&text, &ranked);
+    let mut checks = checks;
+    add_claim_checks(&mut checks, &store.store(), &ctx.root, &text);
     let why = draft.answer["why"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
@@ -1011,6 +1023,28 @@ fn send_saved_day(
         terms,
         started,
     ))
+}
+
+/// The claim hints of each send path (#5): a draft against the proof store.
+fn add_claim_checks(
+    checks: &mut Vec<careerbrew_day::pm_checks::Check>,
+    store: &careerbrew_vault::store::Store,
+    root: &std::path::Path,
+    text: &str,
+) {
+    let hints = match careerbrew_career::claims::load(store, root) {
+        Some(proofs) => careerbrew_career::claims::hints(&proofs, text),
+        None => vec![(
+            "claim-unchecked",
+            "the proof store could not be read: no claim was checked",
+            "work/proofs/records.jsonl".to_owned(),
+        )],
+    };
+    checks.extend(
+        hints
+            .into_iter()
+            .map(|(rule, fix, line)| careerbrew_day::pm_checks::Check { rule, line, fix }),
+    );
 }
 
 /// The same grade renderer applies to a task-only or a populated day log.
@@ -2791,10 +2825,16 @@ pub(super) fn next_step(
     let plan_path = ctx.root.join("day/plan.json");
     // Refusal must leave a fresh home without a day folder. Lock an existing
     // folder before reading its plan, or create it when the plan is ready.
-    let lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
+    let mut lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
         Ok(meta) if meta.is_dir() => Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         _ => return None,
+    };
+    let settings = if snapshot.is_none() && mode != meetings::CalendarRead::Check && lock.is_some()
+    {
+        meetings::SubscriptionSettings::capture(&store, &ctx.root)?
+    } else {
+        None
     };
     let cfg =
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
@@ -2807,34 +2847,58 @@ pub(super) fn next_step(
     today.calendar_read = mode;
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
-    let home = home(
-        &ctx.root,
-        today.day,
-        true,
-        true,
-        &|rel| {
-            rel == ".plaintext"
-                || rel == PROJECTS
-                || rel == GOALS
-                || rel == meetings::FILE
-                || rel == result_file
-                || matches!(
-                    rel,
-                    "work/sources.yaml"
+    let read_home = || {
+        home(
+            &ctx.root,
+            today.day,
+            true,
+            true,
+            &|rel| {
+                rel == ".plaintext"
+                    || rel == PROJECTS
+                    || rel == GOALS
+                    || rel == meetings::FILE
+                    || rel == result_file
+                    || matches!(
+                        rel,
+                        "work/sources.yaml"
                         | "work/connectors.yaml"
                         // Written when an Outlook sign-in expires.
                         | "work/outlook-auth.json"
                         | "work/feed/events.jsonl"
                         | "work/feed/originals.jsonl"
-                )
-                || planner_records(rel)
-                || output_terms_file(rel)
-                || also(rel)
-        },
-        SavedPlan::Read,
-        false,
-        false,
-    )?;
+                    )
+                    || planner_records(rel)
+                    || output_terms_file(rel)
+                    || also(rel)
+            },
+            SavedPlan::Read,
+            false,
+            false,
+        )
+    };
+    let mut home = read_home()?;
+    if let Some(settings) = settings {
+        drop(lock.take());
+        let calendar = careerbrew_day::loader::subscription_calendar(
+            &ctx.root,
+            &store,
+            &today,
+            home.files,
+            &cfg.inputs,
+        )?;
+        if !std::fs::symlink_metadata(ctx.root.join("day"))
+            .ok()?
+            .is_dir()
+        {
+            return None;
+        }
+        lock = Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?);
+        settings.unchanged(&store, &ctx.root)?;
+        // A writer may have saved today's plan while the GET was in flight.
+        home = read_home()?;
+        today.calendar_snapshot = Some(calendar);
+    }
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(

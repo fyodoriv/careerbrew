@@ -40,7 +40,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.root())
-            .env("CAREERBREW_HOME", self.root())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.root()),
+            )
             .env("CAREERBREW_KEY_FILE", self.root().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2027-01-04T09:00:00+00:00")
@@ -103,7 +106,10 @@ impl Home {
 fn concurrent_adds_keep_each_returned_id_with_its_title() {
     let home = Home::new();
     // The library reads the data root from the environment.
-    std::env::set_var("CAREERBREW_HOME", home.root());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.root()),
+    );
     for _ in 0..10 {
         home.write("work/tasks.yaml", "tasks: []\n");
         let added: Vec<(String, String)> = std::thread::scope(|scope| {

@@ -1,5 +1,13 @@
 # Rust migration plan
 
+Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
+A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
+Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
+Slack reply links can include the parent timestamp and channel. Rechecks use the feed thread key.
+One recovery row counts unreadable receipts alongside the healthy drafts. The report uses feed metadata and never previews the saved reply.
+The optional `operator_sends_drafts` setting refuses send-only questions. The recorded Python answers stay unchanged.
+`session_ask_complete` checks the new behavior separately from the old file snapshots.
+
 For climbing stairs (#431), the Rust reference counts one transition per addition at the exercise sizes and their geometric midpoint.
 Both checks call `climb_stairs`. Each call returns its own step count and serializes only the answer.
 This intentionally differs from timing Python. Growing integers and decimal formatting can dominate the native CPU time.
@@ -138,6 +146,7 @@ Anchor: https://web.dev/articles/cls and the interview drill skill's recall step
 
 Intentional differences from Python in the native CLI and web app
 
+- `standup_prep_minutes` (#39) is a native-only setting, off by default. When it is set, the day watcher builds the standup page before the standup, and `day watch status` adds a `standup page:` line. The settings lists name it only after `config set` stored it.
 - With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. The weekly report also says `no data yet` for each missing score. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
 - `cards next --answer ID` reveals one answer and its explanation, when available, without grading. The native help page lists the flag. Spell out `--answer` to reveal it. The ordinary queue still hides answers, and ambiguous prefixes keep the recorded Python diagnostics.
 - `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
@@ -9574,6 +9583,12 @@ it. The other five stay `python`, each for its own reason:
 A shared native git adapter with a fake-git fixture is still the way to serve
 these; it needs the parity harness to accept a per-test `PATH`.
 
+**Native-only start gate and merge rule (2026-12-28, #54, #106).** These are
+intentional differences from the frozen Python program: the `day start --gate`
+flag, and the settings `work_gate_root`, `work_gate_sync`,
+`work_gate_seconds` and `sessions_merge_own_approved`. The settings stay out
+of the default list, so the recorded `config` answers do not change.
+
 **rust-28b, `day.start --update-only` (2026-12-01, #452).** The update
 every active `/work` turn runs now runs in Rust
 (`crates/cbcli/src/steps/rust28b_start.rs`, cases in
@@ -9839,10 +9854,8 @@ evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
 header, a `gh` killed by a signal, and stored rows with one id twice.
 Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
 the rest need an HTTPS client and the secret readers), a plugin (its
-sources, policy and `command` runs), a `~user/` or `..` notes path, a
-notes file with an owner edit careerbrew has not read yet (its parse
-rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
-indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+sources, policy and `command` runs), a notes path or file in
+"Project notes cases that still need Python (#3023)", a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
 
@@ -12272,7 +12285,11 @@ No census row changes: the three commands were already native, for fewer homes.
 Update (#2371): a subscribed calendar link is now read as Python reads it.
 It has no size bound, and its 30 seconds limit each network step, not the whole read.
 The time a link takes does not count against the Outlook sign-in.
-Requests that wait for the same web cache wait with the calendar fetch.
+The web planner releases its server's rebuild lock while reading a subscription (#2763).
+`day next` releases the day directory lock and rereads the saved plan after taking it again.
+Each request checks its settings after the wait and reuses its calendar once.
+If the settings changed, the request stops before saving a plan or caching a response.
+The message tells the caller to run the command again or reload the page.
 A link is fetched once: when the native program cannot read what it got, it stops with one sentence and does not hand over to Python.
 A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is reported as `ValueError`.
 A Windows zone block that differs from its zone gives the times of its events by its own offsets.
@@ -13949,6 +13966,10 @@ A save error after that point ends the command with exit 1. It never starts a se
 
 A stored direct batch now uses the live declaration and a nonblocking cycle lock.
 Rust reads the batch under the feed lock and clears it once.
+Intentional difference from Python (#105): each nonempty `CAREERBREW_FEED_CYCLE_ID` selects its own stored sources, acquisition times, failures and event IDs.
+The feed file keeps the original top-level batch for unnamed calls and old records.
+A damaged named batch stops cleanup and points to `careerbrew data edit work/feed/feed-cycle.json`.
+The feed lock protects the whole update, including removal of named batches after completion or 24 hours of inactivity.
 It promotes only completed, non-personal evidence into each local day, even when another source is missing.
 A gap returns 1 in text and JSON. A busy cycle returns 2 and leaves the batch unchanged.
 Saved standup rows still need Python to decide whether to publish. An unreadable batch hands over before locking.
@@ -15513,8 +15534,8 @@ When a command group grows, its diagnostic must list every choice in the live gr
 Work collect checks the project note destinations before it starts a plugin
 command. It stores the evidence with its original field types. The note writer
 reads date-only and local timestamps and converts evidence fields to text as
-Python does when it matches projects and writes notes. An unread edit can
-send the command to Python before any source runs. Run pages read the
+Python does when it matches projects and writes notes. An unread edit is
+imported natively since #3023. Run pages read the
 current report list and assign a time and sequence after collection. A prior
 sequence stored as decimal text or as a JSON float can set the next number.
 
@@ -16699,6 +16720,13 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
 
+## Test-only switches need the test mark (#1577)
+
+Intentional difference from the recorded Python answers: Python obeys a test switch such as `CAREERBREW_NOW` in every home.
+The native programs remove it unless the data root has the test mark ([test-switches.md](test-switches.md)).
+`crates/cbcli/tests/test_switches.rs` names both sides.
+The Python day plan and log pass their day to `work check list` in `CAREERBREW_CHECK_DAY`, not in `CAREERBREW_NOW`.
+
 ## Concurrent profession marks (#1568)
 
 Rust intentionally differs from Python when saves overlap.
@@ -16993,6 +17021,16 @@ These are intentional differences from the answers recorded from Python.
 - **Pivot**: if 1 or more bet commands wait more than 5 seconds for the lock, move the slow work outside it.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
 
+## Day start carries pending sessions over (#32, #48)
+
+These are intentional differences from the answers recorded from Python.
+
+- `day start` names first the pending sessions of the last work day and each session archived in the app without a handoff. Its JSON gets `carried` and `handoff_missing` only when they hold a row.
+- `work session handoff <id> template` prints the filled handoff sections. Python saved the word `template` as the handoff.
+- A template request never hands over to Python. When it cannot be served, it saves nothing and prints an `error:` line with exit code 2.
+- Where business text is hidden, `carried` rows hold no project name.
+- The setting `work_session_reopen` is new. `config list` names it only after `config set` stored it.
+
 ## Keyed proof ids and snapshot names (#673)
 
 An intentional difference from Python.
@@ -17015,6 +17053,125 @@ These answers differ on purpose:
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
 
+## Work steps for a team or an on-call week (issue 35)
+
+- Native only: a work step may name `teams:` and `oncall: true`. The Python
+  program refuses these fields, so no recorded answer holds them.
+- A plan without the fields is unchanged, so the recorded plans still hold.
+
+## Claim labels in promotion drafts (#5)
+
+This differs from the recorded Python answers on purpose.
+
+- Each evidence line of a native promotion document ends with its claim label: `[done, led]` and the like from a judged
+  proof with the same link, else `[self-reported]`. A proof store that cannot be read adds one `Missing source:` line.
+- `day send` adds the content checks `claim-role`, `claim-not-done` and `claim-unchecked`.
+- `common::file_line` and the sealed replan case of `step_rust25` remove `[self-reported]` before they compare. The
+  `honest_claims` suite holds the labels and the checks.
+
+## Sent asks are kept: an intentional difference from Python (#119)
+
+`work promise add --ask` records a sent ask; Python has no `--ask`.
+Without it the line is a promise, as before, also when it ends with `?`.
+The record carries `ask` and, for a Slack message link, `thread` and the send time.
+The handoff lists open asks under "Waiting on others", `draft replace` names the open ask of the thread, and a reply in the thread closes it.
+The handoff hides private terms in the ask text and link, in the JSON form too.
+When work records may not show, it holds no text and no link, only the count of the rest.
+The stats and outcomes of promises leave asks out.
+No recorded Python answer holds such a line, so the answers stay as they are.
+`crates/cbcli/tests/step_asks.rs` holds the native answers.
+
+## Daily update hints (#53, #44, #252)
+
+Intentional differences from Python: `day send` also gives the `shared-only`, `standup-left-out`, `vague-tomorrow` and `format-*` hints.
+`pm_standup_draft` is a native setting, off by default; Python does not read it.
+
+**Saving a run lesson (issue #1205).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `day handoff add lessons <text> --skill <name>` saves a dated lesson.
+- A personal checkout that can push gets it in `skills/careerbrew-<name>/LESSONS.md`; a pull-only or corporate checkout gets it in `lessons/<name>.md` in the private store.
+- The recorded registry, help page and `/api/actions` row lack `--skill`.
+  The `step_registry`, `cli` and `rows_2088_component_answers` suites remove it before they compare.
+
+## Questions of the work day stay true: an intentional difference from Python (#143)
+
+- A stored recheck command runs only when a command on this machine saved it. Python ran each stored command.
+- `day start` and `day end` run each open recheck and print each question that closed.
+- All the rechecks of one start or end get 20 seconds. The others stay open as `not checked, time limit`.
+- A recheck command runs in its own process group, and the time limit ends the group.
+- A person at a terminal may leave the recheck out of `day question add` and `work session ask`.
+- `work session ask` takes the id of a running session loop (#41).
+
+## Public study cards hold nothing private (#3)
+
+New in Rust. These answers differ from Python on purpose:
+
+- Python wrote a `match` list on each public card: hashes of private questions. `cards publish`
+  and the card refresh now write no `match`. The links are in `tutor/public-links.json` in the
+  private store, and each reader adds them to the cards in memory.
+- A public card names the version of the explainer prompt `explainer`, not `prompt`.
+- `cards public-check` also fails, with file and line, on any other key and on a `me-` or `mine-` id.
+- The first read in a checkout that held the links takes them from the git history of the card
+  files. A shallow clone has no such history, so there a linked public card can show as new.
+- The replay test `step_map_b` removes `match` and renames `prompt` in the recorded public card
+  files before it compares them. It adds the new check line for a `match` key.
+- The replay snapshot leaves out `tutor/public-links.json`.
+- The card files changed, so two tests no longer compare the recorded Python digests of them.
+  `committed_deck_fields` and `every_committed_card_passes_the_public_check` check the new files.
+
+**The daily lesson (issue #279).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `teach next` takes `--daily`. The recorded registry and help page do not have it.
+- The `daily_lesson` setting is new and off. The settings listing, the `/api/config` view and the known-key list name it only after `config set` stored it.
+
+## Project levels: an intentional difference from Python (#20)
+
+`work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
+A home where no project has a level or a window gets the same output as before.
+
+## Claim check and manager rating (#7, #9)
+
+This is new in Rust, so no recorded Python answer exists for it.
+
+- `work proofs list --check <file>` is a native-only option. It checks a draft and lists no proofs.
+- `work proofs save` reads a `rating:` mapping as the manager's rating, not as a proof.
+- A promotion document starts with the saved rating. With no rating it is the same as before.
+  The `claim_check` suite holds the rules.
+
+## Intentional project notes differences from Python (#3023)
+
+- `work collect` imports an unread owner edit natively.
+  The projects file holds the same data as after Python.
+  The native writer sorts the keys and indents lists another way.
+  `step_rust3023_notes` compares it as data with the recorded Python answer.
+  The native write also leaves `work/.projects.yaml.lock`, which Python did not make.
+- A notes path that starts with `~user` gives one `error:` line with the fix, and exit 1.
+  The sources are still saved.
+  Python expanded the path of a real account and wrote the note there.
+  For an unknown account, Python's `Path.expanduser` raised `RuntimeError`.
+- A note added to a file in the data folder goes after the text that is in the file at write time.
+  An edit saved during the run stays, and the next run imports it.
+
+### Project notes cases that still need Python (#3023)
+
+Each case needs a native answer before Python leaves the program.
+
+- `work collect` hands over for these notes paths:
+  a path with a `..` part, a path that starts with `./`, a `~/` path with no `HOME`,
+  a destination that is not a regular file,
+  and a file outside the data folder that is not UTF-8.
+- `work collect` also hands over when `work/memory-sync.json` cannot be read.
+- After a plugin command or a connector request, `work collect` cannot hand over.
+  A later refusal gives exit 2 and `collection could not finish after an external operation`.
+- `work project memory sync` hands over for a `~user` notes path,
+  a `memory` value that is not text, a destination that is not a regular file,
+  an unreadable file in the data folder, and an unreadable `work/memory-sync.json`.
+- `work project absorb` hands over for a `~user` notes path,
+  a destination that is not a regular file,
+  and a missing parent folder outside the data folder.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
@@ -17024,3 +17181,10 @@ These answers differ on purpose:
 
 `day send` has a new `--sources` flag that the retired Python program never had.
 The saved Python help and action list leave it out, and the tests remove it from the native answer before they compare.
+
+## The watch pass closes archived sessions: an intentional difference from Python (#145)
+
+`day loop pass` takes `--archived <id>`.
+It saves a handoff for each open session that was archived in the app, and then ends it.
+The pass JSON adds `sessions` (ids and actions) only when it touched one.
+`work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
