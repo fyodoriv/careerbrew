@@ -957,6 +957,8 @@ fn an_import_reads_the_pinned_clock_as_the_shared_reader_does() {
         let done = Command::new(BIN)
             .args(["work", "project", "import", sheet.to_str().unwrap()])
             .env_clear()
+            // The import refuses without a user home.
+            .env("HOME", temp.path())
             .env("CAREERBREW_HOME", &home)
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", pin)
