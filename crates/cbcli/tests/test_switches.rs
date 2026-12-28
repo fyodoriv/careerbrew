@@ -85,3 +85,48 @@ fn every_test_named_switch_is_listed() {
         .collect();
     assert!(unlisted.is_empty(), "{unlisted:?}");
 }
+
+/// The Python day plan and log ask which checks are due on their own day. They
+/// name it in `CAREERBREW_CHECK_DAY`, which works in every home.
+#[test]
+fn an_unmarked_home_lists_the_checks_due_on_the_requested_day() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = base.join("data");
+    std::fs::create_dir(&root).unwrap();
+    let run = |args: &[&str], day: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .current_dir(repo())
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &base)
+            .env("CAREERBREW_HOME", &root)
+            .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+            .env("CAREERBREW_ENCRYPT", "off")
+            .env("DO_NOT_TRACK", "1")
+            .env("CAREERBREW_CHECK_DAY", day)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(
+        &["work", "check", "add", "metrics read", "--every", "1w"],
+        "",
+    );
+    run(&["work", "check", "done", "metrics read"], "");
+    let due = ["work", "check", "list", "--due", "--json"];
+    let today = run(&due, "");
+    assert!(!today.contains("metrics read"), "{today}");
+    let later = run(&due, "2099-01-01");
+    assert!(later.contains("metrics read"), "{later}");
+    let python = repo().join("src/careerbrew/work/growth.py");
+    if let Ok(source) = std::fs::read_to_string(python) {
+        assert!(source.contains("\"CAREERBREW_CHECK_DAY\": on"));
+    }
+}
