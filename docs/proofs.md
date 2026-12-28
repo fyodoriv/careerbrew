@@ -153,6 +153,9 @@ Run `careerbrew work proofs list --week-page` once a day, before you send the da
 - Each item goes into `work/one-to-one/week-<monday>.md` in your data folder. Led items go under "How I led", the rest under "Done".
 - The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
 - An item with the same link is changed, never repeated. Only lines with a status that this step writes change. Your own lines, `- [ ]` and `- [x]` included, stay.
+- Words you add after an item stay when a newer update changes its words. If you change the generated words themselves, your words stay and only the status and place can change.
+- Only lines under headings that this step writes change. A copy of a line under your own heading stays as it is.
+- The page, the draft and the index are saved under the lock of `careerbrew data edit`, so a save from the editor is not lost.
 - When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
 - A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
 - Ratings and predictions are never changed. Nothing is written to a shared document.
@@ -173,7 +176,7 @@ Without the file the page is as above. With it:
 
 - Each direction gets "How I led", "Done" and "Next", in the order of the file. A week page that already exists keeps the order of its sections.
 - A line belongs to the first direction whose word it names, as a whole word, in any letter case. The rest go under "Other".
-- "Next" holds the lines under Tomorrow, Next and Plan of the last sent update, marked `[next]`. A newer update replaces them. Blockers are left out.
+- "Next" holds the lines under Tomorrow, Next and Plan of the last sent update, marked `[next]`. A newer update replaces them; a line with your words in it stays. Blockers are left out.
 - A week with a record in the [one-to-one log](#predict-a-one-to-one) gets "Notes" and "Action items" headings. careerbrew never changes the text under them.
 - `work/one-to-one/index.md` links each week page, newest first. careerbrew only adds missing links, so your lines and notes beside a link stay.
 - Lines under "Notes" and "Action items" are never moved, changed or removed.
