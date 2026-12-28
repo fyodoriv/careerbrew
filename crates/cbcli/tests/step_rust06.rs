@@ -263,8 +263,13 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
     let import = |side| {
         let paired = join(&corporate, side);
         std::fs::copy(&path, &input).unwrap();
-        let imported = observe_current(&corporate, &["sync", "import", &input], side);
+        let mut imported = observe_current(&corporate, &["sync", "import", &input], side);
         assert_eq!(imported.code, Some(0), "{imported:?}");
+        // Intentional difference (#3142): the import saves the settings under
+        // their lock, so it leaves the lock file. The record lacks it.
+        imported
+            .files
+            .retain(|row| !row.starts_with(".settings.yaml.lock "));
         let settings = std::fs::read_to_string(corporate.data.join("settings.yaml")).unwrap();
         assert!(settings.contains("target_level: senior"), "{settings}");
         json!([oracle::result(&paired), oracle::result(&imported)])
