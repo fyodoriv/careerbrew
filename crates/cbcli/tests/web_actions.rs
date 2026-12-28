@@ -178,7 +178,8 @@ fn the_registry_keeps_its_confirm_and_list_rules() {
 
 #[test]
 fn decrypt_needs_a_confirm_and_then_opens_the_files() {
-    let home = action_home("");
+    // Keep startup view writes out of the file tree while decrypt scans it.
+    let home = action_home("web_cache_seconds: 0\n");
     std::fs::write(home.data.join("profile.yaml"), "name: Synthetic test\n").unwrap();
     let sealed = command(&home, NOW, &["data", "encrypt"]).output().unwrap();
     assert!(sealed.status.success(), "{sealed:?}");
