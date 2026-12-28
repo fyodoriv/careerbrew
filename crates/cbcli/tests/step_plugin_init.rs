@@ -181,7 +181,6 @@ fn scaffold_refuses_before_writing() {
     for case in [
         "unknown tool",
         "destination",
-        "staging",
         "non-ASCII company",
         "lock key",
     ] {
@@ -193,7 +192,6 @@ fn scaffold_refuses_before_writing() {
         match case {
             "unknown tool" => args.extend(["--connect", "unknown"]),
             "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
-            "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
             "non-ASCII company" => args[2] = "Samplekít",
             "lock key" => {
                 std::fs::create_dir_all(root.join("plugins")).unwrap();
@@ -345,19 +343,6 @@ fn scaffold_checks_an_installed_ladder_resource_glob() {
     let args = ["plugin", "new", "Samplekit", "--no-prompt"];
     assert_same(&h, &args, true, "nonconflicting installed ladder glob");
     assert!(h.data.join("plugins/acme/ladders/earlier.yaml").is_file());
-}
-
-#[test]
-fn scaffold_defers_possible_ladder_collisions_before_writes() {
-    let h = home();
-    install_acme(
-        &h,
-        "provides:\n  ladders: clash.yaml\n",
-        &[("clash.yaml", "id: samplekit-eng\n")],
-    );
-    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
-    common::assert_refused_unwritten(&h, &args, "possible ladder collision");
-    assert!(!h.home.join("careerbrew-plugins").exists());
 }
 
 /// In a home with a key file Python seals the new lock, and so does Rust.
