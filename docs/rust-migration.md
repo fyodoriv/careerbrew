@@ -17267,3 +17267,9 @@ Python refuses `~` only.
 The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
 On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
 Python does not have this.
+
+## A gain saved during a judge stays: an intentional difference from Python (#3061)
+
+`career gain add` and the save of `career gain judge` take the ledger lock and read the ledger again.
+The judge changes only its own row, and files no second follow-up task when another run judged that gain.
+Python writes its old copy back.
