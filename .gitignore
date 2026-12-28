@@ -336,6 +336,7 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/test_switches.rs
+!/crates/cbcli/tests/skill_gaps.rs
 !/crates/cbcli/tests/groups/
 /crates/cbcli/tests/groups/*
 !/crates/cbcli/tests/groups/*.rs

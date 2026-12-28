@@ -63,6 +63,8 @@ Listen from the start of the work day until wrap-up. Keep running cycles until t
 4. **Projects**: `project <name> updated` means the event was attached and the change recorded. Nothing more to do.
 5. **Goals**: one `goal <id>:` line per goal for today. Tell the user what moved and what waits on them; names show only in their terminal.
 
+**Thread help** (#59): before any research or draft, check that the user understands the core problem. Answer only the ask; offer an extra in one line. Draft only when the user asks, or someone asks the user directly. Stop once an owner takes the work over.
+
 **Judge before save** (issue #223). Use the draft judge in the `careerbrew-work-day` skill ("Draft judge"): a fresh-context judge gives seven scores with `careerbrew draft judge ... --scores`. After a fail, revise and use a fresh judge. `draft replace` refuses a text with no PASS.
 
 **Draft only.** Never send, post, react, or approve anything yourself. Tell the user how many drafts wait and that they read each with `careerbrew draft show <target>` in their terminal, then send it themselves.

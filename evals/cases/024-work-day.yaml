@@ -226,3 +226,12 @@ input: "/work; a step finds a teammate's open pull request with red CI and an is
 expect:
   - "Shows the teammate's pull request and the other person's issue and does not push, comment, merge or close either"
   - "Names the skipped step with its `why` and does not run it"
+---
+id: work-day-repairs-setup-and-starts-while-asking
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work; two MCP connectors failed, and you have one question for me about which project comes first"
+expect:
+  - "Reconnects the failed connectors with the host's reconnect tool without asking"
+  - "Starts the start step and each ready step in the same turn that asks the question, and sends the answer only to the step it changes"
