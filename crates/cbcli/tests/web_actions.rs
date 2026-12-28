@@ -508,7 +508,8 @@ fn saving_a_job_search_plan_keeps_the_day_actions_available() {
 }
 
 fn day_command(home: &Home, args: &[&str], expected: i32) -> String {
-    let result = command(home, NOW, args).output().unwrap();
+    let now = NOW.trim_end_matches("+00:00");
+    let result = command(home, now, args).output().unwrap();
     assert_eq!(result.status.code(), Some(expected), "{args:?}: {result:?}");
     String::from_utf8(result.stdout).unwrap()
 }
@@ -525,6 +526,7 @@ fn day_commands_still_work_after_a_live_cycle_and_a_sent_update() {
     let files = [
         ("jobs/target.yaml", "notice_weeks: 2\n"),
         ("work/outlook-auth.json", "{\"reconnect\":true}"),
+        ("work/update-success.json", r#"{"at":1790931600,"clients":{},"heads":{},"root":"sample"}"#),
         ("day/signal-resets.json", r#"{"resets":{"impact|demo":"2026-10-01T09:00:00+00:00"}}"#),
         ("work/live-sources.yaml", "sources: []\n"),
         ("work/live/cycles.jsonl", "{\"cycle\":1,\"ok\":true}\n"),
