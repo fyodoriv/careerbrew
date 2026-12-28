@@ -2221,7 +2221,7 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
             assert!(links.is_empty(), "{id}: {links:?}");
             assert!(shown[1].contains("The web app did not open"), "{shown:?}");
             assert!(
-                shown[1].contains(&format!("-group careerbrew-open-error-{nid} ")),
+                shown[1].ends_with(&format!("-group careerbrew-open-error-{nid}")),
                 "{shown:?}"
             );
             assert!(
@@ -2322,6 +2322,10 @@ fn a_terminal_notifier_click_reports_a_failed_web_launch() {
             std::thread::sleep(std::time::Duration::from_millis(300));
             lines(&log)
         };
+        // A real click has /usr/bin on its PATH. The test PATH holds stubs
+        // only, so `env` is named in full.
+        assert!(command.starts_with("env "), "{command}");
+        let command = format!("/usr/bin/{command}");
         let click = || {
             let mut cmd = Command::new("/bin/sh");
             cmd.args(["-c", &command]);
