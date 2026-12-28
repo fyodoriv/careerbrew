@@ -82,6 +82,12 @@ impl Parsed {
     }
 }
 
+// A prefix must never reveal a card or change the legacy ambiguity diagnostics.
+// Both parsers check exact spellings before they look for abbreviations.
+fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
+    !(command == "cards.next" && option == "--answer") && option.starts_with(prefix)
+}
+
 struct Spec<'a> {
     name: &'a str,
     flag: Option<&'a str>,
@@ -367,7 +373,7 @@ pub(crate) fn parse_command(
                 None => {
                     let mut near = specs
                         .iter()
-                        .filter(|s| s.flag.is_some_and(|f| f.starts_with(flag)));
+                        .filter(|s| s.flag.is_some_and(|f| matches_prefix(name, f, flag)));
                     let Some(spec) = near.next() else {
                         // A word after it may be its value or a positional.
                         let alone = attached.is_some()
@@ -804,6 +810,33 @@ mod tests {
         assert_eq!(got.int("rank"), Some(1));
         assert!(parse(&r, "day.check", &words("--json=false")).is_none());
         assert!(parse(&r, "work.project.list", &words("--status=invalid")).is_none());
+    }
+
+    #[test]
+    fn revealing_a_card_requires_the_full_flag() {
+        let r = reg();
+        for prefix in ["--", "-"] {
+            let help = if prefix == "-" {
+                "-h, --help"
+            } else {
+                "--help"
+            };
+            let input = format!("{prefix}=1");
+            assert_eq!(
+                read(&r, "cards.next", &words(&input)),
+                Some(Read::Error(format!(
+                    "ambiguous option: {input} could match {help}, --count, --json"
+                )))
+            );
+        }
+        assert!(matches!(
+            read(&r, "cards.next", &words("--ans c1")),
+            Some(Read::Error(_))
+        ));
+        for input in ["--answer c1", "--answer=c1"] {
+            let parsed = parse(&r, "cards.next", &words(input)).unwrap();
+            assert_eq!(parsed.text("answer"), Some("c1"));
+        }
     }
 
     #[test]
