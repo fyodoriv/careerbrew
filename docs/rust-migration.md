@@ -16496,3 +16496,14 @@ Intentional difference from Python: the board, update failure lines, news,
 switch plan, local goal and judge evidence hide a term before a cut can split it.
 If the terms cannot be read, the caller gives the reason and a repair step.
 Recorded answers stay unchanged.
+
+### Reader review (#2949)
+
+- **Hypothesis**: Taking the cache version under the rebuild lock before reading terms prevents stale search hits. Reloading terms after plugin refresh and hiding overlapping matches protects later repair output. Dropping a partial first line protects the start of bounded tails.
+- **Measurement**: Run the hosted native and native-cli parts for the cache, board, startup checks, update and Indie fixtures.
+- **Success**: 0 stale answers and 0 exposed fragments in these cases.
+- **Pivot**: If 1 stale hit remains, disable search caching until the read order is safe.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
+
+Intentional difference from Python: a byte limit discards an incomplete first line.
+Terminal output hides the whole span of overlapping matches.
