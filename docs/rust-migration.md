@@ -17584,3 +17584,4 @@ The setting `proofs_fetch_tickets` is new and off by default. `config list` name
 `day log` keeps two rows with one title apart when they name different pull requests. Python kept one row for each title.
 An old single `link` of a task keeps its whole address when the next write moves it to `links`. Python cut it at 300 characters.
 - A lesson explanation is saved whole. Python saved its first 4000 characters and said it was saved.
+- Teach feedback is saved whole by the command, the web page and the teacher. Python saved the first 2,000 characters.

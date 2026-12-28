@@ -501,10 +501,30 @@ fn post(home: &Home, path: &str, body: &Value) -> u16 {
     }
 }
 
+/// #3146: the command, the web page and the teacher each kept 2,000 characters.
+fn long_feedback_is_saved_whole_by_every_route() {
+    let home = home(&[]);
+    let words = format!("{} Stop repeating this exercise.", "a".repeat(2000));
+    home.ok(NOW, &["teach", "feedback", &words]);
+    let body = json!({"text": words, "step": "practice"});
+    assert_eq!(post(&home, "/api/teach/feedback", &body), 200);
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let seams = careerbrew_teacher::seams::Seams::synthetic(&repo).unwrap();
+    let teacher = careerbrew_teacher::Ctx::from_env(&repo, seams).unwrap();
+    careerbrew_teacher::teacher::feedback(&teacher, &words, "practice", None).unwrap();
+    let saved = home.read("teach/feedback.jsonl");
+    assert_eq!(
+        saved.matches("Stop repeating this exercise.").count(),
+        3,
+        "{saved}"
+    );
+}
+
 // One test: the front reads process-wide variables.
 #[test]
 fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
     reader_cuts();
+    long_feedback_is_saved_whole_by_every_route();
     saved_text_and_diagnostics_hide_fragments_but_keep_keys();
     let cards = "cards:\n- id: me-x\n  match: []\n";
     let home = home(&[("tutor/private-explanations.yaml", cards)]);
