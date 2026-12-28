@@ -31,7 +31,13 @@ const ACRONYMS: [&str; 11] = [
 ];
 
 /// The fields whose keys are ids that a page shows.
-const ID_MAPS: [&str; 4] = ["ai_policy", "by_source", "by_topic", "step_share"];
+const ID_MAPS: [&str; 5] = [
+    "ai_policy",
+    "by_source",
+    "by_topic",
+    "step_share",
+    "suggested",
+];
 
 /// An id as words: `work.feed_sync` reads "Work feed sync".
 pub fn label(id: &str) -> String {

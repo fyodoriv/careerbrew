@@ -794,13 +794,13 @@ export function JobsView() {
           {d.strategy.suggested && Object.values(d.strategy.suggested).some((rows) => rows.length > 0) && (
             <Section title="Suggestions: you choose" block="job-suggestions">
               <p className="muted small">careerbrew only suggests. A job enters your plan when you choose it and its tier.</p>
-              <Paged id="job-suggestions" rows={openSuggestions(d.strategy)} size={PAGE_SIZE["job-suggestions"]} noun="job suggestions" facet={(s) => s.tier} facetName={(v) => openSuggestions(d.strategy).find((s) => s.tier === v)?.tier_label ?? v}>
+              <Paged id="job-suggestions" rows={openSuggestions(d.strategy)} size={PAGE_SIZE["job-suggestions"]} noun="job suggestions" facet={(s) => s.tier} facetName={(v) => d.strategy.suggested_labels?.[v] ?? v}>
                 {(rows) => (
                   <DataTable>
                     <thead><tr><th>Suggested</th><th>Company</th><th>Role</th><th className="num">Score</th><th>Choose as</th></tr></thead>
                     <tbody>{rows.map(({ tier, row: r }) => (
-                      <tr key={r.posting_id}><td className="muted">{tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{score(r.want)}</td>
-                        <td><div className="buttons">{TIERS.map((t) => <button key={t} type="button" aria-label={`Choose ${r.company} as ${t}`} disabled={act.busy} onClick={() => pick(() => api.chooseJob(r.posting_id!, t))}>{t}</button>)}</div></td></tr>
+                      <tr key={r.posting_id}><td className="muted">{d.strategy.suggested_labels?.[tier] ?? tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{score(r.want)}</td>
+                        <td><div className="buttons">{TIERS.map((t) => <button key={t} type="button" aria-label={`Choose ${r.company} as ${t}`} disabled={act.busy} onClick={() => pick(() => api.chooseJob(r.posting_id!, t))}>{d.strategy.suggested_labels?.[t] ?? t}</button>)}</div></td></tr>
                     ))}</tbody>
                   </DataTable>
                 )}
