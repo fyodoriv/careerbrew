@@ -214,8 +214,8 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
     fs::write(root.join("co/crates/cbcli/Cargo.toml"), "").unwrap();
-    let program = root.join("co/target/release/checkup-runs");
-    fs::hard_link(BIN, &program).unwrap();
+    let program = root.join("co/target/release/careerbrew-native");
+    fs::hard_link(env!("CARGO_BIN_EXE_careerbrew-native"), &program).unwrap();
     let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|folder| folder.join("git"))
         .find(|path| path.is_file())
@@ -225,6 +225,7 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     let ceiling = root.canonicalize().unwrap();
     let call = |args: &[&str]| {
         Command::new(&program)
+            .arg("checkup-runs")
             .args(args)
             .env_clear()
             .env("HOME", root.join("home"))

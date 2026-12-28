@@ -6280,11 +6280,13 @@ one state write outside the test folder or a missing page label.
 **Anchor.** [Git 2.43 rev-list](https://git-scm.com/docs/git-rev-list/2.43.0)
 (2023) defines the commit range and its count.
 
-From the checkout root, use
-`cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last NAME [REPO ...]`
-to show a plugin's previous result. Use `record NAME RESULT [REPO ...]`
-after `--` to save its next result. `python -m careerbrew.checkup_runs` stays for
-plugin checkups until #1986: it starts this program. Both share the original JSON files.
+Plugins use `careerbrew checkup-runs last NAME [REPO ...]` and
+`careerbrew checkup-runs record NAME RESULT [REPO ...]` from any folder (#1986).
+The old Python launcher stays until plugin migration or package removal.
+Intentional differences from Python: record retains earlier rows in a flat
+`previous` array under a directory lock. The latest row keeps its original fields.
+Both commands reject damaged history and leave the original bytes intact.
+Only a missing file counts as an empty history for a valid name.
 The page renderer and telemetry summary still use Python.
 An invalid name in `last` reports no earlier checkup and exits 0 without
 opening a file. An invalid name in `record` still fails. Saved checkout

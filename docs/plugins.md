@@ -286,11 +286,11 @@ A plugin step that writes chat reply drafts uses careerbrew's draft rules instea
 
 ## Run history of a plugin checkup
 
-A plugin command reads and records its last checkup with the program that `scripts/setup.sh` builds:
+A plugin command reads and records its last checkup with the installed native launcher:
 
 ```sh
-"$(careerbrew where)/target/release/checkup-runs" last <name> [repo ...]
-"$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
+careerbrew checkup-runs last <name> [repo ...]
+careerbrew checkup-runs record <name> <green|degraded|blocked> [repo ...]
 ```
 
 When migrating a plugin, change both calls together. Keep the same name,
@@ -299,23 +299,23 @@ result. Run the lookup before the checks. Record the final result once, even
 when a check fails. This example runs from the plugin checkout.
 
 ```sh
-history_bin="$(careerbrew where)/target/release/checkup-runs"
-"$history_bin" last demo .
+careerbrew checkup-runs last demo .
 # Run the checks and set result to green, degraded or blocked.
-"$history_bin" record demo "$result" .
+careerbrew checkup-runs record demo "$result" .
 ```
 
 It works from any folder and needs neither Python nor cargo to run.
 Both commands resolve repository arguments from the caller’s folder and collapse `..` before invoking Git. For example, `scratch/../nested` selects `nested` even if `scratch` does not exist.
 A repo left out means the folder the command runs in.
-Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
+The installed command includes history support. No separate build is needed.
+If either call reports damaged history, stop and restore the named checkup’s JSON file from backup. Both calls leave damaged files unchanged.
 
 ## When Python goes
 
 A plugin may run its own command with a named interpreter.
-It may not import `careerbrew`: the Python package goes away (issue #1986).
+It may not import `careerbrew`: the Python form goes away with the Python package, planned for 25 January 2027 and no later than 8 February 2027 (#1986).
 Call the `careerbrew` command instead.
-Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `"$(careerbrew where)/target/release/checkup-runs"`.
+Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
 ## Problems a plugin command finds
 
