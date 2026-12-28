@@ -28,6 +28,18 @@ pub fn waiting_drafts(
     .map_err(|e| session_error(e.message))
 }
 
+/// `waiting_drafts` for a page that only reads.
+pub fn peek_drafts(
+    ctx: &careerbrew_vault::transfer::Context,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    terms: &[String],
+) -> Result<Vec<Value>> {
+    careerbrew_sessions::drafts::peek_waiting(&ctx.store(), &ctx.root, now, |s| {
+        careerbrew_policy::outputs::redact_union(s, terms)
+    })
+    .map_err(|e| session_error(e.message))
+}
+
 fn invocation_text(exit: i32, stdout: String) -> Value {
     json!({"exit": exit, "stdout": stdout})
 }

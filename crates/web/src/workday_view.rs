@@ -132,7 +132,7 @@ fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Vec<J> {
     }
     let rows = careerbrew_setup::redaction::terms_for_print(&ctx.root)
         .ok()
-        .and_then(|terms| careerbrew_workday::work_session::waiting_drafts(ctx, now, &terms).ok());
+        .and_then(|terms| careerbrew_workday::work_session::peek_drafts(ctx, now, &terms).ok());
     let Some(rows) = rows else {
         let words = "Saved drafts could not be read. Run careerbrew work session list.";
         return vec![draft(words.into(), String::new(), String::new())];

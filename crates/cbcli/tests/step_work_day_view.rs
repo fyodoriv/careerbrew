@@ -276,6 +276,18 @@ fn a_waiting_draft_needs_you_and_one_that_cannot_be_read_warns() {
     assert_eq!(rows[0]["draft"], json!(true));
     assert_eq!(rows[0]["age"], json!("1h"));
     assert!(!report.to_string().contains("zephyrcorp"), "{report}");
+    // A sent draft leaves the page, and opening the page keeps its receipt.
+    let receipts = || {
+        std::fs::read_dir(home.data.join("drafts/waiting"))
+            .unwrap()
+            .count()
+    };
+    let before = receipts();
+    let sent = json!({"url": target, "actor": "me", "at": "2026-10-28T09:30:00+00:00"});
+    home.write("work/feed/events.jsonl", &format!("{sent}\n"));
+    assert_eq!(view(&home, TEN)["needs_you"], json!([]));
+    assert_eq!(receipts(), before);
+    home.write("work/feed/events.jsonl", "");
     home.write("drafts/waiting/broken.json", "not a receipt");
     let report = view(&home, TEN);
     let texts = column(&report["needs_you"], "text");
@@ -289,6 +301,14 @@ fn a_goal_holds_its_projects_and_promises_and_one_status_line() {
         &["work", "project", "add", "search"][..],
         &["work", "project", "add", "ranking", "--parent", "search"],
         &["work", "project", "add", "docs"],
+        &[
+            "work",
+            "promise",
+            "add",
+            "Send the numbers",
+            "--parent",
+            "search",
+        ],
         &["work", "project", "set", "search", "--goal", "Ship search"],
     ] {
         home.ok(NINE, args);
@@ -314,11 +334,29 @@ fn a_goal_holds_its_projects_and_promises_and_one_status_line() {
     assert_eq!(code, 0, "{out}{err}");
     home.ok(NINE, &["day", "update", "/standup", "--status", "done"]);
     let report = view(&home, NINE);
-    assert_eq!(
-        report["goal_of"],
-        json!({"ranking": "Ship search", "search": "Ship search"})
-    );
+    // The two projects and the promise under them.
+    let goals = report["goal_of"].as_object().unwrap();
+    assert_eq!(goals.len(), 3, "{report}");
+    assert!(goals.values().all(|goal| goal == "Ship search"), "{report}");
+    assert_eq!(goals["ranking"], json!("Ship search"));
     assert_eq!(report["goal_lines"], json!({"Ship search": "index built"}));
+    // A refused update keeps the line that was there.
+    let refused = [
+        "day",
+        "update",
+        "/deploy",
+        "--link",
+        "invalid",
+        "--goal",
+        "Ship search",
+        "--goal-line",
+        "other",
+    ];
+    assert_ne!(home.run(NINE, &refused).0, 0);
+    assert_eq!(
+        view(&home, NINE)["goal_lines"],
+        json!({"Ship search": "index built"})
+    );
     // The goal line alone left the step as it was.
     assert_eq!(step(&report, "/deploy")["status"], json!("waiting"));
     assert_eq!(saved(&home)["version"], json!(1));
@@ -330,4 +368,32 @@ fn a_goal_holds_its_projects_and_promises_and_one_status_line() {
     let report = view(&home, NINE);
     assert_eq!(report["goal_of"], json!({}));
     assert_eq!(report["goal_lines"], json!({}));
+}
+
+#[test]
+fn a_goal_that_cannot_be_checked_runs_no_verify() {
+    let home = home();
+    let marker = home.base.join("verified");
+    home.write(
+        "settings.yaml",
+        &format!(
+            "timezone: Etc/UTC\nwork_steps:\n  - step: /deploy\n    verify: /usr/bin/touch {}\n",
+            marker.display()
+        ),
+    );
+    let done = [
+        "day",
+        "update",
+        "/deploy",
+        "--status",
+        "done",
+        "--goal",
+        "Ship search",
+        "--goal-line",
+        "x",
+    ];
+    assert_ne!(home.run(NINE, &done).0, 0);
+    home.write("work/projects.yaml", "projects: [\n");
+    assert_ne!(home.run(NINE, &done).0, 0);
+    assert!(!marker.exists());
 }

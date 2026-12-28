@@ -277,6 +277,27 @@ pub fn waiting(
     now: DateTime<FixedOffset>,
     redact: impl Fn(&str) -> String,
 ) -> Result<Vec<Value>> {
+    listed(store, root, now, redact, true)
+}
+
+/// `waiting` for a reader: a sent or deleted draft is left out, and its
+/// receipt stays for the next writer to retire.
+pub fn peek_waiting(
+    store: &Store<'_>,
+    root: &Path,
+    now: DateTime<FixedOffset>,
+    redact: impl Fn(&str) -> String,
+) -> Result<Vec<Value>> {
+    listed(store, root, now, redact, false)
+}
+
+fn listed(
+    store: &Store<'_>,
+    root: &Path,
+    now: DateTime<FixedOffset>,
+    redact: impl Fn(&str) -> String,
+    retire: bool,
+) -> Result<Vec<Value>> {
     let backend = LocalBackend::new(root);
     let files = match std::fs::read_dir(backend.root().join("waiting")) {
         Ok(files) => files,
@@ -365,7 +386,9 @@ pub fn waiting(
                 }
             }
             if deleted || sent {
-                let _ = std::fs::remove_file(path);
+                if retire {
+                    let _ = std::fs::remove_file(path);
+                }
                 continue;
             }
         }

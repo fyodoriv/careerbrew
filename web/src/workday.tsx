@@ -89,19 +89,22 @@ function Steps({ day }: { day: WorkDay }) {
 
 const NO_GOAL = "Not under a goal";
 
+// A project may be named like an Object member ("constructor").
+const own = (map: Record<string, string>, key: string) => Object.prototype.hasOwnProperty.call(map, key) ? map[key] : "";
+
 // The rows of each goal, by goal name, with the rest last. None when no row
 // is under a goal: the section then looks as it did before goals.
 function byGoal<T extends { name: string }>(rows: T[], of: Record<string, string>): [string, T[]][] | null {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
-    const goal = of[row.name] ?? "";
+    const goal = own(of, row.name);
     groups.set(goal, [...(groups.get(goal) ?? []), row]);
   }
-  if (rows.every((row) => !of[row.name])) return null;
+  if (rows.every((row) => !own(of, row.name))) return null;
   return [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b));
 }
 
-const goalTitle = (goal: string, lines: Record<string, string>) => `${goal || NO_GOAL}${lines[goal] ? ` · ${lines[goal]}` : ""}`;
+const goalTitle = (goal: string, lines: Record<string, string>) => `${goal || NO_GOAL}${own(lines, goal) ? ` · ${own(lines, goal)}` : ""}`;
 
 function Goals() {
   const q = useData(api.goals, [], { live: true });
@@ -157,7 +160,7 @@ function Projects({ day }: { day: WorkDay }) {
         return (
           <>
             {groups.map(([goal, rows]) => (
-              <details key={goal} open={goal in day.goal_lines || rows.some((p) => p.last_update?.startsWith(day.day))}>
+              <details key={goal} open={own(day.goal_lines, goal) !== "" || rows.some((p) => p.last_update?.startsWith(day.day))}>
                 <summary>{goalTitle(goal, day.goal_lines)} ({rows.length})</summary>
                 {list(rows)}
               </details>

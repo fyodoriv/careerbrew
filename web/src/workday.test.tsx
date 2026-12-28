@@ -44,7 +44,7 @@ describe("Work day view", () => {
     const fetched = async (url: unknown) => {
       const at = String(url);
       const body = at.includes("/api/workday") ? grouped
-        : at.includes("/api/work/projects") ? { projects: [project("search"), project("billing"), project("docs")] }
+        : at.includes("/api/work/projects") ? { projects: [project("search"), project("billing"), project("constructor")] }
         : at.includes("/api/promises") ? { promises: [{ name: "reply-review", title: "Reply to the review", closed: "", to: "", due: "", overdue: false, url: "" }] }
         : answer(at);
       return new Response(JSON.stringify(body), { status: 200 });

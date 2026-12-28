@@ -3193,6 +3193,28 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         verify: None,
         skip: skip.map(str::to_owned),
     };
+    // Before the verify: Python takes no goal options, so nothing may hand
+    // over once the command has run.
+    if let Some(goal) = goal {
+        let Ok(every) = careerbrew_projects::projects::load(root) else {
+            return Some(workday_fail(
+                "work/projects.yaml cannot be read, so the goal cannot be checked",
+                "US-94",
+            ));
+        };
+        let known = every.as_object().is_some_and(|every| {
+            every
+                .values()
+                .any(|project| project["goal"].as_str() == Some(goal))
+        });
+        // A goal with no project would show nowhere.
+        if !known {
+            return Some(workday_fail(
+                "no project is under this goal (fix: careerbrew work project set <name> --goal \"<text>\")",
+                "US-94",
+            ));
+        }
+    }
     let mut verify_failure = None;
     if let Some(command) = proof {
         let (ok, why) = careerbrew_workexec::gate::run_verify(command);
@@ -3209,28 +3231,20 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             verify_failure = Some(why);
         }
     }
-    if let (Some(goal), Some(line)) = (goal, goal_line) {
-        let every = careerbrew_projects::projects::load(root).ok()?;
-        let known: std::collections::BTreeSet<&str> = every
-            .as_object()?
-            .values()
-            .filter_map(|project| project["goal"].as_str())
-            .collect();
-        // A goal with no project would show nowhere.
-        if !known.contains(goal) {
-            return Some(workday_fail(
-                "no project is under this goal (fix: careerbrew work project set <name> --goal \"<text>\")",
-                "US-94",
-            ));
-        }
+    if let Some((goal, line)) = goal.zip(goal_line).filter(|_| row_unchanged) {
         if careerbrew_workday::status::set_goal_line(root, day, goal, line).is_err() {
             return Some(day_write_recovery());
         }
-        if row_unchanged {
-            return Some(out("goal line saved\n".into(), 0));
-        }
+        return Some(out("goal line saved\n".into(), 0));
     }
-    let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
+    let row = match careerbrew_workday::status::update_with_goal(
+        root,
+        raw_step,
+        &plan.names,
+        &change,
+        day,
+        goal.zip(goal_line),
+    ) {
         Ok(row) => row,
         Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
