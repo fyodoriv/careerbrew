@@ -646,15 +646,44 @@ pub fn round_agrees((want, direct, console): &(Observed, Observed, Observed)) ->
 }
 
 /// Only the live checks and recorder start Python.
+/// #809: Rust says how many mail accounts were read, and names a scan that
+/// read none first. Python counted the configured accounts, so an expected
+/// Python answer is adjusted here. The recorded answers stay as they are.
+pub fn mail_summary(text: &str) -> String {
+    let Some((head, tail)) = text.split_once(" account(s) in ") else {
+        return text.to_owned();
+    };
+    let Some((start, all)) = head.rsplit_once(" from ") else {
+        return text.to_owned();
+    };
+    let all: usize = match all.parse() {
+        Ok(all) if all > 0 && start.contains("mail: ") => all,
+        _ => return text.to_owned(),
+    };
+    let read = all - text.matches("account error ").count();
+    let failed = if read == 0 {
+        "mail scan FAILED: no account was read, so this is not an empty inbox\n"
+    } else {
+        ""
+    };
+    let start = start.replacen("mail: ", &format!("{failed}mail: "), 1);
+    format!("{start} from {read} of {all} account(s) in {tail}")
+}
+
+fn with_mail_counts(mut observed: Observed) -> Observed {
+    observed.stdout = mail_summary(&observed.stdout);
+    observed
+}
+
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let minute = || {
         let now = std::time::SystemTime::now();
         now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 60
     };
     let (want, direct, console) = within_one_minute(minute, round_agrees, || {
-        let want = observe(home, args, &Side::Python);
+        let want = with_mail_counts(observe(home, args, &Side::Python));
         let direct = observe(home, args, &Side::Native);
-        let mut console = observe(home, args, &Side::Console);
+        let mut console = with_mail_counts(observe(home, args, &Side::Console));
         if direct.code == Some(64) {
             drop_refusal_event(&mut console);
         }

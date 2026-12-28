@@ -110,6 +110,9 @@ fn a_day_out_of_office_says_why_and_suggests_nothing() {
     assert!(planned.contains("You are out all day"), "{planned}");
     let next = run(&h, "2026-11-30T09:00:00", &["day", "next"]);
     assert!(next.starts_with("next: You are out all day"), "{next}");
+    let plan = monday(&h);
+    assert_eq!(plan["free_minutes"], 0);
+    assert!(plan["schedule"].as_array().unwrap().is_empty());
 }
 
 /// A birthday, a holiday calendar and a reminder keep the day free.
