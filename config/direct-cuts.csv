@@ -58,7 +58,7 @@ crates/learn/src/explain.rs,1,cuts a list or number, not text
 crates/live/src/lib.rs,1,popup subtitle and message hidden before shortening; diagnostics and saved summaries now use terms
 crates/live/src/notify.rs,3,popup texts are hidden before shortening
 crates/live/src/synthetic.rs,1,cuts a list or number, not text
-crates/policy/src/approvals.rs,2,fixed length id and a helper of titles
+crates/policy/src/approvals.rs,1,fixed length id
 crates/policy/src/outputs.rs,4,this is the shared cut itself
 crates/projects/src/growth.rs,2,dates for parsing and comparison; idea reasons now use terms
 crates/projects/src/lib.rs,1,date parsing timestamps links and labels stay raw; promise titles use terms

@@ -17573,3 +17573,8 @@ The message for a set company sink no longer says that delivery comes later, bec
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
 - `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
+
+## Nothing is dropped without a word: intentional differences from Python (#3146)
+
+`approvals request` keeps the whole title, detail and name. Python cut them at 200, 4,000 and 60 characters.
+`approvals decide` refuses a note over 1,000 characters before it records the decision. Python saved the first 1,000.

@@ -20,6 +20,8 @@ mod step_checkup_rows;
 mod step_hangs;
 #[path = "../step_hidden_cuts.rs"]
 mod step_hidden_cuts;
+#[path = "../nothing_dropped.rs"]
+mod nothing_dropped;
 #[path = "../step_linkedin_mcp.rs"]
 mod step_linkedin_mcp;
 #[path = "../step_map_c3_native.rs"]
