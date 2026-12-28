@@ -1220,6 +1220,13 @@ fn notes_file_ok(root: &Path, memory: &str) -> bool {
     }
 }
 
+/// The sync's saved state must be readable before any write.
+fn memory_state_ok(root: &Path) -> Option<()> {
+    careerbrew_memory::read_json(root, "work/memory-sync.json", serde_json::json!({}))
+        .ok()
+        .map(|_| ())
+}
+
 fn note_destination_ok(root: &Path, every: &Value, name: &str) -> Option<()> {
     if truthy(every.get(name).and_then(|p| p.get("archived_at"))) {
         return Some(());
@@ -1232,11 +1239,13 @@ fn note_destination_ok(root: &Path, every: &Value, name: &str) -> Option<()> {
     {
         return Some(());
     }
-    // An unread edit changes the projects file. Rust and Python would
-    // write its YAML keys and lists in a different order.
-    (notes_file_ok(root, &memory)
-        && !careerbrew_memory::memory_sync::unread_edit(root, &memory).ok()?)
-    .then_some(())
+    // `sync_out` refuses a `~user` path with its own error, so the sources
+    // are still saved (#3023). It imports an unread edit itself.
+    if memory.starts_with('~') && !memory.starts_with("~/") {
+        return Some(());
+    }
+    memory_state_ok(root)?;
+    notes_file_ok(root, &memory).then_some(())
 }
 
 /// The inputs `memory_sync.sync_out` reads when it may write (a terminal and
@@ -1283,7 +1292,7 @@ fn memory_inputs_ok(
             note_destination_ok(root, &every, name)?;
         }
         careerbrew_projects::project_priority::entries(root).ok()?;
-        careerbrew_memory::read_json(root, "work/memory-sync.json", serde_json::json!({})).ok()?;
+        memory_state_ok(root)?;
         return Some(());
     }
     let feed_items: Vec<&Canon> = feed
@@ -2113,6 +2122,11 @@ fn collect(
     let Ok(memory) = careerbrew_memory::memory_sync::sync_out(root, allowed) else {
         return Some(save_error("project memory", None));
     };
+    let refused: Vec<&str> = memory
+        .get("refused")
+        .and_then(Value::as_array)
+        .map(|names| names.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
     let count = |key: &str| memory.get(key).and_then(Value::as_i64).unwrap_or(0);
     let (notes, projects, removed, failed) = (
         count("notes"),
@@ -2180,8 +2194,14 @@ fn collect(
         );
         stdout.push_str(&say(&line, &terms));
     }
+    for name in &refused {
+        let line = format!(
+            "error: project {name}: the notes path starts with ~user, which careerbrew cannot read (fix: careerbrew work project memory {name} /full/path)"
+        );
+        stdout.push_str(&say(&line, &terms));
+    }
     stdout.push_str(&status);
-    let code = i32::from(errors > 0);
+    let code = i32::from(errors > 0 || !refused.is_empty());
     // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
     let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
     crate::events::ran();

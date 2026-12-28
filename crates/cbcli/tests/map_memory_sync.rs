@@ -858,3 +858,37 @@ fn the_sync_events_hold_no_content() {
         assert!(!log.contains(leak), "{leak}");
     }
 }
+
+/// #3023: the person saves the notes file between the read and the write.
+/// Their edit stays, inside and outside the data folder, and the next sync
+/// imports it.
+#[test]
+fn an_edit_between_the_read_and_the_write_is_kept() {
+    let fx = billing();
+    let root = fx.home.data.clone();
+    let inside = root.join("notes/billing.md");
+    std::fs::create_dir_all(inside.parent().unwrap()).unwrap();
+    for (memory, file) in [
+        ("notes/billing.md", inside),
+        (fx.mem.to_str().unwrap(), fx.mem.clone()),
+    ] {
+        std::fs::write(&file, "# billing\n").unwrap();
+        memory_sync::append_locked(
+            &root,
+            memory,
+            "2026-10-21 test",
+            &["one".to_owned()],
+            || {
+                std::fs::write(&file, "# billing\ntrackers: PROJ-9\n").unwrap();
+                Ok(())
+            },
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            text.starts_with("# billing\ntrackers: PROJ-9\n") && text.contains("- one"),
+            "{memory}: {text}"
+        );
+        assert!(memory_sync::unread_edit(&root, memory).unwrap(), "{memory}");
+    }
+}

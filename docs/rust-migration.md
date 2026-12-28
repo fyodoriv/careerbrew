@@ -9854,10 +9854,8 @@ evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
 header, a `gh` killed by a signal, and stored rows with one id twice.
 Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
 the rest need an HTTPS client and the secret readers), a plugin (its
-sources, policy and `command` runs), a `~user/` or `..` notes path, a
-notes file with an owner edit careerbrew has not read yet (its parse
-rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
-indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+sources, policy and `command` runs), a notes path or file in
+"Project notes cases that still need Python (#3023)", a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
 
@@ -15536,8 +15534,8 @@ When a command group grows, its diagnostic must list every choice in the live gr
 Work collect checks the project note destinations before it starts a plugin
 command. It stores the evidence with its original field types. The note writer
 reads date-only and local timestamps and converts evidence fields to text as
-Python does when it matches projects and writes notes. An unread edit can
-send the command to Python before any source runs. Run pages read the
+Python does when it matches projects and writes notes. An unread edit is
+imported natively since #3023. Run pages read the
 current report list and assign a time and sequence after collection. A prior
 sequence stored as decimal text or as a JSON float can set the next number.
 
@@ -17141,6 +17139,38 @@ This is new in Rust, so no recorded Python answer exists for it.
 - `work proofs save` reads a `rating:` mapping as the manager's rating, not as a proof.
 - A promotion document starts with the saved rating. With no rating it is the same as before.
   The `claim_check` suite holds the rules.
+
+## Intentional project notes differences from Python (#3023)
+
+- `work collect` imports an unread owner edit natively.
+  The projects file holds the same data as after Python.
+  The native writer sorts the keys and indents lists another way.
+  `step_rust3023_notes` compares it as data with the recorded Python answer.
+  The native write also leaves `work/.projects.yaml.lock`, which Python did not make.
+- A notes path that starts with `~user` gives one `error:` line with the fix, and exit 1.
+  The sources are still saved.
+  Python expanded the path of a real account and wrote the note there.
+  For an unknown account, Python's `Path.expanduser` raised `RuntimeError`.
+- A note added to a file in the data folder goes after the text that is in the file at write time.
+  An edit saved during the run stays, and the next run imports it.
+
+### Project notes cases that still need Python (#3023)
+
+Each case needs a native answer before Python leaves the program.
+
+- `work collect` hands over for these notes paths:
+  a path with a `..` part, a path that starts with `./`, a `~/` path with no `HOME`,
+  a destination that is not a regular file,
+  and a file outside the data folder that is not UTF-8.
+- `work collect` also hands over when `work/memory-sync.json` cannot be read.
+- After a plugin command or a connector request, `work collect` cannot hand over.
+  A later refusal gives exit 2 and `collection could not finish after an external operation`.
+- `work project memory sync` hands over for a `~user` notes path,
+  a `memory` value that is not text, a destination that is not a regular file,
+  an unreadable file in the data folder, and an unreadable `work/memory-sync.json`.
+- `work project absorb` hands over for a `~user` notes path,
+  a destination that is not a regular file,
+  and a missing parent folder outside the data folder.
 
 ## Intentional practice differences from Python
 
