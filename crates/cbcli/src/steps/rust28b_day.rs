@@ -665,7 +665,9 @@ fn check_servers(
                         check,
                         "GitHub credential mismatch".into(),
                         false,
-                        "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck".into(),
+                        ownership(home, name)?.unwrap_or_else(|| {
+                            careerbrew_setup::preflight::GITHUB_MISMATCH_REPAIR.to_owned()
+                        }),
                     ));
                     continue;
                 }
@@ -2480,6 +2482,11 @@ mod connector_tests {
                 rows.iter().any(|row| jt(row, "value").contains("mismatch")),
                 mismatch
             );
+            if mismatch {
+                assert!(rows
+                    .iter()
+                    .any(|row| jt(row, "safe").contains("day start --fix --yes")));
+            }
             if url != supported {
                 assert!(rows
                     .iter()

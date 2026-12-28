@@ -192,6 +192,8 @@ pub fn probe_facts(
     json!({"servers": servers})
 }
 
+pub const GITHUB_MISMATCH_REPAIR: &str = "the desktop app and GitHub CLI use different credentials. Keep the current setting if intentional. Only after the owner approves using the gh login, run careerbrew day start --fix --yes, reconnect and recheck";
+
 pub fn check_rows(servers: &Value, facts: &Value, repair_host: &str) -> Vec<Value> {
     let Some(servers) = servers.as_object() else {
         return Vec::new();
@@ -239,7 +241,10 @@ pub fn check_rows(servers: &Value, facts: &Value, repair_host: &str) -> Vec<Valu
         if repair_host == "claude" && !launchd.is_empty() && github_auth_header(server).is_some() {
             if let Some(github) = value::get(fact, "github_token").and_then(Value::as_str) {
                 if github_mismatch(launchd, github) {
-                    rows.push(json!({"check": format!("mcp {name}"), "value": "GitHub credential mismatch", "ok": false, "safe": "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck"}));
+                    let safe = value::get(fact, "ownership_error")
+                        .and_then(Value::as_str)
+                        .unwrap_or(GITHUB_MISMATCH_REPAIR);
+                    rows.push(json!({"check": format!("mcp {name}"), "value": "GitHub credential mismatch", "ok": false, "safe": safe}));
                     continue;
                 }
             }

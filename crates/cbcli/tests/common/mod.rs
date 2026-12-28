@@ -1389,3 +1389,12 @@ pub fn still(body: &str) -> String {
     }
     out
 }
+
+// Intentional Python difference #27. Restore only the exact changed wording
+// for checks against historical parser, catalog and web registry recordings.
+pub fn recorded_repair_help(text: &str) -> String {
+    text.replace("repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
+        .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day")
+        .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
+        .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
+}

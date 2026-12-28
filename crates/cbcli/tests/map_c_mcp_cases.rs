@@ -244,6 +244,17 @@ fn only_the_claude_preflight_offers_the_approved_repair() {
         claude.contains("--fix --yes") && claude.contains("owner approves"),
         "{claude}"
     );
+    let mut stale = json!({"servers":{"fixture":{"vars":{"GITHUB_TOKEN":"synthetic-old"},"github_token":"synthetic-new"}}});
+    let advice = preflight::check_rows(&servers, &stale, "claude");
+    assert!(advice[0]["safe"]
+        .as_str()
+        .unwrap()
+        .contains("day start --fix --yes"));
+    stale["servers"]["fixture"]["ownership_error"] = json!("sync source");
+    assert_eq!(
+        preflight::check_rows(&servers, &stale, "claude")[0]["safe"],
+        "sync source"
+    );
     let codex = safe("codex");
     assert!(!codex.contains("--fix"), "{codex}");
 }
@@ -315,6 +326,18 @@ fn the_web_action_lists_the_repair_and_runs_it_only_when_confirmed() {
         .or_else(|| catalog["actions"].as_array())
         .unwrap();
     let action = rows.iter().find(|row| row["name"] == "day.start").unwrap();
+    let fix = action["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|arg| arg["name"] == "fix")
+        .unwrap();
+    for message in [&fix["help"], &action["confirm"]] {
+        assert!(message
+            .as_str()
+            .unwrap()
+            .contains("empty or differs from the gh login"));
+    }
     for wanted in ["fix", "yes"] {
         let args = action["args"].as_array().unwrap();
         assert!(args.iter().any(|arg| arg["name"] == wanted), "{wanted}");
