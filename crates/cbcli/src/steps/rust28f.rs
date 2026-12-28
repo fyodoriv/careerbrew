@@ -9,7 +9,7 @@
 //! (`super::run_page`).
 //!
 //! Refused (exit 64, Python runs them):
-//! - a team settings layer, or for a run page a zone the page clock could
+//! - an unreadable team settings layer, or for a run page a zone the page clock could
 //!   read differently.
 //! - a number with digit separators or non-ASCII digits, an ISO week date,
 //!   and any stored value Python would read or print in a way this module
@@ -240,8 +240,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if super::rust19::corporate(ctx)? {
         return super::rust19::role_error(ctx, name);
     }
-    if name == "jobs.plan" && ctx.team_defaults_present() {
-        return None;
+    if name == "jobs.plan" {
+        // Team workflow defaults cannot set the search or practice keys.
+        // Still validate the selected layer before writing a plan.
+        ctx.team_layers()?;
     }
     let terms = ctx.say_terms()?;
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;

@@ -16518,6 +16518,18 @@ Focus, PM grade and PM send do not use this file.
 
 ## Day commands after another action saves a record (#2767)
 
+The work-step and task planners share one list of records that do not select work.
+It covers search targets and plans, live feed configuration and receipts, standups, checks and imported ladders.
+Due checks, ladder selection and calendar reconnection still have their own readers.
+The day commands recognize dated web drafts, sent updates, watcher results and signal resets from earlier days.
+The work-step list accepts the consent values the telemetry command saves.
+This does not change telemetry delivery.
+
+PM grade and send accept both machine roles.
+A personal job plan can preview with an installed team plugin because the plugin cannot set job search preferences.
+The corporate job restriction still runs first.
+No recorded Python answers changed.
+
 - **Hypothesis**: A shared list of records that do not select a plan will stop false refusals after a live cycle, a PM update or a saved search. Validate the machine role and plugin settings separately.
 - **Measurement**: Hosted `native-cli` runs the saved-record cases in `web_actions` against the native executable.
 - **Success**: 0 unsupported-input exits across the day commands, 1 missing-destination message on send and 0 changes to the saved search plan.

@@ -385,26 +385,24 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         store.read_text(&log, None, false).ok()?;
     }
     let draft_rel = format!("day/pm-{day}.md");
-    let results_rel = format!("day/{day}.jsonl");
     let home = home(
         &ctx.root,
         day,
         true,
         true,
         &|rel| {
-            (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
-            || (!focus && (rel == draft_rel || matches!(rel,
-                careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
+            (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel)))
+            // A watch cycle leaves a results file for each day. Focus only reads today's.
+            || (focus && super::rust15::dated_day_file(rel, "", ".jsonl"))
+            || (!focus && matches!(rel,
+                careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS))
             // `init` writes these; the focus horizons read neither.
             || (focus && (matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
             || unread_record(rel)
-            || personal_machine(rel)
-            // `teacher::goals` applies the corporate study rule itself.
-            || (focus && rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok())
-            // Agent events, live sources and the update stamp: the focus page opens none.
-            || (focus && (rel.starts_with("work/agents/") || rel.starts_with("work/live/")
-                || matches!(rel, "work/live-sources.yaml" | "work/update-success.json")))
+            || (focus && super::rust15::pm_history_file(rel))
+            // Focus opens neither the agent logs nor the live feed state.
+            || (focus && (rel.starts_with("work/agents/") || rel.starts_with("work/live/")))
             // The focus page opens neither.
             || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
             || (!focus && session_record(ctx, rel))
@@ -823,7 +821,6 @@ fn send_saved_day(
                 || send_marks_file(rel)
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
-                || personal_machine(rel)
                 || session_record(ctx, rel)
         },
         |log| {
@@ -1004,7 +1001,6 @@ fn grade_saved_day(
                 || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS)
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
-                || personal_machine(rel)
                 || session_record(ctx, rel)
         },
         |logged| {
@@ -1228,17 +1224,6 @@ struct Home {
     block_titles: Vec<(String, String)>,
 }
 
-/// Two of the files that `rust15::day_input` names and these commands still
-/// never read.
-const UNREAD_FILES: &[&str] = &[
-    // Inputs that the planner never reads.
-    "day/suggestions.jsonl",
-    // Read by the check list, never by the planner.
-    "work/checks.yaml",
-    // `work live` and `checkup` read the saved standup, never a day command.
-    "work/standup.json",
-];
-
 /// A run page or its summary as `report.write` names them: the planner
 /// reads none of them.
 fn run_page_file(rel: &str) -> bool {
@@ -1255,12 +1240,13 @@ fn run_page_file(rel: &str) -> bool {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
 }
 
-/// `day/<prefix><YYYY-MM-DD><suffix>`: another day's plan, log or shown
-/// draft.
+/// Plans, logs and PM drafts have one file per date. Only the selected
+/// day's draft is read, and the PM reader validates it separately.
 fn day_file(rel: &str) -> Option<&str> {
     for (prefix, suffix) in [
         ("day/plan-", ".json"),
         ("day/log-", ".md"),
+        ("day/pm-", ".md"),
         ("day/pm-shown-", ".json"),
     ] {
         if let Some(day) = rel
@@ -1938,7 +1924,8 @@ fn home(
             metrics = true;
             continue;
         }
-        if UNREAD_FILES.contains(&rel.as_str())
+        if super::rust15::planner_ignores(&rel)
+            || rel == "day/suggestions.jsonl"
             || (wide && real::UNREAD.contains(&rel.as_str()))
             || run_page_file(&rel)
         {
@@ -2166,9 +2153,7 @@ pub(super) fn output_terms_file(rel: &str) -> bool {
     matches!(
         rel,
         "profile.yaml" | "sensitive-terms.txt" | "plugins.lock.json"
-    ) || rel
-        .strip_prefix("ladders/")
-        .is_some_and(|name| !name.contains('/') && name.ends_with(".yaml"))
+    ) || super::rust15::ladder_file(rel)
 }
 
 /// The `calendar.error` row of each note `calendar.events_for` added.
@@ -2406,12 +2391,19 @@ fn dated(rel: &str, prefix: &str) -> bool {
 /// saved job-switch plan reads `jobs/search.json`: `python_reads` hands over
 /// when one of these is damaged (#1995).
 fn unread_record(rel: &str) -> bool {
+    // The planner applies the corporate study rule itself. Validate the role
+    // for both the short and the saved PM draft.
+    if rel == "machine.yaml" {
+        return careerbrew_setup::machine::role()
+            .is_ok_and(|role| matches!(role.as_str(), "personal" | "corporate"));
+    }
     matches!(
         rel,
         "day/work-history.json"
             | "growth/days.jsonl"
             | "jobs/search.json"
-            | "jobs/search-plan.json"
+            | "work/agents/events.jsonl"
+            | "work/update-success.json"
             | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
         // Python never opens a sync copy of a handoff file here.
@@ -2419,11 +2411,6 @@ fn unread_record(rel: &str) -> bool {
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
             .any(|folder| rel.starts_with(folder))
-}
-
-/// The machine role changes the study blocks of a corporate machine only.
-pub(super) fn personal_machine(rel: &str) -> bool {
-    rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
 }
 
 /// PM updates use sessions and open questions to mark promises as covered.

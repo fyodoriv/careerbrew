@@ -1179,6 +1179,7 @@ fn plan_file_ok(rel: &str) -> bool {
     if rel.starts_with("logs/")
         || rel.starts_with("out/reports/")
         || careerbrew_vault::lock::is_update_lock(rel)
+        || planner_ignores(rel)
     {
         return true;
     }
@@ -1191,8 +1192,6 @@ fn plan_file_ok(rel: &str) -> bool {
             | "profile.yaml"
             | "sensitive-terms.txt"
             | "work/feed/.lock"
-            // `work live` and `checkup` read the saved standup; no plan does.
-            | "work/standup.json"
             // `questions.save_ask` serializes asks under `projects.locked()`;
             // the plan never reads this lock file.
             | "work/.projects.yaml.lock"
@@ -1352,6 +1351,41 @@ pub(super) fn handoff_copy(rel: &str) -> bool {
         .is_some_and(|stem| stem.len() > 10)
 }
 
+/// These files don't select a work step or a task. The live collector owns
+/// its configuration and receipts. The job search owns its target and week
+/// plan. Due checks are loaded separately, after the plan is built.
+/// Keep these names in day_input so a directory in place of a record still
+/// fails the walkers' shape checks.
+pub(super) fn planner_ignores(rel: &str) -> bool {
+    matches!(
+        rel,
+        "jobs/search-plan.json"
+            | "jobs/target.yaml"
+            | "work/checks.yaml"
+            | "work/standup.json"
+            | "work/feed/direct-cycle.json"
+            | "work/live-sources.yaml"
+            | "work/live/cycles.jsonl"
+            | "work/live/review-sessions.json"
+    ) || ladder_file(rel)
+}
+
+/// Imported ladders are loaded by the promotion code, independently of the
+/// work step list.
+pub(super) fn ladder_file(rel: &str) -> bool {
+    rel.strip_prefix("ladders/")
+        .is_some_and(|name| !name.contains('/') && name.ends_with(".yaml"))
+}
+
+/// A sent update may supply promises to the PM reader. The plan, focus
+/// and startup page do not use its text to select work.
+pub(super) fn pm_history_file(rel: &str) -> bool {
+    matches!(
+        rel,
+        careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS
+    ) || pm_plan_file(rel)
+}
+
 /// The inputs that `plan.build` and the commands on it never open, except the
 /// goals and the job search settings (`mode.job_search_active`), which must
 /// still parse (#1995).
@@ -1359,27 +1393,28 @@ pub(super) fn other_record(root: &Path, rel: &str) -> bool {
     match rel {
         "goals.yaml" => goals_ok(root),
         "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
-        "metrics.jsonl" | "day/pm-edits.jsonl" | "work/live/state.json" | "work/evidence.jsonl"
+        "metrics.jsonl" | "work/live/state.json" | "work/evidence.jsonl"
         // One list with the sources: the calendar loader refuses an
         // Outlook entry in either file.
         | "work/connectors.yaml"
         | "work/sources.yaml"
+        // The calendar handles reconnection. The inbox handles resets.
+        | "work/outlook-auth.json"
+        | "day/signal-resets.json"
         | "work/tasks.yaml"
         | "work/team.yaml"
         | "day/calendars.yaml"
         | "day/inbox.json"
         | "day/suggestions.jsonl"
         | "growth/days.jsonl"
-        | "jobs/search-plan.json"
-        | "jobs/target.yaml"
         | "tutor/exercise-attempts.jsonl"
         | "tutor/synced-solved.json"
-        | "work/feed/direct-cycle.json"
         | "work/feed/events.jsonl"
         | "work/feed/feed-cycle.json"
         | "work/feed/originals.jsonl" => true,
         _ => {
-            dated_day_file(rel, "plan-", ".json")
+            pm_history_file(rel)
+                || dated_day_file(rel, "plan-", ".json")
                 || dated_day_file(rel, "log-", ".md")
                 || dated_day_file(rel, "pm-shown-", ".json")
         }
@@ -1523,7 +1558,7 @@ fn unread_search(rel: &str) -> bool {
     rel == "jobs/search.json" && careerbrew_setup::machine::role().is_ok_and(|r| r == "corporate")
 }
 
-fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
+pub(super) fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
     rel.strip_prefix("day/")
         .and_then(|name| name.strip_prefix(prefix))
         .and_then(|name| name.strip_suffix(suffix))
@@ -1755,7 +1790,10 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         }
         "feed_tool_sources" if opts.clock_end => strings_ok(value),
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
-        "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
+        // Consent is enforced by the event writer, not by the step list.
+        "telemetry_consent" if opts.records => {
+            matches!(value.as_str(), Some("unset" | "no" | "yes"))
+        }
         "work_end" if opts.clock_end || opts.report_timeout => {
             value.as_str().is_some_and(super::rust16::wrap_clock_form)
         }
