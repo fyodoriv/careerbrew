@@ -1244,6 +1244,14 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
   { rating: "easy", label: "Easy", key: "4" },
 ];
 
+// The key a card's shortcuts act on. None with Cmd, Ctrl or Alt (Cmd+1 is the browser's), and none while typing.
+export function cardKey(e: KeyboardEvent): string | null {
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  const on = e.target instanceof Element ? e.target : null;
+  if (on?.closest("input, textarea, select")) return null;
+  return e.key;
+}
+
 export function PracticeView() {
   const [tick, setTick] = useState(0);
   const q = useData(api.cards, [tick]);
@@ -1274,9 +1282,9 @@ export function PracticeView() {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); setShown(true); return; }
-      const g = GRADES.find((x) => x.key === e.key);
+      const key = cardKey(e);
+      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); setShown(true); return; }
+      const g = GRADES.find((x) => x.key === key);
       if (shown && g) void grade(g.rating);
     };
     window.addEventListener("keydown", on);
